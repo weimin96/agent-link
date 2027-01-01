@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 import {LinkedTask,type TaskLinks} from '../tasks/LinkedTask';
 import {useRef,useState} from 'react';
 import {Button} from '../../components/ui';
@@ -49,7 +50,7 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
   if(!result||!('steps'in result)||!('title'in result)||!exactRemainingPlan(preview,result,eligibility.suffix))throw Error('新计划与确认未派发的后缀不符，未采用草案');
   onDraft(result);setNotice('已生成尚未授权的新计划。核对步骤后再主动提交。')
  });
- return <details className="border-t border-[var(--border-default)] pt-3 space-y-2"><summary className="font-medium text-sm">跨会话交接 · 恢复手册</summary>
+ return <Disclosure className="border-t border-[var(--border-default)] pt-3" label="跨会话交接 · 恢复手册">
   <p className="text-xs">先核实历史任务，再决定是否接续。缺少记录不代表没有执行；旧授权不会继承。</p>
   <div className="flex flex-wrap items-center gap-2"><Button variant="secondary" disabled={disabled||busy} onClick={()=>void operation(pick)}>选择原手册日志</Button><Button variant="secondary" disabled={disabled||busy||!journal} onClick={()=>void load()}>核对交接记录</Button>{journal&&<span className="text-xs">已选择历史日志</span>}</div>
   {journal&&<details className="text-xs break-all"><summary>高级：原日志位置</summary>{journal}</details>}
@@ -66,7 +67,7 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
      {result&&<div className="rounded bg-[var(--bg-subtle)] p-2">
       <p>目标实际状态：{resultLabel(result.status.state)} · 退出码 {result.status.exit_code??'未知'}</p>
       {result.status.state==='succeeded'&&!freshSuccessful(preview,row,result)&&<p>成功执行凭证不完整，不作为继续依据。</p>}
-      <details className="text-xs"><summary>执行凭证</summary><TaskEvidence evidence={result.status.evidence}/></details>
+      <Disclosure className="text-xs" label="执行凭证"><TaskEvidence evidence={result.status.evidence}/></Disclosure>
       {result.current_session_id===taskLinks?.sessionId&&<LinkedTask links={taskLinks} reference={{taskId:result.status.task_id,requestId:step.request_id,sourceSessionId:preview.original_session_id}} disabled={disabled||busy}/>}
      </div>}
      <details className="text-[var(--text-secondary)] break-all"><summary>高级：历史证据与原请求</summary>{row.historical_phase} · {step.request_id}</details>
@@ -77,5 +78,5 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
    <Button disabled={disabled||busy||!eligibility.ready} onClick={()=>void draft()}>新建剩余步骤计划（重新核实）</Button>
   </section>}
   {notice&&<p role="status" className="text-xs break-all">{notice}</p>}
- </details>
+ </Disclosure>
 }

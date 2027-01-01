@@ -1,3 +1,4 @@
+import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Checkbox} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
 import {Button} from '../../components/ui';
@@ -58,30 +59,29 @@ export function SupportPackagePanel({bridge,current,sessionId,health,candidates,
  const validSelection=!includeHealth||!!healthCurrent;
  const validCandidates=!includeCandidates||!!candidatesCurrent;
  const validRepair=!includeRepair||!!repairCurrent;
- return <details className="rounded border border-[var(--border-default)] p-2 space-y-2">
-  <summary className="font-medium text-sm">导出工程诊断包</summary>
+ return <Disclosure className="rounded border border-[var(--border-default)] p-2" label="导出工程诊断包">
   <p className="text-xs">只包含明确选择的脱敏证据，不包含原授权、邀请码或凭据。重新核对范围后生成本机预览；保存前还需确认具体内容。不自动发送或分享。</p>
   <fieldset disabled={unavailable} className="space-y-1 text-xs">
    <legend>选择输出范围</legend>
    <p>当前选定基线（必含）</p>
-   <Checkbox className="flex gap-1" checked={includeHealth} disabled={!healthCurrent&&!includeHealth} onChange={e=>changeScope(()=>setIncludeHealth(e.target.checked))} label={<> 已核对的健康检查报告{!healthCurrent?'（尚无本次基线报告）':''}</>}/>
-   <Checkbox className="flex gap-1" checked={includeCandidates} disabled={!candidatesCurrent&&!includeCandidates} onChange={e=>changeScope(()=>setIncludeCandidates(e.target.checked))} label={<> 候选比较报告{!candidatesCurrent?'（尚无本次基线报告）':''}</>}/>
-   <Checkbox className="flex gap-1" checked={includeRepair} disabled={!repairCurrent&&!includeRepair} onChange={e=>changeScope(()=>setIncludeRepair(e.target.checked))} label={<> 修复验证记录{!repairCurrent?'（尚无本次基线报告）':''}</>}/>
-   <Checkbox className="flex gap-1" checked={canLogs&&includeLogs} disabled={!canLogs} onChange={e=>changeScope(()=>setIncludeLogs(e.target.checked))} label={<> 附选中检查任务的脱敏日志片段（可选）</>}/>
+   <Checkbox className="flex gap-1" checked={includeHealth} disabled={!healthCurrent&&!includeHealth} onChange={e=>changeScope(()=>setIncludeHealth(e.target.checked))} label={<>已核对的健康检查报告{!healthCurrent?'（尚无本次基线报告）':''}</>}/>
+   <Checkbox className="flex gap-1" checked={includeCandidates} disabled={!candidatesCurrent&&!includeCandidates} onChange={e=>changeScope(()=>setIncludeCandidates(e.target.checked))} label={<>候选比较报告{!candidatesCurrent?'（尚无本次基线报告）':''}</>}/>
+   <Checkbox className="flex gap-1" checked={includeRepair} disabled={!repairCurrent&&!includeRepair} onChange={e=>changeScope(()=>setIncludeRepair(e.target.checked))} label={<>修复验证记录{!repairCurrent?'（尚无本次基线报告）':''}</>}/>
+   <Checkbox className="flex gap-1" checked={canLogs&&includeLogs} disabled={!canLogs} onChange={e=>changeScope(()=>setIncludeLogs(e.target.checked))} label={<>附选中检查任务的脱敏日志片段（可选）</>}/>
    {canLogs&&includeLogs&&<p className="rounded bg-[var(--warning-bg)] p-2 text-[var(--warning-text)]">即使日志已脱敏，仍可能含业务信息。请在保存前查看预览，后续共享须另行决定。</p>}
-   <Checkbox className="flex gap-1" checked={confirmScope} onChange={e=>{setConfirmedScopeKey(e.target.checked?inputKey:'');setPreview(null);setConfirmedDigest('');setSaved(null)}} label={<> 确认上述导出范围</>}/>
+   <Checkbox className="flex gap-1" checked={confirmScope} onChange={e=>{setConfirmedScopeKey(e.target.checked?inputKey:'');setPreview(null);setConfirmedDigest('');setSaved(null)}} label={<>确认上述导出范围</>}/>
   </fieldset>
   <Button disabled={unavailable||!confirmScope||!validSelection||!validCandidates||!validRepair} onClick={()=>void create()}>生成诊断包预览</Button>
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}
   {active&&<section aria-label="工程诊断包预览" className="space-y-2 text-xs border rounded p-2">
    <h4 className="text-sm font-medium">待保存预览（本机）</h4><p>基线快照 {active.package.content.snapshots.length} 份 · 日志片段 {active.package.content.redacted_log_excerpts.length} 项 · 未解决记录 {active.package.content.unresolved.length} 项</p>
    <p>有效期至 {new Date(active.expires_at).toLocaleString()}。{expire?'已过期，请重新生成。':'保存内容将匹配此预览的校验摘要。'}</p>
-   <details><summary>查看完整脱敏内容与校验摘要</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(active.package,null,2)}</pre></details>
-   {active.package.content.redacted_log_excerpts.length>0&&<details><summary>查看随包日志片段（可能含敏感内容）</summary>{active.package.content.redacted_log_excerpts.map((row,i)=><pre key={i} className="whitespace-pre-wrap break-all max-h-40 overflow-auto">{row.excerpt}</pre>)}</details>}
-   <Checkbox className="flex gap-1" checked={confirmedDigest===active.package.content_sha256} disabled={unavailable||!!expire} onChange={e=>setConfirmedDigest(e.target.checked?active.package.content_sha256:'')} label={<> 我已核对上述预览，确认仅保存这份诊断包</>}/>
+   <Disclosure keepMounted={false} label="查看完整脱敏内容与校验摘要"><EvidenceCode value={active.package}/></Disclosure>
+   {active.package.content.redacted_log_excerpts.length>0&&<Disclosure label="查看随包日志片段（可能含敏感内容）">{active.package.content.redacted_log_excerpts.map((row,i)=><pre key={i} className="whitespace-pre-wrap break-all max-h-40 overflow-auto">{row.excerpt}</pre>)}</Disclosure>}
+   <Checkbox className="flex gap-1" checked={confirmedDigest===active.package.content_sha256} disabled={unavailable||!!expire} onChange={e=>setConfirmedDigest(e.target.checked?active.package.content_sha256:'')} label={<>我已核对上述预览，确认仅保存这份诊断包</>}/>
    <Button disabled={unavailable||!canSave} onClick={()=>void save()}>选择新文件并保存诊断包</Button>
    {!bridge.remoteExportEngineeringSupport&&<p>当前桌面核心不支持保存，需要升级。</p>}
    {saved?.digest===active.package.content_sha256&&<p role="status">已确认保存到本机。<span className="block break-all">{saved.path}</span></p>}
   </section>}
- </details>
+ </Disclosure>
 }

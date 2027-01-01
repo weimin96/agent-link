@@ -519,8 +519,10 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     bridge.shared={workspace:async<T,>()=>[] as T,sessions:vi.fn(async()=>({sessions:[session]})),tasks:vi.fn(async()=>({tasks:[],omitted:0})),actions:vi.fn(async()=>[]),run:vi.fn(async()=>({task_id:'fixture',state:'accepted'})),observe:vi.fn(async()=>({status:{task_id:'fixture',state:'running',exit_code:null},logs:{offset:0,next_offset:0,data:'',truncated:false},latest_confirmed:true})),cancel:vi.fn(async()=>({task_id:'fixture',state:'cancelled',exit_code:null})),stop:vi.fn(async()=>({local_stopped:true,remote_acknowledged:false}))};
     render(<App bridge={bridge}/>);
     const bar=await screen.findByRole('region',{name:'已连接设备控制'});
-    const initial=within(bar).getByLabelText(/授权剩余/).textContent;
-    await waitFor(()=>expect(within(bar).getByLabelText(/授权剩余/).textContent).not.toBe(initial),{timeout:2500});
+    await userEvent.click(within(bar).getByLabelText('本次授权范围'));
+    const grant=screen.getByRole('dialog',{name:'当前协助信息'});
+    const initial=within(grant).getByLabelText(/授权剩余/).textContent;
+    await waitFor(()=>expect(within(grant).getByLabelText(/授权剩余/).textContent).not.toBe(initial),{timeout:2500});
     const overview=screen.getByRole('region',{name:'工程协助概览'});
     expect(screen.getByLabelText('连接时长').textContent).toMatch(/^00:01:0[5-9]$/);
     expect(overview.querySelector('dt')).not.toBeNull();
@@ -574,6 +576,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     const {RemoteWorkspace}=await import('./features/remote/RemoteWorkspace');
     render(<RemoteWorkspace section="tasks" bridge={bridge} session={session} onTask={onTask} transfers={[]}/>);
     const user=userEvent.setup();
+    await user.click(screen.getByRole('button',{name:'高级：申请历史任务只读授权'}));
     await user.selectOptions(screen.getByLabelText('历史查询类型'),'request');
     await user.type(screen.getByLabelText('原编号'),'00000000-1111-4222-8333-444444444444');
     await user.click(screen.getByRole('button',{name:'申请读取历史'}));
@@ -670,8 +673,9 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     await waitFor(()=>expect(bridge.approveIncomingSession).toHaveBeenCalledWith({sessionId:'lifetime-fixture',fingerprintVerified:true,capabilities:['file_read'],commandPreauthorized:false,untilDisconnect:expected,sessionOperationsPreauthorized:true}));
     const control=await screen.findByRole('region',{name:'当前活跃会话控制'});
     await user.click(within(control).getByLabelText('本次授权范围'));
-    if(expected)expect(within(control).getByText('直到断开')).toBeVisible();
-    else expect(within(control).queryByText('直到断开')).not.toBeInTheDocument();
+    const grant=screen.getByRole('dialog',{name:'当前协助信息'});
+    if(expected)expect(within(grant).getByText('直到断开')).toBeVisible();
+    else expect(within(grant).queryByText('直到断开')).not.toBeInTheDocument();
   });
 
   it('enforces approval modal safety and immediate disconnect through bridge', async () => {
@@ -786,7 +790,9 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     vi.mocked(bridge.getAppState).mockImplementation(async()=>current);
     render(<App bridge={bridge}/>);
     const user=userEvent.setup();
-    await screen.findByText(/协助进行中/);
+    await user.click(await screen.findByLabelText('本次授权范围'));
+    expect(within(screen.getByRole('dialog',{name:'当前协助信息'})).getByText(/协助进行中/)).toBeVisible();
+    await user.keyboard('{Escape}');
     await user.click(within(await screen.findByRole('navigation',{name:'会话工作区'})).getByRole('button',{name:'命令行'}));
     await user.click(screen.getByRole('button',{name:'命令行工具'}));
     await user.click(screen.getByRole('menuitemradio',{name:'任务'}));
@@ -821,7 +827,9 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     vi.mocked(bridge.remoteRefreshTask).mockResolvedValueOnce({has_more:true,latest_unavailable:false}).mockResolvedValue({has_more:false,latest_unavailable:false});
     render(<App bridge={bridge}/>);
     const user=userEvent.setup();
-    await screen.findByText(/协助进行中/);
+    await user.click(await screen.findByLabelText('本次授权范围'));
+    expect(within(screen.getByRole('dialog',{name:'当前协助信息'})).getByText(/协助进行中/)).toBeVisible();
+    await user.keyboard('{Escape}');
     await user.click(within(await screen.findByRole('navigation',{name:'会话工作区'})).getByRole('button',{name:'命令行'}));
     await user.click(screen.getByRole('button',{name:'命令行工具'}));
     await user.click(screen.getByRole('menuitemradio',{name:'任务'}));

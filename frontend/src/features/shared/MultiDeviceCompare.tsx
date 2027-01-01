@@ -1,4 +1,5 @@
-import {Checkbox} from '@weimin96/wiui';
+import {Disclosure} from '../../components/Disclosure';
+import {Accordion,Checkbox} from '@weimin96/wiui';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Button,Select} from '../../components/ui';
 import {describeDesktopError,desktopMessage} from '../../lib/desktopFeedback';
@@ -66,7 +67,7 @@ function ComparePanel({api,sessions,referenceSessionId,deviceLabels}:Props){
   const selection:MultiDeviceSelection={reference:{baseline_id:start.id,session_id:start.session_id},candidates:exact.map(r=>({baseline_id:r.id,session_id:r.session_id}))};
   void read('compare',async()=>verifyReport(await api.workspace!(referenceSessionId,{operation:'environment_baseline',body:{kind:'compare_devices',selection}}),selection,records),setReport);
  }
- return <details className="space-y-2 rounded border p-3"><summary className="font-medium text-sm">多设备环境对比</summary>
+ return <Disclosure className="rounded border p-3" label="多设备环境对比">
    <Button variant="secondary" disabled={busy} onClick={load}>{busy&&!rows?'读取中…':'读取已批准基线'}</Button>
    {rows&&<fieldset className="space-y-2" disabled={busy}>
     {!records.some(r=>r.session_id===referenceSessionId)&&<p className="text-sm">当前设备尚无此会话已批准的基线。</p>}
@@ -83,12 +84,14 @@ function ComparePanel({api,sessions,referenceSessionId,deviceLabels}:Props){
     {report.candidates.map(r=><article key={r.candidate.session_id} className="border rounded p-2 space-y-1">
      <strong>{deviceLabels[r.candidate.device_id]??r.candidate.device_id}</strong>
      <p>{r.differences.length} 项观察差异 · {r.inconclusive_facts.length} 项待核实</p>
-     {!!r.differences.length&&<details><summary>查看观察差异</summary><ul>
-      {r.differences.map((d,i)=><li key={i} className="break-all">{d.item}：{JSON.stringify(d.left)} → {JSON.stringify(d.right)}</li>)}</ul></details>}
-     {!!r.inconclusive_facts.length&&<details><summary>待核实项</summary><ul>{r.inconclusive_facts.map((fact,i)=><li key={i}>{fact}</li>)}</ul></details>}
-     {!!r.hypotheses.length&&<details><summary>待验证假设</summary><ul>{r.hypotheses.map((h,i)=><li key={i}>{h.possible_explanation}</li>)}</ul></details>}
+     <Accordion.Root type="multiple" density="compact">
+     {!!r.differences.length&&<Accordion.Item value="differences"><Accordion.Trigger>查看观察差异</Accordion.Trigger><Accordion.Content><ul>
+      {r.differences.map((d,i)=><li key={i} className="break-all">{d.item}：{JSON.stringify(d.left)} → {JSON.stringify(d.right)}</li>)}</ul></Accordion.Content></Accordion.Item>}
+     {!!r.inconclusive_facts.length&&<Accordion.Item value="inconclusive"><Accordion.Trigger>待核实项</Accordion.Trigger><Accordion.Content><ul>{r.inconclusive_facts.map((fact,i)=><li key={i}>{fact}</li>)}</ul></Accordion.Content></Accordion.Item>}
+     {!!r.hypotheses.length&&<Accordion.Item value="hypotheses"><Accordion.Trigger>待验证假设</Accordion.Trigger><Accordion.Content><ul>{r.hypotheses.map((h,i)=><li key={i}>{h.possible_explanation}</li>)}</ul></Accordion.Content></Accordion.Item>}
+    </Accordion.Root>
     </article>)}
     <p>仅比较已批准的采集结果，不代表故障原因已确认。</p>
    </section>}
- </details>;
+ </Disclosure>;
 }

@@ -1,4 +1,5 @@
-import {Checkbox,SegmentedControl} from '@weimin96/wiui';
+import {Disclosure} from '../../components/Disclosure';
+import {Checkbox,List as WiiList,SegmentedControl} from '@weimin96/wiui';
 import {memo,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Columns2, List} from 'lucide-react';
 import {lineDiff,splitDiffRows,type DiffLine} from './lineDiff';
@@ -30,6 +31,7 @@ export function DiffReview({files}:{files:DiffFile[]}){
   const [selected,setSelected]=useState<string|null>(null);
   const [layout,setLayout]=useState<'split'|'unified'|null>(null);
   const [wide,setWide]=useState(false);
+  const [horizontalRail,setHorizontalRail]=useState(false);
   const [onlyChanges,setOnlyChanges]=useState(false);
   const [positions,setPositions]=useState<Record<string,Position>>({});
   const offsets=useRef(new Map<string,{path:string;top:number}>());
@@ -40,7 +42,7 @@ export function DiffReview({files}:{files:DiffFile[]}){
   useLayoutEffect(()=>{
     const node=root.current;
     if(!node||typeof ResizeObserver==='undefined')return;
-    const resized=()=>setWide(node.clientWidth>=850);
+    const resized=()=>{setWide(node.clientWidth>=850);setHorizontalRail(node.clientWidth<=650)};
     resized();
     const observer=new ResizeObserver(resized);
     observer.observe(node);
@@ -89,11 +91,12 @@ export function DiffReview({files}:{files:DiffFile[]}){
   return <div ref={root} className="diff-review" aria-label="逐行变更审阅">
     <div className="diff-layout">
       <nav aria-label="变更文件" className="diff-files">
-        {files.map(f=><button type="button" key={f.path} aria-current={file.path===f.path?'true':undefined}
-          className="diff-file" onClick={()=>setSelected(f.path)}>
-          <span>{kindLabel(f)}</span><strong>{f.path}</strong>
-          {f.beforeKnown!==false&&<FileStat before={f.before} after={f.after}/>}
-        </button>)}
+        <WiiList.Root className="diff-file-list" density="compact" orientation={horizontalRail?'horizontal':'vertical'} dividers>
+          {files.map(f=><WiiList.Item key={f.path} selected={file.path===f.path} aria-label={kindLabel(f)+' '+f.path} aria-current={file.path===f.path?'true':undefined}
+            className="diff-file-row" onClick={()=>setSelected(f.path)}>
+            <WiiList.Content><WiiList.Title wrap>{f.path}</WiiList.Title><WiiList.Meta>{kindLabel(f)}{f.beforeKnown!==false&&<> · <FileStat before={f.before} after={f.after}/></>}</WiiList.Meta></WiiList.Content>
+          </WiiList.Item>)}
+        </WiiList.Root>
       </nav>
       <div className="diff-pane">
         <header className="diff-title flex-wrap"><strong>{file.path}</strong><ReadingSize size={fontSize}/>{diff&&<span aria-label="变更行统计">+{diff.added} / −{diff.removed}</span>}</header>
@@ -102,7 +105,7 @@ export function DiffReview({files}:{files:DiffFile[]}){
             <SegmentedControl aria-label="差异视图" size="sm" value={split?'split':'unified'}
               options={[{value:'unified',label:'统一视图',icon:<List size={15}/>},{value:'split',label:'并排对照',icon:<Columns2 size={15}/> }]}
               onValueChange={value=>{if(value==='unified'||value==='split')setLayout(value)}}/>
-            <Checkbox checked={onlyChanges} onChange={e=>setOnlyChanges(e.target.checked)} label={<> 只看变更及上下文</>}/>
+            <Checkbox checked={onlyChanges} onChange={e=>setOnlyChanges(e.target.checked)} label={<>只看变更及上下文</>}/>
           </div>
           {onlyChanges&&<p className="diff-hint">保留变更前后三行，其他未修改行省略；行号仍为真实原文位置。</p>}
           {diff.coarse&&<p className="diff-hint">大段变更按完整替换展示，未计算最小行差异。</p>}
@@ -118,14 +121,14 @@ export function DiffReview({files}:{files:DiffFile[]}){
             {!visible.length&&<p className="diff-hint">{onlyChanges?'没有变更行':'空文件，无文本行。'}</p>}
           </div>
           {changes.length>0&&<div className="diff-paging" aria-label="变更定位">
-            <Button variant="ghost" onClick={()=>jump(0)}>首处变更</Button>
-            <Button variant="ghost" disabled={prev<0} onClick={()=>jump(prev)}>上一处变更</Button>
-            <Button variant="ghost" disabled={next<0||next>=changes.length} onClick={()=>jump(next)}>下一处变更</Button>
+            <Button variant="ghost" size="sm" onClick={()=>jump(0)}>首处变更</Button>
+            <Button variant="ghost" size="sm" disabled={prev<0} onClick={()=>jump(prev)}>上一处变更</Button>
+            <Button variant="ghost" size="sm" disabled={next<0||next>=changes.length} onClick={()=>jump(next)}>下一处变更</Button>
             <span role="status">{change!==null&&change<changes.length?`第 ${change+1} / ${changes.length} 处`:`共 ${changes.length} 处`}</span>
           </div>}
           {!diff.added&&!diff.removed&&<p className="diff-hint">内容无变化</p>}
-          {total>1&&<div className="diff-paging"><Button variant="ghost" disabled={page===0} onClick={()=>move(page-1)}>上一页</Button><span>{page+1} / {total}</span><Button variant="ghost" disabled={page===total-1} onClick={()=>move(page+1)}>下一页</Button></div>}
-          <details className="diff-originals"><summary>查看完整原文和新内容</summary><div><section>原内容<pre style={{fontSize}}>{file.before??'（不存在）'}</pre></section><section>新内容<pre style={{fontSize}}>{file.after??'（删除）'}</pre></section></div></details>
+          {total>1&&<div className="diff-paging"><Button variant="ghost" size="sm" disabled={page===0} onClick={()=>move(page-1)}>上一页</Button><span>{page+1} / {total}</span><Button variant="ghost" size="sm" disabled={page===total-1} onClick={()=>move(page+1)}>下一页</Button></div>}
+          <Disclosure className="diff-originals" label="查看完整原文和新内容"><div className="diff-original-grid"><section>原内容<pre style={{fontSize}}>{file.before??'（不存在）'}</pre></section><section>新内容<pre style={{fontSize}}>{file.after??'（删除）'}</pre></section></div></Disclosure>
         </>}
       </div>
     </div>

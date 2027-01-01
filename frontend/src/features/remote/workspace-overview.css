@@ -1,5 +1,4 @@
 .workspace-peer-header[data-wii-card]{display:flex;flex-direction:row;align-items:center;gap:16px;min-width:0;padding:16px;border:1px solid var(--border-default);border-radius:var(--radius-panel);box-shadow:none;background:var(--bg-surface)}
-.workspace-peer-header .workspace-peer-icon[data-wii-avatar]{width:44px;height:44px;flex:none;--wii-canvas:var(--accent-soft);--wii-border:transparent;color:var(--accent-primary);border-radius:8px}
 .workspace-peer-header .workspace-peer-main{flex:1;min-width:0}
 .workspace-peer-header .workspace-peer-line{gap:8px;line-height:var(--wii-leading-heading)}
 .workspace-peer-header .workspace-peer-line strong{font-size:var(--wii-type-title);font-weight:var(--wii-weight-heading)}
@@ -14,14 +13,14 @@
 .workspace-tab-time{display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none;margin-inline-start:auto;color:var(--text-secondary);font-size:var(--wii-type-caption);padding:4px 0 4px 12px}
 .workspace-tab-time code{font-variant-numeric:tabular-nums}
 .workspace-dashboard{display:flex;flex-direction:column;gap:24px;min-height:0;min-width:0;flex:1}
-.workspace-metrics[data-wii-card]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;padding:0;overflow:hidden;box-shadow:none}
+.workspace-metrics[data-wii-card]{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));overflow:hidden;box-shadow:none}
 .workspace-metric{display:flex;flex-direction:column;min-width:0;padding:16px;gap:5px}
 .workspace-metric+.workspace-metric{border-inline-start:1px solid var(--border-default)}
 .workspace-metric>span,.workspace-metric>small{font-size:var(--wii-type-caption);color:var(--text-secondary)}
 .workspace-metric>strong{font-size:var(--al-type-section);font-weight:var(--wii-weight-heading);line-height:var(--wii-leading-heading);overflow-wrap:anywhere}
 .workspace-metric>small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .workspace-dashboard-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
-.workspace-dashboard-panel[data-wii-card]{display:flex;flex-direction:column;gap:0;min-width:0;padding:0;overflow:hidden;box-shadow:none}
+.workspace-dashboard-panel[data-wii-card]{display:flex;flex-direction:column;min-width:0;overflow:hidden;box-shadow:none}
 .workspace-panel-heading[data-wii-card-header]{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;background:var(--surface-well);border-bottom:1px solid var(--border-default);min-height:42px}
 .workspace-panel-heading h2{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading);font-family:var(--wii-font-heading)}
 .workspace-panel-heading>span:not([data-wii-badge]){font-size:var(--wii-type-caption);color:var(--text-secondary)}

@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 import {Checkbox,Table} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
 import {Button,Select} from '../../components/ui';
@@ -54,27 +55,26 @@ export function EngineeringHealthPanel({bridge,current,history,sessionId,deviceI
   }catch(e){setError('检查未确认：'+String(e))}
   finally{lock.current=false;setBusy(false);onBusy?.(false)}
  };
- return <details className="rounded border border-[var(--border-default)] p-2 space-y-2">
-  <summary className="font-medium text-sm">工程健康检查</summary>
+ return <Disclosure className="rounded border border-[var(--border-default)] p-2" label="工程健康检查">
   <p className="text-xs">根据已授权留存的快照和已执行检查出具事实报告。不执行任务，也不探测数据库或应用协议；未知项不会显示为正常。</p>
   <label className="block text-xs">可选历史参考基线<Select aria-label="健康参考基线" className="block w-full" value={reference} disabled={unavailable} onChange={e=>{reset();setReference(e.target.value);setCheckIds([])}}><option value="">仅查看当前采集事实</option>{earlier.map(r=><option key={r.id} value={r.id}>{formatDate(r.collected_at)} · {r.request.include_project?'项目':'设备'}</option>)}</Select></label>
-  <details className="text-xs space-y-2"><summary>选择健康检查范围</summary>
+  <Disclosure className="text-xs" label="选择健康检查范围">
    <fieldset disabled={unavailable||!current.request.probe_tools}><legend>运行环境版本（此前须批准采集）</legend><div className="grid grid-cols-2 gap-1">{tools.map(tool=><Checkbox key={tool} className="flex gap-1" checked={runtime.includes(tool)} onChange={e=>{reset();setRuntime(old=>toggle(old,tool,e.target.checked))}} label={<>{tool}</>}/>)}</div></fieldset>
    <fieldset disabled={unavailable||!current.request.include_project}><legend>依赖锁摘要（不是依赖正文）</legend><div className="grid grid-cols-2 gap-1">{locks.map(tool=><Checkbox key={tool} className="flex gap-1" checked={lockfiles.includes(tool)} onChange={e=>{reset();setLockfiles(old=>toggle(old,tool,e.target.checked))}} label={<>{tool}</>}/>)}</div></fieldset>
    <fieldset disabled={unavailable}><legend>必需条件（最多16项）</legend><div className="space-y-1">{choices.map(item=><Checkbox key={keyOf(item.criterion)} className="flex gap-1" disabled={required.length>=16&&!required.includes(keyOf(item.criterion))} checked={required.includes(keyOf(item.criterion))} onChange={e=>{reset();setRequired(old=>toggle(old,keyOf(item.criterion),e.target.checked))}} label={<>{item.label}</>}/>)}</div>{choices.length===0&&<p>当前基线未采集项目或回环端口。</p>}</fieldset>
-  </details>
-  {ref&&<details className="text-xs space-y-1"><summary>选用实际检查任务（最多4项）</summary><p>任务须由当前目标独立批准并在参考、当前两次采集之间执行，仅核对已存在的回执。</p>
-   {tasks.length===0?<p>无符合当前会话条件的已结束任务。</p>:tasks.map((task,i)=><Checkbox key={task.taskId} className="flex gap-1" checked={checkIds.includes(task.taskId)} disabled={unavailable||checkIds.length>=4&&!checkIds.includes(task.taskId)} onChange={e=>{reset();setCheckIds(old=>toggle(old,task.taskId,e.target.checked))}} label={<>{task.actionName} · {task.state==='succeeded'?'成功':'失败'} · 回执 {i+1}</>}/>)}</details>}
+  </Disclosure>
+  {ref&&<Disclosure className="text-xs" label="选用实际检查任务（最多4项）"><p>任务须由当前目标独立批准并在参考、当前两次采集之间执行，仅核对已存在的回执。</p>
+   {tasks.length===0?<p>无符合当前会话条件的已结束任务。</p>:tasks.map((task,i)=><Checkbox key={task.taskId} className="flex gap-1" checked={checkIds.includes(task.taskId)} disabled={unavailable||checkIds.length>=4&&!checkIds.includes(task.taskId)} onChange={e=>{reset();setCheckIds(old=>toggle(old,task.taskId,e.target.checked))}} label={<>{task.actionName} · {task.state==='succeeded'?'成功':'失败'} · 回执 {i+1}</>}/>)}</Disclosure>}
   <Button disabled={unavailable||!!reference&&!ref} onClick={()=>void inspect()}>核对工程健康报告</Button>
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}
   {report&&<section aria-label="工程健康检查结果" className="space-y-2 text-xs">
    <p>当前采集 {formatDate(report.current.collected_at)}。所选范围内报告 {report.rows.filter(r=>r.assessment==='not_satisfied'||r.assessment==='differs_from_reference').length} 项未满足／有差异、{report.rows.filter(r=>r.assessment==='unknown').length} 项待核实。</p>
    <Table.Root aria-label="工程健康项"><Table.Header><Table.Row><Table.Head scope="col">检查项</Table.Head><Table.Head scope="col">当前事实</Table.Head><Table.Head scope="col">判定</Table.Head></Table.Row></Table.Header><Table.Body>{report.rows.map((row,i)=><Table.Row key={row.item+':'+i}><Table.Head scope="row" className="break-words">{label(row.item)}<span className="block font-normal text-[var(--text-secondary)]">{bases[row.basis]}</span></Table.Head><Table.Cell className="break-all">{display(row.current)}{report.reference&&<span className="block text-[var(--text-secondary)]">参考：{display(row.reference)}</span>}</Table.Cell><Table.Cell>{assessment[row.assessment]}</Table.Cell></Table.Row>)}</Table.Body></Table.Root>
-   {report.observed_differences.length>0&&<details><summary>实际环境差异（{report.observed_differences.length} 项）</summary><ul className="space-y-1">{report.observed_differences.map((d,i)=><li key={i} className="break-all">{label(d.item)}：{display(d.left)} → {display(d.right)}</li>)}</ul></details>}
-   {report.available_checks?.session_id===sessionId&&report.available_checks.requires_target_approval===true&&<details><summary>可申请验证的固定动作</summary><p className="break-all">{report.available_checks.registered_fixed_actions.length?report.available_checks.registered_fixed_actions.map(name=>name+(report.available_checks!.high_privilege_actions.includes(name)?'（高权限）':'')).join('、'):'当前没有可用验证动作'}</p><p>实际运行需在任务页独立申请目标端批准。</p>{onOpenTasks&&<Button variant="secondary" onClick={onOpenTasks}>前往任务页</Button>}</details>}
-   {report.hypotheses.length>0&&<details><summary>可能影响（非根因）</summary><ul>{report.hypotheses.map((h,i)=><li key={i}>{label(h.fact_id)}：{explanations[h.possible_explanation]??'待验证假设'}</li>)}</ul></details>}
-   {report.actual_checks.map(v=><div key={v.validation_task.task_id} className="rounded border p-2"><p>实际检查：{v.conclusion==='checked_action_succeeded_cause_not_established'?'通过':'失败'}；故障原因仍未建立。</p><details><summary>真实执行凭证</summary><TaskEvidence evidence={v.validation_task.evidence}/></details><LinkedTask links={taskLinks} reference={{taskId:v.validation_task.task_id,requestId:v.validation_task.evidence?.request_id,sourceSessionId:sessionId}} disabled={unavailable}/></div>)}
+   {report.observed_differences.length>0&&<Disclosure label={<>实际环境差异（{report.observed_differences.length} 项）</>}><ul className="space-y-1">{report.observed_differences.map((d,i)=><li key={i} className="break-all">{label(d.item)}：{display(d.left)} → {display(d.right)}</li>)}</ul></Disclosure>}
+   {report.available_checks?.session_id===sessionId&&report.available_checks.requires_target_approval===true&&<Disclosure label="可申请验证的固定动作"><p className="break-all">{report.available_checks.registered_fixed_actions.length?report.available_checks.registered_fixed_actions.map(name=>name+(report.available_checks!.high_privilege_actions.includes(name)?'（高权限）':'')).join('、'):'当前没有可用验证动作'}</p><p>实际运行需在任务页独立申请目标端批准。</p>{onOpenTasks&&<Button variant="secondary" onClick={onOpenTasks}>前往任务页</Button>}</Disclosure>}
+   {report.hypotheses.length>0&&<Disclosure label="可能影响（非根因）"><ul>{report.hypotheses.map((h,i)=><li key={i}>{label(h.fact_id)}：{explanations[h.possible_explanation]??'待验证假设'}</li>)}</ul></Disclosure>}
+   {report.actual_checks.map(v=><div key={v.validation_task.task_id} className="rounded border p-2"><p>实际检查：{v.conclusion==='checked_action_succeeded_cause_not_established'?'通过':'失败'}；故障原因仍未建立。</p><Disclosure label="真实执行凭证"><TaskEvidence evidence={v.validation_task.evidence}/></Disclosure><LinkedTask links={taskLinks} reference={{taskId:v.validation_task.task_id,requestId:v.validation_task.evidence?.request_id,sourceSessionId:sessionId}} disabled={unavailable}/></div>)}
    <p>数据库及应用协议健康必须另行验证。上述观察、条件判断或一次检查不能证明全部业务正常。</p>
   </section>}
- </details>
+ </Disclosure>
 }

@@ -1,6 +1,6 @@
 .task-workspace {display:flex;flex-direction:column;flex:1;gap:12px;min-width:0;min-height:0}
 .task-frame {container:taskdesk / inline-size;flex:1;display:flex;flex-direction:column;min-height:300px;min-width:0}
-.task-split {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:9px;overflow:hidden}
+.task-split {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;overflow:hidden}
 
 .task-list,.task-detail {min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;flex:1}
 .task-list {scroll-padding-block-start:2.75rem}
@@ -10,17 +10,8 @@
 .task-list-heading {padding:.65rem .8rem;border-bottom:1px solid var(--border-default);background:var(--bg-subtle);position:sticky;top:0;z-index:1}
 .task-list-heading h2,.task-detail-heading h3 {font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-strong);line-height:var(--al-leading-heading)}
 .task-list-heading span,.task-read-only {color:var(--text-secondary);font-size:var(--wii-type-caption)}
-.task-list li+li {border-top:1px solid var(--border-default)}
-.task-item {width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.23rem .45rem;align-items:center;padding:.65rem .8rem;cursor:pointer;text-align:left;font-size:var(--wii-type-body)}
-.task-item[aria-pressed=true] {background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent-primary)}
-.task-item:hover {background:var(--surface-hover,var(--bg-subtle))}
-.task-item-title,.task-item-meta {text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
-.task-item-title {font-weight:var(--wii-weight-strong)}
-.task-item-meta {grid-column:1/-1;color:var(--text-secondary);font-size:var(--wii-type-label)}
 .task-back,.task-search-nav button,.task-log-copy button {color:var(--accent-soft-ink);cursor:pointer;min-height:30px;border-radius:5px}
 [data-wii] .task-back[data-wii-button] {display:none;align-items:center;gap:.3rem;font-size:var(--wii-type-label)}
-.task-divider {background:var(--bg-subtle);color:var(--text-secondary);display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none;border-inline:1px solid var(--border-default)}
-.task-divider:focus-visible,.task-divider:hover {background:var(--accent-soft);outline:2px solid var(--accent-primary);outline-offset:-2px}
 .task-detail {padding:.7rem .9rem;display:flex;flex-direction:column;gap:.5rem}
 .task-detail-heading h3 {min-width:0;overflow-wrap:anywhere;margin-right:auto}
 .task-detail-heading>.ui-button {min-height:28px;height:auto;padding:.25rem .55rem}
@@ -30,9 +21,7 @@
 .task-detail-tabs button[aria-selected=true] {color:var(--accent-soft-ink);font-weight:var(--wii-weight-strong);border-color:var(--accent-primary)}
 .task-detail-panel {min-width:0;flex:1}
 .task-detail-panel[hidden] {display:none}
-.task-properties {display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));font-size:var(--wii-type-body)}
-.task-properties dt {color:var(--text-secondary);font-size:var(--wii-type-label)}
-.task-properties dd {overflow-wrap:anywhere}
+.task-properties {overflow-wrap:anywhere}
 .task-log-reader {min-width:0;display:flex;flex-direction:column;gap:.45rem}
 .task-log-reader>.flex,.task-log-reader p[role=status],.task-log-reader [role=alert] {font-size:var(--wii-type-label)}
 .task-log-reader [role=alert] {color:var(--danger-ink,var(--danger))}
@@ -47,16 +36,13 @@
 .task-split button:focus-visible,.task-log-reader :focus-visible {outline:2px solid var(--accent-primary);outline-offset:-2px}
 @container taskdesk (max-width:700px) {
 
-  .task-split .task-divider,.task-split .task-detail-pane {display:none}
-  .task-split[data-detail=true] .task-detail-pane {display:flex;flex:1 1 100%!important}
-  .task-split[data-detail=true] .task-list-pane {display:none}
   [data-wii] .task-back[data-wii-button] {display:inline-flex}
   .task-detail-heading {flex-wrap:wrap}
   .task-list,.task-detail {max-height:none}
   .task-list {max-height:max(12rem,calc(100dvh - 11rem))}
 }
 @media (prefers-reduced-motion:no-preference) {
-  .task-item,.task-detail-tabs button {transition:background-color 100ms,border-color 100ms}
+  .task-detail-tabs button {transition:background-color 100ms,border-color 100ms}
 }
 
 /* Preserve the primary reading area in the equivalent 150% view. */
@@ -89,10 +75,9 @@
 /* Fill the remaining workspace height rather than leaving an empty bottom area. */
 .desk-content--workspace:has(> .task-workspace),.desk-content--workspace:has(.shared-tasks:not([hidden])){height:100%;min-height:0}
 .shared-session-body:has(.shared-tasks:not([hidden])),.shared-tasks:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0}
-.task-split .wii-split-panes{display:flex;flex:1;min-height:0;min-width:0}
-.task-list-pane,.task-detail-pane{display:flex;min-height:0;min-width:0}
+.task-list-pane:not([hidden]),.task-detail-pane:not([hidden]){display:flex;min-height:0;min-width:0}
 .task-list-pane>.task-list,.task-detail-pane>.task-detail{display:flex;flex-direction:column;flex:1;min-height:0}
-.task-list>ul{flex:1;overflow:auto;min-height:0}
+.task-receipt-list{flex:1;overflow:auto;min-height:0}
 .task-detail-panel,.task-detail-tabs-root,.task-log-reader{display:flex;flex-direction:column;flex:1;min-height:0}
 .task-detail-panel[hidden]{display:none}
 .task-log-reader .task-log-output,.task-log-reader[data-expanded=true] .task-log-output{
@@ -100,7 +85,7 @@
 }
 .task-log-output mark{color:#1d2129}
 @container taskdesk (max-width:700px){
- .task-list-pane,.task-detail-pane{flex-basis:100%!important;max-width:100%}
+ .task-list-pane,.task-detail-pane{max-width:100%}
  .task-frame{min-height:260px}
 }
 /* WiUI Tabs is a two-row grid. Explicit tracks keep a compact header and
@@ -110,7 +95,6 @@
 
 .task-workbench-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex:none;padding:0 4px}
 .task-workbench-header h2{font-size:var(--al-type-page-title);font-weight:var(--al-weight-page-title);line-height:var(--al-leading-heading)}
-.task-split .task-list-pane,.task-split .task-detail-pane{padding:0}
 .task-split .task-list-pane>.task-list{border-inline-end:0}
 .task-detail{padding:14px 16px}
 .task-detail-heading{flex:none}
@@ -126,19 +110,15 @@
 .task-workbench-header p{font-size:var(--wii-type-label);color:var(--text-secondary);margin-top:4px}
 .task-workbench-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .task-workspace>.task-frame{flex:1}
-.task-split{border-radius:10px}
-.task-item{padding:14px 16px;min-height:64px}
 .task-list-heading{padding:14px 16px}
 .task-list-heading span{margin-left:auto}
 .task-detail-heading{padding-bottom:9px;border-bottom:1px solid var(--border-default)}
 .task-detail{gap:12px}
-@container taskdesk(max-width:700px){.task-workbench-header{flex-wrap:wrap}.task-item{min-height:50px;padding:9px 12px}}
+@container taskdesk(max-width:700px){.task-workbench-header{flex-wrap:wrap}}
 
 /* Separate the two pane surfaces, while keeping the actual keyboard/drag
    divider and its accessible bounds. */
-.task-split{background:transparent;border:0;border-radius:0}
 .task-split .task-list-pane,.task-split .task-detail-pane{border:1px solid var(--border-default);border-radius:10px;background:var(--surface-panel);overflow:hidden}
-.task-split .task-divider{background:transparent;border:0}
 .task-detail-heading{padding-bottom:6px;border:0}
 .task-detail{padding:10px 12px;gap:6px}
 .task-detail-meta{gap:8px}
@@ -146,6 +126,3 @@
 .task-detail-panel .task-log-reader{gap:6px}
 .task-detail-tabs [role=tab]{min-height:27px}
 .task-log-reader .task-log-output{border-radius:6px}
-
-[data-wii] .task-split[data-wii-split-group]{background:transparent;border:0;border-radius:0}
-[data-wii] .task-split .task-divider[data-wii-split-handle]{background:transparent;border:0}

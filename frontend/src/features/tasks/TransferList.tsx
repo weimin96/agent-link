@@ -72,7 +72,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
   const end=Math.max(0,transfers.length-page*pageSize);
   const rows=transfers.slice(Math.max(0,end-pageSize),end).reverse();
   const completed=transfers.reduce((count,row)=>count+Number(row.status==='completed'),0);
-  return <Card.Root role="region" className="transfer-workspace" data-controls={!!control} aria-label="文件传输进度">
+  return <Card.Root role="region" className="transfer-workspace" padding="none" gap="none" data-controls={!!control} aria-label="文件传输进度">
     <Card.Header className="transfer-head"><h2>{title}</h2>{transfers.length>0&&<span>{transfers.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}</Card.Header>
     {error&&<p role="alert" className="transfer-action-error">{error}</p>}
     {!transfers.length?<EmptyState icon={ArrowLeftRight} title="暂无本机桌面传输记录。"/>:
@@ -87,14 +87,14 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
             <span className="transfer-bytes">{send?'目标端已确认':'本机已接收'} {row.transferredBytes.toLocaleString()}{row.totalBytes===null?'':' / '+row.totalBytes.toLocaleString()} B{row.dataPath&&<> · <span>{row.dataPath==="lan_direct"?"局域网直连":row.dataPath==="p2p_direct"?"P2P 直连":row.dataPath==="turn_relay"?"TURN 中继":row.dataPath==="public_tcp_direct"?"公网 TCP 直连":row.dataPath==="routed_private_tcp_direct"?"跨网段直连":row.dataPath==="mixed"?"直连 / 中继":"中继"}</span></>}</span>
           </div>
           <div className="transfer-measure">
-            {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<Progress label={row.targetPath+' 传输进度'} value={percentage??undefined} tone={row.status==='completed'?'success':'primary'} className="transfer-progress"/>}
+            {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<Progress label={row.targetPath+' 传输进度'} value={percentage??undefined} tone={row.status==='completed'?'success':'primary'} className="transfer-progress" thickness={6} radius={999}/>}
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
             <span className="transfer-rate" role="group" aria-label={row.targetPath+' 传输速度（已确认字节）'}>{formatTransferRate(transferRate(row))}</span>
           </div>
           <AppTooltip content={TRANSFER_STATUS_LABELS[row.status]}><span className="transfer-state" data-state={row.status} role="img" aria-label={TRANSFER_STATUS_LABELS[row.status]} tabIndex={0}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={TRANSFER_STATUS_LABELS[row.status]}/></span>:<Status size={16} aria-hidden="true"/>}</span></AppTooltip>
           {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{
             const Icon=actionIcon[action];const busy=!!pending[row.id];
-            return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="sm" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
+            return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="xs" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
           })}</div>}
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待校验及最终提交确认。</p>}

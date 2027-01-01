@@ -70,7 +70,7 @@ export function TaskWorkspaceSplit({selectedKey,mode,listAnchorKey,onSelect,onBa
   };
   return (
     <section aria-label="任务工作区" className="task-frame" ref={grid}>
-      <SplitPanel.Group key={selectedKey?'two-pane':'single-pane'} orientation="horizontal" narrowBreakpoint={0}
+      <SplitPanel.Group key={selectedKey?'two-pane':'single-pane'} orientation="horizontal" appearance="plain" narrowBreakpoint={701} showNarrowTabs={false} narrowPaneId={detailsOpen?right:left}
         className="task-split" data-detail={detailsOpen} data-selected={!!selectedKey}
         onLayoutCommit={layout=>{
           const share=layout[left];
@@ -79,13 +79,13 @@ export function TaskWorkspaceSplit({selectedKey,mode,listAnchorKey,onSelect,onBa
           setPreferred(next);
           try{localStorage.setItem(WIDTH_KEY,String(next));}catch{/* Optional layout preferences. */}
         }}>
-        <SplitPanel.Pane id={left} label="任务列表" defaultSize={selectedKey?defaultShare:100} minSize={MIN} maxSize={selectedKey?MAX:undefined} className="task-list-pane">
+        <SplitPanel.Pane keepMounted id={left} label="任务列表" defaultSize={selectedKey?defaultShare:100} minSize={MIN} maxSize={selectedKey?MAX:undefined} className="task-list-pane">
           <div ref={list} className="task-list">
             {listContent({open,bind:(key,node)=>{if(node)rowRefs.current.set(key,node);else rowRefs.current.delete(key);}})}
           </div>
         </SplitPanel.Pane>
         {selectedKey?<SplitPanel.Handle before={left} after={right} className="task-divider" aria-label="任务列表宽度"/>:null}
-        {selectedKey?<SplitPanel.Pane id={right} label="任务详情" defaultSize={100-defaultShare} minSize={MIN_DETAIL} className="task-detail-pane">
+        {selectedKey?<SplitPanel.Pane keepMounted id={right} label="任务详情" defaultSize={100-defaultShare} minSize={MIN_DETAIL} className="task-detail-pane">
           {detail(<Button type="button" variant="ghost" size="sm" className="task-back" aria-label="返回任务列表" onClick={()=>{focusIntent.current='list';onBack();}}><ArrowLeft size={16} aria-hidden="true"/>任务列表</Button>)}
         </SplitPanel.Pane>:null}
       </SplitPanel.Group>

@@ -1,3 +1,5 @@
+import {Description} from '@weimin96/wiui';
+import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {useRef,useState} from 'react';
 import {Button} from '../../components/ui';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -35,10 +37,15 @@ export function WorkflowPrecheckPanel({bridge,plan,prepare,budget,disabled,sessi
    <p className="font-medium">{report.state==='review_required'?'结构核对完成，仍须逐步申请目标端审批':report.state==='blocked'?'发现当前计划障碍，未运行':'核对不完整，结果待核实'}</p>
    <p>本次授权有效期至 {report.session_expires_at&&Number.isFinite(Date.parse(report.session_expires_at))?new Date(report.session_expires_at).toLocaleString():'待核实'}。当前授权不代表后续步骤已经获批。</p>
    <ol aria-label="逐项预检查" className="space-y-1">{report.steps.map((step,i)=><li key={step.request_id} className="rounded border p-2"><strong>{i+1}. {step.action_name}</strong><p>{registry[step.registry_state]} · {cap(step.required_capability)}：{step.capability_granted===true?'在本次授权范围内':step.capability_granted===false?'尚缺授权':'待核实'}{step.high_privilege===true?' · 高权限固定动作':''}</p><p>本机观察 {step.wait_seconds} 秒；目标仍需逐次批准。</p></li>)}</ol>
-   <dl className="grid grid-cols-2 gap-1"><div><dt>计划步骤数</dt><dd>{report.budget.steps}</dd></div><div><dt>动作预算</dt><dd>{report.budget.action_limit_fits?'容纳已列步骤':'不足'}</dd></div><div><dt>观察时限合计</dt><dd>{report.budget.declared_wait_seconds} 秒（不是实际运行时间）</dd></div><div><dt>时间预算</dt><dd>{report.budget.elapsed_fit==='unbounded'?'无时间派发限制':'能否容纳所有步骤待核实'}</dd></div></dl>
+   <Description items={[
+    {key:'steps',label:'计划步骤数',value:report.budget.steps},
+    {key:'actions',label:'动作预算',value:report.budget.action_limit_fits?'容纳已列步骤':'不足'},
+    {key:'wait',label:'观察时限合计',value:report.budget.declared_wait_seconds+' 秒（不是实际运行时间）'},
+    {key:'time',label:'时间预算',value:report.budget.elapsed_fit==='unbounded'?'无时间派发限制':'能否容纳所有步骤待核实'}
+   ]}/>
    {report.blockers.length>0&&<ul>{report.blockers.map((b,i)=><li key={i}>{blockers[b.code]??'发现待核实限制'}{b.capability?'：'+cap(b.capability):''}</li>)}</ul>}
    <p>项目未提交修改、恢复条件、实际传输量与最终运行结果均未建立，不能由本次只读检查推断。</p>
-   <details><summary>高级：核对摘要及未核实项</summary><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(report,null,2)}</pre></details>
+   <Disclosure keepMounted={false} label="高级：核对摘要及未核实项"><EvidenceCode value={report}/></Disclosure>
   </section>}
  </section>
 }

@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import type {TaskLinks} from '../tasks/LinkedTask';
 import {WorkflowTemplates} from './WorkflowTemplates';
@@ -80,16 +81,16 @@ export function WorkflowWorkspace({bridge,disabled,observationDisabled=disabled,
     <details><summary>步骤规则</summary>前置：{i===0?'计划获批':'上一任务确认成功'}；观察超时不等于目标进程停止；目标运行时限由对端动作配置决定。</details>
     <Button variant="secondary" disabled={disabled||draftBusy||used} onClick={()=>{setDraftId(null);setDraftSource('manual');setSteps(s=>s.filter(row=>row.request_id!==step.request_id))}}>删除步骤</Button>
   </li>)}</ol>
-  <details className="space-y-2 text-xs"><summary>派发期限与步骤预算（可选）</summary>
+  <Disclosure className="text-xs" label="派发期限与步骤预算（可选）">
    <p>仅限制开始后续步骤。预算到期时，已经派发／受理的任务仍可能继续；会话授权期限、目标进程运行时限和本机观察时限互不相同。</p>
    <label className="block">最多派发步骤（1–8） <Input aria-label="最多派发步骤" className="w-24 border rounded p-1" type="number" min={1} max={8} value={maxActions} onChange={e=>setMaxActions(e.target.value)} disabled={disabled||draftBusy||used} placeholder="不限"/></label>
    <label className="block">停止派发新步骤的经过时间（秒，1–28800） <Input aria-label="派发预算秒数" className="w-28 border rounded p-1" type="number" min={1} max={28800} value={maxElapsed} onChange={e=>setMaxElapsed(e.target.value)} disabled={disabled||draftBusy||used} placeholder="不限"/></label>
    {!validBudget&&<p role="alert">预算必须是有效范围内的整数。</p>}
-  </details>
+  </Disclosure>
   {bridge.remotePrecheckWorkflow&&<Suspense fallback={<p className="text-xs">加载草案预检查…</p>}><WorkflowPrecheckPanel bridge={bridge} plan={currentPlan} prepare={preparePrecheck} budget={budget} disabled={disabled||draftBusy||used||!validDraft} sessionId={sessionId} targetDeviceId={targetDeviceId}/></Suspense>}
   <div className="flex flex-wrap gap-2 text-xs items-center">
    {bridge.remoteAllocateWorkflowJournal?<><span>{journal?'已选择自定义日志位置。':'运行记录自动保存在本机应用私有目录。'}</span>
-    <details className="w-full"><summary>高级：自选日志位置</summary>{pickLog}{journal&&<><span className="break-all">{journal}</span><Button variant="secondary" disabled={draftBusy||used} onClick={()=>setJournal('')}>恢复自动保存</Button></>}</details></>:<>{pickLog}<span className="break-all">{journal||'请选择不存在的本机日志文件'}</span></>}
+    <Disclosure className="w-full" label="高级：自选日志位置">{pickLog}{journal&&<><span className="break-all">{journal}</span><Button variant="secondary" disabled={draftBusy||used} onClick={()=>setJournal('')}>恢复自动保存</Button></>}</Disclosure></>:<>{pickLog}<span className="break-all">{journal||'请选择不存在的本机日志文件'}</span></>}
    <Button disabled={disabled||draftBusy||used||!validBudget||!title.trim()||(!journal&&!bridge.remoteAllocateWorkflowJournal)||!steps.length||steps.some(s=>!Number.isSafeInteger(s.wait_seconds)||s.wait_seconds<1||s.wait_seconds>3600)} onClick={()=>void run()}>提交计划并运行</Button>
   </div>
   {busy&&<p role="status" className="text-xs">等待目标审批或任务结果。停止后续步骤不会自动取消当前任务；取消当前任务与立即停止整个协助是独立操作。</p>}

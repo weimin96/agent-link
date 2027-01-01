@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 import {Checkbox} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
 import {Button,Input,Select} from '../../components/ui';
@@ -60,7 +61,7 @@ export function WorkflowTemplates({bridge,actions,working,disabled,draftTitle,dr
   if(Array.isArray(result)||!('plan_id' in result)||!result.plan_id||result.title!==manifest.draft.title||!Array.isArray(result.steps)||result.steps.length!==selections.length||new Set(result.steps.map(s=>s.request_id)).size!==result.steps.length||result.steps.some((s,i)=>!s.request_id||s.action_name!==selections[i]?.action_name||s.wait_seconds!==selections[i]?.wait_seconds))throw Error('生成的计划与所选参数不符');
   onDraft(result);setNotice('已生成全新未授权草案；请核对步骤，再主动提交。不会自动运行。');
  }
- return <details className="space-y-2 border-t border-[var(--border-default)] pt-2"><summary className="text-sm font-medium">参数化手册模板</summary>
+ return <Disclosure className="border-t border-[var(--border-default)] pt-2" label="参数化手册模板">
   <p className="text-xs">保留动作选择与观察时限，不保存会话授权、任务编号或远程凭据。模板运行前必须重新编译并走完整目标端审批。</p>
   <div className="flex flex-wrap gap-2">
    <Button variant="secondary" disabled={unavailable||!draftTitle.trim()||!draftSteps.length} onClick={prepare}>从当前草案创建模板</Button>
@@ -92,5 +93,5 @@ export function WorkflowTemplates({bridge,actions,working,disabled,draftTitle,dr
    <Button disabled={unavailable||!validTemplate(editor.draft)} onClick={()=>void action(save)}>保存模板版本</Button><Button variant="secondary" disabled={unavailable} onClick={()=>setEditor(null)}>放弃编辑</Button>
   </section>}
   {notice&&<p role="status" className="text-xs break-all">{notice}</p>}
- </details>
+ </Disclosure>
 }

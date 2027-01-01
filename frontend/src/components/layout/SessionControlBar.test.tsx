@@ -8,11 +8,13 @@ it('exposes full grant in a keyboard-dismissible disclosure while stop is always
  const bar=screen.getByRole('region',{name:'当前活跃会话控制'});
  const user=userEvent.setup();const summary=within(bar).getByLabelText('本次授权范围');
  await user.click(summary);
- expect(within(bar).getByText(/只读诊断、完整用户终端/)).toBeVisible();
- expect(within(bar).getByText('本次命令免重复审批')).toBeVisible();
+ const grant=screen.getByRole('dialog',{name:'当前协助信息'});
+ expect(within(grant).getByText(/只读诊断、完整用户终端/)).toBeVisible();
+ expect(within(grant).getByText('本次命令免重复审批')).toBeVisible();
  await user.keyboard('{Escape}');
- expect(summary.closest('details')).not.toHaveAttribute('open');
- expect(within(bar).getByText('本次命令免重复审批')).not.toBeVisible();
+ expect(summary).toHaveAttribute('aria-expanded','false');
+ expect(summary).toHaveFocus();
+ expect(screen.queryByRole('dialog',{name:'当前协助信息'})).toBeNull();
  await user.click(within(bar).getByRole('button',{name:'断开连接'}));
  expect(stop).toHaveBeenCalledOnce();
 });
@@ -21,8 +23,20 @@ it('lets a keyboard user enter and scroll the full grant and return to its trigg
   render(<SessionControlBar label="目标端会话" state="协助中" remaining={60} capabilities={['文件只读']} onStop={()=>{}}/>);
   const user=userEvent.setup();
   const trigger=screen.getByLabelText('本次授权范围');
-  await user.click(trigger); expect(trigger.closest('details')).toHaveAttribute('open'); await user.tab();
-  expect(screen.getByRole('region',{name:'当前协助信息'})).toHaveFocus();
+  await user.click(trigger); expect(trigger).toHaveAttribute('aria-expanded','true'); await user.tab();
+  expect(screen.getByRole('dialog',{name:'当前协助信息'})).toHaveFocus();
   await user.keyboard('{Escape}');
-  expect(trigger).toHaveFocus(); expect(trigger.closest('details')).not.toHaveAttribute('open');
+  expect(trigger).toHaveFocus(); expect(trigger).toHaveAttribute('aria-expanded','false');
+});
+
+it('keeps stop independent of the open grant and does not refocus after an outside action',async()=>{
+ const user=userEvent.setup(),stop=vi.fn(),pause=vi.fn();
+ render(<SessionControlBar label="会话控制" state="协助中" untilDisconnect capabilities={['文件只读']} onStop={stop} actions={<button type="button" onClick={pause}>暂停</button>}/>);
+ const trigger=screen.getByLabelText('本次授权范围');
+ await user.click(trigger);
+ expect(screen.getByRole('dialog',{name:'当前协助信息'})).toBeVisible();
+ await user.click(screen.getByRole('button',{name:'断开连接'}));
+ expect(stop).toHaveBeenCalledExactlyOnceWith();
+ expect(pause).not.toHaveBeenCalled();
+ expect(trigger).toHaveAttribute('aria-expanded','false');
 });

@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 import {useEffect,useRef,useState} from 'react';
 import {Button,Input} from '../../components/ui';
 import {ManagedBrowserPanel} from './ManagedBrowserPanel';
@@ -73,8 +74,7 @@ export function BrowserToolsWorkspace({bridge,disabled,acquire,readDisabled=fals
   return <section aria-label="远程浏览器工具" className="space-y-3 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4">
     <h2 className="font-semibold">浏览器协助</h2>
     {bridge.remoteBrowserOperate&&<ManagedBrowserPanel bridge={bridge} disabled={disabled||operateDisabled} closeDisabled={disabled||closeDisabled} pending={pending} run={run} onStart={clearResult} invalidate={managedEpoch}/>}
-    <details open={!bridge.remoteBrowserOperate} className="space-y-2">
-    <summary className="text-sm font-medium">无需插件的匿名网页静态读取</summary>
+    <Disclosure defaultOpen={!bridge.remoteBrowserOperate} label="无需插件的匿名网页静态读取">
     <p className="text-sm text-[var(--text-secondary)]">可直接读取目标端已选定或本次协助中已审阅的网页，无需手动输入地址。也可申请访问 HTTPS 或目标端 127.0.0.1 开发页面、跟随同源链接和提交普通公开 GET 搜索。每次请求需目标端确认；不接管现有登录会话或密码框。</p>
     <Button disabled={disabled||readDisabled||pending||!bridge.remoteBrowserRead} onClick={()=>read({action:{kind:'current'}})}>申请读取当前网页</Button>
     <form className="form-panel form-stack" onSubmit={event=>{event.preventDefault();read({url,action:{kind:'inspect'}});}}>
@@ -100,11 +100,11 @@ export function BrowserToolsWorkspace({bridge,disabled,acquire,readDisabled=fals
         <Button variant="ghost" type="button" disabled={pending} onClick={()=>setSearch(null)}>取消</Button>
       </form>}
     </section>}
-    </details>
-    <details><summary className="text-sm text-[var(--text-secondary)]">受管浏览器自检</summary>
+    </Disclosure>
+    <Disclosure label="受管浏览器自检">
       <Button variant="secondary" disabled={disabled||readDisabled||pending||!bridge.remoteBrowserCheckTools} onClick={check}>申请工具自检</Button>
       {receipt&&<p role="status" className="text-sm">合成页面控件、填写、点击结果及资源关闭均已由目标端核实。</p>}
-    </details>
+    </Disclosure>
     {notice&&<p role="status" className="text-sm break-words">{notice}</p>}
   </section>;
 }

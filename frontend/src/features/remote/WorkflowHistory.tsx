@@ -1,3 +1,4 @@
+import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import type {TaskLinks} from '../tasks/LinkedTask';
 import {useRef,useState} from 'react';
 import {Button} from '../../components/ui';
@@ -20,7 +21,7 @@ export function WorkflowHistory({bridge,disabled,onDraft,taskLinks,sessionId}:{s
   if(expected&&data.plan_id!==expected)throw Error('所选日志已变化，计划身份不匹配');
   setRecord({path,data,readId:id});
  }
- return <details className="border-t border-[var(--border-default)] pt-2 text-sm"><summary>历史记录与跨会话交接</summary>
+ return <Disclosure className="border-t border-[var(--border-default)] pt-2 text-sm" label="历史记录与跨会话交接">
   <p className="py-2 text-xs">查看过去的记录不会执行步骤；跨会话接力需要目标端重新授权。</p>
   <div className="flex flex-wrap gap-2">
   {bridge.remoteListWorkflowJournals&&<Button variant="secondary" disabled={working} onClick={()=>void query(async()=>{setRows(null);setRows(await bridge.remoteListWorkflowJournals!())})}>加载本机手册历史</Button>}
@@ -32,7 +33,7 @@ export function WorkflowHistory({bridge,disabled,onDraft,taskLinks,sessionId}:{s
    <p>{verifiedSummary(record.data)} · {record.data.verification_state==='verified'?'记录结构已核对':record.data.verification_state==='invalid'?'记录冲突':'记录不完整'}</p>
    <p className="text-xs text-[var(--text-secondary)]">本机历史，不等于目标端本次确认或新的授权。</p>
    {record.data.steps?.length?<ol className="space-y-1 text-xs">{record.data.steps.map((row,i)=><li key={row.step.request_id}>{i+1}. {row.step.action_name} · {evidenceLabel(row,record.data)}</li>)}</ol>:<p className="text-xs">缺少逐项可信证据，是否执行未知。</p>}
-   <details className="text-xs"><summary>高级：已读取的历史记录</summary><pre className="max-h-48 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(record.data,null,2)}</pre></details></section>}
+   <Disclosure className="text-xs" keepMounted={false} label="高级：已读取的历史记录"><EvidenceCode value={record.data}/></Disclosure></section>}
   <WorkflowHandoffPanel sessionId={sessionId} taskLinks={taskLinks} key={record?record.path+':'+record.readId:'manual:'+readId.current} initialJournal={record?.path} bridge={bridge} disabled={disabled||working} onDraft={onDraft}/>
- </details>;
+ </Disclosure>;
 }

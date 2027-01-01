@@ -147,20 +147,20 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&shown.has(row.id)&&<div className="network-credential">用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button size="sm" variant="secondary" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
   </div>;
   return <section aria-label="网络转发" className="network-workbench"><h2 className="sr-only">网络转发</h2>
-    <Card.Root className="network-metrics" aria-label="转发概况">
+    <Card.Root className="network-metrics" padding="none" gap="none" aria-label="转发概况">
       <div><span>运行中的转发</span><strong className="network-active-count">{confirmed?activeRows.length+' / '+rows.length:'—'}</strong></div>
       <div><span>活跃连接</span><strong className="network-connection-count">{confirmed?connections:'—'}</strong></div>
       <div><span>转发通道</span><strong>{paths.length?paths.join(' / '):confirmed?'未开启转发':'待核实'}</strong></div>
     </Card.Root>
-    <Card.Root className="network-form-panel" aria-label="新增转发规则">
+    <Card.Root className="network-form-panel" padding="sm" gap="none" aria-label="新增转发规则">
       <fieldset className="network-form" disabled={startDisabled}>
         <label className="form-field">本机监听端口<Input type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
         <div className="form-field network-target-field" ref={targetField}>
           <label htmlFor={grouped?undefined:fieldId}>对端目标地址</label>
-          {grouped?<Button className="network-group-value" variant="outline" aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
+          {grouped?<Button className="network-group-value" variant="outline" align="start" fullWidth aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
             <Input id={fieldId} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
               onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
-              suffix={mode!=='tcp'?<IconButton type="button" className="network-group-trigger" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
+              suffix={mode!=='tcp'?<IconButton type="button" size="xs" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
         </div>
         <div className="form-field network-mode-field">
           <div className="network-mode-label"><label htmlFor={modeId}>模式</label><NetworkModeHelp/></div>
@@ -187,14 +187,14 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         <Dialog.Footer><Dialog.Close><Button variant="secondary">取消</Button></Dialog.Close><Button variant="primary" disabled={!groupTargets||startDisabled} onClick={applyGroup}>确认服务列表</Button></Dialog.Footer>
       </Dialog.Content>
     </Dialog.Root>}
-    {presets.length>0&&<Card.Root role="region" aria-label="此设备的服务组" className="network-preset-panel"><Card.Header className="network-panel-heading"><h3>常用服务组</h3></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
+    {presets.length>0&&<Card.Root role="region" aria-label="此设备的服务组" className="network-preset-panel" padding="none" gap="none"><Card.Header className="network-panel-heading"><h3>常用服务组</h3></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
       <Button size="sm" variant="secondary" disabled={startDisabled||rows.some(r=>r.state==='active'&&(p.local_port?r.local_port===p.local_port:r.mode===p.mode&&sameTargets(r.targets,p.targets)))} onClick={()=>start(p)}>{requestOnly?'申请服务组':p.mode==='browser_socks5'?'开启免密代理':'开启服务组'}</Button>
       <Button size="sm" variant="ghost" disabled={startDisabled} onClick={()=>edit(p)}>编辑服务组</Button>
       <Button size="sm" variant="ghost" onClick={()=>{if(persist(presets.filter((_,n)=>n!==i))&&editing===p)setEditing(null);}}>移除预设</Button></li>)}</ul></Card.Root>}
     {session.credentialsFull&&<p role="status">已保留 8 条凭据。请先查看凭据或停止不再使用的转发。</p>}
     <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="error"/>
     {pending&&<p role="status">待确认…</p>}<OperationNotice source={'network-operation:'+(session.key??'none')} message={error} tone="error"/>
-    <Card.Root role="region" aria-label="端口转发规则列表" className="network-rules-panel">
+    <Card.Root role="region" aria-label="端口转发规则列表" className="network-rules-panel" padding="none" gap="none">
       <Card.Header className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} feedback="rotate" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button></div></Card.Header>
       {listError&&<p role="status" className="network-list-error">{listError}</p>}
       <DataTable resizable={false} rows={rows} getRowKey={row=>row.id} pagination={false} selectable={false} ariaLabel="转发规则" emptyText={confirmed?'暂无转发':'等待转发状态'} columns={[
@@ -202,7 +202,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         {id:'mode',header:'转发模式',minWidth:116,cell:row=><div className="network-rule-mode"><span>{modeLabel(row.mode)}</span><small>{pathLabel(row.path)}</small></div>},
         {id:'traffic',header:'连接 / 流量',minWidth:130,cell:row=><div className="network-rule-traffic"><span>{row.active_connections} 个连接</span><small>发送 {formatBytes(row.bytes_sent)} · 接收 {formatBytes(row.bytes_received)}</small></div>},
         {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><Badge variant="plain" dot={row.state!=='pending'} indicator={confirmed&&row.state==='pending'?<Spinner size="sm" label="待审批"/>:undefined} pulse={confirmed&&row.state==='active'&&row.active_connections>0} tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'}>{confirmed?stateLabel(row.state):'状态待核实'}</Badge>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
-        {id:'actions',header:'操作',minWidth:176,width:176,cell:actions},
+        {id:'actions',header:'操作',align:'center',minWidth:176,width:176,cell:actions},
       ]}/>
     </Card.Root>
   </section>;

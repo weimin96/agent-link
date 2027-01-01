@@ -1,3 +1,4 @@
+import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Progress} from '@weimin96/wiui';
 import {evidenceLabel,evidenceState,matchingStep,reliableBoundary} from './workflowEvidence';
 import {useState,useRef} from 'react';
@@ -100,12 +101,12 @@ export function WorkflowObservation({binding,view,busy,retry,bridge,disabled,tas
     {Number.isFinite(elapsed)&&elapsed>=0&&<span className="text-xs tabular-nums">{elapsed.toFixed(1)} 秒</span>}</div>
     <p className="text-xs">{evidenceLabel(row,snapshot)}{issue?'（上次记录）':''}</p>
     <details className="text-xs"><summary>时限及执行信息</summary>目标运行时限：{review?.runtime_timeout_seconds??'未取得目标端定义'}{review?' 秒':''}；本机观察时限：{step.wait_seconds} 秒。{event&&<p>日志事件：{events[event.state]??event.state}</p>}</details>
-    {receipt&&<details className="text-xs"><summary>本步执行凭证{receipt.exit_code!=null?' · 退出码 '+receipt.exit_code:''}</summary><TaskEvidence evidence={receipt.evidence}/></details>}
+    {receipt&&<Disclosure className="text-xs" label={<>本步执行凭证{receipt.exit_code!=null?' · 退出码 '+receipt.exit_code:''}</>}><TaskEvidence evidence={receipt.evidence}/></Disclosure>}
     {reference&&<LinkedTask links={taskLinks} reference={reference} disabled={disabled}/>}
     </div>
    </li>;
   })}</ol>
   <WorkflowControls binding={binding} view={view} bridge={bridge} retry={retry} disabled={disabled}/>
-  {snapshot&&<details className="text-xs"><summary>高级：日志记录与回执</summary><pre className="whitespace-pre-wrap break-all max-h-64 overflow-auto">{JSON.stringify(snapshot,null,2)}</pre></details>}
+  {snapshot&&<Disclosure className="text-xs" keepMounted={false} label="高级：日志记录与回执"><EvidenceCode value={snapshot}/></Disclosure>}
  </section>;
 }

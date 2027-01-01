@@ -1,3 +1,6 @@
+import {Description,List} from '@weimin96/wiui';
+import {DeviceAvatar} from '../../components/DeviceAvatar';
+import {Disclosure} from '../../components/Disclosure';
 import {useDeadlineClock} from '../desktop/displayClock';
 import {eligibleDiagnosticSessions,MultiDeviceCompare} from './MultiDeviceCompare';
 import {mapSharedSession,operational,operationAllowed,type SessionOperation} from '../../lib/sessionReadiness';
@@ -84,6 +87,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     route:session.direct_file_kind&&session.direct_file_lane_available!==false?fileLaneLabel(session.direct_file_kind)+' 文件通道':undefined,
     routeDetail:session.direct_file_negotiation?'初始择路 '+session.direct_file_negotiation.elapsed_ms+' ms':undefined,
     platform:deviceFacts?[deviceFacts.os,deviceFacts.arch].filter(Boolean).join(' · '):undefined,
+    platformId:deviceFacts?.os,
     fingerprint:session.target_fingerprint,
   };
   const available=operational(remoteSession,transportAvailable);
@@ -242,10 +246,10 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
       {session.granted_capabilities.includes('predefined_action')&&session.granted_capabilities.includes('diagnostics')&&<Button variant="secondary" disabled={!available} onClick={()=>setSection('automation')}>恢复自动化操作手册</Button>}
     </section>}
     {section==='history'&&api.devices&&api.bindDevice&&<BindCurrentDevice api={api} sessionId={session.session_id} deviceId={session.target_device_id} disabled={!available}/>}
-    {(section==='history'||!api.workspace)&&<details className="shared-channel-details"><summary>授权及传输通道详情</summary><p>{session.granted_capabilities.map(cap=>CAPABILITY_LABELS[cap]).join('、')} · {session.transport_mode==='wss'?'WSS':'HTTPS 轮询'}{session.rpc_queue?.waiting?(' · '+session.rpc_queue.waiting+' 项排队'):''}{session.rpc_queue?.bulk_active?' · 文件传输中，取消优先':''}{session.rpc_queue?.control_waiting?(' · '+session.rpc_queue.control_waiting+' 项控制请求等待'):''}</p>{session.direct_file_negotiation&&<p>文件通道：{fileLaneLabel(session.direct_file_lane_available===false?null:session.direct_file_kind)} · 初始择路 {session.direct_file_negotiation.stages.map(fileLaneLabel).join(' → ')} · {session.direct_file_negotiation.elapsed_ms} ms{session.direct_file_negotiation.budget_exhausted?' · 候选尝试预算已用完':''}{session.direct_file_negotiation.initial_path&&session.direct_file_lane_available===false?' · 直连已失效，未确认的传输须核实':''}</p>}</details>}
+    {(section==='history'||!api.workspace)&&<Disclosure className="shared-channel-details" label="授权及传输通道详情"><p>{session.granted_capabilities.map(cap=>CAPABILITY_LABELS[cap]).join('、')} · {session.transport_mode==='wss'?'WSS':'HTTPS 轮询'}{session.rpc_queue?.waiting?(' · '+session.rpc_queue.waiting+' 项排队'):''}{session.rpc_queue?.bulk_active?' · 文件传输中，取消优先':''}{session.rpc_queue?.control_waiting?(' · '+session.rpc_queue.control_waiting+' 项控制请求等待'):''}</p>{session.direct_file_negotiation&&<p>文件通道：{fileLaneLabel(session.direct_file_lane_available===false?null:session.direct_file_kind)} · 初始择路 {session.direct_file_negotiation.stages.map(fileLaneLabel).join(' → ')} · {session.direct_file_negotiation.elapsed_ms} ms{session.direct_file_negotiation.budget_exhausted?' · 候选尝试预算已用完':''}{session.direct_file_negotiation.initial_path&&session.direct_file_lane_available===false?' · 直连已失效，未确认的传输须核实':''}</p>}</Disclosure>}
     <div hidden={section!=='tasks'} className="shared-tasks"><TaskWorkbenchHeader peer={remoteSession.peerAlias} onReturn={api.workspace?()=>setSection('overview'):undefined} controls={<>{controls}{api.workspace&&<WorkspaceToolsMenu capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices}/>}</>}/><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
       <Button variant="secondary" disabled={loading||cancelPending||!allowed('task.actions')} onClick={()=>void loadActions()}>读取可用动作</Button>
-      {actions.length>0&&<><Select aria-label="CLI 会话可用动作" className="min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-2 text-sm" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</Select><Button disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
+      {actions.length>0&&<><Select aria-label="CLI 会话可用动作" className="min-w-0" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</Select><Button disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
       <Button variant="secondary" aria-label="刷新任务" tooltip="刷新任务" feedback="rotate" loading={loading} disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" data-wii-feedback-icon="" /></Button>
       {actionsLoaded&&actions.length===0&&<span role="status">对方未提供可用动作。</span>}
     </div>
@@ -269,14 +273,11 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
       list={({open,bind})=><div className="shared-receipts">
         <header><ListChecks aria-hidden="true" size={17}/><h4>本次任务回执</h4>{receiptLoaded&&<span>{receipts.tasks.length}</span>}</header>
         {!receiptLoaded?<p role="status">等待回执…</p>:receipts.tasks.length===0?<p>该会话暂无已确认任务回执。</p>:(
-          <ul>{receipts.tasks.map(t=><li key={t.task_id} data-selected={selectedTask===t.task_id}>
-            <button type="button" aria-label={t.action_name} aria-pressed={selectedTask===t.task_id}
-              ref={el=>bind(t.task_id,el)} disabled={loading||cancelPending||!available} onClick={()=>open(t.task_id)}>
-              <span>{t.action_name}</span>
-              <small>{statusLabel(t.state)}{t.history_read_only?' · 历史只读':''}</small>
-            </button>
-          </li>)}</ul>)}
-    {api.history&&<details className="shared-history-picker"><summary>选择同一设备的历史任务</summary>{history.receipts.filter(row=>row.device_id===session.target_device_id&&row.session_id!==session.session_id&&row.payload.kind==='task').slice(0,20).map(row=>row.payload.kind==='task'&&<div className="flex flex-wrap gap-2 items-center justify-between" key={row.seq}><span>{historyTitle(row)} · {historyStatus(row)}</span><Button variant="secondary" disabled={loading||cancelPending||!allowed('task.history')} onClick={()=>void perform(async()=>{if(!allowed('task.history'))return;if(row.payload.kind!=='task')return;const id=await workspaceBridge.remoteRequestTaskHistory(row.payload.task_id);setSelectedTask(id);setObservation(null);await refresh();})}>申请只读授权</Button></div>)}</details>}
+          <List.Root density="compact" dividers aria-label="本次任务回执">{receipts.tasks.map(t=><List.Item key={t.task_id} selected={selectedTask===t.task_id} aria-label={t.action_name}
+              ref={(el:HTMLButtonElement|null)=>bind(t.task_id,el)} disabled={loading||cancelPending||!available} onClick={()=>open(t.task_id)}>
+              <List.Content><List.Title>{t.action_name}</List.Title><List.Meta>{statusLabel(t.state)}{t.history_read_only?' · 历史只读':''}</List.Meta></List.Content>
+          </List.Item>)}</List.Root>)}
+    {api.history&&<Disclosure className="shared-history-picker" label="选择同一设备的历史任务">{history.receipts.filter(row=>row.device_id===session.target_device_id&&row.session_id!==session.session_id&&row.payload.kind==='task').slice(0,20).map(row=>row.payload.kind==='task'&&<div className="flex flex-wrap gap-2 items-center justify-between" key={row.seq}><span>{historyTitle(row)} · {historyStatus(row)}</span><Button variant="secondary" disabled={loading||cancelPending||!allowed('task.history')} onClick={()=>void perform(async()=>{if(!allowed('task.history'))return;if(row.payload.kind!=='task')return;const id=await workspaceBridge.remoteRequestTaskHistory(row.payload.task_id);setSelectedTask(id);setObservation(null);await refresh();})}>申请只读授权</Button></div>)}</Disclosure>}
     {receipts.omitted>0&&<p className="text-xs text-[var(--text-secondary)]">{receipts.omitted} 条旧回执已裁剪，不影响目标任务。</p>}
       </div>}
       detail={back=>selectedTask?<div className="task-detail shared-task-detail">
@@ -302,14 +303,14 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
         readNext={api.observePage?async after=>checkedObservation(await api.observePage!(session.session_id,selectedTask,after,4096),selectedTask).logs:undefined}
           jumpLatest={()=>void observe(selectedTask)}/></>:<p role="status">{loading?'正在读取目标端日志…':'尚未取得日志，可重新获取。'}</p>}
           evidence={<TaskEvidence evidence={observation?.status.evidence}/>}
-          info={<dl className="shared-receipt-facts">
-            <div><dt>任务编号</dt><dd>{selectedTask}</dd></div>
-            <div><dt>请求编号</dt><dd>{selected?.request_id??'待核实'}</dd></div>
-            <div><dt>目标设备</dt><dd>{session.target_device_id}</dd></div>
-            <div><dt>会话编号</dt><dd>{session.session_id}</dd></div>
-            {selected?.original_session_id&&<div><dt>原会话编号</dt><dd>{selected.original_session_id}</dd></div>}
-            <div><dt>最近观察</dt><dd>{selected&&selected.last_observed_ms>0?new Date(selected.last_observed_ms).toLocaleString():'尚未确认'}</dd></div>
-          </dl>}
+          info={<Description className="shared-receipt-facts" items={[
+            {key:'task',label:'任务编号',value:selectedTask},
+            {key:'request',label:'请求编号',value:selected?.request_id??'待核实'},
+            {key:'device',label:'目标设备',value:session.target_device_id},
+            {key:'session',label:'会话编号',value:session.session_id},
+            ...(selected?.original_session_id?[{key:'original',label:'原会话编号',value:selected.original_session_id}]:[]),
+            {key:'observed',label:'最近观察',value:selected&&selected.last_observed_ms>0?new Date(selected.last_observed_ms).toLocaleString():'尚未确认'}
+          ]}/>}
         />
       </div>:null}
     />
@@ -425,7 +426,14 @@ export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,
     {!available&&<p className="text-xs text-[var(--text-secondary)] break-all">{error?'无法确认协助状态：'+error:'正在读取协助状态…'}</p>}
     {!remoteAllowed&&<p role="status" className="text-sm">离线策略：禁止桌面端远程操作，仍可停止共享会话。</p>}
     {available&&sessions.length===0&&<p className="text-sm text-[var(--text-secondary)]">暂无活跃协助。</p>}
-    {sessions.length>0&&(!current||sessions.length>1)&&<ul className="divide-y divide-[var(--border-default)]">{sessions.map(row=><li key={row.session_id} className="flex items-center justify-between gap-2 py-2 text-sm"><button type="button" className="text-left min-w-0" disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}><span className="block font-semibold">{deviceLabels[row.target_device_id]??row.target_alias??("远程设备 · "+row.target_fingerprint.slice(0,12))}</span><span className="block text-xs text-[var(--text-secondary)]">{row.granted_capabilities.length} 项授权 · {row.transport_mode==='wss'?'WSS':'轮询'}</span></button><Button variant="secondary" disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}>{selected===row.session_id?'已选中':'查看会话'}</Button></li>)}</ul>}
+    {sessions.length>0&&(!current||sessions.length>1)&&<List.Root density="compact" dividers aria-label="可用协助会话">{sessions.map(row=>{
+      const name=deviceLabels[row.target_device_id]??row.target_alias??("远程设备 · "+row.target_fingerprint.slice(0,12));
+      const active=selected===row.session_id;
+      return <List.Item key={row.session_id} selected={active} aria-label={'查看会话 '+name} disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}>
+        <List.Leading><DeviceAvatar platform={deviceFacts[row.target_device_id]?.os} sizePx={34}/></List.Leading><List.Content><List.Title>{name}</List.Title><List.Meta>{row.granted_capabilities.length} 项授权 · {row.transport_mode==='wss'?'WSS':'轮询'}</List.Meta></List.Content>
+        {active&&<List.Trailing>已选中</List.Trailing>}
+      </List.Item>
+    })}</List.Root>}
     {current&&<SessionDetail key={current.session_id} overviewExtra={canCompare?<MultiDeviceCompare api={api} sessions={diagnosticSessions} referenceSessionId={current.session_id} deviceLabels={deviceLabels}/>:undefined} api={api} session={current} nowMs={nowMs} controls={controls} deviceFacts={deviceFacts[current.target_device_id]} localBrowser={localBrowser} audit={audit} pickLocalPath={pickLocalPath} available={available&&!stopPending&&!stopFences.includes(current.session_id)&&remoteAllowed}/>}
   </section>
 }

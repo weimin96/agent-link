@@ -1,4 +1,4 @@
-import {AppTooltip} from '../AppTooltip';
+import {Popover} from '@weimin96/wiui';
 import {useDisplayClock} from '../../features/desktop/displayClock';
 import {remainingSeconds} from '../../lib/sessionClock';
 import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
@@ -19,53 +19,24 @@ export function SessionControlBar({label,state,peer,remaining,expiresAt,untilDis
   const now=useDisplayClock(!!expiresAt&&!untilDisconnect);
   const duration=untilDisconnect?'直到断开':remainingLabel(remaining??remainingSeconds(expiresAt,now));
   const [open,setOpen]=useState(false);
-  const grant=useRef<HTMLDetailsElement>(null);
   const bar=useRef<HTMLElement>(null);
-  const panel=useRef<HTMLDivElement>(null);
+  const toolbar=useRef<HTMLElement|null>(null);
   const titleId=useId();
   useLayoutEffect(()=>{
-    const trigger=grant.current?.querySelector('summary'), anchor=bar.current, popup=panel.current;
-    if(!open||!trigger||!anchor||!popup)return;
-    // Measure the bar (including warnings/actions), not the icon's assumed offset.
-    // Keep the panel on-screen even when the role, zoom or stop state changes.
-    const viewport=window.visualViewport;
-    const place=()=>{
-      const gutter=8;
-      const x=viewport?.offsetLeft??0,y=viewport?.offsetTop??0;
-      const right=x+(viewport?.width??window.innerWidth),bottom=y+(viewport?.height??window.innerHeight);
-      const width=Math.min(360,Math.max(0,right-x-2*gutter));
-      const bounds=(anchor.closest('.desk-toolbar')??anchor).getBoundingClientRect();
-      const left=Math.max(x+gutter,Math.min(trigger.getBoundingClientRect().right-width,right-gutter-width));
-      const below=Math.max(0,bottom-bounds.bottom-gutter),above=Math.max(0,bounds.top-y-gutter);
-      popup.style.width=width+'px';
-      const flip=below<Math.min(popup.scrollHeight,above);
-      Object.assign(popup.style,{
-        left:left+'px',right:'auto',width:width+'px',maxHeight:(flip?above:below)+'px',
-        top:flip?'auto':bounds.bottom+'px',bottom:flip?(window.innerHeight-bounds.top)+'px':'auto',
-      });
-    };
-    place();
-    const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(place);
-    observer?.observe(anchor); observer?.observe(trigger);
-    window.addEventListener('resize',place);
-    viewport?.addEventListener('resize',place); viewport?.addEventListener('scroll',place);
-    const outside=(e:PointerEvent)=>{if(e.target instanceof Node&&grant.current&&!grant.current.contains(e.target))setOpen(false);};
-    document.addEventListener('pointerdown',outside);
-    return ()=>{
-      observer?.disconnect();window.removeEventListener('resize',place);
-      viewport?.removeEventListener('resize',place);viewport?.removeEventListener('scroll',place);
-      document.removeEventListener('pointerdown',outside);
-    };
-  },[open]);
+    // The trigger determines horizontal alignment; the enclosing toolbar
+    // determines the vertical edge, including wrapped session actions.
+    toolbar.current=bar.current?.closest<HTMLElement>('.desk-toolbar')??bar.current;
+  },[]);
   const hasWarning=caution||!!warning;
   return <section ref={bar} data-grant-open={open} aria-label={label} className="session-control" data-caution={hasWarning}>
-    {onStop&&<Button variant="danger" size="sm" className="session-stop" aria-label={stopLabel} tooltip={stopLabel} disabled={stopPending} onClick={onStop}><Power size={16} aria-hidden="true"/><span>{stopLabel}</span></Button>}
-    <details ref={grant} open={open} className="session-grant" onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);e.currentTarget.querySelector('summary')?.focus();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
-      <AppTooltip disabled={open} content={[state,peer,warning].filter(Boolean).join(' · ')}><summary aria-label="本次授权范围" onClick={e=>{e.preventDefault();setOpen(value=>!value);}}>
+    {onStop&&<Button variant="danger" size="sm" className="session-stop" aria-label={stopLabel} tooltip={stopLabel} disabled={stopPending} onClick={()=>{setOpen(false);onStop()}}><Power size={16} aria-hidden="true"/><span>{stopLabel}</span></Button>}
+    <Popover.Root open={open} onOpenChange={setOpen}>
+      <Popover.Trigger><Button variant="ghost" size="sm" className="session-grant" aria-label="本次授权范围">
         {hasWarning?<AlertCircle size={16} aria-hidden="true"/>:<ShieldCheck size={16} aria-hidden="true"/>}
         {caution&&<span className="session-caution-label" role="status">{state}</span>}
-      </summary></AppTooltip>
-      <div ref={panel} className="session-popover" tabIndex={0} role="region" aria-labelledby={titleId}>
+      </Button></Popover.Trigger>
+      <Popover.Content side="bottom" align="end" sideOffset={8} collisionPadding={8}
+        verticalAnchorRef={toolbar} closeOnFocusOutside className="session-popover" tabIndex={0} aria-labelledby={titleId}>
         <strong id={titleId}>当前协助信息</strong>
         <p>{caution?'状态：'+state:state}</p>{peer&&<p className="break-all">对端：{peer}</p>}
         <p>会话时长：<span className="session-time font-mono" aria-label={'授权剩余 '+duration}>{duration}</span></p>
@@ -73,7 +44,7 @@ export function SessionControlBar({label,state,peer,remaining,expiresAt,untilDis
         {warning&&<p className="session-warning" role="status">{warning}</p>}
         {details}
         {actions&&<div className="session-actions">{actions}</div>}
-      </div>
-    </details>
+      </Popover.Content>
+    </Popover.Root>
   </section>;
 }

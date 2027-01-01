@@ -1,3 +1,4 @@
+import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Table} from '@weimin96/wiui';
 import {summary,comparison,matchesValidation} from './environmentEvidence';
 import {lazy,Suspense,useRef,useState} from 'react';
@@ -104,7 +105,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
   setReport(r)
  }
  const repairSelection:RepairSelection|null=report&&selection&&chosen&&proof&&criterion&&report.current_change.change_id===chosen.change_id&&report.current_change.review_sha256===chosen.review_sha256&&report.staged_validation.task_id===proof.task_id?{validation:selection,change:{change_id:chosen.change_id,review_sha256:chosen.review_sha256},change_validation_task_id:proof.task_id,criterion}:null;
- return <><details className="space-y-2 border-t border-[var(--border-default)] pt-2"><summary className="text-sm font-medium">项目环境历史基线与修复验证</summary>
+ return <><Disclosure className="border-t border-[var(--border-default)] pt-2" label="项目环境历史基线与修复验证">
   <p className="text-xs">使用上方明确勾选的目标采集范围。留存必须由目标端再次批准；本机最近64个脱敏快照，仅用于比较，不保存项目路径、原始文件或凭据。未获批准不会自动退回普通查询。</p>
   <div className="flex flex-wrap gap-2"><Button disabled={unavailable||!requestValid} onClick={()=>void action(capture)}>申请采集并留存历史基线</Button><Button variant="secondary" disabled={unavailable} onClick={()=>void action(list)}>加载目标设备基线</Button></div>
   {rows&&<>
@@ -114,7 +115,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
     <div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={unavailable||!before} onClick={()=>void action(()=>read(before))}>查看旧基线</Button><Button variant="secondary" disabled={unavailable||!after} onClick={()=>void action(()=>read(after))}>查看新基线</Button><Button disabled={unavailable||!validPair} onClick={()=>void action(compare)}>对比所选历史基线</Button></div>
    </div>}
   </>}
-  {detail&&<details className="text-xs"><summary>历史脱敏快照 · {date(detail.summary.collected_at)}</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(detail.target,null,2)}</pre></details>}
+  {detail&&<Disclosure className="text-xs" keepMounted={false} label={<>历史脱敏快照 · {date(detail.summary.collected_at)}</>}><EvidenceCode value={detail.target}/></Disclosure>}
   {observations&&<section aria-label="历史基线差异" className="space-y-2 rounded border p-2">
    <h4 className="font-medium text-sm">实际观察差异</h4>
    <p className="text-xs">{date(observations.before.collected_at)} → {date(observations.after.collected_at)}</p>
@@ -153,10 +154,10 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
    <TaskEvidence evidence={report.staged_validation_task.evidence}/>
    <LinkedTask links={taskLinks} reference={{taskId:report.staged_validation_task.task_id,requestId:report.staged_validation_task.evidence?.request_id}} disabled={unavailable}/>
    <p>独立检查：{report.independent_check.conclusion==='checked_action_succeeded_cause_not_established'?'成功':'失败'}。故障原因尚未建立；业务是否完全恢复与是否可安全回滚仍需单独核实。</p>
-   <details><summary>高级：完整修复证据</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(report,null,2)}</pre></details>
+   <Disclosure keepMounted={false} label="高级：完整修复证据"><EvidenceCode value={report}/></Disclosure>
   </section>}
   {notice&&<p role="status" className="text-xs break-all">{notice}</p>}
- </details>
+ </Disclosure>
  <Suspense fallback={<p className="text-xs">加载工程检查工具…</p>}><EngineeringProduct onOpenTasks={onOpenTasks} bridge={bridge} baselines={rows??[]} sessionId={sessionId} deviceId={deviceId} disabled={unavailable} taskLinks={taskLinks} changes={changes} repair={repairSelection} display={display} labelItem={labelItem} onReviewCandidate={onReviewCandidate}/></Suspense>
  </>
 }

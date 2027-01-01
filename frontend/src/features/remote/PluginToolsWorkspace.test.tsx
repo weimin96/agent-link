@@ -197,6 +197,7 @@ it('operates only reviewed managed-browser control IDs and requires a fresh insp
   await u.click(panel.getByRole('button',{name:'申请打开并识别网页'}));
   expect(remoteBrowserOperate).toHaveBeenLastCalledWith(expect.any(String),{kind:'inspect'});
   expect(await panel.findByText('<script>untrusted</script>')).toBeVisible();
+  await u.click(screen.getByRole('button',{name:'无需插件的匿名网页静态读取'}));
   expect(screen.getByRole('button',{name:'申请读取当前网页'})).toBeDisabled();
   await u.click(panel.getByRole('button',{name:'申请点击'}));
   await waitFor(()=>expect(remoteBrowserOperate).toHaveBeenLastCalledWith(expect.any(String),{kind:'click',control_id:clickId}));
@@ -363,7 +364,8 @@ it('allows a verified browser close after target pauses new browser actions',asy
  await screen.findByRole('button',{name:'关闭受管浏览器'});
  v.rerender(<RemoteWorkspace {...props} session={{...session,readiness:{state:'active',target_admission:'paused',operations:{'browser.operate':'paused','browser.read':'paused','browser.close':'target_check'}}}}/>);
  expect(screen.getByRole('button',{name:'申请重新识别网页'})).toBeDisabled();
- expect(screen.getByRole('button',{name:'申请读取当前网页'})).toBeDisabled();
+ await u.click(screen.getByRole('button',{name:'无需插件的匿名网页静态读取'}));
+  expect(screen.getByRole('button',{name:'申请读取当前网页'})).toBeDisabled();
  await u.click(screen.getByRole('button',{name:'关闭受管浏览器'}));
  expect(await screen.findByText('已确认本次受管浏览器资源关闭。')).toBeVisible();
  expect(browser).toHaveBeenLastCalledWith(expect.any(String),{kind:'close'});

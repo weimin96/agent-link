@@ -1,4 +1,4 @@
-import {act,render,screen,within} from '@testing-library/react';
+import {render,screen,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import {WorkspaceTabs} from './WorkspaceTabs';
@@ -34,25 +34,20 @@ it('overview only shows the target name and real elapsed connection time',()=>{
  expect(within(overview).getByLabelText('连接时长')).toHaveTextContent('待核实');
 });
 
-it('reveals additional destinations by scrolling, without switching the active workspace',async()=>{
+it('moves focus through pages without selection and keeps trailing controls independently accessible',async()=>{
  const onSelect=vi.fn();
- render(<WorkspaceTabs capabilities={['diagnostics','file_write','full_terminal']} section="overview" onSelect={onSelect}/>);
+ render(<WorkspaceTabs capabilities={['diagnostics','file_write','full_terminal']} section="overview" onSelect={onSelect} endContent={<button type="button">独立控制</button>}/>);
  const nav=screen.getByRole('navigation',{name:'会话工作区'});
- const shell=nav.parentElement!;
- Object.defineProperty(shell,'clientWidth',{configurable:true,value:200});
- Object.defineProperty(nav,'clientWidth',{configurable:true,value:136});
- Object.defineProperty(nav,'scrollWidth',{configurable:true,value:510});
- const scrollBy=vi.fn();nav.scrollBy=scrollBy;
- await act(async()=>window.dispatchEvent(new Event('resize')));
- const next=screen.getByRole('button',{name:'向后滚动工作区导航'});
- expect(next).toBeEnabled();
- expect(screen.getByRole('button',{name:'向前滚动工作区导航'})).toBeDisabled();
- await userEvent.setup().click(next);
- expect(scrollBy).toHaveBeenCalledOnce();
+ const user=userEvent.setup();
+ const overview=within(nav).getByRole('button',{name:'概览'});
+ overview.focus();
+ await user.keyboard('{End}');
+ expect(within(nav).getByRole('button',{name:'网络转发'})).toHaveFocus();
+ expect(overview).toHaveAttribute('aria-current','page');
  expect(onSelect).not.toHaveBeenCalled();
- await act(async()=>{nav.scrollLeft=374;nav.dispatchEvent(new Event('scroll'));});
- expect(next).toBeDisabled();
- expect(within(nav).getByRole('button',{name:'概览'})).toHaveAttribute('aria-current','page');
+ await user.keyboard('{Enter}');
+ expect(onSelect).toHaveBeenCalledExactlyOnceWith('network');
+ expect(screen.getByRole('button',{name:'独立控制'})).toBeEnabled();
 });
 
 it('keeps four primary tabs with restricted grants and does not duplicate file-transfer navigation',async()=>{

@@ -1,3 +1,4 @@
+import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Checkbox,Table} from '@weimin96/wiui';
 import {EnvironmentBaselinePanel} from './EnvironmentBaselinePanel';
 import type {TaskLinks} from '../tasks/LinkedTask';
@@ -65,7 +66,7 @@ export function EnvironmentCompare({bridge,canProject,disabled,sessionId,deviceI
   {error&&<p role="alert" className="text-xs break-all">本次对比未完成：{error}</p>}
   {result&&<><p className="text-xs">本机 {new Date(result.local.content.collected_at).toLocaleString()} · 目标 {new Date(result.target.content.collected_at).toLocaleString()}</p>
   <Table.Root aria-label="真实环境差异"><Table.Header><Table.Row><Table.Head scope="col">检查项</Table.Head><Table.Head scope="col">本机</Table.Head><Table.Head scope="col">目标设备</Table.Head><Table.Head scope="col">判断</Table.Head></Table.Row></Table.Header><Table.Body>{rows.map(({key,left,right})=><Table.Row key={key}><Table.Head scope="row" className="break-words">{labels[key]??key.replace(/^tool\./,'工具 · ').replace(/^lock\./,'依赖锁 · ').replace(/^project\./,'项目 · ').replace(/^loopback\./,'回环TCP · ')}</Table.Head><Table.Cell className="break-all">{display(left)}</Table.Cell><Table.Cell className="break-all">{display(right)}</Table.Cell><Table.Cell>{comparable(left)&&comparable(right)?JSON.stringify(left)===JSON.stringify(right)?'一致':'有差异':'待核实'}</Table.Cell></Table.Row>)}</Table.Body></Table.Root>
-  <details className="text-xs"><summary>高级：本次脱敏报告及校验摘要</summary><pre className="max-h-64 overflow-auto whitespace-pre-wrap break-all">{JSON.stringify(result,null,2)}</pre></details></>}
+  <Disclosure className="text-xs" keepMounted={false} label="高级：本次脱敏报告及校验摘要"><EvidenceCode value={result}/></Disclosure></>}
  {sessionId&&deviceId&&<EnvironmentBaselinePanel onOpenTasks={onOpenTasks} onReviewCandidate={onReviewCandidate} bridge={bridge} sessionId={sessionId} deviceId={deviceId} request={{probe_tools:tools,include_project:canProject&&targetProject,loopback_ports:ports}} requestValid={portsValid} disabled={disabled||busy} taskLinks={taskLinks} changes={changes} display={display} labelItem={labelItem}/>}
  </section>;
 }

@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 const labels:Record<string,string>={
   request:'本次请求',query:'查询',pattern:'匹配模式',offset:'跳过结果数',limit:'最多返回条数',
   url:'目标网址',source_url:'当前网页地址',operation:'具体操作',phase:'批准阶段',kind:'操作类型',request_id:'请求编号',control_label:'已审核控件',controls:'拟分享控件',label:'显示标签',role:'控件角色',scope_label:'本机窗口范围',frame_id:'画面标识',x:'横坐标（像素）',y:'纵坐标（像素）',click_count:'点击次数',direction:'滚动方向',lines:'滚动行数',key:'按键',control_id:'控件标识',text:'本次普通文字输入',untrusted_document_text:'不可信网页摘录（待批准分享）',window:'目标窗口',window_id:'窗口标识',app_id:'应用标识',pid:'进程编号',process_start:'进程启动标识',reference:'控件引用',
@@ -23,5 +24,5 @@ export function OperationFacts({details}:{details:unknown}){
   const fields=details&&typeof details==='object'?details as Record<string,unknown>:{};
   const preview=fields.preview&&typeof fields.preview==='object'?fields.preview as Record<string,unknown>:fields;
   const overwriting=preview.target_exists===true||typeof preview.existing_sha256==='string';
-  return <div className="space-y-2 text-xs">{overwriting&&<p>覆盖后也会在目标目录保留旧原件供本机恢复。若发生冲突，请核对目标文件与隐藏的 .devbridge-meta-〈传输编号〉.original，不要盲目重试覆盖。</p>}<Value value={details}/><details><summary>高级：完整原始请求</summary><pre className="text-xs whitespace-pre-wrap break-all max-h-52 overflow-auto">{JSON.stringify(details,null,2)}</pre></details></div>;
+  return <div className="space-y-2 text-xs">{overwriting&&<p>覆盖后也会在目标目录保留旧原件供本机恢复。若发生冲突，请核对目标文件与隐藏的 .devbridge-meta-〈传输编号〉.original，不要盲目重试覆盖。</p>}<Value value={details}/><Disclosure keepMounted={false} label="高级：完整原始请求"><pre className="text-xs whitespace-pre-wrap break-all max-h-52 overflow-auto">{JSON.stringify(details,null,2)}</pre></Disclosure></div>;
 }

@@ -1,3 +1,5 @@
+import {Description} from '@weimin96/wiui';
+import {Disclosure} from '../../components/Disclosure';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Button,Input,Select} from '../../components/ui';
 import {describeDesktopError,desktopMessage} from '../../lib/desktopFeedback';
@@ -86,7 +88,7 @@ export function AssistanceCasePanel({bridge,current,history,sessionId,deviceId,t
     cause=>{if(owner.alive)setError(cause instanceof Error&&cause.message.startsWith('协助单')?cause.message:desktopMessage(describeDesktopError(cause,'workspace')));});
   }finally{if(owner.alive){busyRef.current=false;setBusy(false);onBusy(false);}}
  };
- return <details className="space-y-2 rounded border p-2"><summary className="font-medium text-sm">故障协助单</summary>
+ return <Disclosure className="rounded border p-2" label="故障协助单">
   <fieldset disabled={disabled||busy} className="grid gap-2">
    <label className="text-sm">故障类型<Select className={field} value={symptom} onChange={event=>setSymptom(event.target.value as CaseSymptom)}>
     {Object.entries(symptoms).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></label>
@@ -94,14 +96,18 @@ export function AssistanceCasePanel({bridge,current,history,sessionId,deviceId,t
      <option value="">不比较</option>{references.map(r=><option key={r.id} value={r.id}>{date(r.collected_at)}{r.session_id!==sessionId?' · 历史会话':''}</option>)}</Select></label>
    <label className="text-sm">核实证据（可选）<Select className={field} value={wanted} onChange={e=>setWanted(e.target.value)}>
      <option value="">仅检查基线</option>{evidenceOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</Select></label>
-   <details><summary className="text-sm">关联历史操作计划</summary><label className="text-sm">原计划 ID<Input value={workflow} className={field} placeholder="仅同会话的受管计划" onChange={e=>setWorkflow(e.target.value.trim())}/></label>
-    {!validWorkflow&&<p role="status" className="text-sm">请输入完整计划 ID。</p>}</details>
+   <Disclosure label="关联历史操作计划"><label className="text-sm">原计划 ID<Input value={workflow} className={field} placeholder="仅同会话的受管计划" onChange={e=>setWorkflow(e.target.value.trim())}/></label>
+    {!validWorkflow&&<p role="status" className="text-sm">请输入完整计划 ID。</p>}</Disclosure>
    <div><Button disabled={!valid||disabled||busy} onClick={()=>void inspect()}>{busy?'正在核实…':'核实协助单'}</Button></div>
   </fieldset>
   {error&&<p role="alert" className="text-sm">{error}</p>}
   {report&&!disabled&&<section aria-label="故障协助单核实结果" className="space-y-2 text-sm">
-    <dl className="grid grid-cols-[auto_1fr] gap-2"><dt>独立验证</dt><dd>{verified[report.verification]}</dd><dt>恢复状态</dt><dd>{recovery[report.recovery]}</dd>
-     <dt>故障原因</dt><dd>尚未确认</dd>{report.criterion_fact&&<><dt>已核实条件</dt><dd>{labelItem(report.criterion_fact)}</dd></>}</dl>
+    <Description items={[
+      {key:'verification',label:'独立验证',value:verified[report.verification]},
+      {key:'recovery',label:'恢复状态',value:recovery[report.recovery]},
+      {key:'cause',label:'故障原因',value:'尚未确认'},
+      ...(report.criterion_fact?[{key:'criterion',label:'已核实条件',value:labelItem(report.criterion_fact)}]:[])
+    ]}/>
     {report.task&&<div className="rounded border p-2 space-y-1"><strong>目标任务 · {taskState[report.task.state]??'待核实'}</strong>
       <p>批准：{tri(report.task.approved)} · 已启动：{report.task.started_at?'是':'未确认'} · 已结束：{report.task.completed_at?'是':'未确认'} · 退出结果：{report.task.successful_exit===true?'成功':report.task.successful_exit===false?'未成功':'待核实'}</p>
       <LinkedTask links={taskLinks} reference={{taskId:report.task.task_id,requestId:report.task.request_id,sourceSessionId:sessionId}} disabled={disabled}/>
@@ -110,15 +116,15 @@ export function AssistanceCasePanel({bridge,current,history,sessionId,deviceId,t
       <p>当前文件匹配受审结果：{tri(report.change.matches_review)}</p>
       {report.staged_task_id&&<p>隔离验证定义：{report.staged_definition_matches_now===true?'已核实当前定义':report.staged_definition_matches_now===false?'历史定义（已变化）':'当前定义待核实'}</p>}
     </div>}
-    {report.observed_differences.length>0&&<details><summary>观察差异 · {report.observed_differences.length} 项</summary><ul>
-     {report.observed_differences.map((d,i)=><li key={i}>{labelItem(d.item)}：{display(d.left)} → {display(d.right)}</li>)}</ul></details>}
-    {report.hypotheses.length>0&&<details><summary>待验证假设 · {report.hypotheses.length} 项</summary><ul>{report.hypotheses.map((h,i)=><li key={i}>{h.possible_explanation}</li>)}</ul></details>}
-    {report.workflow_history&&<details><summary>历史计划回执 · {report.workflow_history.consistency==='verified'?'日志链已核实':'日志链待核实'}</summary>
+    {report.observed_differences.length>0&&<Disclosure label={<>观察差异 · {report.observed_differences.length} 项</>}><ul>
+     {report.observed_differences.map((d,i)=><li key={i}>{labelItem(d.item)}：{display(d.left)} → {display(d.right)}</li>)}</ul></Disclosure>}
+    {report.hypotheses.length>0&&<Disclosure label={<>待验证假设 · {report.hypotheses.length} 项</>}><ul>{report.hypotheses.map((h,i)=><li key={i}>{h.possible_explanation}</li>)}</ul></Disclosure>}
+    {report.workflow_history&&<Disclosure label={<>历史计划回执 · {report.workflow_history.consistency==='verified'?'日志链已核实':'日志链待核实'}</>}>
      <ul>{report.workflow_history.steps.map((step,i)=>{
       const state=Array.isArray(step)?step[1]:step.historical_evidence;
       return <li key={i}>步骤 {i+1}：{evidenceState[state]??'历史状态待核实'}{!Array.isArray(step)&&stepReview[step.next_review]?' · '+stepReview[step.next_review]:''}</li>;
-     })}</ul></details>}
+     })}</ul></Disclosure>}
     {report.guidance&&guidance[report.guidance.next]&&<p>下一步：{guidance[report.guidance.next]}</p>}
   </section>}
- </details>;
+ </Disclosure>;
 }

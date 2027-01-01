@@ -9,15 +9,6 @@
 .shared-tasks[hidden] {display:none}
 .shared-receipts header {padding:9px 12px;font-size:var(--wii-type-label);font-weight:var(--wii-weight-strong);border-bottom:1px solid var(--border-default)}
 .shared-receipts header span {margin-left:auto;color:var(--text-secondary);font-variant-numeric:tabular-nums}
-.shared-receipts ul {list-style:none; padding:0;margin:0}
-.shared-receipts li+li {border-top:1px solid var(--border-default)}
-.shared-receipts li button {width:100%;display:grid;gap:2px;text-align:left;padding:9px 12px;cursor:pointer}
-.shared-receipts li button span {overflow-wrap:anywhere;font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}
-.shared-receipts li button small {font-size:var(--wii-type-label);color:var(--text-secondary)}
-.shared-receipts li button:hover {background:var(--surface-hover)}
-.shared-receipts li[data-selected=true] button {background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent-primary)}
-.shared-receipts li button:disabled {cursor:not-allowed}
-.shared-receipts li button:focus-visible {outline-offset:-3px}
 .shared-receipts p,.shared-history-picker {padding:8px 12px;font-size:var(--wii-type-label)}
 .shared-receipt-notice {padding:8px 12px;background:var(--warning-bg);color:var(--warning-text);border-inline-start:3px solid var(--warning-text);display:grid;gap:6px;font-size:var(--wii-type-body)}
 .shared-task-detail .task-detail-heading {display:flex; flex-wrap:wrap;align-items:center;gap:8px}

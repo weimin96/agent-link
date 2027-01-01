@@ -42,7 +42,7 @@ describe('same-user daemon workspace',()=>{
   it('observes a CLI session and task, executes using an exact request ID, and validates stop',async()=>{
     const {api,session,task}=fixture();render(<EmbeddedWorkspace api={api}/>);
     const user=userEvent.setup();
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     await user.click(await screen.findByRole('button',{name:'build-check'}));
     expect(await screen.findByText('done')).toBeInTheDocument();
     expect(api.observe).toHaveBeenCalledWith(session.session_id,task.task_id);
@@ -128,7 +128,7 @@ describe('same-user daemon workspace',()=>{
     const {api}=fixture();vi.mocked(api.stop).mockRejectedValueOnce(new Error('IPC lost'));
     const {unmount}=render(<EmbeddedWorkspace api={api}/>);
     const user=userEvent.setup();
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     await user.click(screen.getByRole('button',{name:'断开连接'}));
     expect(await screen.findByText(/无法确认共享会话已停止/)).toBeInTheDocument();
     expect(screen.getByRole('button',{name:'重试停止协助'})).toBeEnabled();
@@ -137,7 +137,7 @@ describe('same-user daemon workspace',()=>{
     await user.click(screen.getByRole('button',{name:'读取可用动作'}));
     expect(api.actions).not.toHaveBeenCalled();
     unmount();render(<EmbeddedWorkspace api={api}/>);
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     expect(screen.getByRole('button',{name:'读取可用动作'})).toBeDisabled();
   });
   it('sends cancellation while a background log read is still pending',async()=>{
@@ -169,13 +169,13 @@ describe('same-user daemon workspace',()=>{
     vi.mocked(api.run).mockRejectedValueOnce(new Error('response lost'));
     const user=userEvent.setup();
     const {unmount}=render(<EmbeddedWorkspace api={api}/>);
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     await user.click(await screen.findByRole('button',{name:'读取可用动作'}));
     await user.click(await screen.findByRole('button',{name:'申请执行'}));
     await screen.findByText(/尚未确认/);
     const original=vi.mocked(api.run).mock.calls[0]?.[1];expect(original).toBeDefined();
     unmount();render(<EmbeddedWorkspace api={api}/>);
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     await user.click(await screen.findByRole('button',{name:'重试同一请求'}));
     await waitFor(()=>expect(api.run).toHaveBeenLastCalledWith(session.session_id,original,'build-check'));
   });
@@ -184,7 +184,7 @@ describe('same-user daemon workspace',()=>{
     api.history=vi.fn(async()=>({events:[],receipts:[],pending_actions:[{session_id:session.session_id,device_id:session.target_device_id,request_id:'daemon-request',action_name:'build-check',created_at_ms:Date.now(),retry_without_args:true,confirmed_task_id:null}]}));
     const user=userEvent.setup();
     render(<EmbeddedWorkspace api={api}/>);
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     await user.click(await screen.findByRole('button',{name:'读取可用动作'}));
     await user.click(await screen.findByRole('button',{name:'申请执行'}));
     expect(await screen.findByText(/相同动作有未确认记录/)).toBeInTheDocument();
@@ -199,7 +199,7 @@ describe('same-user daemon workspace',()=>{
     vi.mocked(api.run).mockImplementationOnce(async(_sid,id)=>{rejectedId=id;throw Error('target denied');});
     const user=userEvent.setup();
     render(<EmbeddedWorkspace api={api}/>);
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     await user.click(await screen.findByRole('button',{name:'读取可用动作'}));
     await user.click(await screen.findByRole('button',{name:'申请执行'}));
     expect(await screen.findByText(/目标端明确拒绝/,undefined,{timeout:3500})).toBeInTheDocument();
@@ -217,7 +217,7 @@ describe('same-user daemon workspace',()=>{
     api.observePage=vi.fn(async(_sid,_task,offset,limit)=>({status,logs:{offset,next_offset:offset+limit,data:'head0000',truncated:false,total_output_bytes:12},latest_confirmed:false}));
     const user=userEvent.setup();
     render(<EmbeddedWorkspace api={api}/>);
-    await user.click(await screen.findByRole('button',{name:'查看会话'}));
+    await user.click(await screen.findByRole('button',{name:/查看会话 /}));
     await user.click(await screen.findByRole('button',{name:'build-check'}));
     expect(await screen.findByText('tail')).toBeInTheDocument();
     await user.click(screen.getByRole('button',{name:'加载更早日志'}));
@@ -259,7 +259,7 @@ it('separates output, execution evidence and receipt metadata for the selected t
   const {api,task}=fixture();
   const user=userEvent.setup();
   render(<EmbeddedWorkspace api={api}/>);
-  await user.click(await screen.findByRole('button',{name:'查看会话'}));
+  await user.click(await screen.findByRole('button',{name:/查看会话 /}));
   await user.click(await screen.findByRole('button',{name:'build-check'}));
   expect(await screen.findByText('done')).toBeVisible();
   await user.click(screen.getByRole('tab',{name:'执行凭证'}));
@@ -280,7 +280,7 @@ it('does not display another task’s returned log as the selected result',async
   vi.mocked(api.observe).mockResolvedValue({status:{task_id:'different-task',state:'succeeded',exit_code:0},logs:{offset:0,next_offset:3,data:'not-the-selected-log',truncated:false},latest_confirmed:true});
   render(<EmbeddedWorkspace api={api}/>);
   const user=userEvent.setup();
-  await user.click(await screen.findByRole('button',{name:'查看会话'}));
+  await user.click(await screen.findByRole('button',{name:/查看会话 /}));
   await user.click(await screen.findByRole('button',{name:'build-check'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('不属于所选任务');
   expect(screen.queryByText('not-the-selected-log')).toBeNull();
@@ -311,7 +311,7 @@ it('does not leak fragments from a malformed local pending record or dispatch a 
   localStorage.setItem('devbridge.pending-action.v1.'+session.target_device_id+'.'+session.session_id,'SYNTHETIC_SECRET_DO_NOT_DISPLAY');
   render(<EmbeddedWorkspace api={api}/>);
   const user=userEvent.setup();
-  await user.click(await screen.findByRole('button',{name:'查看会话'}));
+  await user.click(await screen.findByRole('button',{name:/查看会话 /}));
   await user.click(await screen.findByRole('button',{name:'读取可用动作'}));
   await user.click(await screen.findByRole('button',{name:'申请执行'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('本机未确认请求记录损坏');

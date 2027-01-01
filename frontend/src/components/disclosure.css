@@ -1,0 +1,5 @@
+.agentlink-disclosure{min-width:0;max-width:100%}
+.agentlink-disclosure-trigger{min-width:0;overflow-wrap:anywhere}
+.agentlink-disclosure-content:not([hidden]){display:grid;gap:8px;min-width:0;overflow-wrap:anywhere}
+.agentlink-evidence-code{min-width:0;max-height:16rem;overflow:auto;overscroll-behavior:contain}
+.agentlink-disclosure[hidden],.agentlink-disclosure-content[hidden]{display:none}

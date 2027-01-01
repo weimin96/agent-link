@@ -1,10 +1,6 @@
 .diff-review,.transfer-workspace{min-width:0;container-type:inline-size}
 .diff-pane,.transfer-workspace{border:1px solid var(--border-default);border-radius:8px;overflow:hidden;background:var(--bg-surface)}
 .diff-actions,.diff-paging,.transfer-head{display:flex;align-items:center;gap:6px}
-.diff-paging .ui-button{min-height:32px;height:auto;padding:4px 7px;font-size:var(--wii-type-label)}
-.diff-file:hover{background:var(--surface-hover)}
-.diff-file[aria-current]{background:var(--accent-soft);color:var(--accent-soft-ink);box-shadow:inset 3px 0 0 var(--accent-primary)}
-.diff-file:focus-visible{outline-offset:-2px}
 .transfer-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .transfer-bytes{font-variant-numeric:tabular-nums;color:var(--text-secondary);font-size:var(--wii-type-label)}
 .transfer-head h2{display:flex;align-items:center;gap:8px;font-weight:var(--wii-weight-strong)}
@@ -12,11 +8,6 @@
 .diff-actions,.diff-paging{flex-wrap:wrap}
 .diff-layout{display:grid;grid-template-columns:minmax(142px,.8fr) minmax(0,3.2fr);align-items:start;gap:8px}
 .diff-files{min-width:0;max-block-size:60dvh;overflow:auto;border:1px solid var(--border-default);border-radius:8px}
-.diff-file{display:grid;grid-template-columns:3.2em minmax(0,1fr);align-items:baseline;gap:2px 4px;width:100%;text-align:left;padding:8px;cursor:pointer;font-size:var(--wii-type-label)}
-.diff-file+ .diff-file{border-top:1px solid var(--border-default)}
-.diff-file strong{overflow-wrap:anywhere;font-weight:var(--wii-weight-medium)}
-.diff-file>span,.diff-file>small,.diff-title span,.diff-hint,.diff-eol,.diff-paging span{font-size:var(--wii-type-caption);color:var(--text-secondary)}
-.diff-file>small{grid-column:2;font-variant-numeric:tabular-nums}
 .diff-title,.diff-actions,.diff-paging,.diff-originals,.diff-note{padding:8px 10px;font-size:var(--wii-type-label)}
 .diff-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;background:var(--bg-subtle);font-size:var(--wii-type-body)}
 .diff-title span{white-space:nowrap;font-variant-numeric:tabular-nums}
@@ -39,14 +30,13 @@
 .diff-code code,.diff-originals pre,.diff-note pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .diff-paging{justify-content:flex-start;gap:4px}
 .diff-paging span{margin-inline-start:auto}
-.diff-originals>div{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
+.diff-original-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
 .diff-originals pre,.diff-note pre{max-height:40dvh;overflow:auto;font-size:var(--wii-type-label)}
 @container(max-width:650px){
   .diff-layout{grid-template-columns:minmax(0,1fr)}
-  .diff-files{display:flex;max-width:100%;overflow-x:auto}
-  .diff-file{flex:none;width:max-content;max-width:18em}
-  .diff-file+.diff-file{border-top:0;border-inline-start:1px solid var(--border-default)}
-  .diff-originals>div{grid-template-columns:minmax(0,1fr)}
+  .diff-files{max-width:100%;overflow-x:auto}
+  .diff-file-row{flex:none;max-width:18em}
+  .diff-original-grid{grid-template-columns:minmax(0,1fr)}
 }
 .transfer-head{padding:10px 14px;border-bottom:1px solid var(--border-default)}
 .transfer-head>svg{color:var(--accent-primary)}
@@ -74,12 +64,12 @@
 .remote-task-tools:not([hidden]){display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;padding:5px 0 8px;border-bottom:1px solid var(--border-default)}
 .remote-task-tools h2{font-size:var(--wii-type-body)}
 .remote-task-tools .ui-button{min-height:32px;height:auto;padding:4px 8px}
-.remote-task-tools details[open],.remote-task-tools .action-choice{flex-basis:100%}
-.remote-task-tools summary{cursor:pointer;padding-block:4px}
+.remote-task-tools .agentlink-disclosure[data-state=open],.remote-task-tools .action-choice{flex-basis:100%}
+
 
 /* Updated transfer queue: the actual byte receipt stays adjacent to its file;
    progress and verified state have independent right-hand columns. */
-.transfer-workspace[data-wii-card]{display:flex;flex-direction:column;gap:0;padding:0;box-shadow:none}
+.transfer-workspace[data-wii-card]{display:flex;flex-direction:column;box-shadow:none}
 .transfer-head[data-wii-card-header]{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface-well);padding:9px 16px;border-bottom:1px solid var(--border-default)}
 .transfer-head>span{font-size:var(--wii-type-caption);color:var(--accent-primary)}
 .transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(155px,250px) 28px;gap:4px 12px;padding:10px 16px}
@@ -87,9 +77,7 @@
 .transfer-main{display:grid;gap:4px;min-width:0}.transfer-main .transfer-path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.transfer-main .transfer-path>span{font-weight:var(--al-weight-regular);font-size:var(--wii-type-caption);color:var(--text-secondary)}
 .transfer-main .transfer-bytes{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow-wrap:anywhere}
 .transfer-measure{grid-column:3;display:grid;grid-template-columns:minmax(0,1fr) 4ch 9ch;align-items:center;gap:8px;min-width:0;color:var(--text-secondary);font-size:var(--wii-type-caption)}
-.transfer-progress[data-wii-progress]{grid-column:1;min-width:0;width:100%}
-.transfer-progress .wii-progress-track{height:6px;border-radius:999px;background:var(--surface-well)}
-.transfer-progress .wii-progress-fill{border-radius:999px}
+.transfer-progress{grid-column:1;min-width:0;width:100%;--wii-progress-track-color:var(--surface-well)}
 .transfer-percent{grid-column:2;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .transfer-rate{grid-column:3;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .transfer-state{grid-column:4;display:inline-flex;width:28px;height:28px;min-width:0;justify-self:center;justify-content:center;align-items:center;line-height:1;color:var(--text-secondary);border-radius:4px;cursor:default}
@@ -103,7 +91,6 @@
    state aligned and move the actions below the file name, not into the track. */
 .transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(155px,240px) 28px 64px}
 .transfer-actions{display:flex;justify-content:flex-end;align-items:center;gap:4px;grid-column:5;min-width:0}
-.transfer-actions .wii-button{padding:0;min-width:28px;width:28px;height:28px;min-height:28px}
 .transfer-action-error{padding:8px 16px;font-size:var(--wii-type-caption);color:var(--warning-text)}
 @container (max-width:570px){
  .transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) 28px 64px;gap:5px 8px}

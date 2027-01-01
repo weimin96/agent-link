@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 import {useEffect,useState} from 'react';
 import {Button,Input} from '../../components/ui';
 import {parseBrowserDocumentUrl} from '../../lib/browserUrl';
@@ -84,13 +85,12 @@ export function ManagedBrowserPanel({bridge,disabled,closeDisabled=disabled,pend
       <Button type="submit" disabled={blocked||!ordinaryText(text)}>提交填写申请</Button>
       <Button type="button" variant="ghost" disabled={pending} onClick={()=>{setField(null);setText('');}}>取消</Button>
     </form>}
-    {mayBeOpen&&origin&&<details>
-      <summary className="text-sm">同源页面导航</summary>
+    {mayBeOpen&&origin&&<Disclosure label="同源页面导航">
       <form className="form-panel form-stack" onSubmit={event=>{event.preventDefault();if(validNavigation&&nav)operate({kind:'navigate',url:nav.href});}}>
         <label htmlFor="managed-browser-url" className="form-label">受管浏览器地址（限当前已批准源）</label>
         <Input id="managed-browser-url" value={destination} type="url" maxLength={2048} disabled={blocked} onChange={event=>setDestination(event.target.value)}/>
         <Button type="submit" disabled={blocked||!validNavigation}>申请导航</Button>
       </form>
-    </details>}
+    </Disclosure>}
   </section>;
 }

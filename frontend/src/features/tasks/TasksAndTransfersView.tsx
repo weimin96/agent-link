@@ -3,7 +3,7 @@ import type {TaskViewMode} from './useTaskNavigation';
 import {TaskDetailTabs} from './TaskDetailTabs';
 import {ArrowLeft,Ban, CheckCircle2, CircleHelp, CircleStop, Clock, ListChecks, Loader2, XCircle} from 'lucide-react';
 import {Button, StatusBadge} from '../../components/ui';
-import {Spinner} from '@weimin96/wiui';
+import {Description,List,Spinner} from '@weimin96/wiui';
 import {EmptyState} from '../../components/EmptyState';
 import {TaskEvidence} from './TaskEvidence';
 import {TaskLogReader} from './TaskLogReader';
@@ -65,9 +65,14 @@ function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier
         searchAll={onSearchLogs?request=>onSearchLogs(task,request):undefined}
         jumpLatest={onJumpToLatest?()=>onJumpToLatest(task):undefined}/>
     </>} evidence={<TaskEvidence evidence={task.evidence}/>} info={
-      <dl className="task-properties">
-        {([['目标设备',task.deviceAlias],['耗时',task.durationLabel||'未知'],['退出码',task.exitCode??'尚未确认'],['任务 ID',task.id],['会话 ID',task.sessionId],...(task.requestId?[['请求 ID',task.requestId]]:[])]).map(([k,v])=><div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-      </dl>
+      <Description className="task-properties" items={[
+        {key:'device',label:'目标设备',value:task.deviceAlias},
+        {key:'duration',label:'耗时',value:task.durationLabel||'未知'},
+        {key:'exit',label:'退出码',value:task.exitCode??'尚未确认'},
+        {key:'task',label:'任务 ID',value:task.id},
+        {key:'session',label:'会话 ID',value:task.sessionId},
+        ...(task.requestId?[{key:'request',label:'请求 ID',value:task.requestId}]:[])
+      ]}/>
     }/>
   </div>;
 }
@@ -82,16 +87,15 @@ export function TasksAndTransfersView({tasks,selectedTaskId,taskViewMode,onSelec
     <TaskWorkspaceSplit selectedKey={activeKey} listAnchorKey={selectedTaskId} mode={taskViewMode} onBack={onBack} onSelect={onSelectTask} list={({open,bind})=>{
       const taskRow=(t:TaskItem)=>{
         const key=taskKey(t);
-        return <li key={key}><button type="button" className="task-item" aria-label={t.name} aria-pressed={key===activeKey}
-          onClick={()=>open(key)} ref={el=>bind(key,el)}>
-          <span className="task-item-title">{t.name}</span><TaskStatus state={t.state}/>
-          <span className="task-item-meta">{t.deviceAlias} · {t.durationLabel||'—'}</span>
-          {t.historyReadOnly&&<span className="task-read-only">历史 · 只读</span>}
-        </button></li>;
+        return <List.Item key={key} selected={key===activeKey} aria-label={t.name}
+          onClick={()=>open(key)} ref={(el:HTMLButtonElement|null)=>bind(key,el)}>
+          <List.Content><List.Title>{t.name}</List.Title><List.Meta>{t.deviceAlias} · {t.durationLabel||'—'}{t.historyReadOnly&&<> · <span className="task-read-only">历史 · 只读</span></>}</List.Meta></List.Content>
+          <List.Trailing><TaskStatus state={t.state}/></List.Trailing>
+        </List.Item>;
       };
       return <>
           <header className="task-list-heading"><ListChecks size={17} aria-hidden="true"/><h2>当前会话任务</h2><span>{tasks.length}</span></header>
-          {tasks.length?<ul>{tasks.map(t=>taskRow(t))}</ul>:<EmptyState icon={ListChecks} title="当前会话暂无任务" detail="从工作区提交任务后，在这里查看进度和日志。"/>}
+          {tasks.length?<List.Root className="task-receipt-list" density="compact" dividers aria-label="当前会话任务">{tasks.map(taskRow)}</List.Root>:<EmptyState icon={ListChecks} title="当前会话暂无任务" detail="从工作区提交任务后，在这里查看进度和日志。"/>}
 
       </>;
     }} detail={back=>selected?<TaskDetail key={activeKey} task={selected} back={back} {...operations}/>:null}/>
