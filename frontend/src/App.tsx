@@ -15,10 +15,9 @@ import {ActivityTimeline} from './features/shared/ActivityTimeline';
 import {IncomingHistory} from './features/shared/IncomingHistory';
 import {FavoritesDevicePage,CurrentFavoriteButton} from './features/shared/FavoritesDevicePage';
 import { SharedWorkspaceView,useSharedSessionModel } from './features/shared/SharedCliWorkspace';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from './components/ui';
 import {Spinner} from '@weimin96/wiui';
-import {AiAccess} from './features/settings/AiAccess';
 import {AppShell} from './components/layout/AppShell';
 import {GlobalToolbar} from './components/layout/GlobalToolbar';
 import {HostAssistanceCode} from './features/shared/SavedAssistance';
@@ -37,7 +36,6 @@ import { SettingsView } from './features/settings/SettingsView';
 import {UpdateBadge} from './features/settings/UpdateBadge';
 import {useOnlineUpdate} from './features/settings/useOnlineUpdate';
 import { UpdatePanel } from './features/settings/UpdatePanel';
-import {PluginCenter} from './features/settings/PluginCenter';
 import {useTaskNavigation} from './features/tasks/useTaskNavigation';
 import { TasksAndTransfersView,TaskWorkbenchHeader } from './features/tasks/TasksAndTransfersView';
 import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,overviewTransferFacts,workspaceEvents} from "./features/remote/WorkspaceOverview";
@@ -53,6 +51,9 @@ import {
   type RelayStatus,
   type TaskItem,
 } from './lib/types';
+
+const AiAccess=lazy(()=>import('./features/settings/AiAccess').then(module=>({default:module.AiAccess})));
+const PluginCenter=lazy(()=>import('./features/settings/PluginCenter').then(module=>({default:module.PluginCenter})));
 
 interface AppProps {
   bridge?: DesktopBridge;
@@ -596,9 +597,9 @@ export function App({ bridge: providedBridge }: AppProps) {
           {showSessionWorkspace&&!activeSession&&hasSharedWork&&bridge.shared&&
             <SharedWorkspaceView model={sharedModel} api={bridge.shared} audit={auditEntries} pickLocalPath={bridge.pickLocalPath} localBrowser={bridge.localBrowser} remoteAllowed={networkPolicy!=='offline'} controls={inlineSessionControls?<>{sharedCurrent&&sharedOperational&&<CurrentFavoriteButton api={bridge.shared} sessionId={sharedCurrent.session_id} deviceId={sharedCurrent.target_device_id}/>}<div className="toolbar-sessions">{sessionControls}</div></>:undefined}/>}
           {activeTab==='assist'&&activeSession?.role==='host'&&<WorkspaceOverview session={activeSession} label="当前连接"/>}
-          {activeTab==='ai'&&<AiAccess/>}
+          {activeTab==='ai'&&<Suspense fallback={<p role="status" className="empty-state">加载 AI 接入…</p>}><AiAccess/></Suspense>}
           {activeTab==='plugins'&&(runtimeConnected&&bridge.plugins
-            ? <PluginCenter api={bridge.plugins} networkAllowed={networkPolicy!=='offline'&&networkPolicy!=='relay-only'} remoteAllowed={networkPolicy==='auto'||networkPolicy==='lan-direct'||networkPolicy==='p2p-direct'}/>
+            ? <Suspense fallback={<p role="status" className="empty-state">加载插件中心…</p>}><PluginCenter api={bridge.plugins} networkAllowed={networkPolicy!=='offline'&&networkPolicy!=='relay-only'} remoteAllowed={networkPolicy==='auto'||networkPolicy==='lan-direct'||networkPolicy==='p2p-direct'}/></Suspense>
             : <p className="empty-state">{runtimeConnected?'当前桌面核心不支持插件管理。':'插件中心需要连接桌面核心。'}</p>)}
           {activeTab==='favorites'&&(runtimeConnected&&bridge.shared?.devices?<FavoritesDevicePage api={bridge.shared}
             onInspect={inspectFavorite}
