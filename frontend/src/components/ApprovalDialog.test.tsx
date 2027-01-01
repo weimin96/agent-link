@@ -43,7 +43,8 @@ it('keeps emergency stop independent of a pending decision and retryable after u
   const user=userEvent.setup();
   await user.keyboard('{Escape}');
   expect(onDeny).not.toHaveBeenCalled();
-  await user.click(screen.getByRole('button',{name:'立即停止整个协助'}));
+  const stop=screen.getByRole('button',{name:'立即停止整个协助'});expect(stop).toHaveAttribute('data-variant','danger');expect(stop).toHaveAttribute('data-size','md');
+  await user.click(stop);
   expect(onStop).toHaveBeenCalledTimes(1);
   rerender(<ApprovalDialog {...props} stopping>固定动作</ApprovalDialog>);
   expect(screen.getByRole('button',{name:'正在停止协助…'})).toBeDisabled();

@@ -32,7 +32,7 @@ export function ApprovalDialog({ requestKey, title, children, footer, verificati
       <header className="approval-header">
         <ShieldCheck aria-hidden="true" size={20} />
         <Dialog.Title>{title}</Dialog.Title>{headerDetail}
-        <IconButton type="button" disabled={submitting || stopping} aria-label="关闭授权窗口并拒绝" onClick={onDeny} className="approval-close">
+        <IconButton type="button" size="sm" shape="rounded" disabled={submitting || stopping} aria-label="关闭授权窗口并拒绝" onClick={onDeny} className="approval-close">
           <X aria-hidden="true" size={16}/>
         </IconButton>
       </header>
@@ -42,7 +42,7 @@ export function ApprovalDialog({ requestKey, title, children, footer, verificati
         {stopUnconfirmed && <p role="alert" className="approval-stop-error">无法确认会话是否已停止，请重试。</p>}
         <div className="approval-actions">
           <div className="approval-decisions">{footer}</div>
-          {onStop && <Button variant="ghost" className="approval-stop" disabled={stopping} onClick={onStop}>
+          {onStop && <Button size="md" variant="danger" className="approval-stop" disabled={stopping} onClick={onStop}>
             <Power aria-hidden="true" size={15}/>
             {stopping ? '正在停止协助…' : stopUnconfirmed ? '重试停止整个协助' : '立即停止整个协助'}
           </Button>}

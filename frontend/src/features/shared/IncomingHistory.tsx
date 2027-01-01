@@ -36,7 +36,7 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
   const rows=searched.filter(row=>category==='all'||outcomeGroup(row.outcome)===category);
   const groups=groupIncomingRows(rows.slice(0,limit));
   return <section className="incoming-history" aria-label="远端操作记录">
-    <PageHeader title="连接记录与审计日志" actions={<Button size="sm" variant="primary" disabled={!connected||!read} feedback="rotate" onClick={()=>setGeneration(n=>n+1)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button>}/>
+    <PageHeader title="连接记录与审计日志" actions={<Button size="sm" variant="secondary" disabled={!connected||!read} feedback="rotate" onClick={()=>setGeneration(n=>n+1)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button>}/>
     <div className="incoming-history-filter">
       <SegmentedControl className="incoming-history-categories" aria-label="记录筛选" size="md" value={category}
         options={([{value:'all',label:'全部记录',count:searched.length},{value:'confirmed',label:'已确认',count:searched.filter(row=>outcomeGroup(row.outcome)==='confirmed').length},{value:'failed',label:'未执行 / 失败',count:searched.filter(row=>outcomeGroup(row.outcome)==='failed').length},{value:'other',label:'其他状态',count:searched.filter(row=>outcomeGroup(row.outcome)==='other').length}] as const).map(item=>({value:item.value,label:`${item.label} (${item.count})`}))}

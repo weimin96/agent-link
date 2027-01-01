@@ -160,7 +160,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
       {fieldError&&<InlineAlert tone="warning">{fieldError}</InlineAlert>}
       {modalError}
     </Dialog.Body>
-    <Dialog.Footer><Dialog.Close><Button size="sm" type="button" disabled={busy}>取消</Button></Dialog.Close><Button variant="primary" size="sm" type="submit" loading={busy} disabled={busy||(!row&&!validDeviceId(address))||!!code.trim()&&!isLongTermReaderCode(code)}>保存收藏</Button></Dialog.Footer>
+    <Dialog.Footer><Dialog.Close><Button size="md" type="button" disabled={busy}>取消</Button></Dialog.Close><Button variant="primary" size="md" type="submit" loading={busy} disabled={busy||(!row&&!validDeviceId(address))||!!code.trim()&&!isLongTermReaderCode(code)}>保存收藏</Button></Dialog.Footer>
   </form>;
   const search=filter.trim().toLocaleLowerCase();
   const matchingRows=(rows??[]).filter(row=>(platform==='all'||favoriteDevicePlatform(favoriteDeviceFact(row,directory))===platform)&&(name(row).toLocaleLowerCase().includes(search)||row.address.toLocaleLowerCase().includes(search.replace(/\s+/g,''))));
@@ -172,7 +172,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
         options={[{value:'all',label:'全部'},{value:'mac',label:'Mac'},{value:'windows',label:'Windows'},{value:'linux',label:'Linux'}]}
         onValueChange={value=>{if(value==='all'||value==='mac'||value==='windows'||value==='linux')setPlatform(value);}}/>
       <div className="favorite-toolbar-actions"><SearchInput className="favorite-search filled-field" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" value={filter} onValueChange={setFilter}/>
-      <Button ref={addButtonRef} variant="primary" size="md" disabled={!supported||!rows||busy} onClick={event=>openFromTrigger(event,{kind:'add'})}><Plus size={16} aria-hidden="true"/>添加收藏</Button></div>
+      <Button ref={addButtonRef} variant="primary" size="sm" disabled={!supported||!rows||busy} onClick={event=>openFromTrigger(event,{kind:'add'})}><Plus size={16} aria-hidden="true"/>添加收藏</Button></div>
     </div>
     {!panel&&failure&&<Notification source="favorites-action" content={failure}/>}
     {readFailure&&<InlineAlert tone="warning">收藏读取失败。<Button size="xs" variant="ghost" onClick={()=>void refresh()}>重试</Button></InlineAlert>}
@@ -187,9 +187,9 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
         {id:'address',header:'设备 ID',minWidth:126,cell:row=><AppTooltip content={row.address.length>9?row.address:undefined}><code tabIndex={row.address.length>9?0:undefined}>{displayDeviceId(row.address)}</code></AppTooltip>},
         {id:'lastConnected',header:'最近连接',minWidth:136,cell:row=><FavoriteConnectionTime value={row.last_connected_at_ms}/>},
         {id:'actions',header:'操作',align:'center',width:248,minWidth:248,cell:row=><div className="favorite-table-actions">
-          <Button size="xs" fullWidth className="favorite-connect-action" variant="primary" tone="neutral" disabled={busy||(!row.active_sessions.length&&connectionDisabled)} onClick={event=>row.active_sessions.length?onInspect(row.active_sessions[0]!):row.has_code?void perform('connect',row):openFromTrigger(event,{kind:'connect',row})}>{row.active_sessions.length?'查看协助':'连接'}</Button>
-          <Button size="xs" fullWidth variant="ghost" aria-label={name(row)+' 编辑收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'edit',row})}>编辑</Button>
-          <Button size="xs" fullWidth variant="ghost" className="favorite-remove-action" aria-label={name(row)+' 移除收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'remove',row})}>移除</Button>
+          <Button size="sm" fullWidth className="favorite-connect-action" variant={row.active_sessions.length?'secondary':'primary'} tone="neutral" disabled={busy||(!row.active_sessions.length&&connectionDisabled)} onClick={event=>row.active_sessions.length?onInspect(row.active_sessions[0]!):row.has_code?void perform('connect',row):openFromTrigger(event,{kind:'connect',row})}>{row.active_sessions.length?'查看协助':'连接'}</Button>
+          <Button size="sm" fullWidth variant="ghost" aria-label={name(row)+' 编辑收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'edit',row})}>编辑</Button>
+          <Button size="sm" fullWidth variant="danger" aria-label={name(row)+' 移除收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'remove',row})}>移除</Button>
         </div>},
       ]}/>}
     {panel&&(panel.kind==='add'||panel.kind==='edit'||panel.kind==='connect')&&<Dialog.Root key={panel.kind} open closeOnOutsideClick={false} onOpenChange={closePanel}>
@@ -197,7 +197,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
         <Dialog.Header><Dialog.Title>{panel.kind==='add'?'添加收藏':panel.kind==='edit'?'编辑收藏':'连接设备'}</Dialog.Title><Dialog.Close><IconButton aria-label="关闭" disabled={busy}><X size={16} aria-hidden="true"/></IconButton></Dialog.Close></Dialog.Header>
         {panel.kind==='add'?editor():panel.kind==='edit'?editor(panel.row):<form className="favorite-dialog-form" onSubmit={e=>{e.preventDefault();void perform('connect',panel.row);}}>
           <Dialog.Body className="favorite-editor form-stack"><p className="favorite-id">{name(panel.row)} · {displayDeviceId(panel.row.address)}</p>{codeField(false)}{fieldError&&<InlineAlert tone="warning">{fieldError}</InlineAlert>}{modalError}</Dialog.Body>
-          <Dialog.Footer><Dialog.Close><Button type="button" size="sm" disabled={busy}>取消</Button></Dialog.Close><Button type="submit" size="sm" variant="primary" loading={busy} disabled={busy||connectionDisabled||!code.trim()}>连接设备</Button></Dialog.Footer>
+          <Dialog.Footer><Dialog.Close><Button type="button" size="md" disabled={busy}>取消</Button></Dialog.Close><Button type="submit" size="md" variant="primary" tone="neutral" loading={busy} disabled={busy||connectionDisabled||!code.trim()}>连接设备</Button></Dialog.Footer>
         </form>}
       </Dialog.Content>
     </Dialog.Root>}
@@ -206,7 +206,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
         <AlertDialog.Header><AlertDialog.Title className="favorite-warning-title"><TriangleAlert size={20} aria-hidden="true"/>移除收藏</AlertDialog.Title></AlertDialog.Header>
         <AlertDialog.Description>确认移除「{name(panel.row)}」的收藏？{panel.row.has_code?'本机保存的协助码也将清除。':''}</AlertDialog.Description>
         {modalError&&<AlertDialog.Body>{modalError}</AlertDialog.Body>}
-        <AlertDialog.Footer><AlertDialog.Cancel><Button data-favorite-cancel size="sm" disabled={busy}>取消</Button></AlertDialog.Cancel><Button size="sm" variant="danger" loading={busy} disabled={busy} onClick={()=>void perform('remove',panel.row)}>确认移除</Button></AlertDialog.Footer>
+        <AlertDialog.Footer><AlertDialog.Cancel><Button data-favorite-cancel size="md" disabled={busy}>取消</Button></AlertDialog.Cancel><Button size="md" variant="danger" loading={busy} disabled={busy} onClick={()=>void perform('remove',panel.row)}>确认移除</Button></AlertDialog.Footer>
       </AlertDialog.Content>
     </AlertDialog.Root>}
   </section>;

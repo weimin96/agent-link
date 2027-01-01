@@ -84,7 +84,7 @@ export function PluginCenter({api,networkAllowed}:Props) {
     setUncertain(ids=>new Set(ids).add(id));
   }
   return <section aria-label="本机插件" className="plugin-center">
-    <PageHeader title="插件中心" actions={<Button size="sm" variant="primary" aria-label="刷新插件" loading={reading} feedback="rotate" onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button>}/>
+    <PageHeader title="插件中心" actions={<Button size="sm" variant="secondary" aria-label="刷新插件" loading={reading} feedback="rotate" onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button>}/>
     {!networkAllowed&&<p className="plugin-notice">当前网络策略禁止下载插件。</p>}
     <PluginNotice source="plugin:catalog" feedback={error} snapshot/>
     {error&&<div className="plugin-notice"><p>本机插件状态待核实</p><Button size="sm" onClick={refreshSoon}>重新读取</Button></div>}
@@ -240,16 +240,16 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
         </div>
       </div>
       <div className="plugin-actions">
-        {preflighting?<Button disabled={cancelPending} onClick={()=>void cancel()}>{cancelPending?'正在取消…':'取消检查'}</Button>:transfer&&busy?<Button disabled={cancelPending} onClick={()=>void cancel()}>{cancelPending?'正在取消…':'取消下载'}</Button>:<>
-          {recovering&&<Button variant="primary" disabled={busy||stale} onClick={()=>void change('recover')}>核实并恢复</Button>}
-          {!recovering&&row.cleanup_pending&&installed&&!row.enabled&&<Button disabled={!canRemove} onClick={()=>setConfirmRemove(true)}>重试卸载</Button>}
+        {preflighting?<Button size="sm" variant="secondary" disabled={cancelPending} onClick={()=>void cancel()}>{cancelPending?'正在取消…':'取消检查'}</Button>:transfer&&busy?<Button size="sm" variant="secondary" disabled={cancelPending} onClick={()=>void cancel()}>{cancelPending?'正在取消…':'取消下载'}</Button>:<>
+          {recovering&&<Button size="sm" variant="primary" disabled={busy||stale} onClick={()=>void change('recover')}>核实并恢复</Button>}
+          {!recovering&&row.cleanup_pending&&installed&&!row.enabled&&<Button size="sm" variant="danger" disabled={!canRemove} onClick={()=>setConfirmRemove(true)}>重试卸载</Button>}
           {!recovering&&!row.cleanup_pending&&<>
-            {!installed&&offered&&<Button variant="primary" disabled={busy||!canDownload} onClick={()=>void change('install')}>安装</Button>}
-            {installed&&showSource&&<Button disabled={busy||!canDownload} onClick={()=>void change('update')}>更新</Button>}
+            {!installed&&offered&&<Button size="sm" variant="primary" disabled={busy||!canDownload} onClick={()=>void change('install')}>安装</Button>}
+            {installed&&showSource&&<Button size="sm" variant="primary" disabled={busy||!canDownload} onClick={()=>void change('update')}>更新</Button>}
             {installed&&!row.enabled&&!localScopeSelected&&<>
               {row.id==='cua-driver'&&api.preflight&&<Button size="sm" variant="ghost" disabled={busy||stale||!!row.health_error} onClick={()=>void checkHost()}>检查宿主权限</Button>}
               {row.previous_version&&<Button size="sm" variant="ghost" disabled={busy||stale} onClick={()=>void change('rollback')}>回退至 {row.previous_version}</Button>}
-              {!confirmRemove&&<Button size="sm" variant="ghost" disabled={!canRemove} onClick={()=>setConfirmRemove(true)}>卸载</Button>}
+              {!confirmRemove&&<Button size="sm" variant="danger" disabled={!canRemove} onClick={()=>setConfirmRemove(true)}>卸载</Button>}
             </>}
             {windowPlugin&&row.enabled&&<Button size="sm" variant="ghost" disabled={!canDisable} onClick={()=>void change('disable')}>停用旧版扩展</Button>}
           </>}
@@ -280,7 +280,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
     </div>}
     {preflight&&<div className="plugin-confirm" role="status">
       <p>{preflight.reason}</p><p>宿主：{preflight.host_verified?'已核实':'未确认'} · 辅助功能：{permissionLabel(preflight.accessibility)} · 屏幕录制：{permissionLabel(preflight.screen_recording)}</p>
-      <div className="form-actions"><Button size="sm" variant="ghost" onClick={()=>setPreflight(null)}>关闭</Button></div>
+      <div className="form-actions"><Button size="md" variant="secondary" onClick={()=>setPreflight(null)}>关闭</Button></div>
     </div>}
     {browserScopeAvailable&&row.enabled&&!browserPickerOpen&&<div className="plugin-scope-action"><Button size="sm" variant="secondary" disabled={busy||stale||!!row.health_error} onClick={openBrowserPicker}>{browserScopeSelected?'更换网页范围':'选择网页范围'}</Button></div>}
     {browserPickerOpen&&browserScopeAvailable&&<form aria-label="本机网页范围" className="plugin-confirm plugin-browser-scope" onSubmit={saveBrowserScope}>
@@ -355,8 +355,8 @@ function LocalComputerScope({scope,disabled,panelRef,onClose}:{
       {candidates.length===0?<p>没有可核实的窗口。</p>:candidates.map(row=><Radio.Item key={row.candidate_id} value={row.candidate_id} disabled={row.expires_at_ms<=Date.now()} label={<span className="break-all">{row.scope_label}</span>}/>)}
     </Radio.Group>}
     {feedback&&<p role="status" className="break-words">{feedback}</p>}
-    <div className="form-actions"><Button size="sm" variant="ghost" disabled={disabled||working} onClick={list}>重新读取</Button>
-      <Button variant="primary" size="sm" disabled={disabled||working||!chosen} onClick={select}>确认本机窗口</Button>
-      <Button size="sm" variant="secondary" disabled={working} onClick={onClose}>取消</Button></div>
+    <div className="form-actions"><Button size="md" variant="ghost" disabled={disabled||working} onClick={list}>重新读取</Button>
+      <Button variant="primary" size="md" disabled={disabled||working||!chosen} onClick={select}>确认本机窗口</Button>
+      <Button size="md" variant="secondary" disabled={working} onClick={onClose}>取消</Button></div>
   </Card.Root>;
 }

@@ -9,7 +9,7 @@ import './help-popover.css';
 export function HelpPopover({label,title,children}:{label:string;title:string;children:ReactNode}){
   return <Popover.Root>
     <Popover.Trigger>
-      <IconButton className="help-popover-trigger" size="sm" type="button" aria-label={label}
+      <IconButton className="help-popover-trigger" size="xs" type="button" aria-label={label}
         onMouseDown={event=>event.preventDefault()}><CircleHelp size={14} aria-hidden="true"/></IconButton>
     </Popover.Trigger>
     <Popover.Content aria-label={title} className="help-popover-content" onMouseDown={event=>event.preventDefault()}>

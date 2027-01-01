@@ -1,4 +1,4 @@
-.help-popover-trigger[data-wii-button]{width:20px;height:20px;min-width:20px;min-height:20px;padding:0;color:var(--text-secondary);flex:none}
+.help-popover-trigger{--wii-icon:14px;--wii-text:var(--text-secondary);flex:none}
 .help-popover-content[data-wii-popover]{width:min(320px,calc(100vw - 16px));font-size:var(--wii-type-label);line-height:var(--wii-leading-label)}
 .help-popover-content dl{display:grid;gap:4px;margin:0}
 .help-popover-content dt{font-weight:var(--wii-weight-strong);color:var(--text-primary)}

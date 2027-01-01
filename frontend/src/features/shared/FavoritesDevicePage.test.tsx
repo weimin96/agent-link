@@ -57,7 +57,7 @@ describe('direct local bookmarks',()=>{
     const f=page([row]);
     const connect=await screen.findByRole('button',{name:'连接'});
     for(const button of [connect,screen.getByRole('button',{name:'示例电脑 编辑收藏'}),screen.getByRole('button',{name:'示例电脑 移除收藏'})]){
-      expect(button).toHaveAttribute('data-size','xs');expect(button).toHaveAttribute('data-full-width');
+      expect(button).toHaveAttribute('data-size','sm');expect(button).toHaveAttribute('data-full-width');
     }
     await f.u.click(connect);
     await waitFor(()=>expect(f.favoriteConnect).toHaveBeenCalledWith(row.id,undefined,true,['browser','network_forward','computer']));
@@ -84,7 +84,8 @@ describe('direct local bookmarks',()=>{
   });
   it('opens the existing active session instead of launching another connection',async()=>{
     const f=page([{...row,active_sessions:['live']}]);
-    await f.u.click(await screen.findByRole('button',{name:'查看协助'}));
+    const inspect=await screen.findByRole('button',{name:'查看协助'});expect(inspect).toHaveAttribute('data-variant','secondary');
+    await f.u.click(inspect);
     expect(f.onInspect).toHaveBeenCalledWith('live');expect(f.favoriteConnect).not.toHaveBeenCalled();
   });
   it('edits the optional label and explicitly clears a saved long code',async()=>{

@@ -31,9 +31,9 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
   const RelayIcon=runtimeConnected&&['unverified','connected','reconnecting'].includes(relayStatus)?Wifi:WifiOff;
   return <header className="desk-toolbar" aria-label="状态栏">
     {(onBack||onForward||onRefresh)&&<nav className="toolbar-history" aria-label="页面浏览">
-      {onBack&&<IconButton size="xs" aria-label="返回上一页" tooltip="返回上一页" disabled={!canGoBack} onClick={onBack}><ArrowLeft size={17} aria-hidden="true"/></IconButton>}
-      {onForward&&<IconButton size="xs" aria-label="前进一页" tooltip="前进一页" disabled={!canGoForward} onClick={onForward}><ArrowRight size={17} aria-hidden="true"/></IconButton>}
-      {onRefresh&&<IconButton size="xs" aria-label="刷新当前页" tooltip="刷新当前页" loading={refreshing} feedback="rotate" onClick={onRefresh}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>}
+      {onBack&&<IconButton size="sm" aria-label="返回上一页" tooltip="返回上一页" disabled={!canGoBack} onClick={onBack}><ArrowLeft size={17} aria-hidden="true"/></IconButton>}
+      {onForward&&<IconButton size="sm" aria-label="前进一页" tooltip="前进一页" disabled={!canGoForward} onClick={onForward}><ArrowRight size={17} aria-hidden="true"/></IconButton>}
+      {onRefresh&&<IconButton size="sm" aria-label="刷新当前页" tooltip="刷新当前页" loading={refreshing} feedback="rotate" onClick={onRefresh}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>}
     </nav>}
     {(receiving||sessionControls)&&<div className="toolbar-session-zone">
       {receiving&&<div className="toolbar-role-status"><span role="img" aria-label="接受协助"><MonitorDown size={17} aria-hidden="true"/></span></div>}

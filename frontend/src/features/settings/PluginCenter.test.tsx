@@ -45,7 +45,8 @@ describe('target-local plugin center',()=>{
     const row=within(card);
     expect(api.change).not.toHaveBeenCalled();
     expect(row.queryByRole('combobox')).toBeNull();
-    fireEvent.click(row.getByRole('button',{name:'安装'}));
+    const install=row.getByRole('button',{name:'安装'});expect(install).toHaveAttribute('data-size','sm');expect(install).toHaveAttribute('data-variant','primary');
+    fireEvent.click(install);
     expect(await row.findByText('已停用')).toBeVisible();
     expect(api.change).toHaveBeenCalledWith('agent-browser','install','auto');
     fireEvent.click(row.getByRole('switch'));

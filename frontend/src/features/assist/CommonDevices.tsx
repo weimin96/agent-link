@@ -120,7 +120,7 @@ export function CommonDevices({api,disabled,refreshRevision,onSelect,onSelectRec
         <AlertDialog.Header><AlertDialog.Title className="favorite-warning-title"><TriangleAlert size={20} aria-hidden="true"/>取消收藏</AlertDialog.Title></AlertDialog.Header>
         <AlertDialog.Description>取消「{favoriteDisplayName(pendingRemoval)}」的收藏？本机保存的协助码也将清除。</AlertDialog.Description>
         {removalFeedback&&<AlertDialog.Body><InlineAlert tone={removalFeedback.tone==='error'?'danger':'warning'}>{removalFeedback.title}。{removalFeedback.description}</InlineAlert></AlertDialog.Body>}
-        <AlertDialog.Footer><AlertDialog.Cancel><Button data-common-cancel size="sm" disabled={!!savingId}>取消</Button></AlertDialog.Cancel><Button variant="danger" size="sm" loading={!!savingId} disabled={!!savingId} onClick={()=>void removeLocalFavorite(pendingRemoval,true)}>确认取消收藏</Button></AlertDialog.Footer>
+        <AlertDialog.Footer><AlertDialog.Cancel><Button data-common-cancel size="md" disabled={!!savingId}>取消</Button></AlertDialog.Cancel><Button variant="danger" size="md" loading={!!savingId} disabled={!!savingId} onClick={()=>void removeLocalFavorite(pendingRemoval,true)}>确认取消收藏</Button></AlertDialog.Footer>
       </AlertDialog.Content>
     </AlertDialog.Root>}
   </Card.Root>;

@@ -74,6 +74,7 @@ it('invokes real refresh once, without entering pending for an immediate operati
  render(<GlobalToolbar runtimeConnected relayStatus="connected" preference="system" onTheme={vi.fn()} onRefresh={refresh}/>);
  const button=screen.getByRole('button',{name:'刷新当前页'});
  expect(button.querySelector('[data-wii-feedback-icon]')).not.toBeNull();
+ expect(button).toHaveAttribute('data-size','sm');
  await userEvent.setup().click(button);
  expect(refresh).toHaveBeenCalledOnce();
  expect(button).toBeEnabled();
