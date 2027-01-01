@@ -22,9 +22,8 @@ import tempfile
 MAC = "darwin-aarch64"
 WIN = "windows-x86_64"
 LIMIT = 512 * 1024 * 1024
-# Legacy physical app name/identifiers are unchanged for installed updater targets.
-# Public download filenames and Cargo packages are AgentLink.
-APP = "DevBridge.app"
+# New package name; stable executable and bundle ID keep in-place updates compatible.
+APP = "AgentLink.app"
 DESKTOP_EXE = "devbridge-desktop"
 DESKTOP_ID = "dev.devbridge.desktop"
 BINARIES = {"agentlink": "dev.devbridge.cli", "agentlink-mcp": "dev.devbridge.mcp",
@@ -84,12 +83,14 @@ def exact_code(path, fingerprint, identifier=None, deep=False):
 
 
 def app_identity(app, fingerprint, version):
-    if app.is_symlink() or not app.is_dir():
-        raise ValueError("invalid macOS application bundle")
+    if app.name != APP or app.is_symlink() or not app.is_dir():
+        raise ValueError("invalid or noncanonical macOS application bundle")
     info = plistlib.loads(regular(app / "Contents", "Info.plist").read_bytes())
     if (info["CFBundleIdentifier"] != DESKTOP_ID
             or info["CFBundleShortVersionString"] != version
-            or info["CFBundleExecutable"] != DESKTOP_EXE):
+            or info["CFBundleExecutable"] != DESKTOP_EXE
+            or info["CFBundleName"] != "AgentLink"
+            or info["CFBundleDisplayName"] != "AgentLink"):
         raise ValueError("macOS package version or bundle identity mismatch")
     exact_code(app, fingerprint, DESKTOP_ID, deep=True)
     desktop = regular(app / "Contents/MacOS", DESKTOP_EXE)
@@ -181,12 +182,17 @@ def verify_package(folder, fingerprint, version, reference=None, windows=None):
         run(["/usr/bin/hdiutil", "verify", dmg], "DMG integrity verification")
         mount = Path(tempfile.mkdtemp(prefix="agentlink-dmg-readonly-"))
         # No auto-open, no writable image. Verify exactly the app in this
-        # owned image, not any already installed /Applications/DevBridge.app.
+        # owned image, never an application under /Applications.
         attached = False
         try:
             run(["/usr/bin/hdiutil", "attach", "-readonly", "-nobrowse", "-noautoopen",
                  "-mountpoint", mount, dmg], "read-only DMG verification mount")
             attached = True
+            # Reject duplicate competing bundles and require the drag-install link.
+            if ({p.name for p in mount.iterdir() if p.suffix == ".app"} != {APP}
+                    or not (mount / "Applications").is_symlink()
+                    or os.readlink(mount / "Applications") != "/Applications"):
+                raise ValueError("DMG must contain only the canonical app and the Applications link")
             if app_identity(mount / APP, fingerprint, version) != tree:
                 raise ValueError("DMG and updater are not byte-identical signed applications")
         finally:

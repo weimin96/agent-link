@@ -17,8 +17,8 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "apps" / "desktop"
 CANONICAL = ("agentlink", "agentlink-mcp")
-# Stable OS updater path and executable, not Cargo package/product branding.
-LEGACY_APP_BUNDLE = "DevBridge.app"
+# Canonical new macOS package; the updater replaces the running bundle in place.
+APP_BUNDLE = "AgentLink.app"
 LEGACY_DESKTOP_EXE = "devbridge-desktop"
 # Tauri packages four ordinary files. Old scripts and shortcuts retain exact
 # aliases; do not build a second binary or retain an unverified stale copy.
@@ -129,14 +129,16 @@ def check_skill(directory, mac=None):
 
 
 def verify_archive(archive, app_binaries):
-    paths = {LEGACY_APP_BUNDLE + "/Contents/MacOS/" + name: app_binaries / name for name in NAMES}
+    paths = {APP_BUNDLE + "/Contents/MacOS/" + name: app_binaries / name for name in NAMES}
     skill = check_skill(app_binaries, mac=True)
-    skill_key = LEGACY_APP_BUNDLE + "/Contents/Resources/" + SKILL_PATH.as_posix()
+    skill_key = APP_BUNDLE + "/Contents/Resources/" + SKILL_PATH.as_posix()
     paths[skill_key] = skill
     seen = set()
     with tarfile.open(archive, "r|gz") as tf:
         for item in tf:
             key = item.name.removeprefix("./")
+            if key.split("/", 1)[0] != APP_BUNDLE:
+                raise ValueError("noncanonical updater bundle root")
             if key not in paths:
                 continue
             if key in seen or not item.isfile() or (key != skill_key and not (item.mode & stat.S_IXUSR)):

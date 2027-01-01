@@ -100,8 +100,8 @@ python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
 # app. Keep platform identity and updater settings but hide notary credentials
 # only inside the builder subshell.
 (cd apps/desktop && unset APPLE_API_KEY_PATH APPLE_API_KEY APPLE_API_ISSUER APPLE_ID APPLE_PASSWORD && "$TAURI" build --bundles app --config tauri.bundle-tools.conf.json --config "$config" -- --locked)
-# Legacy physical installed bundle (old updater/restart contract).
-app="$target/bundle/macos/DevBridge.app"
+# New canonical bundle; existing installs are updated at their running bundle path.
+app="$target/bundle/macos/AgentLink.app"
 [[ -d "$app" ]]
 sign_options=(--timestamp=none)
 if (( count > 0 )); then sign_options=(--timestamp --options runtime); fi
@@ -144,7 +144,7 @@ if (( count > 0 )); then
   channel=signed-release
 fi
 mkdir "$scratch/image"
-ditto "$app" "$scratch/image/DevBridge.app"
+ditto "$app" "$scratch/image/AgentLink.app"
 ln -s /Applications "$scratch/image/Applications"
 hdiutil create -volname AgentLink -srcfolder "$scratch/image" -format UDZO "$OUT/AgentLink.dmg" >/dev/null
 if [[ "$signer" != "-" ]]; then
@@ -167,7 +167,7 @@ if [[ -n "${AGENTLINK_UPDATE_ENDPOINT:-}" ]]; then
   fragment_args=(--out "$OUT")
   if [[ "$channel" = signed-release ]]; then fragment_args+=(--platform-signed); else channel=internal-update; fi
   # The signed desktop updater is internal; the four tools ride inside it.
-  COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$OUT/AgentLink.app.tar.gz" -C "$(dirname "$app")" DevBridge.app
+  COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$OUT/AgentLink.app.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
   version="${AGENTLINK_LOCAL_RELEASE_VERSION:-${GITHUB_REF_NAME#v}}"
   "$TAURI" signer sign --app-version "$version" "$OUT/AgentLink.app.tar.gz"
   verify_home="$scratch/verify-home"

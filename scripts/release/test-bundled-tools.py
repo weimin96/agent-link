@@ -43,8 +43,12 @@ class BundleTests(unittest.TestCase):
         self.assertEqual(cargo["package"]["name"],"agentlink-desktop")
         self.assertEqual(cargo["bin"][0]["name"],tools.LEGACY_DESKTOP_EXE)
         cfg=json.loads((ROOT/"apps/desktop/tauri.conf.json").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["productName"]+".app",tools.LEGACY_APP_BUNDLE)
+        self.assertEqual(cfg["productName"]+".app",tools.APP_BUNDLE)
         self.assertEqual(cfg["identifier"],"dev.devbridge.desktop")
+        # Tauri automatically overlays the per-platform config on Windows.
+        # Its existing NSIS product/registry/install directory must not change.
+        win = json.loads((ROOT/"apps/desktop/tauri.windows.conf.json").read_text(encoding="utf-8"))
+        self.assertEqual(win, {"productName": "DevBridge"})
         workflow=(ROOT/".github/workflows/release.yml").read_text(encoding="utf-8")
         for name in ("AGENTLINK_UPDATE_PUBLIC_KEY","AGENTLINK_MAC_CERT_SHA1","-p agentlink-cli","-p agentlink-storage"):
             self.assertIn(name,workflow)
@@ -104,7 +108,7 @@ class BundleTests(unittest.TestCase):
 
     def test_archive_requires_actual_both_members_and_matching_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
-            base = Path(tmp) / "DevBridge.app/Contents/MacOS"
+            base = Path(tmp) / "AgentLink.app/Contents/MacOS"
             base.mkdir(parents=True)
             skill = base.parent / "Resources" / tools.SKILL_PATH
             skill.parent.mkdir(parents=True)
@@ -116,18 +120,24 @@ class BundleTests(unittest.TestCase):
                 with tarfile.open(arch, "w:gz") as tf:
                     for name in names:
                         blob = (b"wrong" if mutate else name.encode())
-                        info = tarfile.TarInfo("DevBridge.app/Contents/MacOS/" + name)
+                        info = tarfile.TarInfo("AgentLink.app/Contents/MacOS/" + name)
                         info.size = len(blob)
                         info.mode = 0o755
                         tf.addfile(info, io.BytesIO(blob))
                     if include_skill:
                         blob = skill.read_bytes()
-                        info = tarfile.TarInfo("DevBridge.app/Contents/Resources/" + tools.SKILL_PATH.as_posix())
+                        info = tarfile.TarInfo("AgentLink.app/Contents/Resources/" + tools.SKILL_PATH.as_posix())
                         info.size = len(blob)
                         info.mode = 0o644
                         tf.addfile(info, io.BytesIO(blob))
             write(tools.NAMES)
             tools.verify_archive(arch, base)
+            with tarfile.open(arch, "w:gz") as tf:
+                info = tarfile.TarInfo("DevBridge.app/Contents/old")
+                info.size = 3
+                tf.addfile(info, io.BytesIO(b"old"))
+            with self.assertRaisesRegex(ValueError, "noncanonical updater bundle root"):
+                tools.verify_archive(arch, base)
             write(tools.NAMES,include_skill=False)
             with self.assertRaises(ValueError):
                 tools.verify_archive(arch, base)

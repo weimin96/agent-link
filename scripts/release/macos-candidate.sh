@@ -32,8 +32,8 @@ export VITE_AGENTLINK_BUNDLED_TOOLS=1
 python3 scripts/verify-production-identity.py "$target/agentlink"
 python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
 (cd apps/desktop && "$tauri" build --bundles app --config tauri.bundle-tools.conf.json --config "$config" -- --locked)
-# Legacy physical installed bundle (old updater/restart contract).
-app="$target/bundle/macos/DevBridge.app"
+# New canonical bundle; existing installs are updated at their running bundle path.
+app="$target/bundle/macos/AgentLink.app"
 [[ -d "$app" ]]
 for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp devbridge:dev.devbridge.cli devbridge-mcp:dev.devbridge.mcp; do
   codesign --force --sign - --timestamp=none --identifier "${entry#*:}" "$app/Contents/MacOS/${entry%%:*}"
@@ -48,9 +48,11 @@ import os,sys,plistlib
 from pathlib import Path
 p=Path(sys.argv[1]);i=plistlib.loads((p/"Contents/Info.plist").read_bytes())
 assert i["CFBundleIdentifier"]=="dev.devbridge.desktop"
+assert i["CFBundleExecutable"]=="devbridge-desktop"
+assert i["CFBundleName"]==i["CFBundleDisplayName"]=="AgentLink"
 assert i["CFBundleShortVersionString"]==os.environ["AGENTLINK_MACOS_ARTIFACT_VERSION"]
 assert os.environ["AGENTLINK_LOCAL_HOST_CERT_SHA1"].encode() in (p/"Contents/MacOS/devbridge-desktop").read_bytes()
 PY
 python3 scripts/release/bundled-tools.py installed "$app/Contents/MacOS"
-COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$root/release-output/AgentLink.app.candidate.tar.gz" -C "$(dirname "$app")" DevBridge.app
+COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$root/release-output/AgentLink.app.candidate.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
 python3 scripts/release/bundled-tools.py archive "$root/release-output/AgentLink.app.candidate.tar.gz" "$app/Contents/MacOS"
