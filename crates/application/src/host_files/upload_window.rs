@@ -13,11 +13,13 @@ pub(super) struct PendingWindow {
     next: u8,
     next_seq: u64,
     data: Vec<u8>,
+    memory: tokio::sync::SemaphorePermit<'static>,
     decode_us: u64,
 }
 pub(super) struct CompleteWindow {
     pub offset: u64,
     pub data: Vec<u8>,
+    pub memory: tokio::sync::SemaphorePermit<'static>,
     pub decode_us: u64,
 }
 fn invalid() -> DomainError {
@@ -69,7 +71,10 @@ pub(super) fn collect(
                 count: part.count,
                 next: 0,
                 next_seq: seq,
-                data: Vec::with_capacity(usize::from(part.count) * MAX_UPLOAD_WINDOW_PART_BYTES),
+                data: Vec::new(),
+                memory: crate::file_window_memory::reserve_target(
+                    usize::from(part.count) * MAX_UPLOAD_WINDOW_PART_BYTES,
+                )?,
                 decode_us: 0,
             }
         }
@@ -85,7 +90,16 @@ pub(super) fn collect(
     {
         return Err(invalid());
     }
-    state.data.extend_from_slice(&raw);
+    if state.next == 0 {
+        // Reuse the decoded first fragment's allocation; obtain only the
+        // remaining capacity instead of allocating and copying it outright.
+        state.data = raw;
+        state
+            .data
+            .reserve_exact(usize::from(state.count - 1) * MAX_UPLOAD_WINDOW_PART_BYTES);
+    } else {
+        state.data.extend_from_slice(&raw);
+    }
     state.decode_us = state.decode_us.saturating_add(decode_us);
     state.next += 1;
     state.next_seq = seq.checked_add(1).ok_or_else(invalid)?;
@@ -93,6 +107,7 @@ pub(super) fn collect(
         Ok(Some(CompleteWindow {
             offset: state.start_offset,
             data: state.data,
+            memory: state.memory,
             decode_us: state.decode_us,
         }))
     } else {

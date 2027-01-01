@@ -13,6 +13,7 @@ pub use transfer_control::{
 mod controller_registry;
 mod file_io;
 mod file_window;
+mod file_window_memory;
 mod rpc_queue;
 pub mod workspace_explore;
 pub use rpc_queue::RpcQueueSnapshot;

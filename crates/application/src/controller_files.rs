@@ -1112,6 +1112,10 @@ impl ControllerSession {
         }
         let started = std::time::Instant::now();
         let _bulk = self.begin_bulk_transfer().await?;
+        let window_memory = crate::file_window_memory::ControllerWindowMemory::reserve(
+            window_chunks.min(self.transport.file_window_cap()),
+            REMOTE_FILE_CHUNK_BYTES,
+        )?;
         let mut data_path = None;
         let mut profile = DownloadProfile {
             bulk_queue_us: micros(started),
@@ -1133,8 +1137,7 @@ impl ControllerSession {
         let mut offset: u64 = 0;
         let mut expected_size = None;
         let expected_sha;
-        let mut window =
-            file_window::FileWindow::new(window_chunks.min(self.transport.file_window_cap()));
+        let mut window = file_window::FileWindow::new(window_memory.parts());
         loop {
             window.constrain(self.transport.file_window_cap());
             let queue_started = std::time::Instant::now();

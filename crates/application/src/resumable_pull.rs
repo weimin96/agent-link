@@ -66,6 +66,30 @@ fn local_scope(dest: &Path) -> Result<(FileScope, String, PathBuf), DomainError>
     }
     Ok((scope, name, canonical))
 }
+/// Commit one already-correlated response window as a single durable local
+/// prefix. The single-frame helper permits only 256 KiB; current direct
+/// negotiation permits sixteen 32 KiB frames in a verified response.
+fn write_confirmed_pull_window(
+    manager: &TransferManager,
+    id: RequestId,
+    offset: u64,
+    data: &[u8],
+    closing: &tokio::sync::watch::Receiver<bool>,
+    expires: chrono::DateTime<Utc>,
+) -> Result<u64, DomainError> {
+    manager
+        .write_chunk_checked(id, offset, data, || {
+            if *closing.borrow() || Utc::now() >= expires {
+                return Err(DomainError::new(
+                    ErrorCode::SessionRevoked,
+                    "pull stopped before durability checkpoint",
+                ));
+            }
+            Ok(())
+        })
+        .map(|(offset, _)| offset)
+}
+
 fn proposal(r: &PullReceipt, name: &str) -> TransferOffer {
     TransferOffer {
         transfer_id: r.transfer_id,
@@ -332,6 +356,10 @@ impl ControllerSession {
         self.check_directory_negotiated(root_id)?;
         let directory = root_id == agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
         let _bulk = self.begin_bulk_transfer().await?;
+        let window_memory = crate::file_window_memory::ControllerWindowMemory::reserve(
+            self.transport.file_window_cap(),
+            REMOTE_FILE_CHUNK_BYTES,
+        )?;
         let mut data_path = None;
         let PullStage {
             name,
@@ -529,7 +557,7 @@ impl ControllerSession {
         }
         let mut offset = c.offset;
         let total = c.total_size;
-        let mut window = crate::file_window::FileWindow::new(self.transport.file_window_cap());
+        let mut window = crate::file_window::FileWindow::new(window_memory.parts());
         observe(TransferProgress::new(
             TransferPhase::Streaming,
             offset,
@@ -628,9 +656,13 @@ impl ControllerSession {
                 let id = record.transfer_id;
                 let lease = store.clone();
                 let data = batch.bytes;
+                let memory = window_memory.hold_for_disk();
+                let closing = self.closing.subscribe();
+                let expires = self.live_until();
                 let confirmed = tokio::task::spawn_blocking(move || {
                     let _lease = lease;
-                    manager.write_chunk(id, offset, &data)
+                    let _memory = memory;
+                    write_confirmed_pull_window(&manager, id, offset, &data, &closing, expires)
                 })
                 .await
                 .map_err(|_| unknown())??;
@@ -836,4 +868,57 @@ pub(super) fn discard_owner_paused_pull(
         .abort_bound(&proposal(&receipt, &name), None)
         .map_err(|_| unknown())?;
     store.confirm_pull_owner_stop(&receipt, OwnerTransferStopKind::Cancel, offset)
+}
+
+#[cfg(test)]
+mod wide_window_tests {
+    use super::*;
+    #[test]
+    fn full_width_received_window_checkpoints_once_and_revoke_cannot_advance_prefix(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let manager = TransferManager::new(
+            FileScope::new("LOCAL_PULL", dir.path(), None)?,
+            2 * 1024 * 1024,
+        );
+        let wide = vec![
+            7u8;
+            usize::from(agentlink_protocol::MAX_DIRECT_FILE_WINDOW_PARTS)
+                * REMOTE_FILE_CHUNK_BYTES
+        ];
+        let suffix = vec![9u8; REMOTE_FILE_CHUNK_BYTES];
+        let mut data = wide.clone();
+        data.extend_from_slice(&suffix);
+        let id = RequestId::new();
+        manager.offer(TransferOffer {
+            transfer_id: id,
+            relative_path: "wide-pull.bin".into(),
+            expected_size: data.len() as u64,
+            expected_sha256: hex::encode(Sha256::digest(&data)),
+        })?;
+        assert_eq!(
+            manager
+                .write_chunk(id, 0, &wide)
+                .expect_err("old single-frame cap")
+                .code(),
+            ErrorCode::InvalidArgument
+        );
+        let (stop, closing) = tokio::sync::watch::channel(false);
+        let expiry = Utc::now() + Duration::minutes(1);
+        assert_eq!(
+            write_confirmed_pull_window(&manager, id, 0, &wide, &closing, expiry)?,
+            wide.len() as u64
+        );
+        assert_eq!(manager.confirmed_offset(id)?, wide.len() as u64);
+        stop.send_replace(true);
+        assert_eq!(
+            write_confirmed_pull_window(&manager, id, wide.len() as u64, &suffix, &closing, expiry)
+                .expect_err("revoked window")
+                .code(),
+            ErrorCode::SessionRevoked
+        );
+        assert_eq!(manager.confirmed_offset(id)?, wide.len() as u64);
+        assert!(!dir.path().join("wide-pull.bin").exists());
+        Ok(())
+    }
 }
