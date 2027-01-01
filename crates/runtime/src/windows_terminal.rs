@@ -31,7 +31,8 @@ const RESIZE_ACK: u8 = 13;
 const ERROR: u8 = 14;
 const SHELL_EXIT: u8 = 15;
 use crate::conpty_wire::{
-    invalid_io, negotiate_startup_cursor, read_frame, write_frame, MAX_FRAME,
+    forward_commands, forward_shell_exit, invalid_io, negotiate_startup_cursor, read_frame,
+    write_frame, HelperEvent, MAX_FRAME,
 };
 const RING_CAP: usize = 256 * 1024;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
@@ -626,26 +627,26 @@ fn helper_run() -> Result<(), Box<dyn std::error::Error>> {
     );
     helper_send(&out, READY, &[])?;
     ready_tx.send(()).map_err(|_| invalid_io())?;
-    let (command_tx, command_rx) = mpsc::sync_channel(4);
+    let (event_tx, event_rx) = mpsc::sync_channel(4);
+    let mut killer = child.clone_killer();
+    let shell_tx = event_tx.clone();
+    thread::Builder::new()
+        .name("conpty-shell-wait".into())
+        .spawn(move || {
+            forward_shell_exit(shell_tx, || child.wait().map(|status| status.exit_code()))
+        })?;
     thread::Builder::new()
         .name("conpty-commands".into())
-        .spawn(move || {
-            let mut input = io::stdin().lock();
-            while let Ok(Some(frame)) = read_frame(&mut input) {
-                if command_tx.send(frame).is_err() {
-                    break;
-                }
-            }
-        })?;
+        .spawn(move || forward_commands(io::stdin().lock(), event_tx))?;
+    // portable-pty's Windows .wait() blocks on the process handle; the main
+    // thread blocks on this bounded channel until there is an actual event.
+    // Revocation/death of our parent still kills the entire Job independently.
     let exit = loop {
-        if let Some(status) = child
-            .try_wait()
-            .map_err(|_| uncertain("Windows shell state unavailable"))?
-        {
-            break status.exit_code();
-        }
-        match command_rx.recv_timeout(Duration::from_millis(10)) {
-            Ok((INPUT, bytes))
+        match event_rx.recv() {
+            Ok(HelperEvent::ShellExit(status)) => {
+                break status.map_err(|_| uncertain("Windows shell state unavailable"))?;
+            }
+            Ok(HelperEvent::Command(INPUT, bytes))
                 if !bytes.is_empty()
                     && bytes.len() <= crate::interactive_pty::MAX_TERMINAL_INPUT =>
             {
@@ -653,10 +654,10 @@ fn helper_run() -> Result<(), Box<dyn std::error::Error>> {
                 w.write_all(&bytes)?;
                 w.flush()?;
             }
-            Ok((END_INPUT, bytes)) if bytes.is_empty() => {
+            Ok(HelperEvent::Command(END_INPUT, bytes)) if bytes.is_empty() => {
                 writer.take();
             }
-            Ok((RESIZE, bytes)) if bytes.len() == 12 => {
+            Ok(HelperEvent::Command(RESIZE, bytes)) if bytes.len() == 12 => {
                 let seq = &bytes[..8];
                 let cols = u16::from_le_bytes(bytes[8..10].try_into()?);
                 let rows = u16::from_le_bytes(bytes[10..12].try_into()?);
@@ -675,12 +676,11 @@ fn helper_run() -> Result<(), Box<dyn std::error::Error>> {
                 reply.push(u8::from(ok));
                 helper_send(&out, RESIZE_ACK, &reply)?;
             }
-            Ok(_) => return Err(invalid_io().into()),
-            Err(mpsc::RecvTimeoutError::Timeout) => {}
-            Err(mpsc::RecvTimeoutError::Disconnected) => {
-                let _ = child.kill();
+            Ok(HelperEvent::ParentClosed) | Err(_) => {
+                let _ = killer.kill();
                 return Err(invalid_io().into());
             }
+            Ok(HelperEvent::Command(_, _)) => return Err(invalid_io().into()),
         }
     };
     helper_send(&out, SHELL_EXIT, &exit.to_le_bytes())?;

@@ -1,5 +1,8 @@
 //! Bounded private helper protocol, also exercised on Unix.
-use std::io::{self, Read, Write};
+use std::{
+    io::{self, Read, Write},
+    sync::mpsc::SyncSender,
+};
 pub(crate) const MAX_FRAME: usize = 32 * 1024;
 pub(crate) fn invalid_io() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid local terminal frame")
@@ -62,9 +65,103 @@ pub(crate) fn read_frame(r: &mut impl Read) -> io::Result<Option<(u8, Vec<u8>)>>
     Ok(Some((body[0], body[1..].to_vec())))
 }
 
+/// Bounded multiplexed events from the parent pipe and the blocking shell
+/// waiter. Neither source needs to poll while the helper is idle.
+pub(crate) enum HelperEvent {
+    Command(u8, Vec<u8>),
+    ParentClosed,
+    ShellExit(io::Result<u32>),
+}
+
+/// The EOF/error event is explicit: dropping this sender does not disconnect
+/// the event channel while the independently waiting child still holds one.
+pub(crate) fn forward_commands(mut reader: impl Read, events: SyncSender<HelperEvent>) {
+    while let Ok(Some((kind, data))) = read_frame(&mut reader) {
+        if events.send(HelperEvent::Command(kind, data)).is_err() {
+            return;
+        }
+    }
+    let _ = events.send(HelperEvent::ParentClosed);
+}
+
+pub(crate) fn forward_shell_exit(
+    events: SyncSender<HelperEvent>,
+    wait: impl FnOnce() -> io::Result<u32>,
+) {
+    // A platform/library panic must not silently orphan the waiting helper.
+    // On panic=abort the process itself exits, and the owner still holds its Job.
+    let exit = std::panic::catch_unwind(std::panic::AssertUnwindSafe(wait))
+        .unwrap_or_else(|_| Err(invalid_io()));
+    let _ = events.send(HelperEvent::ShellExit(exit));
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn command_and_shell_events_are_independent_and_parent_eof_is_explicit() -> io::Result<()> {
+        use std::{sync::mpsc, thread, time::Duration};
+        let (tx, rx) = mpsc::sync_channel(4);
+        let (exit_tx, exit_rx) = mpsc::channel();
+        let shell_tx = tx.clone();
+        let waiter = thread::spawn(move || {
+            forward_shell_exit(shell_tx, || exit_rx.recv().map_err(|_| invalid_io()))
+        });
+        // Shell remains running. The command pipe forwards frames and EOF
+        // without depending on a process-state poll or waiting for .wait().
+        let mut bytes = Vec::new();
+        write_frame(&mut bytes, 2, b"input")?;
+        write_frame(&mut bytes, 3, b"resize")?;
+        forward_commands(&bytes[..], tx);
+        assert!(matches!(rx.recv(), Ok(HelperEvent::Command(2, data)) if data == b"input"));
+        assert!(matches!(rx.recv(), Ok(HelperEvent::Command(3, data)) if data == b"resize"));
+        assert!(matches!(rx.recv(), Ok(HelperEvent::ParentClosed)));
+        assert!(rx.try_recv().is_err());
+        exit_tx.send(7).map_err(|_| invalid_io())?;
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(1)),
+            Ok(HelperEvent::ShellExit(Ok(7)))
+        ));
+        waiter.join().map_err(|_| invalid_io())?;
+        Ok(())
+    }
+
+    #[test]
+    fn shell_exit_wakes_helper_even_while_the_parent_pipe_is_blocked() -> io::Result<()> {
+        use std::{sync::mpsc, thread, time::Duration};
+        struct WaitingPipe(mpsc::Receiver<()>);
+        impl Read for WaitingPipe {
+            fn read(&mut self, _: &mut [u8]) -> io::Result<usize> {
+                self.0.recv().map_err(|_| invalid_io())?;
+                Ok(0)
+            }
+        }
+        let (tx, rx) = mpsc::sync_channel(4);
+        let (close_tx, close_rx) = mpsc::channel();
+        let pipe_tx = tx.clone();
+        let reader = thread::spawn(move || forward_commands(WaitingPipe(close_rx), pipe_tx));
+        forward_shell_exit(tx, || Ok(0));
+        assert!(matches!(
+            rx.recv_timeout(Duration::from_secs(1)),
+            Ok(HelperEvent::ShellExit(Ok(0)))
+        ));
+        close_tx.send(()).map_err(|_| invalid_io())?;
+        assert!(matches!(rx.recv(), Ok(HelperEvent::ParentClosed)));
+        reader.join().map_err(|_| invalid_io())?;
+        Ok(())
+    }
+
+    #[test]
+    fn parent_frame_error_and_shell_wait_error_are_terminal_events() -> io::Result<()> {
+        use std::sync::mpsc;
+        let (tx, rx) = mpsc::sync_channel(4);
+        forward_commands(&b"\x00\x00"[..], tx.clone());
+        assert!(matches!(rx.recv(), Ok(HelperEvent::ParentClosed)));
+        forward_shell_exit(tx, || Err(invalid_io()));
+        assert!(matches!(rx.recv(), Ok(HelperEvent::ShellExit(Err(_)))));
+        Ok(())
+    }
+
     #[test]
     fn cursor_startup_consumes_only_exact_first_query_and_preserves_other_bytes() -> io::Result<()>
     {
