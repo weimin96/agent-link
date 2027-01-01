@@ -1,3 +1,5 @@
+@import '../../components/filled-field.css';
+
 .settings-workbench {
   container: settings / inline-size;
   min-inline-size: 0;
@@ -10,7 +12,7 @@
 .settings-pane:not([hidden]) {display: block; min-width: 0;}
 .settings-pane[hidden] {display: none;}
 .settings-pane:not([hidden]) {padding:clamp(10px,1.8vw,16px);}
-.settings-section {min-width:0;}
+.settings-section {min-width:0;--wii-card-pad:14px;}
 .settings-section h2 {font-size:var(--al-type-section); line-height:var(--wii-leading-normal); font-weight:var(--wii-weight-strong);}
 .settings-row {
   display:grid; grid-template-columns:minmax(0,1fr);
@@ -18,15 +20,7 @@
 }
 .settings-row > label {font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);line-height:var(--wii-leading-normal);}
 .settings-input-line {display: flex; flex-wrap: wrap; align-items: center; gap: 8px;}
-.settings-row select, .settings-input-line input {
-  box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 9px;
-  border: 1px solid var(--border-default); border-radius: 6px;
-  color: var(--text-primary); background: var(--bg-surface); font-size:var(--wii-type-body);
-}
-.settings-input-line input {flex: 1 1 190px;}
-.settings-network :where(input,select):disabled {
-  color: var(--text-disabled, var(--text-secondary)); background: var(--bg-subtle);
-}
+.settings-input-line .filled-field {flex:1 1 190px;--wii-field-height:36px;}
 .settings-readout {align-items: center; display: flex; flex-wrap: wrap; gap: 6px 12px;}
 .settings-readout, .settings-feedback {font-size:var(--wii-type-label); line-height:var(--wii-leading-prose); overflow-wrap: anywhere;}
 .settings-feedback {margin-top: 5px;}
@@ -114,8 +108,6 @@
 .plugin-browser-scope p {font-size:var(--wii-type-caption);color:var(--text-secondary);}
 
 .ai-access-workbench{max-width:1120px;margin-inline:auto;width:100%}
-.ai-access-workbench [aria-label="MCP 配置"]{min-height:220px;line-height:var(--wii-leading-prose);background:var(--surface-raised)}
-.ai-access-workbench .form-panel{padding:14px;border-radius:var(--radius-panel)}
 
 /* Reference _6: settings navigation forms a single horizontal rail above the panels. */
 .settings-layout--horizontal{display:flex;flex-direction:column;gap:12px;border:0;border-radius:0;background:transparent}
@@ -123,7 +115,7 @@
 .settings-layout--horizontal .settings-content{display:block;flex:1;min-height:0;min-width:0}
 .settings-layout--horizontal .settings-pane:not([hidden]){padding:0;overflow:visible}
 .settings-layout--horizontal .settings-section.form-panel{padding:14px 16px}
-.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(140px,1fr) minmax(200px,2.2fr);align-items:start;gap:10px;margin-block:0;padding-block:10px;border-bottom:1px solid var(--border-default)}
+.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(140px,1fr) minmax(200px,2.2fr);align-items:start;gap:10px;margin-block:0;padding-block:10px;border-bottom:1px solid var(--border-subtle)}
 .settings-layout--horizontal .settings-section .settings-row:last-child{border-bottom:0}
 .settings-layout--horizontal .settings-section .settings-row>label{padding-block:8px}
 .settings-layout--horizontal .settings-section .network-field-group>.ui-field{max-width:580px}
@@ -136,13 +128,12 @@
 .ai-access-grid .ai-mcp-card{grid-column:1/-1;min-width:0}
 .ai-card-heading{display:flex;align-items:center;gap:8px;font-size:var(--al-type-section);font-weight:var(--wii-weight-strong)}
 .ai-card-heading svg{color:var(--accent-primary)}
-.ai-path-field{display:block;font-size:var(--wii-type-caption);line-height:1.6;padding:9px 10px;border-radius:6px;background:var(--bg-subtle);color:var(--text-secondary);overflow-wrap:anywhere;width:100%;min-width:0}
+.ai-path-field{display:block;font-size:var(--wii-type-caption);line-height:1.6;padding:9px 10px;border-radius:6px;background:var(--surface-well);color:var(--text-secondary);overflow-wrap:anywhere;width:100%;min-width:0}
 .ai-cli-command{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ai-mcp-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-.ai-access-grid .ai-client-tabs{min-width:0}
-.ai-access-grid .ai-client-tabs [data-wii-tabs-list]{max-width:100%;flex-wrap:nowrap;overflow-x:auto}
+.ai-access-grid .ai-client-tabs{min-width:0;grid-template-columns:minmax(0,1fr)}
+.ai-client-tabs .ai-client-tab-list{min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto}
 .ai-config-location{display:block;font-size:var(--wii-type-label);margin-bottom:8px;color:var(--text-secondary);overflow-wrap:anywhere}
-.ai-access-grid .ai-mcp-card textarea{min-height:250px;resize:vertical}
 @media(max-width:680px){.ai-access-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
 
 
@@ -166,10 +157,8 @@
 .ai-access-workbench{max-width:none}
 .ai-access-grid{gap:16px}
 .ai-access-grid>.desk-header-line{grid-column:1/-1;margin-bottom:0}
-.ai-access-workbench .form-panel{padding:18px;box-shadow:none}
-.ai-access-grid .ai-skill-card,.ai-access-grid .ai-cli-card{gap:16px;min-height:166px}
-.ai-access-grid .ai-mcp-card{padding:0;gap:0;overflow:hidden}
-.ai-mcp-header{padding:14px 18px;background:var(--bg-subtle);border-bottom:1px solid var(--border-default)}
+.ai-access-grid .ai-skill-card,.ai-access-grid .ai-cli-card{--wii-card-pad:18px;gap:16px;min-height:166px}
+.ai-mcp-header{padding:14px 18px 2px;border-block-start:1px solid var(--border-subtle)}
 .ai-access-grid .ai-client-tabs{padding:16px 18px}
-.ai-access-grid .ai-mcp-card textarea{min-height:clamp(240px,42dvh,480px);background:var(--bg-subtle)}
+.ai-access-grid .ai-mcp-card .ai-config-field{min-height:clamp(240px,42dvh,480px);line-height:var(--wii-leading-prose);resize:vertical}
 @container plugins(max-width:530px){.plugin-list-item[data-wii-card]{padding:14px}.plugin-summary{align-items:flex-start;gap:11px}.plugin-icon{width:38px;height:38px}}

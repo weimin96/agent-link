@@ -8,7 +8,7 @@ import type {OnlineUpdate} from './useOnlineUpdate';
 
 export function UpdatePanel({update:u,disabled,policy,unavailableReason}:{update:OnlineUpdate;disabled:boolean;policy:NetworkPolicy;unavailableReason?:string}){
   const available=u.result?.status==='available',ready=u.phase==='ready',downloading=u.phase==='downloading';
-  return <Card.Root className="settings-section form-panel form-stack text-sm">
+  return <Card.Root variant="plain" padding="md" className="settings-section form-stack text-sm">
     <h2>软件更新</h2>
     <SettingsGroup density="compact" dividers={false}>
       <SettingsRow label="当前版本" controlWidth="min(68%, 580px)">
@@ -24,7 +24,7 @@ export function UpdatePanel({update:u,disabled,policy,unavailableReason}:{update
     {!u.enabled&&<p role="status">{unavailableReason??(policy==='offline'?'离线模式':'当前网络模式')+'下无法更新。'}</p>}
     {u.result?.status==='not_configured'&&<p role="status">当前安装包未配置在线更新，请使用官网安装包升级。</p>}
     {u.result?.status==='up_to_date'&&<p role="status" className="flex items-center gap-2"><CircleCheck size={18}/>当前已是最新版本。</p>}
-    {available&&<div className="space-y-3 border-t border-[var(--border-default)] pt-4">
+    {available&&<div className="space-y-3 border-t border-[var(--border-subtle)] pt-4">
       <p className="font-semibold">发现新版本 {u.result?.latest_version}</p>
       {u.result?.notes&&<p dir="auto" className="max-h-44 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{u.result.notes}</p>}
       {downloading?<div role="status"><p>{u.percent!==null?`下载中 ${u.percent}%`:'正在下载…'}</p>

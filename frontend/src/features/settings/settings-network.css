@@ -1,6 +1,5 @@
 /* Network-only controls extend the shared panel and field primitives. */
 .settings-network .settings-section h2 { margin-bottom: 4px; }
-.settings-network .settings-row > .network-field-group { min-width: 0; }
 .network-field-group {
   width: 100%;
   min-width: 0;
@@ -42,6 +41,7 @@
 .network-test-result[data-tone="danger"] {color: var(--danger-text);}
 .network-test-result[data-tone="warning"] {color: var(--warning-text);}
 .settings-network > .network-advanced.settings-section { padding-block: 0; }
+.network-advanced-section { border-block-start:1px solid var(--border-subtle); }
 .network-advanced-grid { padding-bottom: 16px; }
 .network-advanced-grid > .settings-row:first-child { margin-top: 0; }
 .network-advanced-title {

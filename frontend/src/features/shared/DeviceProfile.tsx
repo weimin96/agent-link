@@ -44,7 +44,7 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
     }catch(err){if(mounted.current)setError(err instanceof Error?err.message:'设备名称未保存，请重试。');}
     finally{flight.current=false;if(mounted.current)setBusy(false);}
   };
-  return <Card.Root role="region" className="settings-section form-panel identity-settings" aria-label="本机身份信息">
+  return <Card.Root variant="plain" padding="md" role="region" className="settings-section identity-settings" aria-label="本机身份信息">
     <SettingsGroup density="compact" dividers>
       <SettingsRow label="本机设备名" htmlFor={edit?inputId:undefined} controlWidth="min(68%, 580px)">
           {onSave&&edit?<form className="w-full min-w-0"
@@ -55,7 +55,7 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
               if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault();
             }}>
             <div className="settings-input-line">
-              <Input id={inputId} autoFocus aria-label="新设备名" aria-invalid={!!formError} aria-describedby={formError?hintId:undefined} maxLength={80} disabled={busy} value={draft} onChange={e=>{setDraft(e.target.value);setError('');}}/>
+              <Input className="filled-field" id={inputId} autoFocus aria-label="新设备名" aria-invalid={!!formError} aria-describedby={formError?hintId:undefined} maxLength={80} disabled={busy} value={draft} onChange={e=>{setDraft(e.target.value);setError('');}}/>
               <div className="identity-actions">
                 <Button type="button" variant="secondary" disabled={busy}
                   onPointerDown={e=>e.preventDefault()} onMouseDown={e=>e.preventDefault()} onClick={cancel}>取消</Button>

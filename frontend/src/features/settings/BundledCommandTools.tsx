@@ -60,18 +60,18 @@ export function BundledCommandTools({access=native,heading,leadingCard}:{access?
   return <>
     {heading&&<PageHeader title={heading} actions={checkAction}/>}
     {leadingCard}
-    <Card.Root aria-label="内置 CLI 工具" className="form-panel form-stack ai-cli-card">
+    <Card.Root variant="plain" padding="md" aria-label="内置 CLI 工具" className="form-stack ai-cli-card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="ai-card-heading"><Terminal size={18} aria-hidden="true"/>内置 CLI 工具</h2>{!heading&&checkAction}</div>
       {tools?<div className="ai-cli-command"><code className="ai-path-field">{versionCommand(tools.cli)}</code><CopyButton key={tools.cli} size="sm" variant="ghost" aria-label="CLI" label="复制命令" copiedLabel="已复制" value={versionCommand(tools.cli)} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/></div>:<span className="text-sm text-[var(--text-secondary)]">{access.bundled?(busy?'正在读取安装位置…':loadError?'未找到内置工具。':'等待读取'):'仅桌面安装包'}</span>}
     </Card.Root>
-    <Card.Root aria-label="MCP 接入" className="form-panel form-stack ai-mcp-card">
+    <Card.Root variant="plain" padding="none" gap="none" aria-label="MCP 接入" className="form-stack ai-mcp-card">
       <header className="ai-mcp-header"><h2 className="ai-card-heading"><Braces size={18} aria-hidden="true"/>MCP 接入</h2>{tools&&<CopyButton key={config} size="sm" variant="primary" aria-label="复制配置" label="复制配置" copiedLabel="已复制" value={config} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/>}</header>
       <Tabs.Root value={client} onValueChange={value=>setClient(value as AgentClient)} className="ai-client-tabs">
-        <Tabs.List aria-label="客户端">{Object.entries(clients).map(([id,c])=><Tabs.Trigger key={id} value={id}>{c.name}</Tabs.Trigger>)}</Tabs.List>
+        <Tabs.List className="ai-client-tab-list" aria-label="客户端">{Object.entries(clients).map(([id,c])=><Tabs.Trigger key={id} value={id}>{c.name}</Tabs.Trigger>)}</Tabs.List>
         <Tabs.Content value={client}>
           {!access.bundled?<p className="text-sm text-[var(--text-secondary)]">请在桌面安装包中查看本机配置。</p>:busy?<p role="status" className="text-sm">正在读取安装位置…</p>:loadError?<div className="flex flex-wrap gap-2 items-center"><p>未找到内置工具。</p><Button size="sm" onClick={()=>setRetry(n=>n+1)}>重试</Button></div>:tools&&<>
             <label htmlFor="ai-mcp-config" className="ai-config-location">{selected.location}</label>
-            <Textarea id="ai-mcp-config" aria-label="MCP 配置" className="w-full min-w-0 font-mono text-xs" readOnly rows={Math.max(10,config.split('\n').length+1)} value={config}/>
+            <Textarea id="ai-mcp-config" aria-label="MCP 配置" className="filled-field ai-config-field w-full min-w-0 font-mono text-xs" readOnly rows={Math.max(10,config.split('\n').length+1)} value={config}/>
           </>}
         </Tabs.Content>
       </Tabs.Root>

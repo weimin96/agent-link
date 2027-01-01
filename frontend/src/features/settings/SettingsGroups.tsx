@@ -38,7 +38,7 @@ export function SettingsGroups({panes,activeGroup,onGroupChange}: {panes: Partia
           onActiveChange={id=>{const entry=available.find(entry=>entry.id===id);if(entry)select(entry.id);}}/>
         <label className="settings-picker">
           <span>设置分类</span>
-          <Select value={selected} aria-controls={instance+'-'+selected}
+          <Select className="filled-field" value={selected} aria-controls={instance+'-'+selected}
             onChange={e=>select(e.target.value as SettingsGroup)}>
             {available.map(({id,label})=><option key={id} value={id}>{label}</option>)}
           </Select>
