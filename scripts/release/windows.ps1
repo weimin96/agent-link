@@ -39,6 +39,7 @@ try {
     if ($LASTEXITCODE -ne 0 -or $helpText.Contains('--ephemeral-test-identity')) { throw 'Production CLI identity smoke failed' }
   }
   python scripts/verify-mcp-stdio.py (Join-Path $probe 'agentlink-mcp.exe')
+  python scripts/release/check-windows-installed-profile.py $probe
 } finally {
   $uninstaller = Join-Path $probe 'uninstall.exe'
   if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {

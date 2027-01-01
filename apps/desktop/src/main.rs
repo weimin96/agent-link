@@ -97,6 +97,10 @@ fn main() -> ExitCode {
             show_startup_error(
                 if err.code() == agentlink_domain::ErrorCode::Unauthenticated {
                     "本机加密凭据库无法访问。请检查凭据目录权限、密钥和数据库完整性。不会自动重建设备身份，也没有降级为明文存储。"
+                } else if let Some(hint) =
+                    agentlink_identity::local_paths::startup_profile_hint(&err)
+                {
+                    hint
                 } else if err.code() == agentlink_domain::ErrorCode::PermissionDenied {
                     "无法安全确认现有本机配置。请保留原 DevBridge / AgentLink 数据及凭据，核实是否缺失数据库或存在两套配置后再试；不会自动覆盖或重建设备身份。"
                 } else {

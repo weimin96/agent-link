@@ -502,6 +502,185 @@ fn layout(
         isolated_legacy: false,
     }
 }
+// Windows NSIS current-user defaults put installed files under LocalAppData\AgentLink
+// (older versions: LocalAppData\DevBridge). Executable installation is not evidence
+// of a device identity. Never store *new* runtime state in this uninstallable tree.
+#[cfg(any(windows, test))]
+const WINDOWS_RUNTIME_DIR: &str = "AgentLink-data";
+
+#[cfg(any(windows, test))]
+fn regular_install_file(path: &Path) -> Result<bool, DomainError> {
+    let Some(meta) = metadata(path)? else {
+        return Ok(false);
+    };
+    if !meta.is_file() || meta.file_type().is_symlink() {
+        return Ok(false);
+    }
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::MetadataExt;
+        if meta.file_attributes() & 0x400 != 0 {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+// Accept exactly the shipped NSIS payload layout. No recursion outside this
+// fixed tree, no content reads, and no ignoring unknown entries (even if an
+// executable/uninstaller is also present). Both generations are supported.
+#[cfg(any(windows, test))]
+fn installation_only(root: &Path) -> Result<bool, DomainError> {
+    if !checked_directory(root)? {
+        return Ok(false);
+    }
+    let mut main = false;
+    let mut uninstall = false;
+    for entry in fs::read_dir(root).map_err(|_| unknown())? {
+        let entry = entry.map_err(|_| unknown())?;
+        let name = entry.file_name().to_string_lossy().to_ascii_lowercase();
+        match name.as_str() {
+            "agentlink-desktop.exe" | "devbridge-desktop.exe" => {
+                if !regular_install_file(&entry.path())? {
+                    return Ok(false);
+                }
+                main = true;
+            }
+            "uninstall.exe" => {
+                if !regular_install_file(&entry.path())? {
+                    return Ok(false);
+                }
+                uninstall = true;
+            }
+            "agentlink.exe" | "agentlink-mcp.exe" | "devbridge.exe" | "devbridge-mcp.exe" => {
+                if !regular_install_file(&entry.path())? {
+                    return Ok(false);
+                }
+            }
+            "skills" => {
+                if !checked_directory(&entry.path())? {
+                    return Ok(false);
+                }
+                for skill in fs::read_dir(entry.path()).map_err(|_| unknown())? {
+                    let skill = skill.map_err(|_| unknown())?;
+                    if !matches!(
+                        skill
+                            .file_name()
+                            .to_string_lossy()
+                            .to_ascii_lowercase()
+                            .as_str(),
+                        "agentlink" | "devbridge"
+                    ) || !checked_directory(&skill.path())?
+                    {
+                        return Ok(false);
+                    }
+                    for file in fs::read_dir(skill.path()).map_err(|_| unknown())? {
+                        let file = file.map_err(|_| unknown())?;
+                        if !file
+                            .file_name()
+                            .to_string_lossy()
+                            .eq_ignore_ascii_case("SKILL.md")
+                            || !regular_install_file(&file.path())?
+                        {
+                            return Ok(false);
+                        }
+                    }
+                }
+            }
+            _ => return Ok(false),
+        }
+    }
+    Ok(main && uninstall)
+}
+
+#[cfg(any(windows, test))]
+fn windows_layouts(
+    home: PathBuf,
+    roaming: PathBuf,
+    local: PathBuf,
+    legacy_home: Option<PathBuf>,
+) -> Result<(LocalPaths, LocalPaths), DomainError> {
+    let old_install = local.join("DevBridge");
+    let previous = local.join("AgentLink");
+    let separate = local.join(WINDOWS_RUNTIME_DIR);
+    // A legitimate profile created by an earlier release keeps its exact
+    // runtime path. Unknown non-install contents are never adopted or hidden.
+    let previous_data =
+        checked_directory(&previous)? && !empty(&previous)? && !installation_only(&previous)?;
+    let new_app = if previous_data {
+        if !marker_valid(&previous)? {
+            return Err(conflict(
+                "旧 AgentLink 本地目录存在未识别资料，未采用或覆盖",
+            ));
+        }
+        if checked_directory(&separate)? && !empty(&separate)? {
+            return Err(conflict(
+                "检测到两套 AgentLink 本地运行目录，未转移或覆盖设备身份",
+            ));
+        }
+        previous.clone()
+    } else {
+        separate.clone()
+    };
+    let mut legacy_desktops = vec![roaming.join("DevBridge"), home.join(".devbridge")];
+    if let Some(path) = &legacy_home {
+        legacy_desktops.push(path.join(".devbridge"));
+    }
+    legacy_desktops.sort();
+    legacy_desktops.dedup();
+    let mut found = None;
+    for root in &legacy_desktops {
+        if checked_directory(&root.join("desktop"))? && !empty(&root.join("desktop"))? {
+            if found.is_some() {
+                return Err(overlaps());
+            }
+            found = Some(root.clone());
+        }
+    }
+    let old_desktop = found.unwrap_or_else(|| {
+        legacy_home
+            .map(|p| p.join(".devbridge"))
+            .unwrap_or_else(|| roaming.join("DevBridge"))
+    });
+    let mut old = layout(
+        old_install.clone(),
+        old_desktop,
+        home.join(".devbridge"),
+        local.join("DevBridge-credentials-v2"),
+        old_install.join("ipc"),
+        true,
+    );
+    old.roots.extend(legacy_desktops);
+    // Only an absent/empty old install directory or an exact recognized
+    // installer payload is not old profile evidence. Other legacy roots,
+    // including an empty missing-vault directory, keep fail-closed semantics.
+    if !checked_directory(&old_install)? || empty(&old_install)? || installation_only(&old_install)?
+    {
+        old.roots.retain(|root| root != &old_install);
+    }
+    let roaming_new = roaming.join("AgentLink");
+    // Some test/redirected environments use the same local and roaming root.
+    // Keep existing desktop data there, otherwise separate it from binaries too.
+    let desktop_root = if roaming_new == previous && !previous_data {
+        new_app.clone()
+    } else {
+        roaming_new
+    };
+    let mut new = layout(
+        new_app.clone(),
+        desktop_root,
+        home.join(".agentlink"),
+        local.join("AgentLink-credentials-v2"),
+        new_app.join("ipc"),
+        false,
+    );
+    // Runtime selection does not make any installation or alternate runtime
+    // path less sensitive to remote file traversal.
+    old.protected.push(old_install);
+    new.protected.extend([previous, separate]);
+    Ok((old, new))
+}
+
 fn layouts() -> Result<(LocalPaths, LocalPaths), DomainError> {
     #[cfg(unix)]
     {
@@ -532,50 +711,19 @@ fn layouts() -> Result<(LocalPaths, LocalPaths), DomainError> {
         let home = base("USERPROFILE")?;
         let roaming = base("APPDATA")?;
         let local = base("LOCALAPPDATA")?;
-        let legacy_home = std::env::var_os("HOME")
+        // Canonicalize the optional older HOME candidate so the usual
+        // HOME==USERPROFILE case cannot be counted as two different desktops
+        // merely because one path carries Windows' extended-length prefix.
+        let legacy_home = match std::env::var_os("HOME")
             .map(PathBuf::from)
-            .filter(|p| p.is_absolute());
-        let mut legacy_desktops = vec![roaming.join("DevBridge"), home.join(".devbridge")];
-        if let Some(path) = &legacy_home {
-            legacy_desktops.push(path.join(".devbridge"));
-        }
-        legacy_desktops.sort();
-        legacy_desktops.dedup();
-        let mut found = None;
-        for root in &legacy_desktops {
-            // Only an existing desktop directory can represent an alternate older profile.
-            if checked_directory(&root.join("desktop"))? && !empty(&root.join("desktop"))? {
-                if found.is_some() {
-                    return Err(overlaps());
-                }
-                found = Some(root.clone());
+            .filter(|p| p.is_absolute())
+        {
+            Some(path) if checked_directory(&path)? => {
+                Some(path.canonicalize().map_err(|_| unknown())?)
             }
-        }
-        let old_desktop = found.unwrap_or_else(|| {
-            legacy_home
-                .map(|p| p.join(".devbridge"))
-                .unwrap_or_else(|| roaming.join("DevBridge"))
-        });
-        let old = local.join("DevBridge");
-        let new = local.join("AgentLink");
-        let mut old = layout(
-            old.clone(),
-            old_desktop,
-            home.join(".devbridge"),
-            local.join("DevBridge-credentials-v2"),
-            old.join("ipc"),
-            true,
-        );
-        old.roots.extend(legacy_desktops);
-        let new = layout(
-            new.clone(),
-            roaming.join("AgentLink"),
-            home.join(".agentlink"),
-            local.join("AgentLink-credentials-v2"),
-            new.join("ipc"),
-            false,
-        );
-        Ok((old, new))
+            _ => None,
+        };
+        windows_layouts(home, roaming, local, legacy_home)
     }
 }
 /// Determine the profile by ownership evidence, not by presence of an arbitrary
@@ -604,7 +752,14 @@ fn discover_locked_with(
     lock_path: &Path,
     accept_ambiguous: bool,
 ) -> Result<LocalPaths, DomainError> {
-    let (mut old, mut new) = layouts()?;
+    discover_layouts(layouts()?, lock_path, accept_ambiguous)
+}
+
+fn discover_layouts(
+    (mut old, mut new): (LocalPaths, LocalPaths),
+    lock_path: &Path,
+    accept_ambiguous: bool,
+) -> Result<LocalPaths, DomainError> {
     old.roots.sort();
     old.roots.dedup();
     new.roots.sort_by(|a, b| {
@@ -635,6 +790,8 @@ fn discover_locked_with(
         .roots
         .iter()
         .chain(new.roots.iter())
+        .chain(old.protected.iter())
+        .chain(new.protected.iter())
         .cloned()
         .chain([lock_path.to_path_buf(), legacy_seen_path])
         .collect::<Vec<_>>();
@@ -708,6 +865,30 @@ fn discover_locked_with(
     new.protected = protected;
     Ok(new)
 }
+/// Explain recognized profile conflicts without exposing filenames, keys, or
+/// other raw diagnostic details. No recovery action mutates the user's data.
+pub fn startup_profile_hint(error: &DomainError) -> Option<&'static str> {
+    if error.code() != ErrorCode::PermissionDenied {
+        return None;
+    }
+    match error.message() {
+        "检测到 AgentLink 与 DevBridge 两套本机数据目录；请先核实归属，未覆盖或重置设备身份"
+        | "检测到两套 AgentLink 本地运行目录，未转移或覆盖设备身份" => {
+            Some("检测到两套设备数据。请先核实要使用哪套完整配置；不会自动合并或覆盖身份。")
+        }
+        "旧 DevBridge 设备凭据缺失；不会创建新身份或移动旧数据"
+        | "AgentLink 设备凭据缺失；不会创建新身份" => {
+            Some("现有设备凭据不完整。请恢复原来的完整加密数据库及密钥，不会自动创建新身份。")
+        }
+        "旧 AgentLink 本地目录存在未识别资料，未采用或覆盖"
+        | "新 AgentLink 数据目录已存在其他内容，未采用或覆盖" => {
+            Some("数据目录存在未识别内容。请保留这些资料并核实目录归属；不会自动删除、移动或覆盖。")
+        }
+        "本机数据正在初始化，请稍后重试" => Some("本机数据正在初始化，请稍后重试。"),
+        _ => None,
+    }
+}
+
 /// Only the owner-facing native startup dialog may invoke this after an
 /// explicit choice to leave all old data and start a separate new identity.
 pub fn needs_independent_profile_confirmation(error: &DomainError) -> bool {
@@ -813,6 +994,7 @@ pub fn is_default_socket_candidate(path: &Path) -> bool {
             [
                 h.join("DevBridge/ipc/core.sock"),
                 h.join("AgentLink/ipc/core.sock"),
+                h.join(WINDOWS_RUNTIME_DIR).join("ipc/core.sock"),
             ]
         })
         .collect::<Vec<_>>();
@@ -844,4 +1026,222 @@ pub(crate) fn is_credential_candidate(path: &Path) -> bool {
         ]
     });
     candidate.is_some_and(|paths| paths.iter().any(|p| p == path))
+}
+
+#[cfg(test)]
+mod windows_layout_tests {
+    use super::*;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+
+    struct Fixture {
+        _root: tempfile::TempDir,
+        home: PathBuf,
+        roaming: PathBuf,
+        local: PathBuf,
+    }
+
+    impl Fixture {
+        fn new() -> Result<Self, Box<dyn std::error::Error>> {
+            let root = tempfile::tempdir()?;
+            let home = root.path().canonicalize()?.join("home");
+            let roaming = home.join("Roaming");
+            let local = home.join("Local");
+            for p in [&home, &roaming, &local] {
+                init_dir(p)?;
+            }
+            Ok(Self {
+                _root: root,
+                home,
+                roaming,
+                local,
+            })
+        }
+        fn paths(&self) -> Result<LocalPaths, DomainError> {
+            discover_layouts(
+                windows_layouts(
+                    self.home.clone(),
+                    self.roaming.clone(),
+                    self.local.clone(),
+                    Some(self.home.clone()),
+                )?,
+                &self.local.join(PROFILE_LOCK),
+                false,
+            )
+        }
+        fn installer(&self, name: &str) -> TestResult {
+            let install = self.local.join(name);
+            fs::create_dir_all(install.join("skills/agentlink"))?;
+            for file in [
+                "devbridge-desktop.exe",
+                "uninstall.exe",
+                "agentlink.exe",
+                "agentlink-mcp.exe",
+                "devbridge.exe",
+                "devbridge-mcp.exe",
+                "skills/agentlink/SKILL.md",
+            ] {
+                fs::write(install.join(file), b"synthetic installer payload")?;
+            }
+            Ok(())
+        }
+        // Minimal synthetic on-disk shape read by the resolver. These fixture
+        // bytes are not a valid encrypted identity, and no test authenticates
+        // them as one. Separate installed-binary acceptance covers real vaults.
+        fn vault_shape(&self, folder: &str) -> TestResult {
+            let vault = self.local.join(folder);
+            mark(&vault)?;
+            let key = vault.join("master.key");
+            open_private(&key, true)?.write_all(&[0_u8; 32])?;
+            let db_file = vault.join("credentials.sqlite3");
+            drop(open_private(&db_file, true)?);
+            let db = Connection::open(&db_file)?;
+            db.execute_batch("CREATE TABLE vault_meta(id INTEGER, version INTEGER); INSERT INTO vault_meta VALUES(1,1); CREATE TABLE credentials(index_id BLOB);")?;
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn default_nsis_install_and_old_installer_only_do_not_count_as_profile_data() -> TestResult {
+        let f = Fixture::new()?;
+        f.installer("AgentLink")?;
+        f.installer("DevBridge")?;
+        let paths = f.paths()?;
+        assert!(!paths.legacy);
+        assert_eq!(paths.app_root, f.local.join(WINDOWS_RUNTIME_DIR));
+        assert_eq!(paths.desktop_dir, f.roaming.join("AgentLink/desktop"));
+        assert_eq!(paths.workspace, f.home.join(".agentlink/workspace"));
+        assert_eq!(
+            paths.socket_path,
+            f.local.join(WINDOWS_RUNTIME_DIR).join("ipc/core.sock")
+        );
+        assert!(paths.protected.contains(&f.local.join("AgentLink")));
+        assert!(paths.protected.contains(&f.local.join("DevBridge")));
+        assert!(!paths.app_root.exists(), "discovery created a profile");
+        assert!(!f.local.join("AgentLink").join(MARKER).exists());
+        assert_eq!(
+            fs::read(f.local.join("AgentLink/agentlink.exe"))?,
+            b"synthetic installer payload"
+        );
+        // Separate root remains selected after uninstall/reinstall of the app.
+        paths.clone().prepare_locked()?;
+        f.vault_shape("AgentLink-credentials-v2")?;
+        fs::rename(
+            f.local.join("AgentLink"),
+            f.local.join("uninstalled-fixture"),
+        )?;
+        assert_eq!(f.paths()?.app_root, paths.app_root);
+        f.installer("AgentLink")?;
+        assert_eq!(f.paths()?.app_root, paths.app_root);
+        Ok(())
+    }
+
+    #[test]
+    fn recognized_previous_windows_profile_keeps_runtime_vault_and_workspace() -> TestResult {
+        let f = Fixture::new()?;
+        let prior = f.local.join("AgentLink");
+        mark(&prior)?;
+        f.vault_shape("AgentLink-credentials-v2")?;
+        let workspace = f.home.join(".agentlink");
+        mark(&workspace)?;
+        fs::create_dir(workspace.join("workspace"))?;
+        fs::write(workspace.join("workspace/keep.txt"), b"existing project")?;
+        let paths = f.paths()?;
+        assert_eq!(paths.app_root, prior);
+        assert_eq!(
+            paths.credential_root,
+            f.local.join("AgentLink-credentials-v2")
+        );
+        assert_eq!(paths.socket_path, prior.join("ipc/core.sock"));
+        assert_eq!(
+            fs::read(paths.workspace.join("keep.txt"))?,
+            b"existing project"
+        );
+        assert!(!f.local.join(WINDOWS_RUNTIME_DIR).exists());
+        // A second, nonempty runtime directory is not silently selected.
+        mark(&f.local.join(WINDOWS_RUNTIME_DIR))?;
+        assert!(f.paths().is_err());
+        assert_eq!(
+            fs::read(paths.workspace.join("keep.txt"))?,
+            b"existing project"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn previous_devbridge_encrypted_layout_is_not_replaced_by_a_new_install() -> TestResult {
+        let f = Fixture::new()?;
+        f.installer("AgentLink")?;
+        f.installer("DevBridge")?;
+        f.vault_shape("DevBridge-credentials-v2")?;
+        let old_desktop = f.home.join(".devbridge/desktop");
+        fs::create_dir_all(&old_desktop)?;
+        fs::write(
+            old_desktop.join("desktop-config.json"),
+            b"preserved legacy fixture",
+        )?;
+        let paths = f.paths()?;
+        assert_eq!(paths.desktop_dir, old_desktop);
+        assert!(paths.legacy);
+        assert_eq!(
+            paths.credential_root,
+            f.local.join("DevBridge-credentials-v2")
+        );
+        assert_eq!(paths.socket_path, f.local.join("DevBridge/ipc/core.sock"));
+        assert_eq!(paths.workspace, f.home.join(".devbridge/workspace"));
+        assert!(!f.local.join("AgentLink-credentials-v2").exists());
+        // Never reinterpret missing existing credentials as installation-only.
+        fs::rename(
+            paths.credential_root.join("credentials.sqlite3"),
+            f.local.join("preserved-db"),
+        )?;
+        assert!(f.paths().is_err());
+        assert!(!f.local.join("AgentLink-credentials-v2").exists());
+        Ok(())
+    }
+
+    #[test]
+    fn unknown_installer_contents_and_missing_new_vault_fail_closed() -> TestResult {
+        let f = Fixture::new()?;
+        f.installer("AgentLink")?;
+        let unexpected = f.local.join("AgentLink/skills/agentlink/unknown.bin");
+        fs::write(&unexpected, b"unidentified user data")?;
+        assert!(f.paths().is_err());
+        assert_eq!(fs::read(&unexpected)?, b"unidentified user data");
+        assert!(!f.local.join(WINDOWS_RUNTIME_DIR).exists());
+
+        let f = Fixture::new()?;
+        f.installer("AgentLink")?;
+        mark(&f.local.join(WINDOWS_RUNTIME_DIR))?;
+        write_fixed_marker(
+            &f.local.join(WINDOWS_RUNTIME_DIR),
+            VAULT_MARKER,
+            VAULT_BYTES,
+        )?;
+        assert!(f.paths().is_err());
+        assert!(!f.local.join("AgentLink-credentials-v2").exists());
+
+        let f = Fixture::new()?;
+        f.installer("AgentLink")?;
+        f.vault_shape("DevBridge-credentials-v2")?;
+        f.vault_shape("AgentLink-credentials-v2")?;
+        assert!(f.paths().is_err());
+        Ok(())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn linked_installer_content_cannot_be_used_as_an_installation_only_exception() -> TestResult {
+        let f = Fixture::new()?;
+        f.installer("AgentLink")?;
+        let install = f.local.join("AgentLink");
+        fs::rename(install.join("uninstall.exe"), f.local.join("sentinel"))?;
+        std::os::unix::fs::symlink(f.local.join("sentinel"), install.join("uninstall.exe"))?;
+        assert!(f.paths().is_err());
+        assert_eq!(
+            fs::read(f.local.join("sentinel"))?,
+            b"synthetic installer payload"
+        );
+        Ok(())
+    }
 }

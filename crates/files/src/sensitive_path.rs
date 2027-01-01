@@ -98,7 +98,7 @@ pub(crate) fn ensure_shareable_path(path: &Path) -> Result<(), DomainError> {
                 .filter(|p| p.is_absolute())
             {
                 let root = root.canonicalize().unwrap_or(root);
-                for app in ["DevBridge", "AgentLink"] {
+                for app in ["DevBridge", "AgentLink", "AgentLink-data"] {
                     let private = normalized(&root.join(app));
                     if candidate == private
                         || candidate
