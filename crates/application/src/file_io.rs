@@ -33,14 +33,14 @@ impl PreparedOffer {
         offer: agentlink_files::TransferOffer,
         revoke: tokio::sync::watch::Receiver<bool>,
     ) -> Result<Self, DomainError> {
-        Self::new_kind(manager,offer,revoke,false).await
+        Self::new_kind(manager, offer, revoke, false).await
     }
     pub(super) async fn new_kind(
-        manager:std::sync::Arc<agentlink_files::TransferManager>,
-        offer:agentlink_files::TransferOffer,
-        revoke:tokio::sync::watch::Receiver<bool>,
-        directory:bool,
-    )->Result<Self,DomainError>{
+        manager: std::sync::Arc<agentlink_files::TransferManager>,
+        offer: agentlink_files::TransferOffer,
+        revoke: tokio::sync::watch::Receiver<bool>,
+        directory: bool,
+    ) -> Result<Self, DomainError> {
         run(move || {
             let active = || {
                 if *revoke.borrow() || revoke.has_changed().is_err() {
@@ -53,7 +53,11 @@ impl PreparedOffer {
                 }
             };
             active()?;
-            let preview = if directory{manager.offer_directory(offer.clone())?}else{manager.offer(offer.clone())?};
+            let preview = if directory {
+                manager.offer_directory(offer.clone())?
+            } else {
+                manager.offer(offer.clone())?
+            };
             let staging = Self {
                 manager,
                 offer,

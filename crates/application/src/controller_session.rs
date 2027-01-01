@@ -24,12 +24,17 @@ impl ControllerSession {
         self.transport.direct_file_lane_available()
     }
     /// Advisory only; a live target always retains the final gate.
-    pub fn directory_transfers_available(&self)->bool{
+    pub fn directory_transfers_available(&self) -> bool {
         self.directory_transfers_v1
     }
-    pub(crate) fn check_directory_negotiated(&self,root:&str)->Result<(),DomainError>{
-        if root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT&&!self.directory_transfers_available(){
-            return Err(DomainError::new(ErrorCode::CapabilityUnavailable,"peer does not support verified directory transfers"));
+    pub(crate) fn check_directory_negotiated(&self, root: &str) -> Result<(), DomainError> {
+        if root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT
+            && !self.directory_transfers_available()
+        {
+            return Err(DomainError::new(
+                ErrorCode::CapabilityUnavailable,
+                "peer does not support verified directory transfers",
+            ));
         }
         Ok(())
     }
@@ -618,7 +623,7 @@ impl ControllerSession {
                     direct_file_negotiation,
                     granted_capabilities: granted_capabilities.clone(),
                     paged_file_list,
-                    directory_transfers_v1:directory_transfers_v1&&requested_files,
+                    directory_transfers_v1: directory_transfers_v1 && requested_files,
                     live_until: watch::channel(expires_at).0,
                     peer_admission,
                     transport_loss: transport.loss_signal(),

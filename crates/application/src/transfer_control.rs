@@ -164,7 +164,7 @@ pub struct OwnerTransferDescriptor {
     pub session_id: SessionId,
     pub transfer_id: RequestId,
     pub direction: OwnerTransferDirection,
-    pub remote_root:String,
+    pub remote_root: String,
     pub local_path: PathBuf,
     pub target_path: String,
 }
@@ -244,9 +244,9 @@ impl OwnerTransferControls {
     }
     pub fn active(&self, session: SessionId, id: RequestId) -> bool {
         self.0.lock().is_ok_and(|entries| {
-            entries
-                .get(&id)
-                .is_some_and(|e| e.descriptor.session_id == session && !e.retired && e.control.is_some())
+            entries.get(&id).is_some_and(|e| {
+                e.descriptor.session_id == session && !e.retired && e.control.is_some()
+            })
         })
     }
     pub fn forget(&self, session: SessionId, id: RequestId) -> Result<(), DomainError> {
@@ -314,7 +314,8 @@ mod registry_tests {
     use super::*;
 
     #[test]
-    fn active_owner_is_exact_session_and_original_paths_cannot_be_replaced() -> Result<(), DomainError> {
+    fn active_owner_is_exact_session_and_original_paths_cannot_be_replaced(
+    ) -> Result<(), DomainError> {
         let controls = OwnerTransferControls::default();
         let current = SessionId::new();
         let other = SessionId::new();
@@ -323,28 +324,32 @@ mod registry_tests {
             session_id: current,
             transfer_id: id,
             direction: OwnerTransferDirection::Push,
-            remote_root:"PROJECT".into(),
+            remote_root: "PROJECT".into(),
             local_path: PathBuf::from("fixture"),
             target_path: "target".into(),
         };
         let lease = controls.begin(first.clone())?;
         assert!(controls.active(current, id));
-        assert!(controls.request(other, id, TransferStopIntent::Cancel).is_err());
+        assert!(controls
+            .request(other, id, TransferStopIntent::Cancel)
+            .is_err());
         assert!(controls.begin(first.clone()).is_err());
         assert!(controls.forget(current, id).is_err());
         drop(lease);
         assert!(!controls.active(current, id));
-        assert_eq!(controls.descriptor(current,id), Some(first.clone()));
+        assert_eq!(controls.descriptor(current, id), Some(first.clone()));
         let mut changed = first.clone();
         changed.target_path = "different".into();
         assert!(controls.begin(changed).is_err());
         let lease = controls.begin(first)?;
         controls.retire_session(current);
-        assert!(controls.descriptor(current,id).is_none());
-        assert!(controls.request(current,id,TransferStopIntent::Pause).is_err());
+        assert!(controls.descriptor(current, id).is_none());
+        assert!(controls
+            .request(current, id, TransferStopIntent::Pause)
+            .is_err());
         drop(lease);
-        assert!(controls.descriptor(current,id).is_none());
-        controls.forget(current,id)?;
+        assert!(controls.descriptor(current, id).is_none());
+        controls.forget(current, id)?;
         Ok(())
     }
 }

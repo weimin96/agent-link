@@ -296,21 +296,24 @@ impl ControllerSession {
         }
         self.check_pull_capability()?;
         observe(TransferProgress::new(TransferPhase::Preparing, 0, None));
-        let directory=prepared.root_id==agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
-        let remote=prepared.remote.clone();
-        let mut result=self.pull_prepared(
-            &prepared.root_id,
-            &prepared.remote,
-            prepared.stage,
-            prepared.options,
-            PullRunControl {
-                owner_stop: prepared.owner_stop,
-                control,
-            },
-            observe,
-        )
-        .await?;
-        if directory{crate::directory_transfer_receipt(&mut result,&remote,None)?;}
+        let directory = prepared.root_id == agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
+        let remote = prepared.remote.clone();
+        let mut result = self
+            .pull_prepared(
+                &prepared.root_id,
+                &prepared.remote,
+                prepared.stage,
+                prepared.options,
+                PullRunControl {
+                    owner_stop: prepared.owner_stop,
+                    control,
+                },
+                observe,
+            )
+            .await?;
+        if directory {
+            crate::directory_transfer_receipt(&mut result, &remote, None)?;
+        }
         Ok(result)
     }
     async fn pull_prepared(
@@ -327,7 +330,7 @@ impl ControllerSession {
             control,
         } = run_control;
         self.check_directory_negotiated(root_id)?;
-        let directory=root_id==agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
+        let directory = root_id == agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
         let _bulk = self.begin_bulk_transfer().await?;
         let mut data_path = None;
         let PullStage {
@@ -369,9 +372,14 @@ impl ControllerSession {
             }
             let checkpoint_mgr = mgr.clone();
             let id = options.transfer_id;
-            let c = tokio::task::spawn_blocking(move || {if checkpoint_mgr.is_directory_transfer(id)?!=directory{return Err(conflict());}checkpoint_mgr.verified_checkpoint(id)})
-                .await
-                .map_err(|_| unknown())??;
+            let c = tokio::task::spawn_blocking(move || {
+                if checkpoint_mgr.is_directory_transfer(id)? != directory {
+                    return Err(conflict());
+                }
+                checkpoint_mgr.verified_checkpoint(id)
+            })
+            .await
+            .map_err(|_| unknown())??;
             if c.expected_sha256 != r.expected_sha256
                 || c.expected_size != r.expected_size
                 || c.relative_path != name
@@ -469,15 +477,26 @@ impl ControllerSession {
             let offer = proposal(&r, &name);
             let manager = mgr.clone();
             let proposed = offer.clone();
-            if crate::file_io::run(move || if directory{manager.preview_directory(&proposed)}else{manager.preview(&proposed)})
-                .await?
-                .target_exists
+            if crate::file_io::run(move || {
+                if directory {
+                    manager.preview_directory(&proposed)
+                } else {
+                    manager.preview(&proposed)
+                }
+            })
+            .await?
+            .target_exists
             {
                 return Err(conflict());
             }
             store.register_pull_receipt(&r, DEFAULT_MAX_TEMP_BYTES)?;
-            match crate::file_io::PreparedOffer::new_kind(mgr.clone(), offer, self.closing.subscribe(),directory)
-                .await
+            match crate::file_io::PreparedOffer::new_kind(
+                mgr.clone(),
+                offer,
+                self.closing.subscribe(),
+                directory,
+            )
+            .await
             {
                 Ok(staging) if !staging.preview.target_exists && !self.is_closed() => {
                     staging.adopt();
@@ -655,8 +674,12 @@ impl ControllerSession {
         let expires = self.live_until();
         let committed_record = record.clone();
         let commit_store = store.clone();
-        let (sha,directory_summary) = tokio::task::spawn_blocking(move || {
-            let summary=if directory{Some(mgr_commit.directory_summary(id)?)}else{None};
+        let (sha, directory_summary) = tokio::task::spawn_blocking(move || {
+            let summary = if directory {
+                Some(mgr_commit.directory_summary(id)?)
+            } else {
+                None
+            };
             let result = mgr_commit.commit_checked(id, || {
                 if *closing.borrow_and_update() || Utc::now() >= expires {
                     return Err(DomainError::new(
@@ -678,7 +701,7 @@ impl ControllerSession {
                 return Err(unknown());
             }
             commit_store.finish_pull_receipt(&committed_record, true)?;
-            Ok((sha,summary))
+            Ok((sha, summary))
         })
         .await
         .map_err(|_| unknown())??;
@@ -688,9 +711,15 @@ impl ControllerSession {
             offset,
             Some(total),
         ));
-        if let Some(summary)=directory_summary{
-            Ok(serde_json::json!({"entry_kind":"directory","state":"completed","completed":true,"transfer_id":record.transfer_id,"confirmed_offset":total,"archive_bytes":total,"size_bytes":summary.content_bytes,"files_count":summary.files_count,"directories_count":summary.directories_count,"sha256":sha,"relative_path":remote_rel_path,"to":record.local_destination}))
-        }else{Ok(serde_json::json!({"transfer_id":record.transfer_id,"suspended":false,"size_bytes":total,"sha256":sha,"to":record.local_destination}))}
+        if let Some(summary) = directory_summary {
+            Ok(
+                serde_json::json!({"entry_kind":"directory","state":"completed","completed":true,"transfer_id":record.transfer_id,"confirmed_offset":total,"archive_bytes":total,"size_bytes":summary.content_bytes,"files_count":summary.files_count,"directories_count":summary.directories_count,"sha256":sha,"relative_path":remote_rel_path,"to":record.local_destination}),
+            )
+        } else {
+            Ok(
+                serde_json::json!({"transfer_id":record.transfer_id,"suspended":false,"size_bytes":total,"sha256":sha,"to":record.local_destination}),
+            )
+        }
     }
 }
 

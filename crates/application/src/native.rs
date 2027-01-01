@@ -596,7 +596,7 @@ impl std::ops::Deref for ControllerSession {
 #[doc(hidden)]
 pub struct ControllerConnection {
     paged_file_list: bool,
-    directory_transfers_v1:bool,
+    directory_transfers_v1: bool,
     pub session_id: SessionId,
     pub route_id: RouteId,
     pub target_device_id: DeviceId,

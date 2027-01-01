@@ -444,7 +444,7 @@ pub async fn serve_host_session_with_services(
                     async_network_review: false,
                     direct_wide_file_windows: false,
                     direct_file_bursts_v1: false,
-                    directory_transfers_v1:false,
+                    directory_transfers_v1: false,
                     decision: ApprovalDecision::Denied,
                     granted_capabilities: BTreeSet::new(),
                     expires_at: None,
@@ -605,8 +605,10 @@ pub async fn serve_host_session_with_services(
             negotiated_wide = req_body.direct_wide_file_windows
                 && (offered_lane.is_some() || p2p_stun.is_some() || public_file_allowed);
             negotiated_bursts = negotiated_wide && req_body.direct_file_bursts_v1;
-            negotiated_directories=req_body.directory_transfers_v1&&services.file_scope.is_some()
-                && (effective.contains(&Capability::FileRead)||effective.contains(&Capability::FileWrite));
+            negotiated_directories = req_body.directory_transfers_v1
+                && services.file_scope.is_some()
+                && (effective.contains(&Capability::FileRead)
+                    || effective.contains(&Capability::FileWrite));
             let approve = InnerMessage {
                 session_id: req_msg.session_id,
                 request_id: req_msg.request_id,
@@ -630,7 +632,7 @@ pub async fn serve_host_session_with_services(
                     async_network_review: scoped_network_reviews,
                     direct_wide_file_windows: negotiated_wide,
                     direct_file_bursts_v1: negotiated_bursts,
-                    directory_transfers_v1:negotiated_directories,
+                    directory_transfers_v1: negotiated_directories,
                     decision: ApprovalDecision::Approved,
                     granted_capabilities: effective.clone(),
                     expires_at: Some(grant.expires_at),
@@ -876,7 +878,8 @@ pub async fn serve_host_session_with_services(
         write_consent,
         scoped_reads,
         audit.clone(),
-    ).with_directory_transfers(negotiated_directories);
+    )
+    .with_directory_transfers(negotiated_directories);
     let mut computer = computer::SessionComputer::new(
         services.computer.clone(),
         audit.clone(),

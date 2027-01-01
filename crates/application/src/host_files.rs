@@ -16,7 +16,7 @@ pub(super) struct SessionTransfers {
     /// or inherited by a later session, including a resumed upload.
     write_consent: FileWriteConsent,
     read_consent: bool,
-    directory_transfers:bool,
+    directory_transfers: bool,
     audit: Arc<dyn AuditSink>,
     ids: HashMap<RequestId, String>,
     grants: HashMap<RequestId, TransferGrant>,
@@ -38,7 +38,7 @@ impl SessionTransfers {
             journal,
             write_consent,
             read_consent,
-            directory_transfers:false,
+            directory_transfers: false,
             audit,
             ids: HashMap::new(),
             grants: HashMap::new(),
@@ -47,14 +47,23 @@ impl SessionTransfers {
             pending_upload: None,
         }
     }
-    pub(super) fn with_directory_transfers(mut self,supported:bool)->Self{self.directory_transfers=supported;self}
-    fn check_root(&self,scope:&FileScope,root:&str)->Result<bool,DomainError>{
-        if root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT {
-            if !self.directory_transfers||scope.root_id!="PROJECT"{
-                return Err(DomainError::new(ErrorCode::CapabilityUnavailable,"directory transfer not negotiated"));
+    pub(super) fn with_directory_transfers(mut self, supported: bool) -> Self {
+        self.directory_transfers = supported;
+        self
+    }
+    fn check_root(&self, scope: &FileScope, root: &str) -> Result<bool, DomainError> {
+        if root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT {
+            if !self.directory_transfers || scope.root_id != "PROJECT" {
+                return Err(DomainError::new(
+                    ErrorCode::CapabilityUnavailable,
+                    "directory transfer not negotiated",
+                ));
             }
             Ok(true)
-        }else{pull::check_root(scope,root)?;Ok(false)}
+        } else {
+            pull::check_root(scope, root)?;
+            Ok(false)
+        }
     }
     /// Scope and capability have already been checked and the preview was
     /// computed from the target's filesystem. Never trust a sender's "new" flag.
@@ -251,5 +260,46 @@ pub(super) async fn dispatch(
         | MessageBody::FilePullRequest(_)
         | MessageBody::FilePullRead(_) => read::dispatch(msg, context, runtime).await,
         _ => write::dispatch(msg, context, runtime).await,
+    }
+}
+
+#[cfg(test)]
+mod directory_negotiation_tests {
+    use super::*;
+    #[test]
+    fn old_peer_cannot_select_directory_stream_tag() {
+        let dir = tempfile::tempdir().expect("synthetic scope");
+        let scope = FileScope::new("PROJECT", dir.path(), None).expect("scope");
+        let unrelated = FileScope::new("OTHER", dir.path(), None).expect("scope");
+        let session = || {
+            SessionTransfers::new(
+                None,
+                None,
+                FileWriteConsent::PerOperation,
+                false,
+                Arc::new(agentlink_identity::InMemoryAuditSink::new()),
+            )
+        };
+        assert!(!session()
+            .check_root(&scope, "PROJECT")
+            .expect("regular file remains enabled"));
+        assert_eq!(
+            session()
+                .check_root(&scope, agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
+                .expect_err("legacy peer cannot use directory stream")
+                .code(),
+            ErrorCode::CapabilityUnavailable
+        );
+        let negotiated = session().with_directory_transfers(true);
+        assert!(negotiated
+            .check_root(&scope, agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
+            .expect("negotiated Project folder"));
+        assert_eq!(
+            negotiated
+                .check_root(&unrelated, agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
+                .expect_err("must not replace scope")
+                .code(),
+            ErrorCode::CapabilityUnavailable
+        );
     }
 }

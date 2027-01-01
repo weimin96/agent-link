@@ -451,7 +451,10 @@ pub(super) async fn file_push_auto(
     root: String,
     remote: String,
 ) -> DaemonMessage {
-    file_push_auto_kind(state, session_id, local, root, remote, false).await
+    Box::pin(file_push_auto_kind(
+        state, session_id, local, root, remote, false,
+    ))
+    .await
 }
 pub(super) async fn file_push_directory_auto(
     state: &DaemonState,
@@ -459,14 +462,14 @@ pub(super) async fn file_push_directory_auto(
     source: PathBuf,
     remote: String,
 ) -> DaemonMessage {
-    file_push_auto_kind(
+    Box::pin(file_push_auto_kind(
         state,
         session_id,
         source,
         agentlink_protocol::DIRECTORY_TRANSFER_ROOT.into(),
         remote,
         true,
-    )
+    ))
     .await
 }
 async fn file_push_auto_kind(
@@ -531,9 +534,10 @@ async fn file_push_auto_kind(
         Ok(v) => v,
         Err(e) => return err_msg(e),
     };
-    let result = s
-        .push_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p))
-        .await;
+    let result = Box::pin(
+        s.push_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p)),
+    )
+    .await;
     if let Err(e) = &result {
         observation.fail(e);
     }

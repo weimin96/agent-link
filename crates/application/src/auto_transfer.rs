@@ -127,23 +127,65 @@ impl ControllerSession {
     }
     /// Capture a deterministic owner-private snapshot for the exact local
     /// directory selection and authenticated remote destination.
-    pub async fn prepare_directory_push(&self,source:&Path,remote_path:&str,journal:&Path)->Result<PreparedAutoPush,DomainError>{
-        let root=agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
+    pub async fn prepare_directory_push(
+        &self,
+        source: &Path,
+        remote_path: &str,
+        journal: &Path,
+    ) -> Result<PreparedAutoPush, DomainError> {
+        let root = agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
         self.check_directory_negotiated(root)?;
-        if self.is_closed()||!self.granted_capabilities.contains(&Capability::FileWrite){return Err(DomainError::new(ErrorCode::PermissionDenied,"FileWrite not granted"));}
-        if remote_path.is_empty()||remote_path.split('/').any(|v|v.is_empty()||v=="."||v==".."||v.contains('\\')){return Err(DomainError::invalid_argument("select an exact directory destination"));}
-        let source=source.to_owned();
-        let parent=journal.parent().ok_or_else(||DomainError::invalid_argument("private upload journal has no directory"))?.to_owned();
-        let identity=serde_json::to_vec(&(self.target_device_id,hex::encode(Sha256::digest(self.noise.remote_public_key())),remote_path,&source)).map_err(|_|DomainError::invalid_argument("invalid directory selection"))?;
-        let key=hex::encode(Sha256::digest(identity));
-        let revoke=self.closing.subscribe();
-        let spool=crate::file_io::run(move||{
-            let limits=agentlink_files::directory_bundle::DirectoryLimits{bytes:agentlink_files::DEFAULT_MAX_TEMP_BYTES/2-4*1024*1024,..Default::default()};
-            agentlink_files::directory_bundle::prepare_spool(&parent,&key,&source,limits,||{
-                if *revoke.borrow()||revoke.has_changed().is_err(){Err(DomainError::new(ErrorCode::SessionRevoked,"directory preparation stopped"))}else{Ok(())}
-            }).map(|(p,_)|p)
-        }).await?;
-        self.prepare_auto_push(&spool,root,remote_path,journal).await
+        if self.is_closed() || !self.granted_capabilities.contains(&Capability::FileWrite) {
+            return Err(DomainError::new(
+                ErrorCode::PermissionDenied,
+                "FileWrite not granted",
+            ));
+        }
+        if remote_path.is_empty()
+            || remote_path
+                .split('/')
+                .any(|v| v.is_empty() || v == "." || v == ".." || v.contains('\\'))
+        {
+            return Err(DomainError::invalid_argument(
+                "select an exact directory destination",
+            ));
+        }
+        let source = source.to_owned();
+        let parent = journal
+            .parent()
+            .ok_or_else(|| {
+                DomainError::invalid_argument("private upload journal has no directory")
+            })?
+            .to_owned();
+        let identity = serde_json::to_vec(&(
+            self.target_device_id,
+            hex::encode(Sha256::digest(self.noise.remote_public_key())),
+            remote_path,
+            &source,
+        ))
+        .map_err(|_| DomainError::invalid_argument("invalid directory selection"))?;
+        let key = hex::encode(Sha256::digest(identity));
+        let revoke = self.closing.subscribe();
+        let spool = crate::file_io::run(move || {
+            let limits = agentlink_files::directory_bundle::DirectoryLimits {
+                bytes: agentlink_files::DEFAULT_MAX_TEMP_BYTES / 2 - 4 * 1024 * 1024,
+                ..Default::default()
+            };
+            agentlink_files::directory_bundle::prepare_spool(&parent, &key, &source, limits, || {
+                if *revoke.borrow() || revoke.has_changed().is_err() {
+                    Err(DomainError::new(
+                        ErrorCode::SessionRevoked,
+                        "directory preparation stopped",
+                    ))
+                } else {
+                    Ok(())
+                }
+            })
+            .map(|(p, _)| p)
+        })
+        .await?;
+        self.prepare_auto_push(&spool, root, remote_path, journal)
+            .await
     }
     /// Exact owner-local continuation. The existing immutable path, peer
     /// identity/hash and durable checkpoint are revalidated before use.
@@ -197,10 +239,15 @@ impl ControllerSession {
         );
         crate::file_io::run(move || {
             let store = Arc::new(TargetStore::open_for_execution(&journal)?);
-            let (source,size,sha256,path)=if root_id==agentlink_protocol::DIRECTORY_TRANSFER_ROOT{
-                let parent=journal.parent().ok_or_else(||DomainError::invalid_argument("invalid directory journal path"))?;
-                agentlink_files::directory_bundle::open_verified_spool(&local_path,parent)?
-            }else{agentlink_files::local_io::open_upload_identified(&local_path)?};
+            let (source, size, sha256, path) =
+                if root_id == agentlink_protocol::DIRECTORY_TRANSFER_ROOT {
+                    let parent = journal.parent().ok_or_else(|| {
+                        DomainError::invalid_argument("invalid directory journal path")
+                    })?;
+                    agentlink_files::directory_bundle::open_verified_spool(&local_path, parent)?
+                } else {
+                    agentlink_files::local_io::open_upload_identified(&local_path)?
+                };
             let receipt = AutoPushReceipt {
                 transfer_id: RequestId::new(),
                 peer_id: peer,

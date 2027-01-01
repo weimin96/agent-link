@@ -429,42 +429,63 @@ impl ControllerSession {
             resume: prepared.resume,
             pause_after_bytes: None,
         };
-        let directory=root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
-        let summary=if directory{
-            let mut source=prepared.source.try_clone().map_err(|_|DomainError::new(ErrorCode::StateUnknown,"directory snapshot unavailable"))?;
-            let summary=crate::file_io::run(move||{
-                let summary=agentlink_files::directory_bundle::inspect(&mut source,Default::default())?;
+        let directory = root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
+        let summary = if directory {
+            let mut source = prepared.source.try_clone().map_err(|_| {
+                DomainError::new(ErrorCode::StateUnknown, "directory snapshot unavailable")
+            })?;
+            let summary = crate::file_io::run(move || {
+                let summary =
+                    agentlink_files::directory_bundle::inspect(&mut source, Default::default())?;
                 use std::io::Seek;
-                source.rewind().map_err(|_|DomainError::new(ErrorCode::StateUnknown,"directory snapshot rewind failed"))?;
+                source.rewind().map_err(|_| {
+                    DomainError::new(ErrorCode::StateUnknown, "directory snapshot rewind failed")
+                })?;
                 Ok(summary)
-            }).await?;
-            if summary.archive_bytes!=prepared.receipt.size_bytes{return Err(DomainError::new(ErrorCode::RequestConflict,"directory snapshot length changed"));}
+            })
+            .await?;
+            if summary.archive_bytes != prepared.receipt.size_bytes {
+                return Err(DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "directory snapshot length changed",
+                ));
+            }
             Some(summary)
-        }else{None};
-        let archive_sha=prepared.receipt.sha256.clone();
-        let result=self.push_file_impl(
-            &local,
-            &root,
-            &remote,
-            UploadRequest {
-                dry_run: false,
-                resumable: Some(options),
-                requested_window: self.transport.file_window_cap(),
-                auto: Some(prepared),
-                control,
-            },
-            observe,
-        )
-        .await;
-        if let Some(summary)=summary{
-            let mut value=result?;
-            crate::directory_transfer_receipt(&mut value,&remote,Some(&summary))?;
-            if value.get("completed").and_then(serde_json::Value::as_bool)==Some(true)||value.get("state").and_then(serde_json::Value::as_str)==Some("cancelled"){
-                let path=local.clone();
-                let _=crate::file_io::run(move||agentlink_files::directory_bundle::retire_spool(&path,&archive_sha)).await;
+        } else {
+            None
+        };
+        let archive_sha = prepared.receipt.sha256.clone();
+        let result = self
+            .push_file_impl(
+                &local,
+                &root,
+                &remote,
+                UploadRequest {
+                    dry_run: false,
+                    resumable: Some(options),
+                    requested_window: self.transport.file_window_cap(),
+                    auto: Some(prepared),
+                    control,
+                },
+                observe,
+            )
+            .await;
+        if let Some(summary) = summary {
+            let mut value = result?;
+            crate::directory_transfer_receipt(&mut value, &remote, Some(&summary))?;
+            if value.get("completed").and_then(serde_json::Value::as_bool) == Some(true)
+                || value.get("state").and_then(serde_json::Value::as_str) == Some("cancelled")
+            {
+                let path = local.clone();
+                let _ = crate::file_io::run(move || {
+                    agentlink_files::directory_bundle::retire_spool(&path, &archive_sha)
+                })
+                .await;
             }
             Ok(value)
-        }else{result}
+        } else {
+            result
+        }
     }
 
     async fn push_file_impl(

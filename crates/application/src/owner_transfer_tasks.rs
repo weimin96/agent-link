@@ -31,7 +31,9 @@ pub struct OwnerTransferTask {
     local: PathBuf,
 }
 impl OwnerTransferTask {
-    pub fn is_directory(&self)->bool{self.remote_root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT}
+    pub fn is_directory(&self) -> bool {
+        self.remote_root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT
+    }
     pub fn descriptor(
         &self,
         session_id: agentlink_domain::SessionId,
@@ -40,7 +42,7 @@ impl OwnerTransferTask {
             session_id,
             transfer_id: self.transfer_id,
             direction: self.direction,
-            remote_root:self.remote_root.clone(),
+            remote_root: self.remote_root.clone(),
             local_path: self.local.clone(),
             target_path: self.target_path.clone(),
         }
@@ -212,8 +214,11 @@ impl ControllerSession {
                         })
                         .ok_or_else(conflict)?;
                     store.cancel_owner_paused_push(&r, stop.confirmed_offset)?;
-                    if r.remote_root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT{
-                        let _=agentlink_files::directory_bundle::retire_spool(Path::new(&r.local_source),&r.sha256);
+                    if r.remote_root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT {
+                        let _ = agentlink_files::directory_bundle::retire_spool(
+                            Path::new(&r.local_source),
+                            &r.sha256,
+                        );
                     }
                 }
                 OwnerTransferDirection::Pull => {

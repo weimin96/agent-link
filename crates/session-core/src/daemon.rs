@@ -1665,14 +1665,25 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
             source_directory,
             to,
         } => {
-            dispatch_files::file_push_directory_auto(state, session_id, source_directory, to).await
+            Box::pin(dispatch_files::file_push_directory_auto(
+                state,
+                session_id,
+                source_directory,
+                to,
+            ))
+            .await
         }
         DaemonRequest::FilePushAuto {
             session_id,
             local_file,
             root_id,
             to,
-        } => dispatch_files::file_push_auto(state, session_id, local_file, root_id, to).await,
+        } => {
+            Box::pin(dispatch_files::file_push_auto(
+                state, session_id, local_file, root_id, to,
+            ))
+            .await
+        }
         DaemonRequest::FilePushResumable {
             session_id,
             local_file,
@@ -1708,7 +1719,12 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
             root_id,
             from,
             to,
-        } => dispatch_files::file_pull_auto(state, session_id, root_id, from, to).await,
+        } => {
+            Box::pin(dispatch_files::file_pull_auto(
+                state, session_id, root_id, from, to,
+            ))
+            .await
+        }
         DaemonRequest::FilePullResumable {
             session_id,
             root_id,
