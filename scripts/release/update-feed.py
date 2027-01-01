@@ -134,15 +134,15 @@ def check_signature_version(signature, version):
         raise ValueError("signature does not bind the exact release version")
 
 
-def fragment(out, platform, artifact, signature, cli, platform_signed):
+def fragment(out, platform, artifact, signature, platform_signed):
     settings = build_settings(platform_signed)
     if not settings:
         return
     endpoint, key = settings
     version = validated_version()
-    validate_artifact_layout(version, platform, artifact, signature, cli)
+    validate_artifact_layout(version, platform, artifact, signature, [])
     files = {}
-    for name in [artifact, signature, *cli, *(name + ".sig" for name in cli)]:
+    for name in (artifact, signature):
         name = safe_name(name)
         file = out / name
         files[name] = digest(file)
@@ -150,13 +150,11 @@ def fragment(out, platform, artifact, signature, cli, platform_signed):
         raise ValueError("invalid updater artifact size")
     sig = (out / signature).read_text(encoding="utf-8").strip()
     check_signature_version(sig, version)
-    for name in cli:
-        check_signature_version((out / (name + ".sig")).read_text(encoding="utf-8").strip(), version)
     data = {"schema": 1, "channel": "signed-release" if platform_signed else "internal-update", "version": version,
             "platform": platform, "endpoint": endpoint,
             "key_sha256": hashlib.sha256(key.encode()).hexdigest(),
             "artifact": artifact, "signature": signature,
-            "cli": cli, "files": files}
+            "cli": [], "files": files}
     (out / "update-fragment.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
@@ -171,13 +169,12 @@ def main():
     frag.add_argument("--platform", required=True)
     frag.add_argument("--artifact", required=True)
     frag.add_argument("--signature", required=True)
-    frag.add_argument("--cli", nargs="+", default=[], help="must be empty for new releases")
     frag.add_argument("--platform-signed", action="store_true")
     args = parser.parse_args()
     if args.command == "prepare":
         print(json.dumps(prepare(json.loads(args.config), args.platform_signed)))
     elif args.command == "fragment":
-        fragment(args.out, args.platform, args.artifact, args.signature, args.cli, args.platform_signed)
+        fragment(args.out, args.platform, args.artifact, args.signature, args.platform_signed)
 
 
 if __name__ == "__main__":
