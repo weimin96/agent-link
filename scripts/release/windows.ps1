@@ -30,10 +30,13 @@ if ($installers.Count -ne 1) { throw 'Expected exactly one installer' }
 $setup = Join-Path $out.FullName 'AgentLink-setup.exe'
 Copy-Item -LiteralPath $installers[0].FullName $setup
 $probe = Join-Path $env:RUNNER_TEMP ('agentlink-install-' + [guid]::NewGuid().ToString('N'))
+. (Join-Path $PSScriptRoot "windows-shortcut-fixture.ps1")
+$shortcutFixture = New-AgentLinkShortcutFixture $probe
 try {
   $p = Start-Process -FilePath $setup -ArgumentList ('/S /D=' + $probe) -Wait -PassThru
   if ($p.ExitCode -ne 0) { throw 'Silent installer failed' }
   python scripts/release/bundled-tools.py installed $probe
+  Assert-AgentLinkShortcutFixture $shortcutFixture
   foreach ($sub in @('host','connect')) {
     $helpText = & (Join-Path $probe 'agentlink.exe') $sub --help | Out-String
     if ($LASTEXITCODE -ne 0 -or $helpText.Contains('--ephemeral-test-identity')) { throw 'Production CLI identity smoke failed' }
@@ -41,9 +44,14 @@ try {
   python scripts/verify-mcp-stdio.py (Join-Path $probe 'agentlink-mcp.exe')
   python scripts/release/check-windows-installed-profile.py $probe
 } finally {
-  $uninstaller = Join-Path $probe 'uninstall.exe'
-  if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
-    $p = Start-Process -FilePath $uninstaller -ArgumentList ('/S _?=' + $probe) -Wait -PassThru
-    if ($p.ExitCode -ne 0) { throw 'Fixture uninstall failed' }
+  try {
+    $uninstaller = Join-Path $probe 'uninstall.exe'
+    if (Test-Path -LiteralPath $uninstaller -PathType Leaf) {
+      $p = Start-Process -FilePath $uninstaller -ArgumentList ('/S _?=' + $probe) -Wait -PassThru
+      if ($p.ExitCode -ne 0) { throw 'Fixture uninstall failed' }
+      Assert-AgentLinkShortcutUninstalled $shortcutFixture
+    }
+  } finally {
+    Clear-AgentLinkShortcutFixture $shortcutFixture
   }
 }
