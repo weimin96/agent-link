@@ -30,6 +30,9 @@
 @import "@weimin96/wiui/styles/workspace-tabs.css";
 @import "@weimin96/wiui/styles/search-input.css";
 @import "@weimin96/wiui/styles/empty.css";
+@import "@weimin96/wiui/styles/list.css";
+@import "@weimin96/wiui/styles/settings-group.css";
+@import "@weimin96/wiui/styles/settings-row.css";
 @import "./workspace.css";
 
 /* Native desktop typography where available, with offline licensed CJK
@@ -274,8 +277,8 @@ code, pre, .font-mono {
 .ui-alert {overflow-wrap:anywhere}
 
 .favorite-device-identity{display:flex;align-items:center;gap:10px;min-width:0}
-.favorite-device-avatar[data-wii-avatar]{flex:none;width:34px;height:34px;border-radius:8px;--wii-canvas:var(--surface-well);--wii-border:var(--border-subtle);color:var(--text-secondary)}
-.favorite-device-avatar.favorite-device-linux[data-wii-avatar]{--wii-canvas:var(--accent-soft);--wii-border:transparent;color:var(--accent-primary)}
+.device-avatar{flex:none;--wii-canvas:var(--surface-well);--wii-border:var(--border-subtle);color:var(--text-secondary)}
+.device-avatar--linux{--wii-canvas:var(--accent-soft);--wii-border:transparent;color:var(--accent-primary)}
 .favorite-device-text{min-width:0;display:grid;gap:3px}
 .favorite-device-text strong{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .favorite-device-text small{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
