@@ -2,8 +2,7 @@ import {AppTooltip} from '../AppTooltip';
 import {useEffect,useRef,type ReactNode} from 'react';
 import './navigation-motion.css';
 import {NotificationProvider} from '../NotificationProvider';
-import {IconButton} from '../ui';
-import {UIProvider,Sidebar} from '@weimin96/wiui';
+import {UIProvider,Sidebar,IconButton} from '@weimin96/wiui';
 import type {ThemePreference} from '../../lib/theme';
 import {Bot, Cable, Fingerprint, History, Puzzle, Settings2, Star} from 'lucide-react';
 import {navigateButtonGroup} from '../navKeys';
@@ -57,13 +56,13 @@ export function AppShell({theme="system",updateBadge,toolbar,sessionControls,act
   }}>
     <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:z-50 focus:rounded focus:bg-[var(--bg-surface)] focus:px-3 focus:py-2" onClick={event=>{event.preventDefault();document.getElementById('main-content')?.focus();}}>跳转到主内容</a>
     <div className="desk-body">
-      <Sidebar.Root className="desk-rail" aria-label="AgentLink">
-        <Sidebar.Header className="desk-rail-header"><div className="desk-brand"><img src="/favicon.png" alt="AgentLink" width={34} height={34}/></div></Sidebar.Header>
-        <Sidebar.Nav aria-label="主导航" onKeyDown={navigateButtonGroup} className="desk-nav">
+      <Sidebar.Root variant="rail" className="desk-rail" aria-label="AgentLink">
+        <Sidebar.Header><img className="desk-brand" src="/favicon.png" alt="AgentLink" width={32} height={32}/></Sidebar.Header>
+        <Sidebar.Nav aria-label="主导航" onKeyDown={navigateButtonGroup}>
         {NAV_ITEMS.map(({id,label,shortLabel,icon:Icon,shortcut})=>
-          <AppTooltip key={id} content={label+' · Alt+'+shortcut}><Sidebar.Item data-nav={id} active={activeTab===id} type="button" className="desk-nav-item" aria-label={label} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/><span>{shortLabel}</span></Sidebar.Item></AppTooltip>)}
+          <AppTooltip key={id} content={label+' · Alt+'+shortcut}><Sidebar.Item data-nav={id} active={activeTab===id} icon={<Icon size={18} strokeWidth={1.6} aria-hidden="true"/>} aria-label={label} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}>{shortLabel}</Sidebar.Item></AppTooltip>)}
         </Sidebar.Nav>
-        <div className="desk-rail-footer">{updateBadge}{onIdentity&&<IconButton className="desk-rail-identity" aria-label="本机身份" tooltip="本机身份 · Alt+2" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={19} strokeWidth={1.8} aria-hidden="true"/></IconButton>}</div>
+        <Sidebar.Footer>{updateBadge}{onIdentity&&<AppTooltip content="本机身份 · Alt+2"><IconButton variant="outline" shape="pill" size="md" aria-label="本机身份" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={18} strokeWidth={1.6} aria-hidden="true"/></IconButton></AppTooltip>}</Sidebar.Footer>
       </Sidebar.Root>
       <div className="desk-stage">
       {toolbar}

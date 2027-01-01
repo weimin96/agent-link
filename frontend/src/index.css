@@ -234,7 +234,6 @@ code, pre, .font-mono {
 }
 @media (max-height: 440px) {
   .compact-heading { font-size:var(--al-type-section); margin-bottom: .4rem; }
-  [aria-label="主导航"] { padding-block: .25rem; }
 }
 
 /* Native form controls keep their platform semantics and share one visual contract. */
