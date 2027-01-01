@@ -1645,7 +1645,12 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
         DaemonRequest::TransferControl {
             session_id,
             operation,
-        } => dispatch_files::transfer_control(state, session_id, operation).await,
+        } => {
+            Box::pin(dispatch_files::transfer_control(
+                state, session_id, operation,
+            ))
+            .await
+        }
         DaemonRequest::LocalPullReceipts => dispatch_files::local_pull_receipts(state).await,
         DaemonRequest::DiscardLocalPull { transfer_id } => {
             dispatch_files::discard_local_pull(state, transfer_id).await

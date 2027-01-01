@@ -605,8 +605,7 @@ impl DesktopAppCore {
             Op::Change(operation) => self.remote_change_for(caller, expected, operation).await,
             Op::Transfers => self.remote_transfer_list_for(caller, expected).await,
             Op::TransferControl(operation) => {
-                self.remote_transfer_control_for(caller, expected, operation)
-                    .await
+                Box::pin(self.remote_transfer_control_for(caller, expected, operation)).await
             }
         }
     }

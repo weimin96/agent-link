@@ -128,23 +128,23 @@ pub(super) async fn transfer_control(
         };
         return match descriptor.direction {
             OwnerTransferDirection::Push => {
-                file_push_auto(
+                Box::pin(file_push_auto(
                     state,
                     session_id,
                     descriptor.local_path,
                     "PROJECT".into(),
                     descriptor.target_path,
-                )
+                ))
                 .await
             }
             OwnerTransferDirection::Pull => {
-                file_pull_auto(
+                Box::pin(file_pull_auto(
                     state,
                     session_id,
                     "PROJECT".into(),
                     descriptor.target_path,
                     descriptor.local_path,
-                )
+                ))
                 .await
             }
         };
@@ -210,11 +210,12 @@ pub(super) async fn transfer_control(
                             &descriptor.target_path,
                         )
                         .await?;
-                        let result = session
-                            .push_auto_observed_controlled(prepared, lease.control(), &|p| {
-                                observation.observe(p)
-                            })
-                            .await;
+                        let result = Box::pin(session.push_auto_observed_controlled(
+                            prepared,
+                            lease.control(),
+                            &|p| observation.observe(p),
+                        ))
+                        .await;
                         if let Err(e) = &result {
                             observation.fail(e);
                         }
@@ -234,11 +235,12 @@ pub(super) async fn transfer_control(
                             &descriptor.target_path,
                         )
                         .await?;
-                        let result = session
-                            .pull_auto_observed_controlled(prepared, lease.control(), &|p| {
-                                observation.observe(p)
-                            })
-                            .await;
+                        let result = Box::pin(session.pull_auto_observed_controlled(
+                            prepared,
+                            lease.control(),
+                            &|p| observation.observe(p),
+                        ))
+                        .await;
                         if let Err(e) = &result {
                             observation.fail(e);
                         }

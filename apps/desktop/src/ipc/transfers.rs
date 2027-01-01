@@ -439,11 +439,12 @@ impl DesktopAppCore {
                             descriptor.local_path,
                             &descriptor.target_path,
                         )?;
-                        let result = controller
-                            .push_auto_observed_controlled(prepared, lease.control(), &|p| {
-                                observation.observe(p)
-                            })
-                            .await;
+                        let result = Box::pin(controller.push_auto_observed_controlled(
+                            prepared,
+                            lease.control(),
+                            &|p| observation.observe(p),
+                        ))
+                        .await;
                         if let Err(e) = &result {
                             observation.fail(e);
                         }
@@ -460,11 +461,12 @@ impl DesktopAppCore {
                             descriptor.local_path,
                             &descriptor.target_path,
                         )?;
-                        let result = controller
-                            .pull_auto_observed_controlled(prepared, lease.control(), &|p| {
-                                observation.observe(p)
-                            })
-                            .await;
+                        let result = Box::pin(controller.pull_auto_observed_controlled(
+                            prepared,
+                            lease.control(),
+                            &|p| observation.observe(p),
+                        ))
+                        .await;
                         if let Err(e) = &result {
                             observation.fail(e);
                         }
@@ -486,21 +488,21 @@ impl DesktopAppCore {
                     })?;
                 match descriptor.direction {
                     OwnerTransferDirection::Push => {
-                        self.remote_push_auto_for(
+                        Box::pin(self.remote_push_auto_for(
                             caller,
                             expected,
                             descriptor.local_path,
                             &descriptor.target_path,
-                        )
+                        ))
                         .await
                     }
                     OwnerTransferDirection::Pull => {
-                        self.remote_pull_auto_for(
+                        Box::pin(self.remote_pull_auto_for(
                             caller,
                             expected,
                             &descriptor.target_path,
                             descriptor.local_path,
-                        )
+                        ))
                         .await
                     }
                 }
