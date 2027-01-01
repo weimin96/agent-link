@@ -1,3 +1,4 @@
+import {applyCachedLogDelta,failedLogWindow,type CachedLogDelta,type LogWindow} from './taskLogWindow';
 import {localFolderBrowser,type LocalBrowser} from './localBrowser';
 import {parseReadiness,sessionState} from './sessionReadiness';
 import type {NetworkRequest,NetworkStartReceipt,NetworkStatus,BrowserFormReceipt,BrowserExcerpt,BrowserReadRequest,BrowserOperation,BrowserOperationReceipt,ComputerOperation,ComputerReceipt} from './types';
@@ -291,8 +292,6 @@ function disconnectedSnapshot(): AppStateSnapshot {
  * 在纯浏览器预览中诚实返回未连接状态，绝不伪造设备指纹、中继连接或任务记录。
  */
 interface StateDelta {epoch:string;revision:number;changes:Partial<RawAppStateDto>;}
-interface CachedLogDelta {start_offset:number;next_offset:number;from_offset:number;reset:boolean;chunks:string[];}
-interface LogWindow {key:string;start:number;end:number;text:string;error?:string;}
 
 /** Owner-local state and the selected log stream have independent cursors.
  * Serialize reads to prevent overlapping polls applying a stale delta.
@@ -320,22 +319,15 @@ export function createTauriBridge(): DesktopBridge {
         try{
           const known=windowCache?.key===key&&!windowCache.error?windowCache:null;
           const load=async(end:number|null)=>invoke<CachedLogDelta>('get_cached_task_log',{sessionId:currentTask.session_id,taskId:currentTask.id,knownEnd:end});
-          let page=await load(known?.end??null);
-          let prefix='';
-          if(!page.reset&&known){
-            try{
-              const bytes=new TextEncoder().encode(known.text);
-              const skip=page.start_offset-known.start;
-              if(page.from_offset!==known.end||skip<0||skip>bytes.length)throw new Error('invalid log delta');
-              prefix=new TextDecoder('utf-8',{fatal:true}).decode(bytes.slice(skip));
-            }catch{
-              page=await load(null);prefix='';
-            }
+          const page=await load(known?.end??null);
+          try{windowCache=applyCachedLogDelta(key,known,page);}
+          catch(error){
+            // One exact full reload is permitted for a discontinuous cached
+            // delta. A transport/revocation error is never silently retried.
+            if(!known)throw error;
+            windowCache=applyCachedLogDelta(key,null,await load(null));
           }
-          const text=prefix+page.chunks.join('');
-          if(new TextEncoder().encode(text).length!==page.next_offset-page.start_offset)throw new Error('日志缓存游标不一致');
-          windowCache={key,start:page.start_offset,end:page.next_offset,text};
-        }catch(error){windowCache={key,start:0,end:0,text:'',error:String(error)};}
+        }catch(error){windowCache=failedLogWindow(key,error);}
       }
       if(raw===previousRaw&&windowCache===previousWindow&&previousMapped&&(!previousMapped.activeSession||Date.parse(previousMapped.activeSession.expiresAt)>Date.now()))return previousMapped;
       const activeSession: ActiveSession | null = raw.active_session && ["active","paused"].includes(raw.active_session.state) && Date.parse(raw.active_session.expires_at) > Date.now()
@@ -409,7 +401,7 @@ export function createTauriBridge(): DesktopBridge {
         logStartOffset:t.log_start_offset,
         nextOffset:t.next_offset,
         totalOutputBytes:t.total_output_bytes,
-        logs: windowCache?.key===t.session_id+':'+t.id?[windowCache.text]:[],
+        logs: windowCache?.key===t.session_id+':'+t.id?windowCache.logs:[],
         logCacheError:windowCache?.key===t.session_id+':'+t.id?windowCache.error:undefined,
       }));
       const transfers: TransferItem[] = (raw.transfers ?? []).map(mapTransferReceipt);

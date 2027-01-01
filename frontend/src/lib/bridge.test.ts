@@ -71,6 +71,30 @@ describe('native state and output cursors',()=>{
     expect(mocked.mock.calls.filter(([cmd])=>cmd==='get_cached_task_log').map(([,args])=>(args as {knownEnd:number|null}).knownEnd)).toEqual([null,3,7,null]);
     expect(mocked.mock.calls.every(([cmd])=>cmd!=='get_app_state')).toBe(true);
   });
+  it('tries one exact cache reset for an invalid byte delta, but never retries a denied cache read',async()=>{
+    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+    const task={id:'task',session_id:'sess',peer_device_id:'peer',device_alias:'peer',name:'build',state:'running',exit_code:null,truncated:false,log_start_offset:0,next_offset:3,total_output_bytes:3,logs:[]};
+    const base={device_id:'device',local_fingerprint:'fp',network_policy:'auto',active_session:null,pending_approval:null,pending_fingerprint:null,tasks:[task],transfers:[],audit_events:[]};
+    const mock=vi.mocked(invoke);
+    mock
+      .mockResolvedValueOnce({epoch:'epoch',revision:1,changes:base})
+      .mockResolvedValueOnce({start_offset:0,next_offset:3,from_offset:0,reset:true,chunks:['中']})
+      .mockResolvedValueOnce({epoch:'epoch',revision:2,changes:{tasks:[{...task,next_offset:6,total_output_bytes:6}]}})
+      .mockResolvedValueOnce({start_offset:1,next_offset:6,from_offset:3,reset:false,chunks:['新']})
+      .mockResolvedValueOnce({start_offset:0,next_offset:6,from_offset:0,reset:true,chunks:['中新']})
+      .mockResolvedValueOnce({epoch:'epoch',revision:3,changes:{tasks:[{...task,next_offset:9,total_output_bytes:9}]}})
+      .mockRejectedValueOnce(Error('session revoked'));
+    const bridge=createTauriBridge(),selected={id:'task',sessionId:'sess'};
+    expect((await bridge.getAppState(selected)).tasks[0]?.logs).toEqual(['中']);
+    expect((await bridge.getAppState(selected)).tasks[0]?.logs).toEqual(['中新']);
+    const failed=(await bridge.getAppState(selected)).tasks[0];
+    expect(failed?.logs).toEqual([]);
+    expect(failed?.logCacheError).toBeTruthy();
+    const calls=mock.mock.calls.filter(([cmd])=>cmd==='get_cached_task_log');
+    expect(calls.map(([,args])=>(args as {knownEnd:number|null}).knownEnd)).toEqual([null,3,null,6]);
+    for(const [,args] of calls)expect(args).toMatchObject({sessionId:'sess',taskId:'task'});
+  });
+
 });
 
 it('uses the UI-only directory grant command for both exact routes without an unbound operation or fallback',async()=>{
