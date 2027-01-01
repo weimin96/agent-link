@@ -105,19 +105,22 @@ summary {cursor:pointer}
 .toolbar-history{display:flex;align-items:center;gap:2px;flex:none}
 .toolbar-history .ui-button{height:26px;min-height:26px;width:26px;min-width:26px;padding:0;color:var(--text-secondary)}
 .toolbar-session-zone{display:flex;align-items:center;gap:5px;flex:none;min-width:0}
-.toolbar-status-pill{display:flex;align-items:center;gap:6px;max-width:350px;min-width:0;flex:none;border:1px solid var(--border-default);border-radius:999px;background:var(--bg-surface);padding:2px 9px 2px 5px;min-height:30px}
-.toolbar-status-pill .ui-badge{background:transparent;border:0;gap:4px;font-weight:500;font-size:12px;padding:2px 4px;color:var(--text-secondary)}
+.toolbar-status-pill{display:flex;align-items:center;gap:6px;max-width:350px;min-width:0;flex:none;border:1px solid var(--border-default);border-radius:999px;background:var(--bg-surface);padding:2px 9px 2px 8px;min-height:30px;font-family:var(--wii-font-sans);font-size:12px;font-weight:500;line-height:18px}
+.toolbar-status-pill .relay-indicator{display:flex;align-items:center;line-height:inherit}
+[data-wii] .toolbar-status-pill .ui-badge[data-wii-badge]{background:transparent;border:0;gap:4px;padding:0;min-height:0;height:auto;color:var(--text-secondary);font:inherit;display:inline-flex;align-items:center}
+[data-wii] .toolbar-status-pill .ui-badge>span:last-child{display:block;font:inherit}
 .toolbar-status-pill .ui-badge::before{display:none}
 .toolbar-status-pill .ui-badge-icon{display:inline-flex;color:var(--text-secondary)}
 .toolbar-status-pill .ui-badge--success .ui-badge-icon{color:var(--success-text)}
 .toolbar-status-pill .ui-badge--warning .ui-badge-icon{color:var(--warning-text)}
-.toolbar-status-pill .toolbar-device{border-inline-start:1px solid var(--border-default);padding-inline-start:8px;max-width:176px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--text-secondary);font-weight:500}
+.toolbar-status-pill .toolbar-device{display:flex;align-items:center;min-width:0;border-inline-start:1px solid var(--border-default);padding-inline-start:8px;max-width:176px;overflow:hidden;color:var(--text-secondary);font:inherit}
+.toolbar-status-pill .toolbar-device>bdi{display:block;min-width:0;font:inherit;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .toolbar-actions .toolbar-disclosure summary{border:1px solid var(--border-default);border-radius:50%;background:var(--bg-surface);width:30px;height:30px;min-width:30px;min-height:30px;color:var(--text-secondary)}
 .theme-system-dark,:root.dark .theme-system-light{display:none}
 :root.dark .theme-system-dark{display:block}
 @media(prefers-reduced-motion:no-preference){.toolbar-refreshing{animation:desk-update-spin 1s linear infinite}}
 @media(max-width:850px){.toolbar-status-pill .toolbar-device{max-width:130px}.desk-stage .desk-toolbar{padding-inline:7px;gap:5px}}
 @media(max-width:650px){.toolbar-history .ui-button{width:24px;min-width:24px;height:24px;min-height:24px}.toolbar-status-pill{padding-inline:3px}.toolbar-status-pill .toolbar-device{max-width:100px}.toolbar-session-zone{gap:3px}.desk-stage .desk-toolbar:has(.session-control) .toolbar-device{display:none}}
-@media(max-width:420px){.toolbar-history .ui-button:first-child,.toolbar-history .ui-button:nth-child(2){display:none}.toolbar-status-pill .ui-badge{font-size:11px;padding:2px 3px}.toolbar-status-pill .toolbar-device{max-width:65px}}
+@media(max-width:420px){.toolbar-history .ui-button:first-child,.toolbar-history .ui-button:nth-child(2){display:none}.toolbar-status-pill{font-size:11px;line-height:16px}.toolbar-status-pill .toolbar-device{max-width:65px}}
 
 [data-wii] .theme-popover [data-wii-button]{justify-content:flex-start;width:100%;}
