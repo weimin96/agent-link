@@ -2,7 +2,7 @@ import {AppTooltip} from '../AppTooltip';
 import {ArrowLeft,ArrowRight,MonitorDown,Moon,RefreshCw,Sun,Wifi,WifiOff} from 'lucide-react';
 import {StatusBadge,IconButton} from '../ui';
 import {DropdownMenu,Spinner} from '@weimin96/wiui';
-import {type ReactNode} from 'react';
+import {type CSSProperties,type ReactNode} from 'react';
 import type {RelayStatus} from '../../lib/types';
 import type {ThemePreference} from '../../lib/theme';
 
@@ -12,6 +12,14 @@ const relayLabels:Record<RelayStatus,string> = {
 };
 const relayDescriptions:Record<RelayStatus,string>={offline:'当前处于离线策略',unverified:'中继旧版，协议未核验',connected:'中继连接已核验',disconnected:'尚未连接中继',reconnecting:'中继正在重新连接',policy_blocked:'网络策略阻止中继连接'};
 const themeLabels:Record<ThemePreference,string>={system:'跟随系统',light:'浅色',dark:'深色'};
+// The existing Lucide Wi-Fi geometry (ISC license) in semantic bottom-to-top
+// order. WiUI owns all stagger timing, reduced-motion and animation styling.
+const wifiSegments=['M12 20h.01','M8.5 16.429a5 5 0 0 1 7 0','M5 12.859a10 10 0 0 1 14 0','M2 8.82a15 15 0 0 1 20 0'];
+function OnlineWifi(){
+ return <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+   {wifiSegments.map((d,index)=><path key={d} d={d} data-wii-motion-segment="" style={{'--wii-motion-segment-index':index} as CSSProperties}/>)}
+ </svg>;
+}
 interface Props {
  runtimeConnected:boolean;localDeviceName?:string|null;relayStatus:RelayStatus;preference:ThemePreference;onTheme:(theme:ThemePreference)=>void;
  sessionControls?:ReactNode;receiving?:boolean;
@@ -25,7 +33,7 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
     {(onBack||onForward||onRefresh)&&<nav className="toolbar-history" aria-label="页面浏览">
       {onBack&&<IconButton aria-label="返回上一页" tooltip="返回上一页" disabled={!canGoBack} onClick={onBack}><ArrowLeft size={17} aria-hidden="true"/></IconButton>}
       {onForward&&<IconButton aria-label="前进一页" tooltip="前进一页" disabled={!canGoForward} onClick={onForward}><ArrowRight size={17} aria-hidden="true"/></IconButton>}
-      {onRefresh&&<IconButton aria-label="刷新当前页" tooltip="刷新当前页" loading={refreshing} onClick={onRefresh}><RefreshCw size={15} aria-hidden="true"/></IconButton>}
+      {onRefresh&&<IconButton aria-label="刷新当前页" tooltip="刷新当前页" loading={refreshing} feedback="rotate" onClick={onRefresh}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>}
     </nav>}
     {(receiving||sessionControls)&&<div className="toolbar-session-zone">
       {receiving&&<div className="toolbar-role-status"><span role="img" aria-label="接受协助"><MonitorDown size={17} aria-hidden="true"/></span></div>}
@@ -33,7 +41,7 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
     </div>}
     <div className="toolbar-actions">
       <div className="toolbar-status-pill">
-        <AppTooltip content={runtimeConnected?relayDescriptions[relayStatus]:'未连接桌面核心'}><div className="relay-indicator" aria-label={runtimeConnected?`中继连接状态：${relayLabels[relayStatus]}`:'未连接桌面核心'}><StatusBadge tone={tone} pulse={runtimeConnected&&relayStatus==='connected'} icon={runtimeConnected&&relayStatus==='reconnecting'?<Spinner size="sm" label="连接中"/>:<RelayIcon size={14}/>} label={runtimeConnected?relayLabels[relayStatus]:'未连接桌面核心'}/></div></AppTooltip>
+        <AppTooltip content={runtimeConnected?relayDescriptions[relayStatus]:'未连接桌面核心'}><div className="relay-indicator" aria-label={runtimeConnected?`中继连接状态：${relayLabels[relayStatus]}`:'未连接桌面核心'}><StatusBadge tone={tone} pulse={runtimeConnected&&relayStatus==='connected'} pulsePattern={runtimeConnected&&relayStatus==='connected'?'stagger':undefined} icon={runtimeConnected&&relayStatus==='connected'?<OnlineWifi/>:runtimeConnected&&relayStatus==='reconnecting'?<Spinner size="sm" label="连接中"/>:<RelayIcon size={14}/>} label={runtimeConnected?relayLabels[relayStatus]:'未连接桌面核心'}/></div></AppTooltip>
         {name&&<AppTooltip content={name}><span className="toolbar-device" aria-label="本机协助名称"><bdi>{name}</bdi></span></AppTooltip>}
       </div>
       <DropdownMenu.Root>

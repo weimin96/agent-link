@@ -246,7 +246,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     <div hidden={section!=='tasks'} className="shared-tasks"><TaskWorkbenchHeader peer={remoteSession.peerAlias} onReturn={api.workspace?()=>setSection('overview'):undefined} controls={controls}/><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
       <Button variant="secondary" disabled={loading||cancelPending||!allowed('task.actions')} onClick={()=>void loadActions()}>读取可用动作</Button>
       {actions.length>0&&<><Select aria-label="CLI 会话可用动作" className="min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-2 text-sm" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</Select><Button disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
-      <Button variant="secondary" aria-label="刷新任务" tooltip="刷新任务" disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" /></Button>
+      <Button variant="secondary" aria-label="刷新任务" tooltip="刷新任务" feedback="rotate" loading={loading} disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" data-wii-feedback-icon="" /></Button>
       {actionsLoaded&&actions.length===0&&<span role="status">对方未提供可用动作。</span>}
     </div>
     {request&&<div className="shared-receipt-notice">
@@ -421,7 +421,7 @@ export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,
   const canCompare=!!api.workspace&&!!current&&diagnosticSessions.some(s=>s.session_id===current.session_id)&&diagnosticSessions.some(s=>s.target_device_id!==current.target_device_id);
 
   return <section aria-label="当前协助工作台" className="shared-workbench">
-    {(!current||!available)&&<div className="shared-workbench-heading"><h2><Terminal size={18} aria-hidden="true"/>当前协助工作台</h2><Button variant="secondary" onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true"/>刷新</Button></div>}
+    {(!current||!available)&&<div className="shared-workbench-heading"><h2><Terminal size={18} aria-hidden="true"/>当前协助工作台</h2><Button variant="secondary" feedback="rotate" onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button></div>}
     {!available&&<p className="text-xs text-[var(--text-secondary)] break-all">{error?'无法确认协助状态：'+error:'正在读取协助状态…'}</p>}
     {!remoteAllowed&&<p role="status" className="text-sm">离线策略：禁止桌面端远程操作，仍可停止共享会话。</p>}
     {available&&sessions.length===0&&<p className="text-sm text-[var(--text-secondary)]">暂无活跃协助。</p>}

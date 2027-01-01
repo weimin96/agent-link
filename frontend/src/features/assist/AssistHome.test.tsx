@@ -143,3 +143,15 @@ it('offers the real full device ID when a short numeric address is unavailable',
  expect(write).toHaveBeenCalledExactlyOnceWith(device);
  write.mockRestore();
 });
+
+it('offers one feedback glyph for an existing temporary code and does not delay a completed request',async()=>{
+ const issue=vi.fn(async()=>{});
+ const invite={deviceId:'peer',code:'123456',copied:false,expiresAt:'2027-01-01T12:00:00Z',localFingerprint:'fixture'};
+ render(<AssistHome {...defaults} invite={invite} remainingSeconds={30} onGenerateInvite={issue}/>);
+ const change=screen.getByRole('button',{name:'重新生成协助码'});
+ expect(change.querySelectorAll('[data-wii-feedback-icon]')).toHaveLength(1);
+ await userEvent.setup().click(change);
+ expect(issue).toHaveBeenCalledOnce();
+ expect(change).toBeEnabled();
+ expect(change).not.toHaveAttribute('aria-busy');
+});

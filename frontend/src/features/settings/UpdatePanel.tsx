@@ -14,8 +14,8 @@ export function UpdatePanel({update:u,disabled,policy,unavailableReason}:{update
       <p className="font-medium">AgentLink · 当前版本 {u.result?.current_version??version}{u.result?.channel==='internal-update'&&' · 内部更新渠道'}</p>
       {u.checkedAt&&<p>上次检查 {u.checkedAt.toLocaleString('zh-CN')}</p>}
     </div>
-    {(u.phase==='idle'||u.phase==='checking')&&<Button variant="secondary" disabled={!u.enabled||u.phase==='checking'} loading={u.phase==='checking'} aria-label={u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'} onClick={u.check}>
-      {u.phase!=='checking'&&<RefreshCw size={16} aria-hidden="true"/>}{u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'}</Button>}
+    {(u.phase==='idle'||u.phase==='checking')&&<Button variant="secondary" disabled={!u.enabled||u.phase==='checking'} loading={u.phase==='checking'} feedback="rotate" aria-label={u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'} onClick={u.check}>
+      <RefreshCw size={16} aria-hidden="true" data-wii-feedback-icon=""/>{u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'}</Button>}
     </div>
     {!u.enabled&&<p role="status">{unavailableReason??(policy==='offline'?'离线模式':'当前网络模式')+'下无法更新。'}</p>}
     {u.result?.status==='not_configured'&&<p role="status">当前安装包未配置在线更新，请使用官网安装包升级。</p>}

@@ -83,7 +83,7 @@ export function PluginCenter({api,networkAllowed}:Props) {
     setUncertain(ids=>new Set(ids).add(id));
   }
   return <section aria-label="本机插件" className="plugin-center">
-    <PageHeader title="插件中心" actions={<Button size="sm" variant="primary" aria-label="刷新插件" loading={reading} onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true"/>刷新</Button>}/>
+    <PageHeader title="插件中心" actions={<Button size="sm" variant="primary" aria-label="刷新插件" loading={reading} feedback="rotate" onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button>}/>
     {!networkAllowed&&<p className="plugin-notice">当前网络策略禁止下载插件。</p>}
     <PluginNotice source="plugin:catalog" feedback={error} snapshot/>
     {error&&<div className="plugin-notice"><p>本机插件状态待核实</p><Button size="sm" onClick={refreshSoon}>重新读取</Button></div>}

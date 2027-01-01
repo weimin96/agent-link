@@ -1,7 +1,7 @@
 import type {ButtonHTMLAttributes,InputHTMLAttributes,SelectHTMLAttributes,TextareaHTMLAttributes,ReactNode} from 'react';
 import {forwardRef} from 'react';
 import {AppTooltip} from './AppTooltip';
-import {Button as WiiButton,IconButton as WiiIconButton,Input as WiiInput,NativeSelect,Textarea as WiiTextarea,Badge,Alert} from '@weimin96/wiui';
+import {Button as WiiButton,IconButton as WiiIconButton,Input as WiiInput,NativeSelect,Textarea as WiiTextarea,Badge,Alert,type ButtonProps as WiiButtonProps,type BadgeProps} from '@weimin96/wiui';
 
 // AgentLink's existing call sites keep their native event/ref contract. WiUI
 // provides the control behavior, loading, interaction states, and focus styles.
@@ -10,6 +10,7 @@ interface ButtonProps extends Omit<ButtonHTMLAttributes<HTMLButtonElement>,'titl
   variant?:'primary'|'secondary'|'danger'|'ghost'|'outline';
   size?:'sm'|'md'|'lg'|'icon';
   loading?:boolean;
+  feedback?:WiiButtonProps['feedback'];
 }
 export const Button=forwardRef<HTMLButtonElement,ButtonProps>(function Button(
   {variant='secondary',size='md',loading=false,disabled=false,className='',children,type='button',tooltip,...props},ref,
@@ -37,7 +38,7 @@ export function Field({label,htmlFor,description,error,children,hideLabel=false}
 export function InlineAlert({tone='neutral',children}:{tone?:'warning'|'danger'|'success'|'neutral';children:ReactNode}){
   return <Alert variant={tone==='neutral'?'info':tone} icon={false} className="ui-alert" role={tone==='danger'?'alert':'status'}>{children}</Alert>;
 }
-interface StatusBadgeProps {tone:'success'|'warning'|'danger'|'neutral';icon:ReactNode;label:string;pulse?:boolean;}
-export function StatusBadge({tone,icon,label,pulse=false}:StatusBadgeProps){
-  return <Badge variant="plain" tone={tone} size="sm" pulse={pulse} indicator={<span className="inline-flex ui-badge-icon">{icon}</span>} className={`ui-badge ui-badge--${tone}`}><span>{label}</span></Badge>;
+interface StatusBadgeProps {tone:'success'|'warning'|'danger'|'neutral';icon:ReactNode;label:string;pulse?:boolean;pulsePattern?:BadgeProps['pulsePattern'];}
+export function StatusBadge({tone,icon,label,pulse=false,pulsePattern}:StatusBadgeProps){
+  return <Badge variant="plain" tone={tone} size="sm" pulse={pulse} pulsePattern={pulsePattern} indicator={<span className="inline-flex ui-badge-icon">{icon}</span>} className={`ui-badge ui-badge--${tone}`}><span>{label}</span></Badge>;
 }

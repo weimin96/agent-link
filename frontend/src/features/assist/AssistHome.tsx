@@ -130,8 +130,8 @@ export function AssistHome({
       <section className="assist-identity-cell launch-temporary" aria-label="临时协助码">
         <header className="assist-cell-heading assist-code-heading">
           <div className="assist-code-title"><h2>临时协助码</h2>{activeInvite?<span className="launch-state is-active" role="timer">{Math.floor(remainingSeconds/60)}:{String(remainingSeconds%60).padStart(2,'0')} 后失效</span>:<Badge variant="plain" dot size="sm" tone={expired?'warning':'neutral'}>{expired?'已过期':'未生成'}</Badge>}</div>
-          <Button className="assist-generate" size="sm" variant="ghost" disabled={blocked||pending!==null||(busy&&!canEditHostInvite)} loading={pending==='generate'} aria-label={pending==='generate'?'正在生成':invite?'重新生成协助码':'生成一次性协助码'} onClick={()=>void run('generate',onGenerateInvite)}>
-            {invite?<RefreshCw size={14} aria-hidden="true"/>:<KeyRound size={14} aria-hidden="true"/>}
+          <Button className="assist-generate" size="sm" variant="ghost" disabled={blocked||pending!==null||(busy&&!canEditHostInvite)} loading={pending==='generate'} feedback={invite?'rotate':undefined} aria-label={pending==='generate'?'正在生成':invite?'重新生成协助码':'生成一次性协助码'} onClick={()=>void run('generate',onGenerateInvite)}>
+            {invite?<RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>:<KeyRound size={14} aria-hidden="true"/>}
             {pending==='generate'?'生成中':invite?'换码':'生成'}
           </Button>
         </header>

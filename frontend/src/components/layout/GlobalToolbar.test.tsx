@@ -48,6 +48,10 @@ it('animates only the actual online/reconnecting and active refresh states witho
  const {rerender}=render(<GlobalToolbar {...props}/>);
  const online=screen.getByText('在线').closest('[data-wii-badge]')!;
  expect(online).toHaveAttribute('data-pulse');
+ expect(online).toHaveAttribute('data-pulse-pattern','stagger');
+ const segments=[...online.querySelectorAll<SVGPathElement>('[data-wii-motion-segment]')];
+ expect(segments).toHaveLength(4);
+ expect(segments.map(path=>path.style.getPropertyValue('--wii-motion-segment-index'))).toEqual(['0','1','2','3']);
  expect(online.querySelectorAll('.wii-badge-indicator')).toHaveLength(1);
  expect(online.querySelector('.wii-badge-dot')).toBeNull();
  expect(screen.getByRole('button',{name:'刷新当前页'})).not.toHaveAttribute('data-loading');
@@ -60,6 +64,18 @@ it('animates only the actual online/reconnecting and active refresh states witho
  rerender(<GlobalToolbar {...props} relayStatus="offline" refreshing={false}/>);
  const offline=screen.getByText('离线').closest('[data-wii-badge]')!;
  expect(offline).not.toHaveAttribute('data-pulse');
+ expect(offline.querySelector('[data-wii-motion-segment]')).toBeNull();
  expect(offline.querySelector('[data-wii-spinner-standalone]')).toBeNull();
  expect(screen.getByRole('button',{name:'刷新当前页'})).not.toHaveAttribute('data-loading');
+});
+
+it('invokes real refresh once, without entering pending for an immediate operation',async()=>{
+ const refresh=vi.fn();
+ render(<GlobalToolbar runtimeConnected relayStatus="connected" preference="system" onTheme={vi.fn()} onRefresh={refresh}/>);
+ const button=screen.getByRole('button',{name:'刷新当前页'});
+ expect(button.querySelector('[data-wii-feedback-icon]')).not.toBeNull();
+ await userEvent.setup().click(button);
+ expect(refresh).toHaveBeenCalledOnce();
+ expect(button).toBeEnabled();
+ expect(button).not.toHaveAttribute('aria-busy');
 });

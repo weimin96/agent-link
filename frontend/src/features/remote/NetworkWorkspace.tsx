@@ -4,7 +4,7 @@ import {NetworkSession,networkKey,useNetworkSession,type Credential} from './net
 import {readServices,represent,servicesFromRules} from './networkServices';
 export {readServices} from './networkServices';
 import {Button,IconButton,Input,Select,Textarea} from '../../components/ui';
-import {BookmarkPlus,Layers,Plus,X} from 'lucide-react';
+import {BookmarkPlus,Layers,Plus,RefreshCw,X} from 'lucide-react';
 import {OperationNotice} from '../../components/OperationNotice';
 import './network-workspace.css';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -182,7 +182,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="error"/>
     {pending&&<p role="status">待确认…</p>}<OperationNotice source={'network-operation:'+(session.key??'none')} message={error} tone="error"/>
     <Card.Root role="region" aria-label="端口转发规则列表" className="network-rules-panel">
-      <Card.Header className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}>刷新</Button></div></Card.Header>
+      <Card.Header className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} feedback="rotate" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button></div></Card.Header>
       {listError&&<p role="status" className="network-list-error">{listError}</p>}
       <DataTable resizable={false} rows={rows} getRowKey={row=>row.id} pagination={false} selectable={false} ariaLabel="转发规则" emptyText={confirmed?'暂无转发':'等待转发状态'} columns={[
         {id:'mapping',header:'映射通道',minWidth:240,cell:row=><div className="network-rule-mapping"><code>{'127.0.0.1:'+row.local_port}</code><span aria-hidden="true">→</span><code>{row.targets.map(represent).join('、')}</code>{confirmed&&row.state==='active'&&row.mode==='browser_socks5'&&<small>在独立浏览器配置 SOCKS5，地址栏继续输入服务原网址。不更改系统代理。</small>}</div>},
