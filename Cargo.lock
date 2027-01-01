@@ -1156,7 +1156,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-application"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1183,7 +1183,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-cli"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "axum",
@@ -1213,7 +1213,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-desktop"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "accessibility",
  "async-trait",
@@ -1258,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-domain"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "hex",
@@ -1271,7 +1271,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-files"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cap-fs-ext",
  "cap-primitives",
@@ -1294,7 +1294,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-identity"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1316,7 +1316,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-local-ipc"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "agentlink-domain",
  "agentlink-identity",
@@ -1334,7 +1334,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-protocol"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64 0.22.1",
  "chrono",
@@ -1348,7 +1348,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-runtime"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "agentlink-domain",
@@ -1367,7 +1367,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-session-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "agentlink-application",
@@ -1388,7 +1388,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-storage"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "cap-primitives",
  "chrono",
@@ -1408,7 +1408,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-transport"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "async-trait",
  "axum",
