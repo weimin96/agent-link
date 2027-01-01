@@ -3,7 +3,7 @@
 .assist-launcher{display:flex;flex-direction:column;gap:14px;min-height:0;min-width:0;flex:1;width:100%;max-width:1120px;margin-inline:auto;container:assist-launch / inline-size}
 .desk-content:has(>.assist-launcher){height:100%;min-height:100%;display:flex;flex-direction:column}
 .assist-home-heading{margin:0;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;flex:none;min-width:0}
-.assist-home-heading h1{margin:0;font-size:var(--al-type-page-title);line-height:var(--al-leading-heading);font-weight:var(--wii-weight-strong)}
+.assist-home-heading h1{margin:0;font-size:var(--al-type-page-title);line-height:var(--al-leading-heading);font-weight:var(--al-weight-page-title)}
 [data-wii] .assist-home-heading .launch-stop[data-wii-button]{height:31px;min-height:31px;padding-inline:10px;color:var(--text-secondary);background:var(--bg-surface);border-color:var(--border-default);box-shadow:none;}
 .launch-notice,.launch-error{border-inline-start:2px solid currentColor;padding:4px 8px;font-size:var(--wii-type-caption);overflow-wrap:anywhere}
 .launch-notice{color:var(--warning-text);background:var(--warning-bg)}.launch-error{color:var(--danger);background:var(--bg-surface)}

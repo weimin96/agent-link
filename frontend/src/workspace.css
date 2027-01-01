@@ -8,7 +8,7 @@
 .desk-stage {display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--surface-canvas)}
 .desk-main {flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 .desk-content {max-width:1120px;margin-inline:auto;padding:16px 18px;min-width:0}
-.page-heading {font-family:var(--wii-font-display);font-size:var(--al-type-page-title);line-height:26px;font-weight:var(--wii-weight-strong);letter-spacing:-.2px;margin:0 0 12px}
+.page-heading {font-family:var(--wii-font-display);font-size:var(--al-type-page-title);line-height:26px;font-weight:var(--al-weight-page-title);letter-spacing:-.2px;margin:0 0 12px}
 .empty-state {display:flex;align-items:center;gap:14px;padding:24px 20px;color:var(--text-secondary);overflow-wrap:anywhere}
 .empty-state-icon {display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid var(--border-default);border-radius:12px;background:var(--bg-canvas)}
 progress,input[type=checkbox] {accent-color:var(--accent-primary)}

@@ -109,7 +109,7 @@
 .task-detail [data-wii-tabs-list].task-detail-tabs{align-self:start;flex-wrap:nowrap;max-width:100%;min-height:0}
 
 .task-workbench-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex:none;padding:0 4px}
-.task-workbench-header h2{font-size:var(--al-type-page-title);font-weight:var(--wii-weight-strong);line-height:var(--al-leading-heading)}
+.task-workbench-header h2{font-size:var(--al-type-page-title);font-weight:var(--al-weight-page-title);line-height:var(--al-leading-heading)}
 .task-split .task-list-pane,.task-split .task-detail-pane{padding:0}
 .task-split .task-list-pane>.task-list{border-inline-end:0}
 .task-detail{padding:14px 16px}
