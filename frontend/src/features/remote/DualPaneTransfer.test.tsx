@@ -138,3 +138,172 @@ it('continues other selected files after independently confirmed pause or cancel
  expect(screen.getByLabelText('选择 send.txt')).not.toBeChecked();
  expect(screen.getByLabelText('选择 second.txt')).not.toBeChecked();
 });
+
+describe('mixed file and directory transfer selection',()=>{
+  const directory=(name:string)=>({name,is_dir:true,size_bytes:0,modified_ms:null});
+  function receipt(local_relative:string,relative_path:string){
+    return {entry_kind:'directory',local_relative,relative_path,state:'completed',completed:true,transfer_id:'directory-receipt',files_count:0,directories_count:1,size_bytes:0,archive_bytes:42,confirmed_offset:42,sha256:'d'.repeat(64)};
+  }
+  function folders(){
+    const p=fixture();
+    vi.mocked(p.local.list).mockImplementation(async(_id,dir)=>dir==='src'?{entries:[directory('empty'),{name:'child.txt',is_dir:false,size_bytes:5,modified_ms:null}],partial:false}:{entries:[directory('src'),directory('empty'),{name:'send.txt',is_dir:false,size_bytes:4,modified_ms:null}],partial:false});
+    p.list.mockResolvedValue({entries:[{relative_path:'public',is_dir:true,size_bytes:0},{relative_path:'empty',is_dir:true,size_bytes:0},{relative_path:'take.txt',is_dir:false,size_bytes:8}],next_cursor:null,has_more:false,partial:false});
+    return {...p,pushDirectory:vi.fn(async(_folder:string,local:string,remote:string):Promise<unknown>=>receipt(local,remote)),pullDirectory:vi.fn(async(remote:string,_folder:string,local:string):Promise<unknown>=>receipt(local,remote))};
+  }
+  it('dispatches folders separately from files and requires explicit root selection in either direction',async()=>{
+    const p=folders();render(<DualPaneTransfer {...p}/>);
+    await openLocal();
+    fireEvent.click(screen.getByRole('button',{name:'浏览远端目录'}));
+    const local=within(screen.getByRole('region',{name:'本机目录'})),remote=within(screen.getByRole('region',{name:'远端目录'}));
+    await remote.findByLabelText('选择 public');
+    fireEvent.click(local.getByLabelText('选择 src'));
+    fireEvent.click(local.getByLabelText('选择 empty'));
+    fireEvent.click(local.getByLabelText('选择 send.txt'));
+    expect(p.local.list).toHaveBeenCalledTimes(1); // Selecting a folder does not open or inspect it.
+    expect(p.pushDirectory).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+    expect(await screen.findByText('已确认 3 / 3 项')).toBeVisible();
+    expect(p.pushDirectory.mock.calls).toEqual([['folder','src','src'],['folder','empty','empty']]);
+    expect(p.push).toHaveBeenCalledExactlyOnceWith('/fixture/send.txt','send.txt');
+    expect(p.local.resolve).toHaveBeenCalledExactlyOnceWith('folder','send.txt',false);
+    fireEvent.click(remote.getByLabelText('选择 public'));
+    fireEvent.click(remote.getByLabelText('选择 take.txt'));
+    fireEvent.click(screen.getByRole('button',{name:'下载到本机'}));
+    expect(await screen.findByText('已确认 2 / 2 项')).toBeVisible();
+    expect(p.pullDirectory).toHaveBeenCalledExactlyOnceWith('public','folder','public');
+    expect(p.pull).toHaveBeenCalledExactlyOnceWith('take.txt','/fixture/take.txt');
+  });
+  it('keeps directory navigation independent and clears previous page selection',async()=>{
+    const p=folders();render(<DualPaneTransfer {...p}/>);await openLocal();
+    const pane=within(screen.getByRole('region',{name:'本机目录'}));
+    const user=(await import('@testing-library/user-event')).default.setup();
+    const box=pane.getByRole('checkbox',{name:'选择 src'});box.focus();await user.keyboard(' ');
+    expect(box).toBeChecked();expect(p.local.list).toHaveBeenCalledTimes(1);
+    const enter=pane.getByRole('button',{name:'src'});enter.focus();await user.keyboard('{Enter}');
+    expect(await pane.findByLabelText('选择 child.txt')).toBeVisible();
+    expect(p.local.list).toHaveBeenLastCalledWith('folder','src');
+    expect(screen.getByRole('button',{name:'发送到远端'})).toBeDisabled();
+    await user.click(pane.getByLabelText('选择 empty'));
+    await user.click(screen.getByRole('button',{name:'发送到远端'}));
+    expect(await screen.findByText('已确认 1 / 1 项')).toBeVisible();
+    expect(p.pushDirectory).toHaveBeenCalledExactlyOnceWith('folder','src/empty','empty');
+  });
+  it('does not fall back to single-file operations for an old peer; still permits navigation and ordinary files',async()=>{
+    const p=folders();render(<DualPaneTransfer {...p} pushDirectory={undefined} pullDirectory={undefined}/>);await openLocal();
+    const pane=within(screen.getByRole('region',{name:'本机目录'}));
+    expect(pane.getByRole('checkbox',{name:'选择 src'})).toBeDisabled();
+    expect(pane.getByRole('button',{name:'src'})).toBeEnabled();
+    expect(pane.getByText('当前连接暂不支持文件夹传输')).toBeVisible();
+    expect(pane.getByRole('checkbox',{name:'选择 send.txt'})).toBeEnabled();
+    fireEvent.click(pane.getByLabelText('选择 src'));
+    expect(pane.getByLabelText('选择 src')).not.toBeChecked();
+    expect(p.push).not.toHaveBeenCalled();expect(p.pushDirectory).not.toHaveBeenCalled();
+  });
+  it('stops on a conflict after a confirmed item without replaying or selecting a stale fallback',async()=>{
+    const p=folders();p.pushDirectory.mockRejectedValueOnce(Error('目标已存在'));
+    render(<DualPaneTransfer {...p}/>);await openLocal();
+    for(const name of ['send.txt','src','empty'])fireEvent.click(screen.getByLabelText('选择 '+name));
+    fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+    expect(await screen.findByText(/已确认 1 \/ 3；已停止后续传输.*目标已存在/)).toBeVisible();
+    expect(p.pushDirectory).toHaveBeenCalledTimes(1);
+    expect(screen.getByLabelText('选择 send.txt')).not.toBeChecked();
+    expect(screen.getByLabelText('选择 src')).toBeChecked();
+    expect(screen.getByLabelText('选择 empty')).toBeChecked();
+    expect(p.push).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    {...receipt('src','src'),relative_path:'elsewhere'},
+    {...receipt('src','src'),local_relative:'elsewhere'},
+    {...receipt('src','src'),entry_kind:'file'},
+    {...receipt('src','src'),completed:false},
+    {...receipt('src','src'),state:'unknown'},
+    {...receipt('src','src'),confirmed_offset:41},
+    {...receipt('src','src'),directories_count:0},
+  ])('rejects a misbound or non-final directory receipt: %j',async invalid=>{
+    const p=folders();p.pushDirectory.mockResolvedValueOnce(invalid);
+    render(<DualPaneTransfer {...p}/>);await openLocal();
+    fireEvent.click(screen.getByLabelText('选择 src'));
+    fireEvent.click(screen.getByLabelText('选择 send.txt'));
+    fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+    expect(await screen.findByText(/已确认 0 \/ 2；已停止后续传输.*文件夹传输结果待核实/)).toBeVisible();
+    expect(p.push).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('选择 src')).toBeChecked();
+  });
+  it('cannot send a previously selected folder after losing negotiated support',async()=>{
+    const p=folders();const view=render(<DualPaneTransfer {...p}/>);await openLocal();
+    fireEvent.click(screen.getByLabelText('选择 src'));fireEvent.click(screen.getByLabelText('选择 send.txt'));
+    view.rerender(<DualPaneTransfer {...p} pushDirectory={undefined}/>);
+    expect(screen.getByRole('button',{name:'发送到远端'})).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('选择 src')); // User can clear the now-ineligible item.
+    expect(screen.getByRole('button',{name:'发送到远端'})).toBeEnabled();
+    expect(p.pushDirectory).not.toHaveBeenCalled();expect(p.push).not.toHaveBeenCalled();
+  });
+  it('uses durable archive bytes for pause and cancellation; keeps the other selected item',async()=>{
+    const p=folders();
+    p.pushDirectory.mockResolvedValueOnce({...receipt('src','src'),state:'paused',completed:false,size_bytes:0,archive_bytes:42,confirmed_offset:20})
+      .mockResolvedValueOnce({...receipt('empty','empty'),state:'cancelled',completed:false,archive_bytes:0,confirmed_offset:0});
+    render(<DualPaneTransfer {...p}/>);await openLocal();
+    for(const name of ['src','empty','send.txt'])fireEvent.click(screen.getByLabelText('选择 '+name));
+    fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+    expect(await screen.findByText('已确认 1 / 3 项 · 已暂停 1 · 已取消 1')).toBeVisible();
+    expect(p.push).toHaveBeenCalledExactlyOnceWith('/fixture/send.txt','send.txt');
+  });
+  it('stops a directory with a durable suspended stream and leaves it selected for exact recovery',async()=>{
+    const p=folders();
+    p.pushDirectory.mockResolvedValueOnce({...receipt('src','src'),state:'suspended',completed:false,size_bytes:0,archive_bytes:42,confirmed_offset:20});
+    render(<DualPaneTransfer {...p}/>);await openLocal();
+    for(const name of ['src','send.txt'])fireEvent.click(screen.getByLabelText('选择 '+name));
+    fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+    expect(await screen.findByText('已确认 0 / 2；已保留断点，选择相同文件夹和目录可重试')).toBeVisible();
+    expect(p.push).not.toHaveBeenCalled();expect(screen.getByLabelText('选择 src')).toBeChecked();
+  });
+
+  it('bounds mixed top-level selection and excludes an ambiguous remote duplicate file/folder',async()=>{
+    const p=folders();
+    const entries=Array.from({length:33},(_,i)=>({name:'item'+i,is_dir:i%2===0,size_bytes:0,modified_ms:null}));
+    vi.mocked(p.local.list).mockResolvedValue({entries,partial:false});
+    p.list.mockResolvedValue({entries:[{relative_path:'public',is_dir:true,size_bytes:0},{relative_path:'public',is_dir:false,size_bytes:1}],next_cursor:null,has_more:false,partial:false});
+    render(<DualPaneTransfer {...p}/>);fireEvent.click(screen.getByRole('button',{name:'选择本机目录'}));
+    await screen.findByLabelText('选择 item0');
+    for(let i=0;i<32;i++)fireEvent.click(screen.getByLabelText('选择 item'+i));
+    expect(screen.getByLabelText('选择 item32')).toBeDisabled();
+    fireEvent.click(screen.getByLabelText('选择 item0'));
+    expect(screen.getByLabelText('选择 item32')).toBeEnabled();
+    fireEvent.click(screen.getByRole('button',{name:'浏览远端目录'}));
+    expect(await screen.findByText('仅显示部分目录项')).toBeVisible();
+    expect(screen.queryByLabelText('选择 public')).toBeNull();
+    expect(screen.queryByRole('button',{name:'public'})).toBeNull();
+  });
+  it('stops the remaining folders after losing the negotiated capability during an outstanding receipt',async()=>{
+    const p=folders();let finish!:(receipt:unknown)=>void;
+    p.pushDirectory.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    const view=render(<DualPaneTransfer {...p}/>);await openLocal();
+    fireEvent.click(screen.getByLabelText('选择 src'));fireEvent.click(screen.getByLabelText('选择 empty'));
+    fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+    await waitFor(()=>expect(p.pushDirectory).toHaveBeenCalledTimes(1));
+    view.rerender(<DualPaneTransfer {...p} pushDirectory={undefined}/>);
+    finish(receipt('src','src'));
+    expect(await screen.findByText(/已确认 1 \/ 2；已停止后续传输.*会话或目录授权已变更/)).toBeVisible();
+    expect(p.pushDirectory).toHaveBeenCalledTimes(1);expect(p.push).not.toHaveBeenCalled();
+  });
+
+  it('refreshes the authorized destination listing after a directory commit and preserves its independent selection',async()=>{
+    const p=folders();p.local.defaultFolder=vi.fn(async()=>({id:'folder',path:'/fixture'}));
+    p.list.mockResolvedValueOnce({entries:[{relative_path:'take.txt',is_dir:false,size_bytes:8}],next_cursor:null,has_more:false,partial:false})
+      .mockResolvedValueOnce({entries:[{relative_path:'src',is_dir:true,size_bytes:0},{relative_path:'take.txt',is_dir:false,size_bytes:8}],next_cursor:null,has_more:false,partial:false});
+    let finish!:(value:unknown)=>void;
+    p.pushDirectory.mockImplementationOnce(()=>new Promise(resolve=>{finish=resolve;}));
+    render(<DualPaneTransfer {...p} active/>);
+    const local=within(screen.getByRole('region',{name:'本机目录'})),remote=within(screen.getByRole('region',{name:'远端目录'}));
+    fireEvent.click(await remote.findByLabelText('选择 take.txt'));
+    fireEvent.click(await local.findByLabelText('选择 src'));
+    fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+    await waitFor(()=>expect(p.pushDirectory).toHaveBeenCalledOnce());
+    expect(remote.queryByLabelText('选择 src')).toBeNull();
+    finish(receipt('src','src'));
+    expect(await remote.findByLabelText('选择 src')).toBeVisible();
+    expect(p.list.mock.calls).toEqual([['.',undefined],['.',undefined]]);
+    expect(remote.getByLabelText('选择 take.txt')).toBeChecked();
+  });
+
+});

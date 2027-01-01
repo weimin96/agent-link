@@ -1,12 +1,12 @@
 import type {ActiveSession,Capability,SessionReadiness,SessionState,SharedCliSession} from './types';
 
 type Operation = 'session.info'|'task.actions'|'task.submit'|'task.list'|'task.history'|'task.observe'|'task.cancel'|
- 'file.list'|'file.pull'|'file.push'|'network.list'|'network.open'|'network.stop'|'browser.read'|'browser.operate'|'browser.close'|
+ 'file.list'|'file.pull'|'file.push'|'file.push_directory'|'file.pull_directory'|'network.list'|'network.open'|'network.stop'|'browser.read'|'browser.operate'|'browser.close'|
  'computer.operate'|'terminal.open'|'terminal.input'|'terminal.read'|'terminal.close';
 export type SessionOperation=Operation;
 const legacyGrant:Record<Operation,Capability[]>={
  'session.info':['diagnostics'],'task.actions':['diagnostics'],'task.submit':[],'task.list':[],'task.history':['diagnostics'],
- 'task.observe':['diagnostics','predefined_action'],'task.cancel':['predefined_action'],'file.list':['file_read'],'file.pull':['file_read'],'file.push':['file_write'],
+ 'task.observe':['diagnostics','predefined_action'],'task.cancel':['predefined_action'],'file.list':['file_read'],'file.pull':['file_read'],'file.push':['file_write'],'file.push_directory':['file_write'],'file.pull_directory':['file_read'],
  'network.list':['network_forward'],'network.open':['network_forward'],'network.stop':['network_forward'],
  'browser.read':['browser'],'browser.operate':['browser'],'browser.close':['browser'],'computer.operate':['computer'],
  'terminal.open':['full_terminal'],'terminal.input':['full_terminal'],'terminal.read':['full_terminal'],'terminal.close':['full_terminal'],
@@ -36,6 +36,7 @@ export function operationAllowed(session:Authority,op:Operation,available=true,n
  // The target's per-rule consent still controls activation.
  const scopedNetwork=op.startsWith('network.')&&session.readiness!==undefined&&session.readiness!==null;
  if(!scopedNetwork&&(grants.length&&!grants.some(c=>session.capabilities.includes(c))||op==='task.submit'&&!session.capabilities.length))return false;
+ if((op==='file.push_directory'||op==='file.pull_directory')&&!session.readiness)return false;
  // Compatibility only for a producer with no projection, never for an
  // unrecognized or omitted operation inside an authoritative projection.
  return session.readiness===undefined||session.readiness!==null&&!!session.readiness.operations&&requestable.has(session.readiness.operations[op]??'unavailable');

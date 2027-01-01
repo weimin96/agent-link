@@ -40,3 +40,23 @@ describe('typed shared workspace',()=>{
     expect(mapSharedTransfers([row,{...row,id:'wrong',session_id:'old'}],'selected')).toEqual([{id:'row',sessionId:'selected',direction:'pull',targetPath:'a',status:'unknown',transferredBytes:5,totalBytes:10,error:'Interrupted',transferRequestId:undefined}]);
   });
 });
+
+it('binds directory transfer to a selected session and local picker handle, never generic workspace RPC',async()=>{
+  const workspace=vi.fn(),directoryTransfer=vi.fn(async()=>({state:'completed'}));
+  const api={workspace,directoryTransfer} as unknown as SharedCliApi;
+  const bridge=sharedWorkspaceBridge(api,'folder-session');
+  await bridge.remotePushDirectoryAuto!('local-grant','parent/src','src');
+  await bridge.remotePullDirectoryAuto!('parent/public','local-grant','public');
+  expect(directoryTransfer.mock.calls).toEqual([
+    ['folder-session',{direction:'push',folderId:'local-grant',localRelative:'parent/src',remote:'src'}],
+    ['folder-session',{direction:'pull',folderId:'local-grant',localRelative:'public',remote:'parent/public'}],
+  ]);
+  expect(workspace).not.toHaveBeenCalled();
+  expect(sharedWorkspaceBridge({...api,directoryTransfer:undefined},'folder-session').remotePushDirectoryAuto).toBeUndefined();
+});
+it('maps directory identity and actual byte/owner state without converting a sibling session or inventing progress',()=>{
+  const directory:SharedTransferReceipt={id:'directory-row',session_id:'selected',direction:'push',target_path:'src',entry_kind:'directory',state:'verifying',transferred_bytes:42,total_bytes:42,owner_controlled:true,can_continue:false,can_retry:true,error:null};
+  expect(mapSharedTransfers([directory,{...directory,session_id:'other'}],'selected')).toEqual([
+    {id:'directory-row',sessionId:'selected',direction:'push',entryKind:'directory',targetPath:'src',status:'verifying',transferredBytes:42,totalBytes:42,ownerControlled:true,canContinue:false,canRetry:true,error:null,transferRequestId:undefined},
+  ]);
+});

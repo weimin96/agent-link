@@ -72,3 +72,16 @@ describe('native state and output cursors',()=>{
     expect(mocked.mock.calls.every(([cmd])=>cmd!=='get_app_state')).toBe(true);
   });
 });
+
+it('uses the UI-only directory grant command for both exact routes without an unbound operation or fallback',async()=>{
+  Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+  try{
+    const mock=vi.mocked(invoke);mock.mockClear();mock.mockResolvedValue({state:'completed'});
+    const bridge=createTauriBridge();
+    await bridge.directWorkspace?.('direct-id').remotePushDirectoryAuto?.('folder-id','a/src','src');
+    expect(mock).toHaveBeenLastCalledWith('directory_transfer',{target:{source:'direct',session_id:'direct-id'},direction:'push',folderId:'folder-id',localRelative:'a/src',remote:'src'});
+    await bridge.shared?.directoryTransfer?.('shared-id',{direction:'pull',folderId:'other-folder',localRelative:'public',remote:'remote/public'});
+    expect(mock).toHaveBeenLastCalledWith('directory_transfer',{target:{source:'shared',session_id:'shared-id'},direction:'pull',folderId:'other-folder',localRelative:'public',remote:'remote/public'});
+    expect(mock).toHaveBeenCalledTimes(2);
+  }finally{vi.resetAllMocks();Reflect.deleteProperty(window,'__TAURI_INTERNALS__');}
+});

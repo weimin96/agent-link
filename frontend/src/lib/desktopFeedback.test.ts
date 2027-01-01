@@ -59,6 +59,10 @@ it.each([
   ['InvalidArgument: new file grant requires explicit file write capability','未授予文件写入权限'],
   ['RequestConflict: file changed after owner approval','目标文件在审批后发生了变化'],
   ['StateUnknown: terminal actor response unconfirmed; do not replay input','未收到终端输入回执'],
+  ['PermissionDenied: directory contains inaccessible, hidden, linked or unsafe entries','文件夹中有不可传输的内容'],
+  ['RequestConflict: source directory changed during preparation','源文件夹在准备传输时发生变化'],
+  ['MessageTooLarge: directory exceeds transfer limits','文件夹超过传输限制'],
+  ['InvalidArgument: invalid directory archive','文件夹内容校验失败'],
 ])('explains the action for %s',(error,expected)=>{
   expect(describeDesktopError(error).title).toBe(expected);
 });

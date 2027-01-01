@@ -1,10 +1,10 @@
 import {localFolderBrowser} from '../../lib/localBrowser';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
-import type {SharedCliApi,SharedWorkspaceOperation,DirectoryPage,SharedTransferReceipt,TransferItem} from '../../lib/types';
+import type {SharedCliApi,SharedWorkspaceOperation,DirectoryPage,SharedTransferReceipt,TransferItem,DirectoryTransferSelection} from '../../lib/types';
 
 // A single business adapter for either exact native route, never a fallback
 // from one session/source to another. UI-only selection is outside the route.
-export function workspaceBridge(call:<T>(operation:SharedWorkspaceOperation)=>Promise<T>,pickLocalPath?:RemoteWorkspaceBridge['pickLocalPath'],sessionId?:string):RemoteWorkspaceBridge {
+export function workspaceBridge(call:<T>(operation:SharedWorkspaceOperation)=>Promise<T>,pickLocalPath?:RemoteWorkspaceBridge['pickLocalPath'],sessionId?:string,directoryTransfer?:(selection:DirectoryTransferSelection)=>Promise<unknown>):RemoteWorkspaceBridge {
   return {
     pickLocalPath,
     localBrowser:localFolderBrowser(),
@@ -37,6 +37,12 @@ export function workspaceBridge(call:<T>(operation:SharedWorkspaceOperation)=>Pr
     remoteListFiles:(path,cursor)=>call<DirectoryPage>({operation:'list_files',body:cursor?{path,cursor}:{path}}),
     remotePushAuto:(local,remote)=>call({operation:'push_auto',body:{local,remote}}),
     remotePullAuto:(remote,local)=>call({operation:'pull_auto',body:{remote,local}}),
+    // Native UI-only folder handle validation precedes the direct/shared
+    // controller route. Never send folder paths via the generic remote RPC.
+    ...(directoryTransfer?{
+      remotePushDirectoryAuto:(folderId:string,localRelative:string,remote:string)=>directoryTransfer({direction:'push',folderId,localRelative,remote}),
+      remotePullDirectoryAuto:(remote:string,folderId:string,localRelative:string)=>directoryTransfer({direction:'pull',folderId,localRelative,remote}),
+    }:{}),
     remoteTerminal:body=>call({operation:'terminal',body}),
   };
 }
@@ -45,8 +51,11 @@ export function sharedWorkspaceBridge(api:SharedCliApi,sessionId:string,pickLoca
     if(!api.workspace)return Promise.reject(new Error('共享核心操作不可用，请升级'));
     return api.workspace<T>(sessionId,operation);
   };
-  return workspaceBridge(call,pickLocalPath,sessionId);
+  return workspaceBridge(call,pickLocalPath,sessionId,api.directoryTransfer?selection=>api.directoryTransfer!(sessionId,selection):undefined);
 }
 export function mapSharedTransfers(rows:SharedTransferReceipt[],sessionId:string):TransferItem[]{
-  return rows.filter(r=>r.session_id===sessionId).map(r=>({transferRequestId:r.transfer_request_id,...(r.owner_controlled===undefined?{}:{ownerControlled:r.owner_controlled}),...(r.can_continue===undefined?{}:{canContinue:r.can_continue}),id:r.id,sessionId:r.session_id,direction:r.direction,targetPath:r.target_path,status:r.state,transferredBytes:r.transferred_bytes,...(r.sent_bytes===undefined?{}:{sentBytes:r.sent_bytes}),dataPath:r.data_path,totalBytes:r.total_bytes,error:r.error}));
+  return rows.filter(r=>r.session_id===sessionId).map(mapTransferReceipt);
+}
+export function mapTransferReceipt(r:SharedTransferReceipt):TransferItem{
+  return {transferRequestId:r.transfer_request_id,...(r.entry_kind==='directory'||r.entry_kind==='file'?{entryKind:r.entry_kind}:{}),...(r.owner_controlled===undefined?{}:{ownerControlled:r.owner_controlled}),...(r.can_continue===undefined?{}:{canContinue:r.can_continue}),...(r.can_retry===undefined?{}:{canRetry:r.can_retry}),id:r.id,sessionId:r.session_id,direction:r.direction,targetPath:r.target_path,status:r.state,transferredBytes:r.transferred_bytes,...(r.sent_bytes===undefined?{}:{sentBytes:r.sent_bytes}),dataPath:r.data_path,totalBytes:r.total_bytes,error:r.error};
 }

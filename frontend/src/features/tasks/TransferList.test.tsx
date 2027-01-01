@@ -154,3 +154,28 @@ it('uses one accessible and keyboard-focusable WiUI tooltip trigger per real sta
  fireEvent.keyDown(trigger,{key:'Escape'});
  await waitFor(()=>expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
 });
+
+it('labels a folder task and never displays completion merely because every archive byte is acknowledged',()=>{
+ const row:TransferItem={id:'folder',entryKind:'directory',sessionId:'s',direction:'push',targetPath:'src',status:'verifying',totalBytes:42,transferredBytes:42,error:null,ownerControlled:true};
+ const {rerender}=render(<TransferList transfers={[row]}/>);
+ expect(screen.getByText('（文件夹 · 推送到远端）')).toBeVisible();
+ expect(screen.getByText('目标端已确认传输流 42 / 42 B')).toBeVisible();
+ expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
+ expect(screen.getByText(/仍待文件夹完整校验及最终提交确认/)).toBeVisible();
+ rerender(<TransferList transfers={[{...row,status:'completed'}]}/>);
+ expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
+ rerender(<TransferList transfers={[{...row,status:'unknown'}]}/>);
+ expect(screen.getByText(/请核实目标目录，勿盲目重试覆盖/)).toBeVisible();
+});
+
+it('shows a failed folder retry only on an affirmative durable owner retry route',()=>{
+ const row:TransferItem={id:'folder',entryKind:'directory',sessionId:'s',direction:'push',targetPath:'src',status:'failed',totalBytes:42,transferredBytes:0,error:'目标目录已存在',ownerControlled:true};
+ const control=vi.fn();
+ const {rerender}=render(<TransferList transfers={[row]} control={control}/>);
+ expect(screen.queryByRole('button',{name:'重试 src'})).toBeNull();
+ expect(screen.getByRole('button',{name:'删除记录 src'})).toBeEnabled();
+ rerender(<TransferList transfers={[{...row,canRetry:true}]} control={control}/>);
+ expect(screen.getByRole('button',{name:'重试 src'})).toBeEnabled();
+ rerender(<TransferList transfers={[{...row,canRetry:true}]} control={control} canRestart={()=>false}/>);
+ expect(screen.queryByRole('button',{name:'重试 src'})).toBeNull();
+});

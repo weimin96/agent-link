@@ -20,7 +20,7 @@
 .db-file-entry-label{display:flex;align-items:center;gap:var(--file-icon-gap);min-width:0;line-height:var(--wii-leading-normal)}
 .db-file-select bdi,.db-open-folder bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:var(--wii-type-body);font-weight:var(--wii-weight-body)}
 .db-directory-name{display:grid;grid-template-columns:var(--file-check-slot) minmax(0,1fr);align-items:center;min-width:0}
-.db-file-checkbox-slot{display:block;min-width:0}
+.db-directory-select{min-width:0;width:var(--file-check-slot)}
 .db-file-type{--wii-icon:16px;width:16px;height:16px;flex:0 0 16px;color:var(--text-secondary)}
 .db-file-type[data-file-kind=folder],.db-file-type[data-file-kind=archive]{color:#a87829}
 .db-file-type[data-file-kind=folder]{fill:color-mix(in srgb,currentColor 12%,transparent)}

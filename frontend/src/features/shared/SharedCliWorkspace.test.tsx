@@ -328,3 +328,28 @@ it('uses native task admission instead of treating a listed shared session as fu
  expect(screen.getByRole('button',{name:'断开连接'})).toBeEnabled();
  expect(api.actions).not.toHaveBeenCalled();expect(api.run).not.toHaveBeenCalled();
 });
+
+it('uses the exact shared session and folder grant for a mixed directory transfer only after explicit selection',async()=>{
+ const {api,session}=fixture();
+ session.granted_capabilities.push('file_read','file_write');
+ session.readiness={state:'active',target_admission:'open',operations:{'file.list':'requestable','file.pull':'target_check','file.push':'target_check','file.push_directory':'target_check','file.pull_directory':'target_check'}};
+ const workspace=vi.fn(async(_id:string,op:import('../../lib/types').SharedWorkspaceOperation)=>op.operation==='transfers'?[]:op.operation==='list_files'?{entries:[{relative_path:'public',is_dir:true,size_bytes:0}],has_more:false,partial:false,next_cursor:null}:{});
+ api.workspace=workspace as unknown as SharedCliApi['workspace'];
+ const directoryTransfer=vi.fn(async(_session:string,selection:import('../../lib/types').DirectoryTransferSelection)=>({entry_kind:'directory',state:'completed',completed:true,transfer_id:'directory-id',local_relative:selection.localRelative,relative_path:selection.remote,files_count:0,directories_count:1,size_bytes:0,archive_bytes:42,confirmed_offset:42,sha256:'d'.repeat(64)}));
+ api.directoryTransfer=directoryTransfer;
+ const local:LocalBrowser={defaultFolder:vi.fn(async()=>({id:'local-folder',path:'/local'})),choose:vi.fn(async()=>null),list:vi.fn(async()=>({entries:[{name:'src',is_dir:true,size_bytes:0,modified_ms:null}],partial:false})),resolve:vi.fn(async(_id,relative)=>'/local/'+relative),close:vi.fn(async()=>{})};
+ render(<EmbeddedWorkspace api={api} localBrowser={local}/>);
+ const user=userEvent.setup();
+ await user.click(await screen.findByRole('button',{name:'文件传输'}));
+ await user.click(await screen.findByLabelText('选择 src'));
+ expect(directoryTransfer).not.toHaveBeenCalled();expect(local.resolve).not.toHaveBeenCalled();
+ await user.click(screen.getByRole('button',{name:'发送到远端'}));
+ expect(await screen.findByText('已确认 1 / 1 项')).toBeVisible();
+ expect(directoryTransfer).toHaveBeenCalledExactlyOnceWith(session.session_id,{direction:'push',folderId:'local-folder',localRelative:'src',remote:'src'});
+ await user.click(await screen.findByLabelText('选择 public'));
+ await user.click(screen.getByRole('button',{name:'下载到本机'}));
+ await waitFor(()=>expect(directoryTransfer).toHaveBeenLastCalledWith(session.session_id,{direction:'pull',folderId:'local-folder',localRelative:'public',remote:'public'}));
+ expect(directoryTransfer).toHaveBeenCalledTimes(2);
+ expect(workspace.mock.calls.every(([,operation])=>!('body'in operation)||!['push_auto','pull_auto'].includes(operation.operation))).toBe(true);
+ expect(local.resolve).not.toHaveBeenCalled();
+});

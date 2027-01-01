@@ -103,3 +103,19 @@ it('shows the exact approved frame with a coordinate marker and blocks an action
   expect(screen.getByRole('button',{name:'拒绝'})).toBeEnabled();
   expect(decision).not.toHaveBeenCalled();
 });
+
+it.each([['file_resume','批准本次文件夹写入'],['file_pull_resume','批准本次文件夹读取']])('presents directory approval scope truthfully for %s rather than treating the folder stream as one ordinary file',async(kind,title)=>{
+  const decision=vi.fn(async()=>{});
+  const details=kind==='file_resume'
+    ?{entry_kind:'directory',preview:{relative_path:'src/nested',incoming_size:64,incoming_sha256:'d'.repeat(64),target_exists:false}}
+    :{entry_kind:'directory',path:'src/nested',checkpoint:{total_size:64,sha256:'d'.repeat(64)}};
+  render(<OperationDialog operation={{id:'directory-approval',kind,details}} onDecision={decision}/>);
+  expect(screen.getByRole('dialog',{name:title})).toBeVisible();
+  expect(screen.getByText('src/nested')).toBeVisible();
+  expect(screen.getByText('文件夹',{exact:true})).toBeVisible();
+  expect(screen.getByText('传输流大小（字节）')).toBeVisible();
+  expect(screen.getByText('传输流摘要')).toBeVisible();
+  expect(screen.getByRole('button',{name:'拒绝'})).toHaveFocus();
+  await userEvent.setup().click(screen.getByRole('button',{name:'仅批准本次'}));
+  expect(decision).toHaveBeenCalledExactlyOnceWith(true);
+});

@@ -59,7 +59,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
     if(owned&&row.status==='streaming')return ['pause','cancel'];
     if(owned&&['preparing','awaiting_approval'].includes(row.status))return ['cancel'];
     if(owned&&row.status==='paused')return row.canContinue&&canRestart(row)?['continue','cancel']:['cancel'];
-    if(row.status==='failed')return owned&&canRestart(row)?['retry','delete']:['delete'];
+    if(row.status==='failed')return owned&&canRestart(row)&&(row.entryKind!=='directory'||row.canRetry===true)?['retry','delete']:['delete'];
     if(['completed','cancelled'].includes(row.status))return ['delete'];
     return [];
   }
@@ -77,37 +77,38 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
     {error&&<p role="alert" className="transfer-action-error">{error}</p>}
     {!transfers.length?<EmptyState icon={ArrowLeftRight} title="暂无本机桌面传输记录。"/>:
       <ul aria-label="传输列表">{rows.map(row=>{
-        const send=row.direction==='push';
+        const send=row.direction==='push',directory=row.entryKind==='directory';
         const Direction=send?ArrowUpFromLine:ArrowDownToLine;
         const Status=statusIcon[row.status];
+        const statusLabel=directory&&row.status==='preparing'?'准备文件夹':TRANSFER_STATUS_LABELS[row.status];
         const percentage=row.status==='completed'?100:row.totalBytes===null||row.totalBytes===0?null:Math.min(99,Math.floor(row.transferredBytes/row.totalBytes*100));
         return <li key={row.id} className="transfer-row">
           <span className="transfer-direction"><Direction size={18} aria-hidden="true"/></span>
-          <div className="transfer-main"><strong className="transfer-path">{row.targetPath} <span>（{send?'推送到远端':'下载到本机'}）</span></strong>
-            <span className="transfer-bytes">{send?'目标端已确认':'本机已接收'} {row.transferredBytes.toLocaleString()}{row.totalBytes===null?'':' / '+row.totalBytes.toLocaleString()} B{row.dataPath&&<> · <span>{row.dataPath==="lan_direct"?"局域网直连":row.dataPath==="p2p_direct"?"P2P 直连":row.dataPath==="turn_relay"?"TURN 中继":row.dataPath==="public_tcp_direct"?"公网 TCP 直连":row.dataPath==="routed_private_tcp_direct"?"跨网段直连":row.dataPath==="mixed"?"直连 / 中继":"中继"}</span></>}</span>
+          <div className="transfer-main"><strong className="transfer-path">{row.targetPath} <span>（{directory?'文件夹 · ':''}{send?'推送到远端':'下载到本机'}）</span></strong>
+            <span className="transfer-bytes">{send?'目标端已确认':'本机已接收'}{directory?'传输流':''} {row.transferredBytes.toLocaleString()}{row.totalBytes===null?'':' / '+row.totalBytes.toLocaleString()} B{row.dataPath&&<> · <span>{row.dataPath==="lan_direct"?"局域网直连":row.dataPath==="p2p_direct"?"P2P 直连":row.dataPath==="turn_relay"?"TURN 中继":row.dataPath==="public_tcp_direct"?"公网 TCP 直连":row.dataPath==="routed_private_tcp_direct"?"跨网段直连":row.dataPath==="mixed"?"直连 / 中继":"中继"}</span></>}</span>
           </div>
           <div className="transfer-measure">
             {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<Progress label={row.targetPath+' 传输进度'} value={percentage??undefined} tone={row.status==='completed'?'success':'primary'} className="transfer-progress" thickness={6} radius={999}/>}
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
             <span className="transfer-rate" role="group" aria-label={row.targetPath+' 传输速度（已确认字节）'}>{formatTransferRate(transferRate(row))}</span>
           </div>
-          <AppTooltip content={TRANSFER_STATUS_LABELS[row.status]}><span className="transfer-state" data-state={row.status} role="img" aria-label={TRANSFER_STATUS_LABELS[row.status]} tabIndex={0}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={TRANSFER_STATUS_LABELS[row.status]}/></span>:<Status size={16} aria-hidden="true"/>}</span></AppTooltip>
+          <AppTooltip content={statusLabel}><span className="transfer-state" data-state={row.status} role="img" aria-label={statusLabel} tabIndex={0}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={statusLabel}/></span>:<Status size={16} aria-hidden="true"/>}</span></AppTooltip>
           {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{
             const Icon=actionIcon[action];const busy=!!pending[row.id];
             return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="xs" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
           })}</div>}
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
-          {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待校验及最终提交确认。</p>}
-          {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一文件和目录可核对断点。':'本机已保留下载断点，重新选择同一文件和目录可核对继续。'}</p>}
-          {row.status==='unknown'&&<p className="transfer-message" data-caution>连接中断后不能确认是否已提交；请核实{send?'目标':'本机'}文件，勿盲目重试覆盖。</p>}
+          {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待{directory?'文件夹完整校验及最终提交确认':'校验及最终提交确认'}。</p>}
+          {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一':'本机已保留下载断点，重新选择同一'}{directory?'文件夹':'文件'}和目录可核对{send?'断点':'继续'}。</p>}
+          {row.status==='unknown'&&<p className="transfer-message" data-caution>连接中断后不能确认是否已提交；请核实{send?'目标':'本机'}{directory?'目录':'文件'}，勿盲目重试覆盖。</p>}
           {row.error&&<p className="transfer-message" data-caution>错误：{row.error}</p>}
-          <details className="transfer-detail"><summary>传输详情</summary><dl><dt>完整项目路径</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></details>
+          <details className="transfer-detail"><summary>传输详情</summary><dl><dt>{directory?'完整目录路径':'完整项目路径'}</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></details>
         </li>;
       })}</ul>}
     {confirmation&&<AlertDialog.Root open onOpenChange={open=>{if(!open)setConfirmation(null);}}>
       <AlertDialog.Content initialFocus="[data-transfer-keep]" animateSize={false}>
-        <AlertDialog.Header><AlertDialog.Title>{confirmation.action==='delete'?'删除传输记录':'取消文件传输'}</AlertDialog.Title></AlertDialog.Header>
-        <AlertDialog.Description>{confirmation.action==='delete'?'仅删除本机任务记录，不会删除文件；审计记录保留。':'停止该项传输，已提交的文件不会被删除。其它任务和连接不受影响。'}</AlertDialog.Description>
+        <AlertDialog.Header><AlertDialog.Title>{confirmation.action==='delete'?'删除传输记录':confirmation.row.entryKind==='directory'?'取消文件夹传输':'取消文件传输'}</AlertDialog.Title></AlertDialog.Header>
+        <AlertDialog.Description>{confirmation.action==='delete'?(confirmation.row.entryKind==='directory'?'仅删除本机任务记录，不会删除文件夹；审计记录保留。':'仅删除本机任务记录，不会删除文件；审计记录保留。'):(confirmation.row.entryKind==='directory'?'停止该项文件夹传输，已提交的目录不会被删除。其它任务和连接不受影响。':'停止该项传输，已提交的文件不会被删除。其它任务和连接不受影响。')}</AlertDialog.Description>
         <AlertDialog.Footer><AlertDialog.Cancel><Button data-transfer-keep size="sm">返回</Button></AlertDialog.Cancel><Button size="sm" variant="danger" onClick={()=>void perform(confirmation.row,confirmation.action)}>{confirmation.action==='delete'?'确认删除':'确认取消'}</Button></AlertDialog.Footer>
       </AlertDialog.Content>
     </AlertDialog.Root>}

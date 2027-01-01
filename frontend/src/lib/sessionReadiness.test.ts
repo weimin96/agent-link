@@ -30,3 +30,16 @@ it('allows only negotiated post-connect network approval without initial grants'
  expect(operationAllowed(waiting,'network.open')).toBe(false);
  expect(operationAllowed(waiting,'network.stop')).toBe(true);
 });
+
+it('requires affirmative directory transfer negotiation as well as the same file grant and live operation permission',()=>{
+ const available:SessionReadiness={state:'active',target_admission:'open',operations:{'file.push':'target_check','file.pull':'target_check','file.push_directory':'target_check','file.pull_directory':'target_check'}};
+ const both:SharedCliSession={...row,granted_capabilities:['file_read','file_write']};
+ for(const op of ['file.push_directory','file.pull_directory'] as const){
+   expect(operationAllowed(mapSharedSession(both,true),op)).toBe(false);
+   expect(operationAllowed(mapSharedSession({...both,readiness:{...available,operations:{'file.push':'target_check','file.pull':'target_check'}}},true),op)).toBe(false);
+   expect(operationAllowed(mapSharedSession({...both,readiness:available},true),op)).toBe(true);
+   expect(operationAllowed(mapSharedSession({...both,readiness:{...available,target_admission:'paused'}},true),op)).toBe(false);
+   expect(operationAllowed(mapSharedSession({...both,granted_capabilities:['diagnostics'],readiness:available},true),op)).toBe(false);
+   expect(operationAllowed(mapSharedSession({...both,readiness:available},false),op)).toBe(false);
+ }
+});

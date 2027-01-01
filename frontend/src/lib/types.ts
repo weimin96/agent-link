@@ -152,10 +152,13 @@ export const taskKey = (task: Pick<TaskItem,'sessionId'|'id'>) => task.sessionId
 
 export type TransferState = 'preparing' | 'awaiting_approval' | 'streaming' | 'verifying' | 'completed' | 'failed' | 'unknown' | 'suspended' | 'paused' | 'cancelled';
 export type TransferAction = 'pause'|'continue'|'cancel'|'retry'|'delete';
+export interface DirectoryTransferSelection {direction:'push'|'pull';folderId:string;localRelative:string;remote:string;}
 export interface TransferItem {
+  entryKind?: 'directory'|'file';
   transferRequestId?: string | null;
   ownerControlled?: boolean;
   canContinue?: boolean;
+  canRetry?: boolean;
   id: string;
   sessionId: string;
   direction: 'push' | 'pull';
@@ -490,7 +493,8 @@ export type SharedWorkspaceOperation =
   |{operation:'transfer_control';body:{action:TransferAction;transfer_id:string}}
   |{operation:'terminal';body:TerminalRequest};
 export interface SharedTransferReceipt {
-  transfer_request_id?:string|null; owner_controlled?:boolean; can_continue?:boolean; id:string; session_id:string; direction:'push'|'pull';
+  entry_kind?:'directory'|'file';
+  transfer_request_id?:string|null; owner_controlled?:boolean; can_continue?:boolean; can_retry?:boolean; id:string; session_id:string; direction:'push'|'pull';
   target_path:string; state:TransferState; transferred_bytes:number; sent_bytes?:number; data_path?:"relay"|"lan_direct"|"p2p_direct"|"turn_relay"|"public_tcp_direct"|"routed_private_tcp_direct"|"mixed"; total_bytes:number|null; error:string|null;
 }
 export interface SharedDevice {
@@ -525,6 +529,7 @@ export interface SharedCliApi extends Partial<FavoriteApi> {
   bindDevice?(sessionId:string,label:string|null):Promise<void>;
   unbindDevice?(deviceId:string):Promise<void>;
   workspace?<T>(sessionId:string,operation:SharedWorkspaceOperation):Promise<T>;
+  directoryTransfer?(sessionId:string,selection:DirectoryTransferSelection):Promise<unknown>;
   sessions():Promise<{sessions:SharedCliSession[]}>;
   tasks(sessionId:string):Promise<SharedCliTasks>;
   actions(sessionId:string):Promise<Array<RemoteAction&{is_high_privilege:boolean}>>;

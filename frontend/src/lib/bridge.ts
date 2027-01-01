@@ -1,7 +1,7 @@
 import {localFolderBrowser,type LocalBrowser} from './localBrowser';
 import {parseReadiness,sessionState} from './sessionReadiness';
 import type {NetworkRequest,NetworkStartReceipt,NetworkStatus,BrowserFormReceipt,BrowserExcerpt,BrowserReadRequest,BrowserOperation,BrowserOperationReceipt,ComputerOperation,ComputerReceipt} from './types';
-import { workspaceBridge } from "../features/shared/sharedWorkspaceBridge";
+import { workspaceBridge,mapTransferReceipt } from "../features/shared/sharedWorkspaceBridge";
 import type { EnvironmentBaselineOperation,SupportExportReceipt,WorkflowPrecheck,WorkflowTemplateOperation,WorkflowTemplateRevision,WorkflowPlan,WorkflowBudget,WorkflowStopResponse,WorkflowJournalList,WorkflowJournal,WorkflowHandoff,HandoffTaskResult,EnvironmentRequest,EnvironmentComparison,LogSearchRequest, LogSearchPage, TaskRefreshResult, TaskLogPage, SharedCliApi, SharedWorkspaceOperation } from './types';
 import { invoke } from './desktopFeedbackInvoke';
 import { listen } from '@tauri-apps/api/event';
@@ -20,7 +20,7 @@ import type {
   PendingFingerprint,
   RelayStatus,
   TaskItem,TaskExecutionEvidence,
-  TaskState, TransferItem, TransferState, TransferAction, LocalResources, OperationApproval, RemoteAction, DirectoryPage,
+  TaskState, TransferItem, SharedTransferReceipt, TransferAction, LocalResources, OperationApproval, RemoteAction, DirectoryPage,
 } from './types';
 
 export interface DesktopInviteResult {
@@ -96,6 +96,8 @@ export interface DesktopBridge {
   remoteTransferControl?(action:TransferAction,id:string):Promise<unknown>;
   remotePushAuto?(local:string,remote:string):Promise<unknown>;
   remotePullAuto?(remote:string,local:string):Promise<unknown>;
+  remotePushDirectoryAuto?(folderId:string,localRelative:string,remote:string):Promise<unknown>;
+  remotePullDirectoryAuto?(remote:string,folderId:string,localRelative:string):Promise<unknown>;
   denyIncomingSession(reason: string): Promise<void>;
   revokeActiveSession(reason: string): Promise<void>;
   setHostNewOperationsPaused(sessionId:string,paused:boolean):Promise<boolean>;
@@ -113,7 +115,7 @@ export interface DesktopBridge {
 export type RemoteWorkspaceBridge = Pick<DesktopBridge,
   'remoteNetworkStart'|'remoteNetworkList'|'remoteNetworkStop'|'localBrowser'|'pickLocalPath'|'remoteInfo'|'remoteBrowserCheckTools'|'remoteBrowserRead'|'remoteBrowserOperate'|'remoteComputerOperate'|'remoteCompareEnvironment'|'remoteEnvironmentBaseline'|'remoteExportEngineeringSupport'|'remotePrecheckWorkflow'|'remoteWorkflowTemplate'|'remoteAllocateWorkflowJournal'|'remoteListWorkflowJournals'|'remoteStopWorkflowAfterCurrent'|'remoteCancelWorkflowCurrentTask'|'remoteRunWorkflow'|'remoteInspectWorkflow'|'remoteWorkflowHandoff'|'remoteTerminal'|'remoteActions'|'remoteRunTask'|
   'remoteRequestTaskHistory'|'remoteRequestTaskHistoryByRequest'|'remoteListFiles'|
-  'remotePushAuto'|'remotePullAuto'|'remoteTransferList'|'remoteTransferControl'>;
+  'remotePushAuto'|'remotePullAuto'|'remotePushDirectoryAuto'|'remotePullDirectoryAuto'|'remoteTransferList'|'remoteTransferControl'>;
 
 interface RawAppStateDto {
   device_id: string;
@@ -207,7 +209,7 @@ interface RawAppStateDto {
   host_invite_editable?:boolean;
   host_short_available?:boolean|null;
   connection_error: string | null;
-  transfers?: {transfer_request_id?:string|null;owner_controlled?:boolean;can_continue?:boolean;id:string;session_id:string;direction:'push'|'pull';target_path:string;state:TransferState;transferred_bytes:number;sent_bytes?:number;data_path?:"relay"|"lan_direct"|"p2p_direct"|"turn_relay"|"public_tcp_direct"|"routed_private_tcp_direct"|"mixed";total_bytes:number|null;error:string|null}[];
+  transfers?: SharedTransferReceipt[];
   audit_events: {
     event_id: string;
     scope?:{session_id:string;request_id:string|null}|null;
@@ -408,7 +410,7 @@ export function createTauriBridge(): DesktopBridge {
         logs: windowCache?.key===t.session_id+':'+t.id?[windowCache.text]:[],
         logCacheError:windowCache?.key===t.session_id+':'+t.id?windowCache.error:undefined,
       }));
-      const transfers: TransferItem[] = (raw.transfers ?? []).map(t=>({id:t.id,transferRequestId:t.transfer_request_id,...(t.owner_controlled===undefined?{}:{ownerControlled:t.owner_controlled}),...(t.can_continue===undefined?{}:{canContinue:t.can_continue}),sessionId:t.session_id,direction:t.direction,targetPath:t.target_path,status:t.state,transferredBytes:t.transferred_bytes,...(t.sent_bytes===undefined?{}:{sentBytes:t.sent_bytes}),dataPath:t.data_path,totalBytes:t.total_bytes,error:t.error}));
+      const transfers: TransferItem[] = (raw.transfers ?? []).map(mapTransferReceipt);
       const mapped:AppStateSnapshot = {
         runtimeConnected: true,
         deviceId: raw.device_id,
@@ -447,7 +449,7 @@ export function createTauriBridge(): DesktopBridge {
   return {
     localBrowser:localFolderBrowser(),
     pickLocalPath:kind=>invoke<string|null>('pick_local_path',{kind}),
-    directWorkspace:sessionId=>workspaceBridge(<T,>(operation:SharedWorkspaceOperation)=>invoke<T>('controller_workspace',{target:{source:'direct',session_id:sessionId},operation}),kind=>invoke<string|null>('pick_local_path',{kind}),sessionId),
+    directWorkspace:sessionId=>workspaceBridge(<T,>(operation:SharedWorkspaceOperation)=>invoke<T>('controller_workspace',{target:{source:'direct',session_id:sessionId},operation}),kind=>invoke<string|null>('pick_local_path',{kind}),sessionId,selection=>invoke('directory_transfer',{target:{source:'direct',session_id:sessionId},...selection})),
     shared:{
       sessions:()=>invoke('shared_sessions'),
       watchChanges:(cursor,waitMs)=>invoke('shared_watch_changes',{cursor,waitMs}),
@@ -465,6 +467,7 @@ export function createTauriBridge(): DesktopBridge {
       bindDevice:(sessionId,label)=>invoke('shared_bind_device',{sessionId,label}),
       unbindDevice:deviceId=>invoke('shared_unbind_device',{deviceId}),
       workspace:(sessionId,operation)=>invoke('controller_workspace',{target:{source:'shared',session_id:sessionId},operation}),
+      directoryTransfer:(sessionId,selection)=>invoke('directory_transfer',{target:{source:'shared',session_id:sessionId},...selection}),
       tasks:sessionId=>invoke('shared_tasks',{sessionId}),
       actions:sessionId=>invoke('controller_workspace',{target:{source:'shared',session_id:sessionId},operation:{operation:'actions'}}),
       run:(sessionId,requestId,actionName)=>invoke('controller_workspace',{target:{source:'shared',session_id:sessionId},operation:{operation:'run',body:{request_id:requestId,action_name:actionName}}}),
@@ -521,6 +524,8 @@ export function createTauriBridge(): DesktopBridge {
     remoteListFiles:rejectUnboundWorkspace,
     remotePushAuto:rejectUnboundWorkspace,
     remotePullAuto:rejectUnboundWorkspace,
+    remotePushDirectoryAuto:rejectUnboundWorkspace,
+    remotePullDirectoryAuto:rejectUnboundWorkspace,
     remoteTerminal:rejectUnboundWorkspace,
     async denyIncomingSession(reason) {
       if (!isTauriRuntime()) {
