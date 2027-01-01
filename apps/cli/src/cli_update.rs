@@ -5,7 +5,10 @@ use agentlink_domain::{DomainError, ErrorCode};
 use agentlink_transport::{update, NetworkPolicy};
 use clap::Subcommand;
 use serde_json::{json, Value};
-use std::path::PathBuf;
+use std::{
+    fs::File,
+    path::{Path, PathBuf},
+};
 
 #[derive(Debug, Subcommand)]
 pub enum UpdateCommand {
@@ -24,6 +27,19 @@ pub enum UpdateCommand {
 fn denied(message: &str) -> DomainError {
     DomainError::new(ErrorCode::PermissionDenied, message)
 }
+fn artifact_file(path: &Path) -> Result<File, DomainError> {
+    let file = File::open(path).map_err(|_| denied("artifact unavailable"))?;
+    let meta = file
+        .metadata()
+        .map_err(|_| denied("artifact unavailable"))?;
+    if !meta.is_file() {
+        return Err(denied("artifact unavailable"));
+    }
+    if meta.len() > update::MAX_ARTIFACT_BYTES as u64 {
+        return Err(denied("artifact too large"));
+    }
+    Ok(file)
+}
 pub async fn run(command: UpdateCommand, policy: NetworkPolicy) -> Result<Value, DomainError> {
     let key = option_env!("AGENTLINK_UPDATE_PUBLIC_KEY")
         .filter(|key| !key.trim().is_empty())
@@ -35,17 +51,12 @@ pub async fn run(command: UpdateCommand, policy: NetworkPolicy) -> Result<Value,
         version,
     } = command
     {
-        if std::fs::metadata(&artifact)
-            .map_err(|_| denied("artifact unavailable"))?
-            .len()
-            > update::MAX_ARTIFACT_BYTES as u64
-        {
-            return Err(denied("artifact too large"));
-        }
-        let bytes = std::fs::read(artifact).map_err(|_| denied("artifact unavailable"))?;
+        let artifact = artifact_file(&artifact)?;
         let signature =
             std::fs::read_to_string(signature).map_err(|_| denied("signature unavailable"))?;
-        update::verify_signed_version(key, &signature, &version, &bytes)?;
+        // The stream enforces the byte cap again even if the local file
+        // grows after the exact opened handle's metadata check.
+        update::verify_signed_version_reader(key, &signature, &version, artifact)?;
         return Ok(json!({"verified": true, "version": version}));
     }
     let endpoint = update::endpoint_url(
@@ -70,4 +81,28 @@ pub async fn run(command: UpdateCommand, policy: NetworkPolicy) -> Result<Value,
         "install_method": "desktop software update (bundled AgentLink CLI/MCP)",
         "standalone_available": false,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn artifact_verification_opens_only_bounded_regular_files(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use std::io::{Read, Write};
+        let mut sample = tempfile::NamedTempFile::new()?;
+        sample.write_all(b"sample signed bytes")?;
+        let mut opened = artifact_file(sample.path())?;
+        let mut bytes = Vec::new();
+        opened.read_to_end(&mut bytes)?;
+        assert_eq!(bytes, b"sample signed bytes");
+        drop(opened);
+        sample
+            .as_file()
+            .set_len(update::MAX_ARTIFACT_BYTES as u64 + 1)?;
+        assert!(artifact_file(sample.path()).is_err());
+        assert!(artifact_file(sample.path().parent().ok_or("missing fixture parent")?).is_err());
+        Ok(())
+    }
 }

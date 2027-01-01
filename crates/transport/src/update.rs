@@ -4,8 +4,7 @@ use base64::{engine::general_purpose::STANDARD, Engine};
 use minisign_verify::{PublicKey, Signature};
 use reqwest::{redirect::Policy, Client, Url};
 use serde::{Deserialize, Serialize};
-use sha2::{Digest, Sha256};
-use std::{collections::BTreeMap, io::Read, time::Duration};
+use std::{io::Read, time::Duration};
 
 pub const MAX_ARTIFACT_BYTES: usize = 128 * 1024 * 1024;
 const MAX_FEED_BYTES: usize = 128 * 1024;
@@ -129,17 +128,9 @@ pub fn verify_signed_version_reader(
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct CliArtifact {
-    pub url: String,
-    pub sha256: String,
-    pub signature: String,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct UpdateFeed {
     pub version: String,
     pub channel: String,
-    #[serde(default)]
-    pub cli_packages: BTreeMap<String, Vec<CliArtifact>>,
 }
 pub fn expected_channel() -> &'static str {
     option_env!("AGENTLINK_UPDATE_CHANNEL")
@@ -196,37 +187,6 @@ pub async fn fetch_feed(client: &Client, endpoint: &Url) -> Result<UpdateFeed, D
     let bytes = bounded_get(client, endpoint.clone(), MAX_FEED_BYTES).await?;
     serde_json::from_slice(&bytes).map_err(|_| denied("invalid release manifest"))
 }
-pub async fn fetch_cli_artifact(
-    client: &Client,
-    endpoint: &Url,
-    key: &str,
-    version: &str,
-    item: &CliArtifact,
-) -> Result<(String, Vec<u8>), DomainError> {
-    let url = artifact_url(endpoint, &item.url)?;
-    let filename = url
-        .path_segments()
-        .and_then(|mut parts| parts.next_back())
-        .filter(|name| {
-            !name.is_empty()
-                && *name != "."
-                && *name != ".."
-                && name
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
-        })
-        .ok_or_else(|| denied("invalid release artifact name"))?
-        .to_owned();
-    let bytes = bounded_get(client, url, MAX_ARTIFACT_BYTES).await?;
-    if hex_digest(&bytes) != item.sha256 {
-        return Err(denied("release artifact checksum mismatch"));
-    }
-    verify_signed_version(key, &item.signature, version, &bytes)?;
-    Ok((filename, bytes))
-}
-fn hex_digest(data: &[u8]) -> String {
-    format!("{:x}", Sha256::digest(data))
-}
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -236,6 +196,18 @@ mod tests {
     const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYm1LM1I0RkdrUHphWDczU1hzRlhnQ3FIWE1Pd01OR3NKWnYzMkozOC9FQjJwZDVhZjJPVk42QmY3U2EwUXJOUE1XejhPQVY1bS9WMitNVnRpMmw2UGtJc2hBUHNadndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1NzQyCWZpbGU6Zml4dHVyZS5iaW4JdmVyc2lvbjowLjIuMApzYkdLQkxscDJVNkV4THFXc2k2dW5WSm51bGpVY3p6dUVaQVN1YUNTVFdwNVU4RG1GT1MwaitnU05tSXRId2M4bDV1eEE3bFpMWXVEOXQzcTYrcmhBQT09Cg==";
     // Bytes of an existing signed test payload; a rename invalidates the signature.
     const PAYLOAD: &[u8] = b"devbridge synthetic release payload v0.2.0";
+    #[test]
+    fn update_check_reads_version_channel_without_standalone_download_entries(
+    ) -> Result<(), serde_json::Error> {
+        // Previously published manifests need not be rewritten. CLI check
+        // extracts only the release identity; unrelated JSON fields are ignored.
+        let feed: UpdateFeed = serde_json::from_str(
+            r#"{"version":"0.2.1","channel":"signed-release","platforms":{},"cli_packages":{"historical":[]}}"#,
+        )?;
+        assert_eq!(feed.version, "0.2.1");
+        assert_eq!(feed.channel, "signed-release");
+        Ok(())
+    }
     #[test]
     fn streamed_tauri_signature_preserves_key_version_and_content_verification(
     ) -> Result<(), DomainError> {
