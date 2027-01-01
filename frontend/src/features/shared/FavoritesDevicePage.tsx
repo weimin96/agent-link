@@ -1,9 +1,9 @@
 import {AppTooltip} from '../../components/AppTooltip';
 import {PageHeader} from '../../components/layout/PageHeader';
-import {DataTable,Dialog,AlertDialog} from '@weimin96/wiui';
+import {DataTable,Dialog,AlertDialog,SegmentedControl,SearchInput} from '@weimin96/wiui';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {ClipboardEvent,MouseEvent} from 'react';
-import {Plus,Search,Star,TriangleAlert,Undo2,X} from 'lucide-react';
+import {Plus,Star,TriangleAlert,Undo2,X} from 'lucide-react';
 import {Button,Field,IconButton,InlineAlert,Input} from '../../components/ui';
 import {describeDesktopError} from '../../lib/desktopFeedback';
 import {Notification} from '../../components/NotificationProvider';
@@ -166,8 +166,10 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
   return <section className="favorite-device-page" aria-label="收藏设备">
     <PageHeader title="收藏设备管理"/>
     <div className="favorite-toolbar">
-      <div className="favorite-platforms" role="group" aria-label="设备系统筛选">{([{value:'all',label:'全部'},{value:'mac',label:'Mac'},{value:'windows',label:'Windows'},{value:'linux',label:'Linux'}] as const).map(item=><Button key={item.value} size="sm" variant="ghost" aria-pressed={platform===item.value} onClick={()=>setPlatform(item.value)}>{item.label}</Button>)}</div>
-      <div className="favorite-toolbar-actions"><Input type="search" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" suffix={<Search size={15} aria-hidden="true"/>} value={filter} onChange={event=>setFilter(event.target.value)}/>
+      <SegmentedControl className="favorite-platforms" aria-label="设备系统筛选" size="md" value={platform}
+        options={[{value:'all',label:'全部'},{value:'mac',label:'Mac'},{value:'windows',label:'Windows'},{value:'linux',label:'Linux'}]}
+        onValueChange={value=>{if(value==='all'||value==='mac'||value==='windows'||value==='linux')setPlatform(value);}}/>
+      <div className="favorite-toolbar-actions"><SearchInput className="favorite-search" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" value={filter} onValueChange={setFilter}/>
       <Button ref={addButtonRef} variant="primary" size="md" disabled={!supported||!rows||busy} onClick={event=>openFromTrigger(event,{kind:'add'})}><Plus size={16} aria-hidden="true"/>添加收藏</Button></div>
     </div>
     {!panel&&failure&&<Notification source="favorites-action" content={failure}/>}
@@ -182,7 +184,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
         {id:'device',header:'设备名称与系统',minWidth:210,cell:row=><FavoriteDeviceIdentity className="favorite-table-identity" row={row} device={favoriteDeviceFact(row,directory)} showDetails/>},
         {id:'address',header:'设备 ID',minWidth:126,cell:row=><AppTooltip content={row.address.length>9?row.address:undefined}><code tabIndex={row.address.length>9?0:undefined}>{displayDeviceId(row.address)}</code></AppTooltip>},
         {id:'lastConnected',header:'最近连接',minWidth:136,cell:row=><FavoriteConnectionTime value={row.last_connected_at_ms}/>},
-        {id:'actions',header:'操作',width:248,minWidth:248,cell:row=><div className="favorite-table-actions">
+        {id:'actions',header:'操作',align:'center',width:248,minWidth:248,cell:row=><div className="favorite-table-actions">
           <Button size="sm" className="favorite-connect-action" variant="primary" disabled={busy||(!row.active_sessions.length&&connectionDisabled)} onClick={event=>row.active_sessions.length?onInspect(row.active_sessions[0]!):row.has_code?void perform('connect',row):openFromTrigger(event,{kind:'connect',row})}>{row.active_sessions.length?'查看协助':'连接'}</Button>
           <Button size="sm" variant="ghost" aria-label={name(row)+' 编辑收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'edit',row})}>编辑</Button>
           <Button size="sm" variant="ghost" className="favorite-remove-action" aria-label={name(row)+' 移除收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'remove',row})}>移除</Button>

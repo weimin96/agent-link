@@ -28,10 +28,10 @@ it('filters only the real current seven-day records and refreshes without invent
   ]);
   const user=userEvent.setup();render(<IncomingHistory connected read={read}/>);
   await screen.findByText('已发送输入');
-  await user.click(screen.getByRole('button',{name:'已确认 (1)'}));
+  await user.click(screen.getByRole('radio',{name:'已确认 (1)'}));
   expect(screen.queryByText('已发送输入')).toBeNull();
   expect(screen.getByText('另一设备')).toBeVisible();
-  await user.click(screen.getByRole('button',{name:'全部记录 (3)'}));
+  await user.click(screen.getByRole('radio',{name:'全部记录 (3)'}));
   await user.type(screen.getByLabelText('设备名称'),'合成设备');
   expect(screen.queryByText('另一设备')).toBeNull();
   expect(screen.getByText('已发送输入')).toBeVisible();

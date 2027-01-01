@@ -1,10 +1,6 @@
 /* Date groups are cards, with one quiet gray header and consistent audit rows. */
 .incoming-history{display:grid;gap:20px;min-width:0}
 .incoming-history-filter{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}
-.incoming-history-filter [data-wii-input-shell]{width:min(100%,260px)}
-.incoming-history-categories{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
-.incoming-history-categories button{border-radius:6px;color:var(--text-secondary)}
-.incoming-history-categories button[aria-pressed=true]{color:var(--accent-primary);background:var(--accent-soft)}
 .incoming-history-day[data-wii-card]{min-width:0;padding:0;gap:0;overflow:hidden;border:1px solid var(--border-default);box-shadow:none}
 .incoming-history-date{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--bg-subtle);color:var(--text-secondary);border-bottom:1px solid var(--border-default)}
 .incoming-history-date h2{font-size:var(--wii-type-label);font-weight:var(--wii-weight-strong);margin:0;color:var(--text-primary)}
@@ -19,9 +15,9 @@
 .incoming-history-action span,.incoming-history-row time,.incoming-history-empty{color:var(--text-secondary)}
 .incoming-history-row time{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .incoming-history-empty{font-size:var(--wii-type-label);padding:12px 0}
-@media(max-width:520px){.incoming-history-row{grid-template-columns:minmax(0,1fr) max-content;gap:4px 8px;padding:11px 10px}.incoming-history-device{grid-row:span 2}.incoming-history-row time{justify-self:end}.incoming-history-categories button{font-size:var(--wii-type-caption)}}
+@media(max-width:520px){.incoming-history-row{grid-template-columns:minmax(0,1fr) max-content;gap:4px 8px;padding:11px 10px}.incoming-history-device{grid-row:span 2}.incoming-history-row time{justify-self:end}}
 
-.incoming-history-filter>.wii-input-shell{width:min(100%,260px);flex:0 1 260px}
-.incoming-history-categories{flex:1}
+.incoming-history-search{width:min(100%,260px);flex:0 1 260px}
+.incoming-history-categories{max-width:100%}
 @media(min-width:1100px){.incoming-history{gap:24px}.incoming-history-date{padding:13px 16px}.incoming-history-row{min-height:74px;padding-block:16px}}
-@media(max-width:680px){.incoming-history-filter>.wii-input-shell,.incoming-history-categories{flex-basis:100%;width:100%}}
+@media(max-width:680px){.incoming-history-search,.incoming-history-categories{flex-basis:100%;width:100%}}

@@ -41,8 +41,8 @@
 .network-test-result[data-tone="danger"] {color: var(--danger-text);}
 .network-test-result[data-tone="warning"] {color: var(--warning-text);}
 .settings-network > .network-advanced.settings-section { padding-block: 0; }
-#network-advanced-fields:not([hidden]) { padding-bottom: 16px; }
-#network-advanced-fields > .settings-row:first-child { margin-top: 0; }
+.network-advanced-grid { padding-bottom: 16px; }
+.network-advanced-grid > .settings-row:first-child { margin-top: 0; }
 .network-advanced-toggle {
   display: flex;
   align-items: center;
@@ -53,8 +53,6 @@
   width: 100%;
   color: var(--text-primary);
 }
-.network-advanced-toggle:disabled {color: var(--text-disabled, var(--text-secondary));}
-.network-advanced-toggle:focus-visible {outline: 2px solid var(--accent-primary); outline-offset: 1px; border-radius: 6px;}
 .network-advanced-title {
   display: flex;
   flex-wrap: wrap;
