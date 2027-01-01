@@ -118,7 +118,7 @@ export function AssistHome({
     <ConnectionNotice source="assist-local" error={failure??''}/>
     <ConnectionNotice error={actionError??''}/>
 
-    <Card.Root padding="none" gap="none" className="assist-identity-grid" aria-label="本机设备和协助码">
+    <Card.Root variant="plain" padding="none" gap="none" className="assist-identity-grid" aria-label="本机设备和协助码">
       <section className="assist-identity-cell assist-id-cell" aria-labelledby="accept-assist-heading">
         <header className="assist-cell-heading"><h2 id="accept-assist-heading">本机设备 ID</h2>{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}</header>
         <div className="assist-well launch-local-id">
@@ -145,7 +145,7 @@ export function AssistHome({
       </section>
       {longTermControl??<section className="assist-identity-cell launch-longterm" aria-label={runtimeConnected?'本机长期协助码':'长期协助码状态'}><header className="assist-cell-heading"><h2>长期协助码</h2><Badge variant="plain" dot size="sm" tone="neutral">不可用</Badge></header><div className="assist-well launch-code-field"><span className="launch-code-placeholder" aria-hidden="true">—</span><Button size="xs" variant="secondary" disabled aria-label="长期码不可用">启用</Button></div></section>}
     </Card.Root>
-    <Card.Root padding="md" gap="md" className="assist-connect-panel" aria-labelledby="start-assist-heading">
+    <Card.Root variant="plain" padding="md" gap="md" className="assist-connect-panel" aria-labelledby="start-assist-heading">
       <header className="assist-connect-heading"><h2 id="start-assist-heading">连接伙伴设备</h2></header>
       <form className="launch-form" onPaste={e=>{const pair=parseDeviceInvite(e.clipboardData.getData('text/plain'));if(pair&&!disabled){e.preventDefault();setDeviceId(pair.deviceId);if(selectedFavorite&&normalizeDeviceId(pair.deviceId).toLowerCase()!==normalizeDeviceId(selectedFavorite.address).toLowerCase())setSelectedFavorite(null);setInputCode(pair.inviteCode);setShowPeerCode(false);setInvalidId(false);setInvalid(false);}}} onSubmit={event=>{event.preventDefault();connect();}}>
         <div className="launch-peer-fields">

@@ -89,7 +89,7 @@ export function CommonDevices({api,disabled,refreshRevision,onSelect,onSelectRec
     finally{if(active()){owner.saving=false;setSavingId(null);}}
   };
   const removalFeedback=pendingRemoval&&mutationError?describeDesktopError(mutationError,'settings'):null;
-  return <Card.Root padding="none" gap="none" role="region" className="common-devices" aria-label="常用设备">
+  return <Card.Root variant="outline" padding="none" gap="none" role="region" className="common-devices" aria-label="常用设备">
     <header className="common-devices-header"><h2>常用设备</h2></header>
     <OperationNotice source="common-favorites-read" error={error} context="settings" snapshot/>
     <OperationNotice source="common-favorite-save" error={pendingRemoval?null:mutationError} context="settings"/>

@@ -24,6 +24,7 @@ function fixture(rows=[saved,plain],offline=false,directory:SharedDevice[]=[]){
 it('renders only saved device facts and starts the exact saved target without exposing a code',async()=>{
  const f=fixture();const common=within(await screen.findByRole('region',{name:'常用设备'}));
  const button=await common.findByRole('button',{name:'连接：构建电脑'});
+ expect(screen.getByRole('region',{name:'常用设备'})).toHaveAttribute('data-variant','outline');
  expect(common.getByText('731 804 296')).toBeVisible();
  expect(common.queryByText('在线')).toBeNull();expect(common.queryByText('待连接')).toBeNull();
  expect(common.getByRole('button',{name:'取消收藏：构建电脑'})).toHaveAttribute('data-size','sm');

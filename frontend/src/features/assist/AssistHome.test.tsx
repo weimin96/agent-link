@@ -8,6 +8,8 @@ describe('assistance launcher',()=>{
     const stop=vi.fn();const own='11111111-1111-4111-8111-111111111111';
     const {rerender}=render(<AssistHome {...defaults} localDeviceId={own} longTermControl={<section aria-label="长期协助码"><button>启用长期码</button></section>} />);
     expect(screen.getByRole('heading',{name:'本机设备 ID'})).toBeVisible();
+    expect(screen.getByRole('article',{name:'本机设备和协助码'})).toHaveAttribute('data-variant','plain');
+    expect(screen.getByRole('article',{name:'连接伙伴设备'})).toHaveAttribute('data-variant','plain');
     const header=screen.getByRole('heading',{name:'本机设备 ID'}).closest('section')!;
     expect(within(header).getByText(own)).toBeVisible();expect(within(header).getByRole('button',{name:'复制 ID'})).toHaveAttribute('data-size','xs');expect(screen.getByRole('button',{name:'启用长期码'})).toBeVisible();
     expect(screen.getByRole('heading',{name:'连接伙伴设备'})).toBeVisible();
