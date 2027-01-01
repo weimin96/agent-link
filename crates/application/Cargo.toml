@@ -28,6 +28,9 @@ native-adapters = [
     "dep:sha1",
     "dep:tokio",
     "dep:tempfile",
+    "dep:hyper",
+    "dep:hyper-util",
+    "dep:http-body-util",
 ]
 
 [dependencies]
@@ -51,6 +54,9 @@ sha2 = { workspace = true, optional = true }
 sha1 = { version = "0.10.7", optional = true }
 tokio = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
+hyper = { version = "1.13", features = ["client", "server", "http1"], optional = true }
+hyper-util = { version = "0.1", features = ["tokio"], optional = true }
+http-body-util = { version = "0.1", optional = true }
 
 [dev-dependencies]
 agentlink-transport = { workspace = true, features = ["rtc-local-fixtures"] }

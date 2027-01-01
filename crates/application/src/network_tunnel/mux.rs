@@ -1,6 +1,7 @@
 //! Multiplexed, bounded, half-close aware TCP streams. Every byte is protected
 //! by the distinct authenticated Noise channel; the relay receives no targets.
 use super::{
+    http_proxy::{ProxyConnector, ProxyFrontend, ProxyStream},
     scope::{ApprovedScope, Destination, Scope},
     socks::{self, LocalAuth, Reply},
     *,
@@ -13,9 +14,9 @@ use std::{
     time::Duration,
 };
 use tokio::{
-    io::{AsyncReadExt, AsyncWriteExt},
+    io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt, DuplexStream},
     net::{TcpListener, TcpStream},
-    sync::{mpsc, Semaphore},
+    sync::{mpsc, oneshot, Mutex, Semaphore},
     task::{AbortHandle, JoinSet},
     time::timeout,
 };
@@ -184,9 +185,46 @@ struct Entry {
     task: AbortHandle,
     opened: Arc<AtomicBool>,
 }
+/// Browser-compatible proxy requests use an internal duplex stream, not a
+/// second loopback listener. That keeps the actual data path tied to the grant,
+/// even if the originally bound OS port is later recycled by another process.
+struct ProxyOpen {
+    target: Destination,
+    socket: DuplexStream,
+    accepted: oneshot::Sender<Reply>,
+}
+enum LocalSource {
+    Socket(TcpListener),
+    Proxy(Mutex<mpsc::Receiver<ProxyOpen>>),
+}
+enum LocalIncoming {
+    Socket(TcpStream),
+    Proxy(ProxyOpen),
+}
+struct MuxProxyConnector(mpsc::Sender<ProxyOpen>);
+#[async_trait::async_trait]
+impl ProxyConnector for MuxProxyConnector {
+    async fn open(&self, target: Destination) -> io::Result<Box<dyn ProxyStream>> {
+        let (client, socket) = tokio::io::duplex(DATA_MAX * WINDOW);
+        let (accepted, receipt) = oneshot::channel();
+        self.0
+            .send(ProxyOpen {
+                target,
+                socket,
+                accepted,
+            })
+            .await
+            .map_err(|_| io::ErrorKind::BrokenPipe)?;
+        match receipt.await.map_err(|_| io::ErrorKind::BrokenPipe)? {
+            Reply::Succeeded => Ok(Box::new(client)),
+            Reply::NotAllowed => Err(io::ErrorKind::PermissionDenied.into()),
+            _ => Err(io::ErrorKind::ConnectionRefused.into()),
+        }
+    }
+}
 enum Role {
     Controller {
-        listener: TcpListener,
+        source: LocalSource,
         scope: Scope,
         mode: NetworkMode,
         auth: Option<Arc<LocalAuth>>,
@@ -195,8 +233,12 @@ enum Role {
         scope: Arc<ApprovedScope>,
     },
 }
+pub(super) enum ControllerFrontend {
+    Socket(TcpListener),
+    Http(ProxyFrontend),
+}
 pub(super) struct ControllerEndpoint {
-    pub listener: TcpListener,
+    pub frontend: ControllerFrontend,
     pub scope: Scope,
     pub mode: NetworkMode,
     pub auth: Option<Arc<LocalAuth>>,
@@ -207,14 +249,13 @@ struct StreamContext {
     live: Live,
     metrics: Arc<Metrics>,
 }
-async fn pump(
-    socket: TcpStream,
+async fn pump<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
+    (mut reader, mut writer): (R, W),
     id: u32,
     mut input: mpsc::Receiver<Frame>,
     credit: Arc<Flow>,
     ctx: StreamContext,
 ) -> io::Result<()> {
-    let (mut reader, mut writer) = socket.into_split();
     let send_ctx = ctx.clone();
     let recv_flow = credit.clone();
     let read_loop = async move {
@@ -358,7 +399,42 @@ async fn local_stream(
     if code != Reply::Succeeded {
         return Ok(());
     }
-    pump(local.socket, id, input, credit, ctx).await
+    pump(local.socket.into_split(), id, input, credit, ctx).await
+}
+async fn proxy_stream(
+    local: ProxyOpen,
+    scope: Scope,
+    id: u32,
+    mut input: mpsc::Receiver<Frame>,
+    credit: Arc<Flow>,
+    ctx: StreamContext,
+    opened: Arc<AtomicBool>,
+) -> io::Result<()> {
+    if local.accepted.is_closed() {
+        return Ok(());
+    }
+    if !scope.allows(&local.target) {
+        let _ = local.accepted.send(Reply::NotAllowed);
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
+    // Same authenticated stream control and target-side approval as SOCKS.
+    send(&ctx.out, Frame::Open(id, local.target), &ctx.live).await?;
+    opened.store(true, Ordering::Release);
+    let result = timeout(IO_TIMEOUT, input.recv())
+        .await
+        .map_err(|_| io::Error::new(io::ErrorKind::TimedOut, "target connect timed out"))?;
+    let code = match result {
+        Some(Frame::Opened(_, code)) => reply_code(code),
+        _ => Reply::GeneralFailure,
+    };
+    local
+        .accepted
+        .send(code)
+        .map_err(|_| io::ErrorKind::Interrupted)?;
+    if code != Reply::Succeeded {
+        return Ok(());
+    }
+    pump(tokio::io::split(local.socket), id, input, credit, ctx).await
 }
 async fn target_stream(
     scope: Arc<ApprovedScope>,
@@ -381,7 +457,7 @@ async fn target_stream(
         }
     };
     send(&ctx.out, Frame::Opened(id, 0), &ctx.live).await?;
-    pump(socket, id, input, credit, ctx).await
+    pump(socket.into_split(), id, input, credit, ctx).await
 }
 fn known(role: &Role, seen: &HashSet<u32>, highest: u32, id: u32) -> bool {
     match role {
@@ -389,9 +465,25 @@ fn known(role: &Role, seen: &HashSet<u32>, highest: u32, id: u32) -> bool {
         Role::Target { .. } => seen.contains(&id),
     }
 }
-async fn accept(role: &Role) -> io::Result<TcpStream> {
+async fn accept(role: &Role) -> io::Result<LocalIncoming> {
     match role {
-        Role::Controller { listener, .. } => listener.accept().await.map(|(socket, _)| socket),
+        Role::Controller {
+            source: LocalSource::Socket(listener),
+            ..
+        } => listener
+            .accept()
+            .await
+            .map(|(socket, _)| LocalIncoming::Socket(socket)),
+        Role::Controller {
+            source: LocalSource::Proxy(queue),
+            ..
+        } => queue
+            .lock()
+            .await
+            .recv()
+            .await
+            .map(LocalIncoming::Proxy)
+            .ok_or_else(|| io::ErrorKind::BrokenPipe.into()),
         Role::Target { .. } => std::future::pending().await,
     }
 }
@@ -546,9 +638,18 @@ async fn run(
                     highest=highest.checked_add(1).ok_or_else(||invalid("network stream id exhausted"))?;
                     let id=highest;let (input_tx,input)=mpsc::channel(WINDOW+2);
                     let credit=Arc::new(Flow::new());
-                    let task_credit=credit.clone();let c=ctx.clone();let local=ControllerSocket{socket,mode:*mode,scope:scope.clone(),auth:auth.clone()};
+                    let task_credit=credit.clone();let c=ctx.clone();
                     let opened=Arc::new(AtomicBool::new(false));let flag=opened.clone();
-                    let task=tasks.spawn(async move{(id,local_stream(local,id,input,task_credit,c,flag).await)});
+                    let task=match socket {
+                        LocalIncoming::Socket(socket)=>{
+                            let local=ControllerSocket{socket,mode:*mode,scope:scope.clone(),auth:auth.clone()};
+                            tasks.spawn(async move{(id,local_stream(local,id,input,task_credit,c,flag).await)})
+                        }
+                        LocalIncoming::Proxy(local)=>{
+                            let scope=scope.clone();
+                            tasks.spawn(async move{(id,proxy_stream(local,scope,id,input,task_credit,c,flag).await)})
+                        }
+                    };
                     entries.insert(id,Entry{input:input_tx,credit,task,opened});
                 }
             }
@@ -572,20 +673,68 @@ pub(super) async fn controller(
     live: Live,
     metrics: Arc<Metrics>,
 ) -> Result<(), DomainError> {
-    run(
-        io,
-        noise,
-        Role::Controller {
-            listener: endpoint.listener,
-            scope: endpoint.scope,
-            mode: endpoint.mode,
-            auth: endpoint.auth,
-        },
-        stop,
-        live,
-        metrics,
-    )
-    .await
+    let ControllerEndpoint {
+        frontend,
+        scope,
+        mode,
+        auth,
+    } = endpoint;
+    match frontend {
+        ControllerFrontend::Socket(listener) => {
+            run(
+                io,
+                noise,
+                Role::Controller {
+                    source: LocalSource::Socket(listener),
+                    scope,
+                    mode,
+                    auth,
+                },
+                stop,
+                live,
+                metrics,
+            )
+            .await
+        }
+        ControllerFrontend::Http(frontend) => {
+            // Only the wire mode carrying the existing explicit local-client
+            // access disclosure can attach the HTTP compatibility frontend.
+            if mode != NetworkMode::BrowserSocks5 || auth.is_some() {
+                return Err(unauthorized());
+            }
+            let (send, receive) = mpsc::channel(MAX_STREAMS);
+            let proxy_live = Arc::new(AtomicBool::new(true));
+            let proxy_check = proxy_live.clone();
+            let mux_live = Arc::new(move || proxy_check.load(Ordering::Acquire) && live());
+            let proxy = frontend.serve(Arc::new(MuxProxyConnector(send)), stop.clone());
+            let lane = run(
+                io,
+                noise,
+                Role::Controller {
+                    source: LocalSource::Proxy(Mutex::new(receive)),
+                    scope,
+                    mode,
+                    auth,
+                },
+                stop.clone(),
+                mux_live,
+                metrics,
+            );
+            tokio::pin!(proxy, lane);
+            tokio::select! {
+                biased;
+                result=&mut lane => result,
+                result=&mut proxy => {
+                    // Frontend loss immediately closes every mux stream; never
+                    // leave a separate native listener/grant to be reused.
+                    proxy_live.store(false,Ordering::Release);
+                    let lane_result=timeout(Duration::from_secs(2),&mut lane).await;
+                    if result.is_err() || !*stop.borrow(){Err(disconnected())}
+                    else{lane_result.map_err(|_|disconnected())?}
+                }
+            }
+        }
+    }
 }
 pub(super) async fn target(
     io: Arc<dyn FrameIo>,
@@ -611,6 +760,206 @@ pub(super) async fn target(
 #[cfg(test)]
 mod tests {
     use super::*;
+    struct MemoryFrames {
+        inbox: Mutex<mpsc::Receiver<Vec<u8>>>,
+        out: Mutex<Option<mpsc::Sender<Vec<u8>>>>,
+    }
+    #[async_trait::async_trait]
+    impl FrameIo for MemoryFrames {
+        async fn send_frame(&self, data: &[u8]) -> Result<(), DomainError> {
+            self.out
+                .lock()
+                .await
+                .as_ref()
+                .ok_or_else(disconnected)?
+                .send(data.to_vec())
+                .await
+                .map_err(|_| disconnected())
+        }
+        async fn recv_frame(&self) -> Result<Vec<u8>, DomainError> {
+            self.inbox
+                .lock()
+                .await
+                .recv()
+                .await
+                .ok_or_else(disconnected)
+        }
+        async fn close(&self) {
+            self.out.lock().await.take();
+        }
+    }
+    fn memory_pair() -> (Arc<dyn FrameIo>, Arc<dyn FrameIo>) {
+        let (a_tx, a_rx) = mpsc::channel(32);
+        let (b_tx, b_rx) = mpsc::channel(32);
+        (
+            Arc::new(MemoryFrames {
+                inbox: Mutex::new(a_rx),
+                out: Mutex::new(Some(b_tx)),
+            }),
+            Arc::new(MemoryFrames {
+                inbox: Mutex::new(b_rx),
+                out: Mutex::new(Some(a_tx)),
+            }),
+        )
+    }
+    async fn read_header(socket: &mut TcpStream) -> io::Result<String> {
+        let mut bytes = Vec::new();
+        let mut ch = [0];
+        timeout(Duration::from_secs(3), async {
+            while bytes.len() < 32 * 1024 && !bytes.ends_with(b"\r\n\r\n") {
+                socket.read_exact(&mut ch).await?;
+                bytes.push(ch[0]);
+            }
+            Ok::<_, io::Error>(())
+        })
+        .await
+        .map_err(io::Error::other)??;
+        String::from_utf8(bytes).map_err(io::Error::other)
+    }
+    #[tokio::test]
+    async fn http_compatibility_frontend_uses_real_noise_mux_and_target_scope(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use agentlink_identity::DeviceIdentity;
+        let target_listener = TcpListener::bind("127.0.0.1:0").await?;
+        let target_addr = target_listener.local_addr()?;
+        let out_of_scope = TcpListener::bind("127.0.0.1:0").await?;
+        let outside_addr = out_of_scope.local_addr()?;
+        let actual = Destination::new("127.0.0.1", target_addr.port())?;
+        let outside = Destination::new("127.0.0.1", outside_addr.port())?;
+        let controller_scope = Scope::new(vec![actual.clone(), outside.clone()])?;
+        // Deliberately different test scopes: even if the local frontend has
+        // incorrect extra data, the real remote host's approved grant wins.
+        let target_scope = Scope::new(vec![actual])?.pin().await?;
+        let listener = TcpListener::bind("127.0.0.1:0").await?;
+        let proxy_addr = listener.local_addr()?;
+        let frontend = ProxyFrontend::prepare(listener, controller_scope.clone())?;
+        let pac_url = frontend.pac_url();
+        let a = DeviceIdentity::generate()?;
+        let b = DeviceIdentity::generate()?;
+        let request = agentlink_protocol::NetworkOpenBody {
+            mode: NetworkMode::BrowserSocks5,
+            targets: vec![NetworkRule {
+                host: "127.0.0.1".into(),
+                port: target_addr.port(),
+            }],
+            allow_lan: false,
+            allow_public: false,
+        };
+        let binding = super::super::connection::binding(
+            SessionId::new(),
+            RouteId::new(),
+            RequestId::new(),
+            &request,
+        )?;
+        let (controller_io, target_io) = memory_pair();
+        let (client_noise, server_noise) = tokio::try_join!(
+            super::super::connection::authenticate(
+                &*controller_io,
+                &a,
+                b.public_key,
+                &binding,
+                true
+            ),
+            super::super::connection::authenticate(&*target_io, &b, a.public_key, &binding, false),
+        )?;
+        let (controller_stop, controller_rx) = watch::channel(false);
+        let (target_stop, target_rx) = watch::channel(false);
+        let controller_task = tokio::spawn(controller(
+            controller_io,
+            client_noise,
+            ControllerEndpoint {
+                frontend: ControllerFrontend::Http(frontend),
+                scope: controller_scope,
+                mode: NetworkMode::BrowserSocks5,
+                auth: None,
+            },
+            controller_rx,
+            Arc::new(|| true),
+            Arc::new(Metrics::default()),
+        ));
+        let target_task = tokio::spawn(target(
+            target_io,
+            server_noise,
+            target_scope,
+            target_rx,
+            Arc::new(|| true),
+            Arc::new(Metrics::default()),
+        ));
+        // Local proxy can never route the extra address: target rejects before
+        // its synthetic listener accepts a socket.
+        let mut forbidden = TcpStream::connect(proxy_addr).await?;
+        forbidden
+            .write_all(
+                format!("CONNECT {outside_addr} HTTP/1.1\r\nHost: {outside_addr}\r\n\r\n")
+                    .as_bytes(),
+            )
+            .await?;
+        assert!(read_header(&mut forbidden)
+            .await?
+            .starts_with("HTTP/1.1 502"));
+        assert!(timeout(Duration::from_millis(80), out_of_scope.accept())
+            .await
+            .is_err());
+        drop(forbidden);
+        let echo = tokio::spawn(async move {
+            let (mut stream, _) = target_listener.accept().await?;
+            let (mut rd, mut wr) = stream.split();
+            tokio::io::copy(&mut rd, &mut wr).await?;
+            Ok::<_, io::Error>(())
+        });
+        // This uses CONNECT into the real encrypted mux and real target-side
+        // pinned loopback socket. Payload remains opaque; no proxy TLS parsing.
+        let mut client = TcpStream::connect(proxy_addr).await?;
+        client
+            .write_all(
+                format!("CONNECT {target_addr} HTTP/1.1\r\nHost: {target_addr}\r\n\r\n").as_bytes(),
+            )
+            .await?;
+        assert!(read_header(&mut client).await?.starts_with("HTTP/1.1 200"));
+        let payload: Vec<u8> = (0..160 * 1024).map(|n| (n % 251) as u8).collect();
+        let mut echoed = vec![0; payload.len()];
+        {
+            let (mut rd, mut wr) = client.split();
+            timeout(Duration::from_secs(6), async {
+                tokio::try_join!(wr.write_all(&payload), rd.read_exact(&mut echoed))
+            })
+            .await??;
+        }
+        assert_eq!(echoed, payload);
+        // Revoking the host grant tears down the entire local proxy, not just a
+        // status row or PAC string. An already opened opaque stream loses access.
+        target_stop.send_replace(true);
+        timeout(Duration::from_secs(3), target_task).await???;
+        let _ = timeout(Duration::from_secs(3), controller_task).await??;
+        let mut one = [0];
+        let end = timeout(Duration::from_secs(2), client.read(&mut one)).await?;
+        assert!(end.is_err() || end? == 0);
+        // A concurrently running test or another local application may
+        // immediately reuse this now-free ephemeral port. Prove the old grant
+        // cannot serve its exact random PAC path instead of confusing port
+        // reuse with an active AgentLink proxy.
+        if let Ok(mut recycled) = TcpStream::connect(proxy_addr).await {
+            let path = pac_url
+                .strip_prefix(&format!("http://{proxy_addr}"))
+                .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
+            let probe = format!("GET {path} HTTP/1.1\r\nHost: {proxy_addr}\r\n\r\n");
+            if recycled.write_all(probe.as_bytes()).await.is_ok() {
+                if let Ok(Ok(reply)) =
+                    timeout(Duration::from_millis(400), read_header(&mut recycled)).await
+                {
+                    assert!(
+                        !reply
+                            .to_ascii_lowercase()
+                            .contains("application/x-ns-proxy-autoconfig"),
+                        "old grant still serving PAC"
+                    );
+                }
+            }
+        }
+        drop(controller_stop);
+        timeout(Duration::from_secs(3), echo).await???;
+        Ok(())
+    }
     #[test]
     fn flow_window_rejects_unearned_credit_and_excess_input() {
         let flow = Flow::new();

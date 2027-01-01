@@ -1,6 +1,8 @@
 //! Session admission, immutable owner review and ephemeral listener lifecycle.
 use super::{
-    connection, mux,
+    connection,
+    http_proxy::ProxyFrontend,
+    mux,
     scope::{ApprovedScope, Destination, Scope},
     socks::LocalAuth,
     *,
@@ -102,6 +104,27 @@ impl ControllerSession {
         &self,
         request: NetworkRequest,
     ) -> Result<NetworkStatus, DomainError> {
+        self.network_start_local(request, false)
+            .await
+            .map(|(status, _)| status)
+    }
+    /// Desktop integration only. The existing explicit local-client approval
+    /// remains the wire contract; there is no new remote network permission.
+    pub async fn prepare_system_proxy(
+        &self,
+        request: NetworkRequest,
+    ) -> Result<PreparedSystemProxy, DomainError> {
+        if request.mode != NetworkMode::BrowserSocks5 {
+            return Err(invalid("系统代理须明确申请本机兼容代理"));
+        }
+        let (_, prepared) = self.network_start_local(request, true).await?;
+        prepared.ok_or_else(disconnected)
+    }
+    async fn network_start_local(
+        &self,
+        request: NetworkRequest,
+        scoped_http: bool,
+    ) -> Result<(NetworkStatus, Option<PreparedSystemProxy>), DomainError> {
         let context = self.network_context.as_ref().ok_or_else(|| {
             DomainError::new(
                 ErrorCode::CapabilityUnavailable,
@@ -122,7 +145,7 @@ impl ControllerSession {
             allow_public: context.policy.allows_p2p_direct(),
         };
         request.validate()?;
-        self.network_start_inner(request, scope, context, local_port)
+        self.network_start_inner(request, scope, context, local_port, scoped_http)
             .await
     }
     async fn network_start_inner(
@@ -131,7 +154,8 @@ impl ControllerSession {
         scope: Scope,
         context: &NetworkContext,
         local_port: u16,
-    ) -> Result<NetworkStatus, DomainError> {
+        scoped_http: bool,
+    ) -> Result<(NetworkStatus, Option<PreparedSystemProxy>), DomainError> {
         // Older peers use the original synchronous approved-open exchange.
         // New peers hold the ordered RPC only for bounded review interactions
         // and final activation/path negotiation (no concurrent cipher reads).
@@ -146,6 +170,14 @@ impl ControllerSession {
             .await
             .map_err(|_| invalid("本地端口不可用"))?;
         let port = listener.local_addr().map_err(|_| disconnected())?.port();
+        let (frontend, pac_url) = if scoped_http {
+            let prepared =
+                ProxyFrontend::prepare(listener, scope.clone()).map_err(|_| disconnected())?;
+            let url = prepared.pac_url();
+            (mux::ControllerFrontend::Http(prepared), Some(url))
+        } else {
+            (mux::ControllerFrontend::Socket(listener), None)
+        };
         let auth = if request.mode == NetworkMode::Socks5 {
             Some(Arc::new(LocalAuth::generate().map_err(|_| disconnected())?))
         } else {
@@ -271,12 +303,22 @@ impl ControllerSession {
         let live = Arc::new(move || live_check().is_none());
         let worker_metrics = metrics.clone();
         let stopped_locally = stop_rx.clone();
+        // Even a cancelled/aborted worker must wake the native PAC lease
+        // owner. Metrics and reason are set before the normal terminal signal.
+        struct SignalEnded(watch::Sender<bool>);
+        impl Drop for SignalEnded {
+            fn drop(&mut self) {
+                self.0.send_replace(true);
+            }
+        }
+        let worker_lifecycle = SignalEnded(stop.clone());
         let worker = tokio::spawn(async move {
+            let _lifecycle = worker_lifecycle;
             let result = mux::controller(
                 io_and_noise.0,
                 io_and_noise.1,
                 mux::ControllerEndpoint {
-                    listener,
+                    frontend,
                     scope,
                     mode: request.mode,
                     auth,
@@ -293,6 +335,11 @@ impl ControllerSession {
             };
             let _ = worker_metrics.ended.set(ended);
         });
+        let prepared = pac_url.map(|pac_url| PreparedSystemProxy {
+            status: status.clone(),
+            pac_url,
+            stop: stop.clone(),
+        });
         let mut stored = status.clone();
         stored.socks_password = None;
         stored.socks_username = None;
@@ -305,7 +352,7 @@ impl ControllerSession {
                 worker,
             },
         );
-        Ok(status)
+        Ok((status, prepared))
     }
     pub async fn network_list(&self) -> Vec<NetworkStatus> {
         let registry = self.network_registry.0.lock().await;

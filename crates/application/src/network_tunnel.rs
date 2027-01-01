@@ -1,6 +1,7 @@
 //! Owner-scoped network forwarding, with a distinct ephemeral stream plane.
 mod connection;
 mod control;
+mod http_proxy;
 mod mux;
 pub(crate) mod review;
 pub mod scope;
@@ -60,6 +61,35 @@ pub struct NetworkStatus {
     pub socks_username: Option<String>,
     #[serde(skip)]
     pub socks_password: Option<Redacted<String>>,
+}
+
+/// An approved local HTTP compatibility grant. The native system-settings
+/// owner keeps this guard alive for the lifetime of its PAC lease. Dropping
+/// it (including a failed configuration attempt) stops that exact grant.
+/// Preparing it never changes operating-system proxy settings.
+pub struct PreparedSystemProxy {
+    status: NetworkStatus,
+    pac_url: String,
+    stop: watch::Sender<bool>,
+}
+impl PreparedSystemProxy {
+    pub fn status(&self) -> &NetworkStatus {
+        &self.status
+    }
+    pub fn pac_url(&self) -> &str {
+        &self.pac_url
+    }
+    pub fn is_live(&self) -> bool {
+        !*self.stop.borrow()
+    }
+    pub fn lifecycle(&self) -> watch::Receiver<bool> {
+        self.stop.subscribe()
+    }
+}
+impl Drop for PreparedSystemProxy {
+    fn drop(&mut self) {
+        self.stop.send_replace(true);
+    }
 }
 #[derive(Debug, Clone)]
 pub struct PendingNetworkApproval {

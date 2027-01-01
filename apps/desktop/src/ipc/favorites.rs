@@ -722,10 +722,8 @@ mod tests {
             active_sessions: vec![],
         };
         let rows = [observed.clone()];
-        assert_eq!(
-            verified_recent_fingerprint(&rows, id, "exact-pin").unwrap(),
-            "exact-pin"
-        );
+        assert!(verified_recent_fingerprint(&rows, id, "exact-pin")
+            .is_ok_and(|fingerprint| fingerprint == "exact-pin"));
         assert!(verified_recent_fingerprint(&rows, id, "different-pin").is_err());
         // The timestamp persists even with the manager stopped, unlike active sessions.
         assert_eq!(
@@ -750,7 +748,10 @@ mod tests {
             last_connected_at_ms: None,
             ..observed
         };
-        assert!(verified_recent_fingerprint(&[older_record.clone()], id, "exact-pin").is_err());
+        assert!(
+            verified_recent_fingerprint(std::slice::from_ref(&older_record), id, "exact-pin")
+                .is_err()
+        );
         assert_eq!(
             public(&favorite, &[older_record], true).last_connected_at_ms,
             None
