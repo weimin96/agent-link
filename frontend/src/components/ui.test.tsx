@@ -2,7 +2,7 @@ import {render,screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import {createRef} from 'react';
-import {Button,Field,Input,Select} from './ui';
+import {Button,Field,IconButton,Input,Select} from './ui';
 it('retains action label and blocks duplicate click when pending',async()=>{
  const click=vi.fn();const user=userEvent.setup();
  const view=render(<Button loading onClick={click}>保存</Button>);
@@ -50,4 +50,16 @@ it('preserves native select visual shape, size, numeric rows and selection event
  await userEvent.selectOptions(select,'two');expect(change).toHaveBeenCalledOnce();
  view.rerender(<Select aria-label="模式" size={3}><option>一</option><option>二</option></Select>);
  expect(screen.getByRole('listbox',{name:'模式'})).toHaveAttribute('size','3');
+});
+
+it('uses distinct standard and icon button defaults and forwards real WiUI sizes directly',()=>{
+ const view=render(<><Button>操作</Button><IconButton aria-label="图标操作"><svg aria-hidden="true"/></IconButton></>);
+ const text=screen.getByRole('button',{name:'操作'}), icon=screen.getByRole('button',{name:'图标操作'});
+ expect(text).toHaveAttribute('data-size','md');expect(text).toHaveAttribute('data-shape','rounded');
+ expect(text).not.toHaveClass('ui-button--icon');
+ expect(icon).toHaveAttribute('data-size','sm');expect(icon).toHaveAttribute('data-shape','square');
+ expect(icon).toHaveClass('ui-button--icon');
+ view.rerender(<><Button size="lg" shape="pill">操作</Button><IconButton size="xs" shape="pill" aria-label="图标操作"><svg aria-hidden="true"/></IconButton></>);
+ expect(text).toHaveAttribute('data-size','lg');expect(text).toHaveAttribute('data-shape','pill');
+ expect(icon).toHaveAttribute('data-size','xs');expect(icon).toHaveAttribute('data-shape','pill');
 });

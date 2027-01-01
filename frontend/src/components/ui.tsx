@@ -6,19 +6,19 @@ import {Button as WiiButton,IconButton as WiiIconButton,Input as WiiInput,Native
 // Thin application defaults; underlying WiUI APIs remain available and the
 // existing native ref/event and pending-action contracts are preserved.
 type WithTooltip<T>=Omit<T,'ref'|'title'>&{tooltip?:ReactNode};
-type ButtonProps=Omit<WithTooltip<WiiButtonProps>,'size'>&{size?:WiiButtonProps['size']|'icon'};
-type IconButtonProps=Omit<WiiIconButtonProps,'ref'|'title'|'size'>&{size?:WiiIconButtonProps['size']|'icon'};
+type ButtonProps=WithTooltip<WiiButtonProps>;
+type IconButtonProps=Omit<WiiIconButtonProps,'ref'|'title'>;
 function classes(base:string,className?:string){return [...new Set((base+' '+(className??'')).split(/\s+/).filter(Boolean))].join(' ');}
 export const Button=forwardRef<HTMLButtonElement,ButtonProps>(function Button(
-  {variant='secondary',size='md',shape,loading=false,disabled=false,spinnerDelay=0,className,children,type='button',tooltip,...props},ref,
+  {variant='secondary',size='md',shape='rounded',loading=false,disabled=false,spinnerDelay=0,className,children,type='button',tooltip,...props},ref,
 ){
-  return <AppTooltip content={tooltip} disabled={disabled||loading}><WiiButton {...props} ref={ref} type={type} variant={variant} size={size==='icon'?'sm':size} shape={shape??(size==='icon'?'square':'rounded')} loading={loading} spinnerDelay={spinnerDelay} disabled={disabled||loading}
-    className={classes(size==='icon'?'ui-button ui-button--icon':'ui-button',className)}>{children}</WiiButton></AppTooltip>;
+  return <AppTooltip content={tooltip} disabled={disabled||loading}><WiiButton {...props} ref={ref} type={type} variant={variant} size={size} shape={shape} loading={loading} spinnerDelay={spinnerDelay} disabled={disabled||loading}
+    className={classes('ui-button',className)}>{children}</WiiButton></AppTooltip>;
 });
 export const IconButton=forwardRef<HTMLButtonElement,IconButtonProps>(function IconButton(
   {variant='ghost',size='sm',shape='square',loading=false,disabled=false,spinnerDelay=0,className,tooltip,shortcut,...props},ref,
 ){
-  return <WiiIconButton {...props} shape={shape} ref={ref} variant={variant} size={size==='icon'?'sm':size} loading={loading} disabled={disabled||loading} spinnerDelay={spinnerDelay}
+  return <WiiIconButton {...props} shape={shape} ref={ref} variant={variant} size={size} loading={loading} disabled={disabled||loading} spinnerDelay={spinnerDelay}
     tooltip={disabled||loading?undefined:tooltip} shortcut={disabled||loading?undefined:shortcut} className={classes('ui-button ui-button--icon',className)}/>;
 });
 export const Input=forwardRef<HTMLInputElement,WithTooltip<WiiInputProps>>(function Input({className,tooltip,shape='rounded',...props},ref){
