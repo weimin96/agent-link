@@ -40,7 +40,9 @@ describe('target-local plugin center',()=>{
   it('uses automatic download selection, applies native receipts, and never installs or enables on mount',async()=>{
     const api=fixture();
     render(<PluginCenter api={api} networkAllowed/>);
-    const row=within(await screen.findByRole('article',{name:'Agent Browser'}));
+    const card=await screen.findByRole('article',{name:'Agent Browser'});
+    expect(card).toHaveAttribute('data-variant','plain');
+    const row=within(card);
     expect(api.change).not.toHaveBeenCalled();
     expect(row.queryByRole('combobox')).toBeNull();
     fireEvent.click(row.getByRole('button',{name:'安装'}));

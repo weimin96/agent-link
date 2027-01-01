@@ -7,7 +7,8 @@ import {OperationNotice} from '../../components/OperationNotice';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Button,Input} from '../../components/ui';
 import {Globe, Monitor, CircleCheck, CircleAlert, Circle, RefreshCw} from 'lucide-react';
-import './settings.css';
+import '../../components/filled-field.css';
+import './plugin-center.css';
 import type {ComputerWindowCandidate, CuaPreflight,LocalPlugin,PluginCenterApi,PluginOperation} from '../../lib/plugins';
 
 const sourceName = {github:'GitHub',mirror:'国内镜像'};
@@ -220,7 +221,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
   const PluginIcon=row.id==='cua-driver'?Monitor:Globe;
   const canRemove=installed&&!row.enabled&&!localScopeSelected&&!busy&&!stale&&!row.management_blocked;
   const recovering=row.id==='cua-driver'&&row.management_blocked;
-  return <Card.Root aria-label={row.name} className="plugin-list-item">
+  return <Card.Root aria-label={row.name} variant="plain" padding="md" gap="none" className="plugin-list-item">
     <div className="plugin-summary">
       <div className="plugin-identity">
         <Avatar alt="" decorative shape="rounded" size="lg" className="plugin-icon" fallback={<PluginIcon size={23} strokeWidth={1.6} aria-hidden="true"/>}/>
@@ -284,7 +285,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
     {browserScopeAvailable&&row.enabled&&!browserPickerOpen&&<div className="plugin-scope-action"><Button size="sm" variant="secondary" disabled={busy||stale||!!row.health_error} onClick={openBrowserPicker}>{browserScopeSelected?'更换网页范围':'选择网页范围'}</Button></div>}
     {browserPickerOpen&&browserScopeAvailable&&<form aria-label="本机网页范围" className="plugin-confirm plugin-browser-scope" onSubmit={saveBrowserScope}>
       <label htmlFor={statusId+'-browser-url'}>网页地址</label>
-      <Input ref={browserInput} id={statusId+'-browser-url'} type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/ 或本机回环地址" value={browserUrl} disabled={browserWorking} onChange={event=>setBrowserUrl(event.target.value)}/>
+      <Input className="filled-field" ref={browserInput} id={statusId+'-browser-url'} type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/ 或本机回环地址" value={browserUrl} disabled={browserWorking} onChange={event=>setBrowserUrl(event.target.value)}/>
       <p>已批准协助内，仅此网站同源操作免逐次确认。</p>
       <div className="form-actions"><Button type="submit" variant="primary" disabled={busy||stale||!browserUrl.trim()}>{browserWorking?'正在核实…':row.enabled?'确认范围':'开启并确认'}</Button><Button type="button" disabled={browserWorking} variant="secondary" onClick={()=>setBrowserPickerOpen(false)}>取消</Button></div>
     </form>}
@@ -347,7 +348,7 @@ function LocalComputerScope({scope,disabled,panelRef,onClose}:{
   scope:ReturnType<typeof useComputerScope>;disabled:boolean;panelRef:React.RefObject<HTMLElement|null>;onClose:()=>void;
 }){
   const {candidates,chosen,working,feedback,list,select,setChosen}=scope;
-  return <Card.Root role="region" aria-label="电脑操作窗口范围" ref={panelRef} tabIndex={-1} className="form-panel form-stack plugin-scope text-sm">
+  return <Card.Root role="region" aria-label="电脑操作窗口范围" variant="outline" padding="md" ref={panelRef} tabIndex={-1} className="form-stack plugin-scope text-sm">
     <h4 className="font-semibold">选择本机窗口</h4>
     <p className="text-[var(--text-secondary)]">本次已批准协助内，仅限所选窗口。</p>
     {working&&candidates===null?<p role="status">正在读取窗口…</p>:candidates!==null&&<Radio.Group name="local-computer-window" aria-label="本机窗口候选" className="form-stack" value={chosen??''} disabled={disabled||working} onValueChange={setChosen}>
