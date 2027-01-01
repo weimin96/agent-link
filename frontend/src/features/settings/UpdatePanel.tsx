@@ -6,7 +6,7 @@ import {OperationNotice} from '../../components/OperationNotice';
 import type {NetworkPolicy} from '../../lib/types';
 import type {OnlineUpdate} from './useOnlineUpdate';
 
-export function UpdatePanel({update:u,disabled,policy}:{update:OnlineUpdate;disabled:boolean;policy:NetworkPolicy}){
+export function UpdatePanel({update:u,disabled,policy,unavailableReason}:{update:OnlineUpdate;disabled:boolean;policy:NetworkPolicy;unavailableReason?:string}){
   const available=u.result?.status==='available',ready=u.phase==='ready',downloading=u.phase==='downloading';
   return <Card.Root className="settings-section form-panel form-stack text-sm">
     <h2>软件更新</h2>
@@ -14,10 +14,10 @@ export function UpdatePanel({update:u,disabled,policy}:{update:OnlineUpdate;disa
       <p className="font-medium">AgentLink · 当前版本 {u.result?.current_version??version}{u.result?.channel==='internal-update'&&' · 内部更新渠道'}</p>
       {u.checkedAt&&<p>上次检查 {u.checkedAt.toLocaleString('zh-CN')}</p>}
     </div>
-    {(u.phase==='idle'||u.phase==='checking')&&<Button variant="secondary" disabled={!u.enabled||u.phase==='checking'} onClick={u.check}>
-      <RefreshCw size={16} aria-hidden="true"/>{u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'}</Button>}
+    {(u.phase==='idle'||u.phase==='checking')&&<Button variant="secondary" disabled={!u.enabled||u.phase==='checking'} loading={u.phase==='checking'} aria-label={u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'} onClick={u.check}>
+      {u.phase!=='checking'&&<RefreshCw size={16} aria-hidden="true"/>}{u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'}</Button>}
     </div>
-    {!u.enabled&&<p>{policy==='offline'?'离线模式':'当前网络模式'}下无法更新。</p>}
+    {!u.enabled&&<p role="status">{unavailableReason??(policy==='offline'?'离线模式':'当前网络模式')+'下无法更新。'}</p>}
     {u.result?.status==='not_configured'&&<p role="status">当前安装包未配置在线更新，请使用官网安装包升级。</p>}
     {u.result?.status==='up_to_date'&&<p role="status" className="flex items-center gap-2"><CircleCheck size={18}/>当前已是最新版本。</p>}
     {available&&<div className="space-y-3 border-t border-[var(--border-default)] pt-4">

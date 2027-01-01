@@ -220,6 +220,7 @@ it('allows stopping A and refreshing while B is waiting for approval, including 
  const v=render(<NetworkWorkspace bridge={bridge} disabled={false}/>);
  const u=userEvent.setup();await screen.findByText('127.0.0.1:23100');await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');await u.click(screen.getByRole('button',{name:'开启转发'}));
  expect(screen.getByRole('button',{name:'刷新'})).toBeEnabled();
+ expect(screen.getByRole('button',{name:'开启转发'})).toHaveAttribute('data-loading');
  await u.click(screen.getByRole('button',{name:'关闭转发'}));expect(stop).toHaveBeenCalledExactlyOnceWith('A');
  expect(screen.getByText('待确认…')).toBeVisible();
  await act(async()=>deny());
@@ -290,4 +291,22 @@ it('keeps rule actions focused on forwarding and never exposes redundant copy or
  expect(screen.queryByRole('button',{name:'复制本地地址'})).toBeNull();
  expect(screen.queryByRole('button',{name:'保存为常用转发'})).toBeNull();
  expect(screen.getByRole('button',{name:'保存服务组'})).toBeVisible();
+});
+
+it('only spins refresh while an actual list request is pending, and pulses only confirmed active traffic',async()=>{
+ const {act}=await import('@testing-library/react');
+ const active={...rule('live',23001),active_connections:2},stopped=rule('done',23002,'stopped');
+ let release:(value:(typeof active)[])=>void=()=>{};
+ const list=vi.fn().mockResolvedValueOnce([active,stopped]).mockImplementationOnce(()=>new Promise(resolve=>{release=resolve;}));
+ const bridge={remoteNetworkList:list,remoteNetworkStart:vi.fn(),remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
+ render(<NetworkWorkspace bridge={bridge} disabled={false}/>);
+ const activeRow=await screen.findByText('127.0.0.1:23001');
+ expect(activeRow.closest('tr')!.querySelector('[data-wii-badge]')).toHaveAttribute('data-pulse');
+ expect(screen.getByText('127.0.0.1:23002').closest('tr')!.querySelector('[data-wii-badge]')).not.toHaveAttribute('data-pulse');
+ const refresh=screen.getByRole('button',{name:'刷新'});
+ expect(refresh).not.toHaveAttribute('data-loading');
+ await userEvent.click(refresh);
+ expect(refresh).toHaveAttribute('data-loading');expect(refresh).toBeDisabled();
+ await act(async()=>release([active,stopped]));
+ expect(refresh).not.toHaveAttribute('data-loading');expect(refresh).toBeEnabled();
 });

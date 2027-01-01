@@ -1,4 +1,4 @@
-import {Card,Progress} from '@weimin96/wiui';
+import {Card,Progress,Spinner} from '@weimin96/wiui';
 import {useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
@@ -36,7 +36,7 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
             {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<Progress label={row.targetPath+' 传输进度'} value={percentage??undefined} tone={row.status==='completed'?'success':'primary'} className="transfer-progress"/>}
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
           </div>
-          <span className="transfer-state" data-state={row.status}><Status size={15} aria-hidden="true"/>{TRANSFER_STATUS_LABELS[row.status]}</span>
+          <span className="transfer-state" data-state={row.status}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={TRANSFER_STATUS_LABELS[row.status]}/></span>:<Status size={15} aria-hidden="true"/>}{TRANSFER_STATUS_LABELS[row.status]}</span>
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待校验及最终提交确认。</p>}
           {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一文件和目录可核对断点。':'本机已保留下载断点，重新选择同一文件和目录可核对继续。'}</p>}

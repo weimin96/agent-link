@@ -16,6 +16,7 @@ import {FavoritesDevicePage,CurrentFavoriteButton} from './features/shared/Favor
 import { SharedWorkspaceView,useSharedSessionModel } from './features/shared/SharedCliWorkspace';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Button } from './components/ui';
+import {Spinner} from '@weimin96/wiui';
 import {AiAccess} from './features/settings/AiAccess';
 import {AppShell} from './components/layout/AppShell';
 import {GlobalToolbar} from './components/layout/GlobalToolbar';
@@ -100,7 +101,9 @@ export function App({ bridge: providedBridge }: AppProps) {
     };
     void read();return()=>{active=false;window.clearTimeout(timer);setPublicReceipt(null);};
   },[bridge,publicKey]);
-  const update = useOnlineUpdate(bridge,runtimeConnected&&networkPolicy!=='offline'&&networkPolicy!=='relay-only');
+  const updaterSupported=!!bridge.checkUpdate&&!!bridge.downloadUpdate&&!!bridge.installUpdate;
+  const updateUnavailableReason=!runtimeConnected?'本机服务尚未连接，暂时无法更新。':!updaterSupported?'当前客户端不支持在线更新，请使用官网安装包升级。':undefined;
+  const update = useOnlineUpdate(bridge,!updateUnavailableReason&&networkPolicy!=='offline'&&networkPolicy!=='relay-only');
   const [invite, setInvite] = useState<ActiveInvite | null>(null);
   const inviteGeneration = useRef(0);
   useLayoutEffect(()=>()=>{inviteGeneration.current++;},[bridge]);
@@ -164,7 +167,6 @@ export function App({ bridge: providedBridge }: AppProps) {
   const sharedRelayConnected=sharedModel.available&&sharedModel.sessions.some(session=>!sharedModel.stopFences.includes(session.session_id)&&operational(mapSharedSession(session,sharedModel.available),sharedModel.available,nowMs));
   const displayRelayStatus:RelayStatus=sharedRelayConnected&&networkPolicy!=='offline'&&relayStatus!=='offline'&&relayStatus!=='policy_blocked'?'connected':relayStatus;
   const liveDirectRole=directOperational&&relayStatus==='connected'?activeSession?.role:null;
-  const liveSharedRole=runtimeConnected&&sharedRelayConnected&&!sharedModel.stopPending&&displayRelayStatus==='connected';
 
 
   const applySnapshot = useCallback(
@@ -479,7 +481,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   };
 
   const isWorkspace=activeTab==='assist'&&(activeSession?.role==='controller'||hasSharedWork&&!!sharedCurrent);
-  const inlineSessionControls=!!(isWorkspace&&(activeSession?.role==='controller'&&stopPhase!=='stopping'&&stopPhase!=='unconfirmed'||!activeSession&&sharedCurrent&&!!bridge.shared?.workspace));
+  const inlineSessionControls=!!(isWorkspace&&(activeSession?.role==='controller'&&stopPhase!=='stopping'&&stopPhase!=='unconfirmed'||!activeSession&&sharedCurrent&&!!bridge.shared?.workspace&&!sharedStopUnconfirmed&&!sharedModel.stopPending));
   const pauseHost=async()=>{
     if(!activeSession||activeSession.role!=='host')return;
     setPausePending(true);
@@ -493,8 +495,7 @@ export function App({ bridge: providedBridge }: AppProps) {
     directState==='paused'?'已批准的操作仍可继续，可查询、取消或立即断开。':activeSession?.readiness?.target_admission==='unknown'?'目标端新操作状态待核实。':null,
     activeSession?.rpcQueue&&activeSession.rpcQueue.waiting>0?'有 '+activeSession.rpcQueue.waiting+' 项请求正在排队，仍可立即断开。':null,
   ].filter(Boolean).join(' · ');
-  const sessionControls=<>
-    {(activeSession||stopPhase==='stopping'||stopPhase==='unconfirmed')&&<SessionControlBar
+  const directSessionControls=(activeSession||stopPhase==='stopping'||stopPhase==='unconfirmed')&&<SessionControlBar
       label="当前活跃会话控制"
       state={stopPhase==='stopping'?'正在停止协助':stopPhase==='unconfirmed'?'无法确认会话是否已停止':directState==='revoked'?'授权已撤销':directState==='expired'?'授权已到期':directState==='paused'?'已暂停新操作':directOperational?'协助进行中':'连接状态待核实'}
       untilDisconnect={activeSession?.untilDisconnect}
@@ -507,8 +508,8 @@ export function App({ bridge: providedBridge }: AppProps) {
       stopPending={stopPhase==='stopping'}
       stopLabel={stopPhase==='stopping'?'正在停止…':stopPhase==='unconfirmed'?'重试停止':'断开连接'}
       onStop={()=>void handleDisconnectImmediate()}
-    />}
-    {hasSharedWork&&<SessionControlBar label="已连接设备控制"
+    />;
+  const sharedSessionControls=hasSharedWork&&<SessionControlBar label="已连接设备控制"
       state={sharedStopUnconfirmed?'协助停止待确认':sharedAuthority?.state==='expired'?'授权已到期':sharedAuthority?.state==='revoked'?'授权已撤销':sharedAuthority?.state==='paused'?'已暂停新操作':sharedOperational||!sharedCurrent&&sharedModel.available?'正在协助另一台设备':'连接状态待核实'}
       peer={sameShared?sharedModel.deviceLabels[sameShared.target_device_id]??sameShared.target_alias??sameShared.target_fingerprint.slice(0,12):undefined}
       untilDisconnect={sameShared?.until_disconnect}
@@ -517,12 +518,16 @@ export function App({ bridge: providedBridge }: AppProps) {
       caution={sharedStopUnconfirmed||!sharedModel.available||!!sharedCurrent&&!sharedOperational||sharedAuthority?.state==='paused'}
       warning={sharedStopUnconfirmed?'已禁止对此会话发起新操作，可重试停止。':sharedAuthority?.state==='paused'?'已暂停新请求，可停止已开启操作。':!sameShared&&sharedModel.sessions.length>0?sharedModel.sessions.length+' 个活跃协助，请选择设备':undefined}
       details={sameShared?<p className="break-all">目标指纹：{sameShared.target_fingerprint} · {sameShared.transport_mode==='wss'?'WSS':'HTTPS 轮询'}</p>:sharedStopUnconfirmed?<p>先前的协助会话</p>:undefined}
-      actions={activeTab!=='assist'&&<Button variant="secondary" size="sm" onClick={()=>setActiveTab('assist')}>返回协助</Button>}
       stopLabel={sharedModel.stopPending?'正在确认…':sharedStopUnconfirmed?'重试停止协助':'断开连接'}
       stopPending={sharedModel.stopPending}
       onStop={sharedStopId?()=>void sharedModel.stop(sharedStopId):undefined}
-    />}
-  </>;
+    />;
+  const sessionControls=<>{directSessionControls}{sharedSessionControls}</>;
+  // Normal outgoing controls live only in the assistance workbench. Incoming
+  // control and uncertain stop recovery stay reachable regardless of page.
+  const showGlobalDirect=activeSession?.role==='host'||stopPhase==='stopping'||stopPhase==='unconfirmed';
+  const showGlobalShared=sharedStopUnconfirmed||sharedModel.stopPending||(showSessionWorkspace&&hasSharedWork&&!inlineSessionControls);
+  const globalSessionControls=showGlobalDirect||showGlobalShared?<>{showGlobalDirect&&directSessionControls}{showGlobalShared&&sharedSessionControls}</>:undefined;
   const sessionNotices=<>
     {!pendingOperation&&!pendingApproval&&!pendingFingerprint&&pendingPairing&&<WaitingPairingStatus key={pendingPairing.routeId} request={pendingPairing} stopping={stopPhase==='stopping'} stopUnconfirmed={stopPhase==='unconfirmed'} onStop={()=>void handleDisconnectImmediate()}/>}
     {sharedModel.notice&&sharedModel.noticeKind==='unconfirmed'&&<p role="status" className="px-4 py-2 text-sm">{sharedModel.notice}</p>}
@@ -530,7 +535,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   </>;
   return <NetworkSessionContext.Provider value={networkSession}><AppShell theme={preference}
     updateBadge={<UpdateBadge update={update} installBlocked={updateBlocked}/>}
-    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={!inlineSessionControls&&(liveDirectRole==='controller'||!!liveSharedRole)} onReturnSession={activeTab!=='assist'&&(!!liveDirectRole||!!liveSharedRole)?()=>setActiveTab('assist'):undefined} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={!inlineSessionControls&&(activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed')?sessionControls:undefined}/>}
+    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={globalSessionControls}/>}
     sessionControls={sessionNotices} activeTab={activeTab}
     workspace={isWorkspace} internalHeading={activeTab==='assist'&&!activeSession&&!hasSharedWork||activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
     overlays={<>
@@ -552,7 +557,7 @@ export function App({ bridge: providedBridge }: AppProps) {
             <div className="remote-workspace-content" hidden={directSection==='overview'}><RemoteWorkspace compactTaskDetail={taskViewMode==='detail'&&!!selectedCurrent} onNavigate={navigateDirectSection} taskLinks={directTaskLinks} key={activeSession.sessionId} bridge={directWorkspace} session={activeSession} remoteAvailable={directOperational} transfers={transfers} section={directSection} onTask={() => setDirectSection('tasks')}/></div>
             </div>
           </section>}
-          {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><span>等待连接 / 核验</span><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
+          {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><span className="inline-flex items-center gap-2">{(connecting||sharedConnecting)&&<Spinner size="sm" label="正在连接"/>}等待连接 / 核验</span><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
           {activeTab === 'assist' && !activeSession && !hasSharedWork && (
             <AssistHome
               runtimeConnected={runtimeConnected}
@@ -562,6 +567,7 @@ export function App({ bridge: providedBridge }: AppProps) {
               onStopWaiting={hostInviteEditable?handleDisconnectImmediate:undefined}
               longTermControl={runtimeConnected&&bridge.shared?.hostCode?<HostAssistanceCode api={bridge.shared} publicAddress={publicAddress} disabled={networkPolicy==='offline'||displayRelayStatus==='policy_blocked'||connecting||sharedConnecting||!!uncertainConnection||stopPhase==='stopping'||stopPhase==='unconfirmed'||busy&&!hostInviteEditable}/>:undefined}
               canEditHostInvite={hostInviteEditable && !connecting && !sharedConnecting && !uncertainConnection && stopPhase!=='stopping' && stopPhase!=='unconfirmed'}
+              connecting={connecting||sharedConnecting}
               busy={busy || connecting || sharedConnecting || !!uncertainConnection || stopPhase==='stopping'||stopPhase==='unconfirmed'}
               relayStatus={displayRelayStatus}
               invite={invite}
@@ -633,9 +639,7 @@ export function App({ bridge: providedBridge }: AppProps) {
               onCheckRelayHealth={handleCheckRelayHealth}
             />,
             sharing: resources ? <ResourceSettings pickLocalPath={bridge.pickLocalPath} resources={resources} disabled={updateBlocked} onSave={async (next) => { await bridge.configureResources(next); retireSnapshot();const snap=await refreshSnapshot();return snap?.resources?.project_root; }} /> : null,
-            updates: runtimeConnected && bridge.checkUpdate && bridge.downloadUpdate && bridge.installUpdate
-              ? <UpdatePanel update={update} policy={networkPolicy} disabled={updateBlocked}/>
-              : null,
+            updates: <UpdatePanel update={update} policy={networkPolicy} disabled={updateBlocked} unavailableReason={updateUnavailableReason}/>,
           }}/>}
   </AppShell></NetworkSessionContext.Provider>;
 }

@@ -19,13 +19,15 @@ it('does not duplicate the sidebar identity action or show a fingerprint in the 
  expect(screen.getByLabelText('外观主题：跟随系统')).toBeVisible();
 });
 
-it('makes the off-workbench session indicator a real return action without a duplicated status icon',async()=>{
- const user=userEvent.setup(),onReturnSession=vi.fn();
- render(<GlobalToolbar runtimeConnected relayStatus="connected" preference="system" onTheme={vi.fn()} assisting onReturnSession={onReturnSession}/>);
- expect(screen.queryByRole('img',{name:'协助对方'})).not.toBeInTheDocument();
- await user.click(screen.getByRole('button',{name:'返回当前协助会话'}));expect(onReturnSession).toHaveBeenCalledOnce();
+it('only retains the explicit incoming-control zone, not a redundant outgoing shortcut',()=>{
+ const props={runtimeConnected:true,relayStatus:'connected' as const,preference:'system' as const,onTheme:vi.fn()};
+ const {rerender}=render(<GlobalToolbar {...props}/>);
+ expect(document.querySelector('.toolbar-session-zone')).toBeNull();
+ expect(screen.queryByRole('button',{name:'返回当前协助会话'})).toBeNull();
+ rerender(<GlobalToolbar {...props} receiving sessionControls={<button>停止对方协助</button>}/>);
+ expect(screen.getByRole('img',{name:'接受协助'})).toBeVisible();
+ expect(screen.getByRole('button',{name:'停止对方协助'})).toBeVisible();
 });
-
 it('uses the shared radio menu for actual theme choices, with Escape and focus restoration',async()=>{
  const onTheme=vi.fn();const user=userEvent.setup();
  const props={runtimeConnected:true,relayStatus:'connected' as const,preference:'system' as const,onTheme};
@@ -39,4 +41,25 @@ it('uses the shared radio menu for actual theme choices, with Escape and focus r
  const darkTrigger=screen.getByRole('button',{name:'外观主题：深色'});darkTrigger.focus();await user.keyboard('{ArrowDown}');
  expect(within(screen.getByRole('menu')).getByRole('menuitemradio',{name:'深色'})).toHaveAttribute('aria-checked','true');
  await user.keyboard('{Escape}');expect(screen.queryByRole('menu')).toBeNull();expect(darkTrigger).toHaveFocus();
+});
+
+it('animates only the actual online/reconnecting and active refresh states without duplicating the status marker',()=>{
+ const props={runtimeConnected:true,relayStatus:'connected' as const,preference:'system' as const,onTheme:vi.fn(),onRefresh:vi.fn()};
+ const {rerender}=render(<GlobalToolbar {...props}/>);
+ const online=screen.getByText('在线').closest('[data-wii-badge]')!;
+ expect(online).toHaveAttribute('data-pulse');
+ expect(online.querySelectorAll('.wii-badge-indicator')).toHaveLength(1);
+ expect(online.querySelector('.wii-badge-dot')).toBeNull();
+ expect(screen.getByRole('button',{name:'刷新当前页'})).not.toHaveAttribute('data-loading');
+ rerender(<GlobalToolbar {...props} relayStatus="reconnecting" refreshing/>);
+ const connecting=screen.getByText('连接中').closest('[data-wii-badge]')!;
+ expect(connecting).not.toHaveAttribute('data-pulse');
+ expect(connecting.querySelector('[data-wii-spinner-standalone]')).not.toBeNull();
+ expect(screen.getByRole('button',{name:'刷新当前页'})).toHaveAttribute('data-loading');
+ expect(screen.getByRole('button',{name:'刷新当前页'})).toBeDisabled();
+ rerender(<GlobalToolbar {...props} relayStatus="offline" refreshing={false}/>);
+ const offline=screen.getByText('离线').closest('[data-wii-badge]')!;
+ expect(offline).not.toHaveAttribute('data-pulse');
+ expect(offline.querySelector('[data-wii-spinner-standalone]')).toBeNull();
+ expect(screen.getByRole('button',{name:'刷新当前页'})).not.toHaveAttribute('data-loading');
 });

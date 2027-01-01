@@ -15,9 +15,9 @@ export function networkError(error:unknown){
 }
 const maxGrants=8;
 interface Snapshot {
-  rows:NetworkStatus[]; confirmed:boolean; creating:boolean; stopping:ReadonlySet<string>; error:string; listError:string;
+  rows:NetworkStatus[]; confirmed:boolean; creating:boolean; refreshing:boolean; stopping:ReadonlySet<string>; error:string; listError:string;
 }
-const empty=():Snapshot=>({rows:[],confirmed:false,creating:false,stopping:new Set(),error:'',listError:''});
+const empty=():Snapshot=>({rows:[],confirmed:false,creating:false,refreshing:false,stopping:new Set(),error:'',listError:''});
 
 // Owned by the selected authenticated session, not by a mounted tab. No secret is
 // in a snapshot, persisted, returned by list, or copied to the system clipboard.
@@ -65,7 +65,7 @@ export class NetworkSession {
   refresh=async()=>{
     const bridge=this.bridge;
     if(!this.live||this.read||!bridge?.remoteNetworkList)return;
-    const read=Symbol(),revision=this.revision;this.read=read;
+    const read=Symbol(),revision=this.revision;this.read=read;this.update({refreshing:true});
     try{
       const rows=await bridge.remoteNetworkList();
       if(this.read!==read||this.revision!==revision)return;
@@ -76,7 +76,7 @@ export class NetworkSession {
       if(this.read===read&&this.revision===revision)this.update({confirmed:false,listError:'状态获取失败。'});
     }finally{
       if(this.read===read){
-        this.read=undefined;
+        this.read=undefined;this.update({refreshing:false});
         // A receipt or re-attachment invalidated this list; collapse all of them into one read.
         if(this.live&&this.revision!==revision)void this.refresh();
       }

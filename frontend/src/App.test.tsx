@@ -529,7 +529,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.queryByText('离线')).not.toBeInTheDocument();
   });
 
-  it('discovers an independently started session at home and retains exact stop control across pages',async()=>{
+  it('discovers an independently started session at home and keeps outgoing controls in the workbench and retains uncertain stop recovery across pages',async()=>{
     localStorage.clear();
     const bridge=createMockBridge();
     const session:import('./lib/types').SharedCliSession={session_id:'active-shared',target_device_id:'peer',target_fingerprint:'FINGERPRINT-A',transport_mode:'wss',granted_capabilities:['diagnostics']};
@@ -549,10 +549,13 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.queryByRole('button',{name:'AI 协助'})).not.toBeInTheDocument();
     expect(screen.queryByRole('heading',{name:'接受协助'})).not.toBeInTheDocument();
     await user.click(screen.getByRole('button',{name:'设置'}));
+    expect(screen.queryByRole('region',{name:'已连接设备控制'})).not.toBeInTheDocument();
+    await user.click(screen.getByRole('button',{name:'远程协助'}));
     expect(screen.getByRole('region',{name:'已连接设备控制'})).toBeInTheDocument();
     await user.click(screen.getByRole('button',{name:'断开连接'}));
     await waitFor(()=>expect(stop).toHaveBeenCalledWith('active-shared'));
     expect(await screen.findByText('协助停止待确认')).toBeInTheDocument();
+    await user.click(screen.getByRole('button',{name:'设置'}));
     expect(screen.getByRole('button',{name:'重试停止协助'})).toBeInTheDocument();
     bridge.shared.stop=vi.fn(async()=>{active=[];return {local_stopped:true,remote_acknowledged:false};});
     await user.click(screen.getByRole('button',{name:'重试停止协助'}));
@@ -847,6 +850,20 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.getByText('联想电脑')).toBeVisible();
     expect(screen.queryByText('测试电脑')).not.toBeInTheDocument();
     expect(bridge.listIncomingOperations).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps software update settings available but disabled without a complete updater bridge', async () => {
+    const bridge=createMockBridge();
+    bridge.checkUpdate=vi.fn();
+    bridge.downloadUpdate=undefined;
+    bridge.installUpdate=undefined;
+    const user=userEvent.setup();
+    render(<App bridge={bridge}/>);
+    await user.click(screen.getByRole('button',{name:'设置'}));
+    await user.click(screen.getByRole('button',{name:'软件更新'}));
+    expect(screen.getByText(/当前客户端不支持在线更新/)).toBeVisible();
+    expect(screen.getByRole('button',{name:'检查更新'})).toBeDisabled();
+    expect(bridge.checkUpdate).not.toHaveBeenCalled();
   });
 
   it('shows the startup update check in settings across navigation without duplicate checks', async () => {

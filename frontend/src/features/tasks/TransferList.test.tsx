@@ -18,9 +18,11 @@ describe('verified transfer progress',()=>{
     const {rerender}=render(<TransferList transfers={[item]}/>);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
     expect(screen.getByText('完整性校验')).toBeInTheDocument();
+    expect(screen.getByText('完整性校验').closest('.transfer-state')!.querySelector('[data-wii-spinner-standalone]')).not.toBeNull();
     rerender(<TransferList transfers={[{...item,status:'completed'}]}/>);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
     expect(screen.getByText('已核验并提交')).toBeInTheDocument();
+    expect(screen.getByText('已核验并提交').closest('.transfer-state')!.querySelector('[data-wii-spinner-standalone]')).toBeNull();
     rerender(<TransferList transfers={[{...item,status:'unknown',error:'NetworkFailure'}]}/>);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
     expect(screen.getByText(/不能确认是否已提交/)).toBeInTheDocument();

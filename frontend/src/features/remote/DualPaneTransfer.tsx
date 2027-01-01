@@ -23,7 +23,8 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
   const [panes,setPanes]=useState<Record<Side,Pane>>({local:blank,remote:blank});
   const [selected,setSelected]=useState<Record<Side,string[]>>({local:[],remote:[]});
   const [loading,setLoading]=useState<Record<Side,boolean>>({local:false,remote:false});
-  const [sending,setSending]=useState(false),[notice,setNotice]=useState('');
+  const [sendingSide,setSendingSide]=useState<Side|null>(null),[notice,setNotice]=useState('');
+  const sending=sendingSide!==null;
   const [errors,setErrors]=useState<Record<Side,string>>({local:'',remote:''});
   const alive=useRef(false),grantRef=useRef<FolderGrant|null>(null),pending=useRef(false);
   const generations=useRef({local:0,remote:0}),loadingRef=useRef({local:false,remote:false});
@@ -83,7 +84,7 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
     const g=grantRef.current;const items=selected[side].slice();const upload=side==='local';
     if(blocked||pending.current||!g||!items.length||items.length>LIMIT||!(upload?pushable:pullable))return;
     const release=acquire();if(!release)return;
-    pending.current=true;setSending(true);setNotice('');
+    pending.current=true;setSendingSide(side);setNotice('');
     let confirmed=0;
     try{
       for(const name of items){
@@ -108,7 +109,7 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
       }
       if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length} 个文件`);
     }catch(e){if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}；已停止后续传输：${String(e)}`);}
-    finally{pending.current=false;if(alive.current)setSending(false);release();}
+    finally{pending.current=false;if(alive.current)setSendingSide(null);release();}
   }
   function toggle(side:Side,name:string){setSelected(s=>{const a=s[side];return {...s,[side]:a.includes(name)?a.filter(n=>n!==name):a.length<LIMIT?[...a,name]:a};});}
   function pane(side:Side){
@@ -123,9 +124,9 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
           <div className="db-file-nav">
             {isLocal&&<IconButton type="button" disabled={!enabled} aria-label="选择本机目录" tooltip="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
             <IconButton type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} tooltip="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></IconButton>
-            <IconButton type="button" disabled={!enabled||(isLocal&&!grant)} aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15}/></IconButton>
+            <IconButton type="button" disabled={!enabled||(isLocal&&!grant)} loading={loading[side]} aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15}/></IconButton>
           </div>
-          {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" aria-label="发送到远端" disabled={blocked||!pushable||!grant||!selected.local.length} onClick={()=>void transfer('local')}><ArrowRight size={15}/>推送到远程</Button>:<Button size="sm" variant="primary" className="db-pane-transfer db-pane-download" aria-label="下载到本机" disabled={blocked||!pullable||!grant||!selected.remote.length} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/>拉取到本机</Button>}
+          {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='local'} aria-label="发送到远端" disabled={blocked||!pushable||!grant||!selected.local.length} onClick={()=>void transfer('local')}><ArrowRight size={15}/>推送到远程</Button>:<Button size="sm" variant="primary" className="db-pane-transfer db-pane-download" loading={sendingSide==='remote'} aria-label="下载到本机" disabled={blocked||!pullable||!grant||!selected.remote.length} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/>拉取到本机</Button>}
         </div>
       </Card.Header>
       <div className="db-file-scroll"><ul className="db-file-list" aria-label={caption+' 文件列表'}>

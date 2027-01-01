@@ -46,7 +46,7 @@ describe('assistance launcher',()=>{
     const u=userEvent.setup();
     await u.click(screen.getByRole('button',{name:'生成一次性协助码'}));
     const pending=screen.getByRole('button',{name:'正在生成'});
-    expect(pending).toBeDisabled();expect(screen.getByRole('button',{name:'连接设备'})).toBeDisabled();
+    expect(pending).toBeDisabled();expect(pending).toHaveAttribute('data-loading');expect(screen.getByRole('button',{name:'连接设备'})).toBeDisabled();
     await u.click(pending);expect(issue).toHaveBeenCalledTimes(1);
     expect(screen.queryByTestId('invite-code-value')).toBeNull();
     await act(async()=>done());

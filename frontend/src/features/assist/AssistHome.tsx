@@ -2,7 +2,7 @@ import {AppTooltip} from '../../components/AppTooltip';
 import {useDisplayClock} from '../desktop/displayClock';
 import {remainingSeconds as until} from '../../lib/sessionClock';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ArrowRight, Check, Copy, Eye, EyeOff, LoaderCircle,  RefreshCw, Power, KeyRound, Zap } from 'lucide-react';
+import { ArrowRight, Check, Copy, Eye, EyeOff, RefreshCw, Power, KeyRound, Zap } from 'lucide-react';
 import {PageHeader} from '../../components/layout/PageHeader';
 import { Button,Input,IconButton } from '../../components/ui';
 import { Badge,Card,CopyButton } from '@weimin96/wiui';
@@ -21,6 +21,7 @@ interface AssistHomeProps {
   longTermControl?:ReactNode;
   onStopWaiting?:()=>void|Promise<void>;
   busy?: boolean;
+  connecting?:boolean;
   canEditHostInvite?: boolean;
   relayStatus: RelayStatus;
   invite: ActiveInvite | null;
@@ -42,7 +43,7 @@ interface AssistHomeProps {
 type RequestKind = 'generate' | 'copy' | 'connect';
 
 export function AssistHome({
-  runtimeConnected, localDeviceId, publicAddress,numericAddressSupported,longTermControl, onStopWaiting, busy = false, canEditHostInvite=false, relayStatus, invite, remainingSeconds: fixedSeconds, actionError,
+  runtimeConnected, localDeviceId, publicAddress,numericAddressSupported,longTermControl, onStopWaiting, busy = false, connecting=false, canEditHostInvite=false, relayStatus, invite, remainingSeconds: fixedSeconds, actionError,
   onGenerateInvite, onCopyInvite, onManageLongTermCode, onConnectCode,initialFavoriteDraft,onInitialDraftConsumed,favoritesApi,refreshRevision,onAllFavorites,onInspectFavorite,onConnectFavorite,
 }: AssistHomeProps) {
   const now = useDisplayClock(!!invite && fixedSeconds===undefined);
@@ -129,8 +130,8 @@ export function AssistHome({
       <section className="assist-identity-cell launch-temporary" aria-label="临时协助码">
         <header className="assist-cell-heading assist-code-heading">
           <div className="assist-code-title"><h2>临时协助码</h2>{activeInvite?<span className="launch-state is-active" role="timer">{Math.floor(remainingSeconds/60)}:{String(remainingSeconds%60).padStart(2,'0')} 后失效</span>:<Badge variant="plain" dot size="sm" tone={expired?'warning':'neutral'}>{expired?'已过期':'未生成'}</Badge>}</div>
-          <Button className="assist-generate" size="sm" variant="ghost" disabled={blocked||pending!==null||(busy&&!canEditHostInvite)} aria-busy={pending==='generate'} aria-label={pending==='generate'?'正在生成':invite?'重新生成协助码':'生成一次性协助码'} onClick={()=>void run('generate',onGenerateInvite)}>
-            {pending==='generate'?<LoaderCircle className="launch-pending" size={14} aria-hidden="true"/>:invite?<RefreshCw size={14} aria-hidden="true"/>:<KeyRound size={14} aria-hidden="true"/>}
+          <Button className="assist-generate" size="sm" variant="ghost" disabled={blocked||pending!==null||(busy&&!canEditHostInvite)} loading={pending==='generate'} aria-label={pending==='generate'?'正在生成':invite?'重新生成协助码':'生成一次性协助码'} onClick={()=>void run('generate',onGenerateInvite)}>
+            {invite?<RefreshCw size={14} aria-hidden="true"/>:<KeyRound size={14} aria-hidden="true"/>}
             {pending==='generate'?'生成中':invite?'换码':'生成'}
           </Button>
         </header>
@@ -155,7 +156,7 @@ export function AssistHome({
           <div className="launch-peer-field form-field"><label htmlFor="peer-invite-input" className="sr-only">对方协助码</label><Input id="peer-invite-input" ref={field} type={showPeerCode?'text':'password'} autoComplete="off" spellCheck={false} value={inputCode} disabled={disabled} placeholder="临时或长期协助码" aria-invalid={invalid} aria-describedby={invalid?'connect-code-error':undefined} onChange={event=>{setInputCode(event.target.value);setInvalid(false);}} suffix={<IconButton type="button" className="launch-icon-button" aria-label={showPeerCode?'隐藏对方协助码':'显示对方协助码'} disabled={disabled||!inputCode} onClick={()=>setShowPeerCode(v=>!v)}>{showPeerCode?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
             {invalid&&<p id="connect-code-error" role="alert" className="launch-error">请输入对方提供的协助码。</p>}
           </div>
-          <Button size="md" variant="primary" type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} aria-busy={pending==='connect'}>{pending==='connect'?<LoaderCircle className="launch-pending" size={16} aria-hidden="true"/>:<Zap size={15} aria-hidden="true"/>}{pending==='connect'?'正在连接':'连接'}</Button>
+          <Button size="md" variant="primary" type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} loading={pending==='connect'||connecting}><Zap size={15} aria-hidden="true"/>{pending==='connect'||connecting?'正在连接':'连接'}</Button>
         </div>
       </form>
     </Card.Root>

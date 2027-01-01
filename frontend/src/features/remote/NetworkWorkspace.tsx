@@ -1,4 +1,4 @@
-import {Badge,Card,DataTable,Dialog} from '@weimin96/wiui';
+import {Badge,Card,DataTable,Dialog,Spinner} from '@weimin96/wiui';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
@@ -73,7 +73,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     // removed it. Do not override a real subsequent user focus.
     if(document.activeElement===document.body||!document.activeElement?.isConnected)targetField.current?.querySelector<HTMLElement>('.network-group-value,input[data-wii-input]')?.focus({preventScroll:true});
   },[groupDraft]);
-  const {rows,creating:pending,stopping,error,listError,confirmed}=useSyncExternalStore(session.subscribe,session.snapshot);
+  const {rows,creating:pending,refreshing,stopping,error,listError,confirmed}=useSyncExternalStore(session.subscribe,session.snapshot);
   // Only the open view owns disclosed values; navigating away drops them all.
   const [shown,setShown]=useState(()=>new Map<string,Credential>());
   useEffect(()=>disabled?undefined:session.observe(bridge),[bridge,disabled,session]);
@@ -132,7 +132,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   const paths=[...new Set(activeRows.map(r=>pathLabel(r.path)))];
   const actions=(row:NetworkStatus)=><div className="network-row-actions">
     {row.state==='stopped'?confirmed&&<Button size="sm" variant="primary" className="network-rule-action" disabled={startDisabled} onClick={()=>reapply(row)}>{row.mode==='browser_socks5'?'重新申请免密代理':'重新申请'}</Button>:
-     row.state!=='pending'&&<Button size="sm" variant="danger" className="network-rule-action" aria-label="关闭转发" disabled={disabled||stopping.has(row.id)||!bridge.remoteNetworkStop} onClick={()=>void session.stop(row.id)}>{stopping.has(row.id)?'关闭中…':'关闭转发'}</Button>}
+     row.state!=='pending'&&<Button size="sm" variant="danger" className="network-rule-action" loading={stopping.has(row.id)} aria-label="关闭转发" disabled={disabled||stopping.has(row.id)||!bridge.remoteNetworkStop} onClick={()=>void session.stop(row.id)}>{stopping.has(row.id)?'关闭中…':'关闭转发'}</Button>}
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&session.hasCredential(row.id)&&<Button size="sm" variant="secondary" className="network-rule-credential-action" onClick={()=>reveal(row.id)}>显示本次代理凭据</Button>}
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&shown.has(row.id)&&<div className="network-credential">用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button size="sm" variant="secondary" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
   </div>;
@@ -156,7 +156,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         <div className="network-form-actions">
           {peerKey&&!editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
           {editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="取消编辑" tooltip="取消编辑" onClick={()=>{setEditing(null);setServices('');setMode('socks5');setPort('');}}><X size={16} aria-hidden="true"/></IconButton>}
-          {editing?<Button variant="primary" disabled={!valid||startDisabled} onClick={saveGroup}>保存修改</Button>:<Button variant="primary" disabled={!valid||startDisabled} onClick={()=>start()}><Plus size={16} aria-hidden="true"/>{requestOnly?'申请网络转发':'开启转发'}</Button>}
+          {editing?<Button variant="primary" disabled={!valid||startDisabled} onClick={saveGroup}>保存修改</Button>:<Button variant="primary" aria-label={requestOnly?'申请网络转发':'开启转发'} loading={pending} disabled={!valid||startDisabled} onClick={()=>start()}><Plus size={16} aria-hidden="true"/>{requestOnly?'申请网络转发':'开启转发'}</Button>}
         </div>
         {mode!=='socks5'&&<p className="network-form-hint">{mode==='tcp'?'本机程序可访问，服务登录验证仍有效。':browserRisk}</p>}
         {!portValid&&<p role="status" className="network-form-hint network-form-error">本机端口须为 0–65535，留空由本机自动分配。</p>}
@@ -182,13 +182,13 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="error"/>
     {pending&&<p role="status">待确认…</p>}<OperationNotice source={'network-operation:'+(session.key??'none')} message={error} tone="error"/>
     <Card.Root role="region" aria-label="端口转发规则列表" className="network-rules-panel">
-      <Card.Header className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}>刷新</Button></div></Card.Header>
+      <Card.Header className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}>刷新</Button></div></Card.Header>
       {listError&&<p role="status" className="network-list-error">{listError}</p>}
       <DataTable resizable={false} rows={rows} getRowKey={row=>row.id} pagination={false} selectable={false} ariaLabel="转发规则" emptyText={confirmed?'暂无转发':'等待转发状态'} columns={[
         {id:'mapping',header:'映射通道',minWidth:240,cell:row=><div className="network-rule-mapping"><code>{'127.0.0.1:'+row.local_port}</code><span aria-hidden="true">→</span><code>{row.targets.map(represent).join('、')}</code>{confirmed&&row.state==='active'&&row.mode==='browser_socks5'&&<small>在独立浏览器配置 SOCKS5，地址栏继续输入服务原网址。不更改系统代理。</small>}</div>},
         {id:'mode',header:'转发模式',minWidth:116,cell:row=><div className="network-rule-mode"><span>{modeLabel(row.mode)}</span><small>{pathLabel(row.path)}</small></div>},
         {id:'traffic',header:'连接 / 流量',minWidth:130,cell:row=><div className="network-rule-traffic"><span>{row.active_connections} 个连接</span><small>发送 {formatBytes(row.bytes_sent)} · 接收 {formatBytes(row.bytes_received)}</small></div>},
-        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><Badge variant="plain" dot tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'}>{confirmed?stateLabel(row.state):'状态待核实'}</Badge>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
+        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><Badge variant="plain" dot={row.state!=='pending'} indicator={confirmed&&row.state==='pending'?<Spinner size="sm" label="待审批"/>:undefined} pulse={confirmed&&row.state==='active'&&row.active_connections>0} tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'}>{confirmed?stateLabel(row.state):'状态待核实'}</Badge>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
         {id:'actions',header:'操作',minWidth:176,width:176,cell:actions},
       ]}/>
     </Card.Root>

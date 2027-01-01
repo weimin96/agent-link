@@ -1,6 +1,6 @@
 import {AppTooltip} from '../../components/AppTooltip';
 import {PageHeader} from '../../components/layout/PageHeader';
-import {Card,Switch,Badge,Radio,Avatar,Progress} from '@weimin96/wiui';
+import {Card,Switch,Badge,Radio,Avatar,Progress,Spinner} from '@weimin96/wiui';
 import {ReadLifecycle} from '../shared/readLifecycle';
 import {DesktopOperationError} from '../../lib/desktopFeedback';
 import {OperationNotice} from '../../components/OperationNotice';
@@ -42,11 +42,12 @@ export function PluginCenter({api,networkAllowed}:Props) {
   const [error,setError]=useState<Feedback>(null);
   const [uncertain,setUncertain]=useState<Set<LocalPlugin['id']>>(new Set());
   const [refresh,setRefresh]=useState(0);
+  const [reading,setReading]=useState(false);
   const owner=useMemo(()=>({api,reads:new ReadLifecycle()}),[api]);
   const {reads}=owner;
   const fastUntil=useRef(0);
   useLayoutEffect(()=>{
-    setRows(null);setError(null);setUncertain(new Set());
+    setRows(null);setError(null);setUncertain(new Set());setReading(false);
     return ()=>reads.invalidate();
   },[reads]);
   const refreshSoon=useCallback(()=>{
@@ -56,11 +57,13 @@ export function PluginCenter({api,networkAllowed}:Props) {
     let alive=true;
     let timer:ReturnType<typeof setTimeout>|undefined;
     async function poll(){
+      if(alive)setReading(true);
       let busy=false;
       await reads.read('catalog',()=>api.list(),next=>{
         if(alive){setRows(next);setError(null);setUncertain(new Set());busy=next.some(p=>p.progress!==null);}
       },e=>{if(alive)setError(failed(e));});
       if(alive){
+        setReading(false);
         const interval=busy||Date.now()<fastUntil.current?450:4000;
         timer=setTimeout(()=>{timer=undefined;void poll();},document.visibilityState==='hidden'?Math.max(interval,15000):interval);
       }
@@ -80,7 +83,7 @@ export function PluginCenter({api,networkAllowed}:Props) {
     setUncertain(ids=>new Set(ids).add(id));
   }
   return <section aria-label="本机插件" className="plugin-center">
-    <PageHeader title="插件中心" actions={<Button size="sm" variant="primary" aria-label="刷新插件" onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true"/>刷新</Button>}/>
+    <PageHeader title="插件中心" actions={<Button size="sm" variant="primary" aria-label="刷新插件" loading={reading} onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true"/>刷新</Button>}/>
     {!networkAllowed&&<p className="plugin-notice">当前网络策略禁止下载插件。</p>}
     <PluginNotice source="plugin:catalog" feedback={error} snapshot/>
     {error&&<div className="plugin-notice"><p>本机插件状态待核实</p><Button size="sm" onClick={refreshSoon}>重新读取</Button></div>}
@@ -224,7 +227,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
         <div className="plugin-heading">
           <div className="plugin-title">
             <h2>{row.name}</h2>
-            <Badge variant="plain" size="sm" id={statusId} className="plugin-status" tone={tone}><StateIcon size={14} aria-hidden="true"/>{status}</Badge>
+            <Badge variant="plain" size="sm" id={statusId} className="plugin-status" tone={tone} indicator={row.progress!==null?<Spinner size="sm" label="正在处理"/>:<StateIcon size={14} aria-hidden="true"/>}>{status}</Badge>
           </div>
           <p className="plugin-description">{descriptions[row.id]}</p>
           <div className="plugin-metadata">

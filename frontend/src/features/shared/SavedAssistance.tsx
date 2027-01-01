@@ -76,7 +76,7 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
   const startEdit=()=>{if(blocked)return;setShown('');setDraft('');setShowDraft(false);setError('');setEditing(true);};
   return <section aria-label="本机长期协助码" className="assist-identity-cell launch-longterm">
     <header className="assist-cell-heading launch-longterm-heading">
-      <div className="long-code-heading-title"><h2>长期协助码</h2><Badge variant="plain" dot tone={state?.listening?'success':state?.enabled?'warning':'neutral'} size="sm">{status}</Badge></div>
+      <div className="long-code-heading-title"><h2>长期协助码</h2><Badge variant="plain" dot pulse={!!state?.listening} tone={state?.listening?'success':state?.enabled?'warning':'neutral'} size="sm">{status}</Badge></div>
       <div className="launch-code-footer">
         {editing?<><Button size="sm" variant="ghost" disabled={busy} onClick={closeEditor}>取消</Button><Button form={editorId} type="submit" size="sm" variant="primary" disabled={!valid||blocked} aria-label={enabled?'保存长期协助码':'保存并启用'} tooltip={enabled?'保存长期协助码':'保存并启用长期协助码'}>保存</Button></>:<>
           <Button size="sm" variant={enabled?'ghost':'primary'} disabled={blocked} onClick={()=>void act(enabled?'stop':'listen')} aria-label={enabled?'关闭长期码':'启用长期码'}>{enabled?'关闭':'启用'}</Button>

@@ -1,7 +1,7 @@
 import {AppTooltip} from '../AppTooltip';
-import {ArrowLeft,ArrowRight,LoaderCircle,MonitorDown,MonitorUp,Moon,RefreshCw,Sun,Wifi,WifiOff} from 'lucide-react';
+import {ArrowLeft,ArrowRight,MonitorDown,Moon,RefreshCw,Sun,Wifi,WifiOff} from 'lucide-react';
 import {StatusBadge,IconButton} from '../ui';
-import {DropdownMenu} from '@weimin96/wiui';
+import {DropdownMenu,Spinner} from '@weimin96/wiui';
 import {type ReactNode} from 'react';
 import type {RelayStatus} from '../../lib/types';
 import type {ThemePreference} from '../../lib/theme';
@@ -14,10 +14,10 @@ const relayDescriptions:Record<RelayStatus,string>={offline:'当前处于离线�
 const themeLabels:Record<ThemePreference,string>={system:'跟随系统',light:'浅色',dark:'深色'};
 interface Props {
  runtimeConnected:boolean;localDeviceName?:string|null;relayStatus:RelayStatus;preference:ThemePreference;onTheme:(theme:ThemePreference)=>void;
- sessionControls?:ReactNode;receiving?:boolean;assisting?:boolean;onReturnSession?:()=>void;
+ sessionControls?:ReactNode;receiving?:boolean;
  canGoBack?:boolean;canGoForward?:boolean;onBack?:()=>void;onForward?:()=>void;onRefresh?:()=>void;refreshing?:boolean;
 }
-export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,preference,onTheme,sessionControls,receiving=false,assisting=false,onReturnSession,canGoBack,canGoForward,onBack,onForward,onRefresh,refreshing}:Props) {
+export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,preference,onTheme,sessionControls,receiving=false,canGoBack,canGoForward,onBack,onForward,onRefresh,refreshing}:Props) {
   const name=runtimeConnected?localDeviceName?.trim():undefined;
   const tone=runtimeConnected&&relayStatus==='connected'?'success':runtimeConnected&&['offline','policy_blocked','unverified','reconnecting'].includes(relayStatus)?'warning':'neutral';
   const RelayIcon=runtimeConnected&&['unverified','connected','reconnecting'].includes(relayStatus)?Wifi:WifiOff;
@@ -25,18 +25,15 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
     {(onBack||onForward||onRefresh)&&<nav className="toolbar-history" aria-label="页面浏览">
       {onBack&&<IconButton aria-label="返回上一页" tooltip="返回上一页" disabled={!canGoBack} onClick={onBack}><ArrowLeft size={17} aria-hidden="true"/></IconButton>}
       {onForward&&<IconButton aria-label="前进一页" tooltip="前进一页" disabled={!canGoForward} onClick={onForward}><ArrowRight size={17} aria-hidden="true"/></IconButton>}
-      {onRefresh&&<IconButton aria-label="刷新当前页" tooltip="刷新当前页" disabled={refreshing} onClick={onRefresh}>{refreshing?<LoaderCircle className="toolbar-refreshing" size={15} aria-hidden="true"/>:<RefreshCw size={15} aria-hidden="true"/>}</IconButton>}
+      {onRefresh&&<IconButton aria-label="刷新当前页" tooltip="刷新当前页" loading={refreshing} onClick={onRefresh}><RefreshCw size={15} aria-hidden="true"/></IconButton>}
     </nav>}
-    {(receiving||assisting||sessionControls)&&<div className="toolbar-session-zone">
-      {(receiving||assisting)&&(onReturnSession?<IconButton className="toolbar-return-session" aria-label="返回当前协助会话" tooltip="返回当前协助会话" onClick={onReturnSession}>{assisting?<MonitorUp size={17} aria-hidden="true"/>:<MonitorDown size={17} aria-hidden="true"/>}</IconButton>:<div className="toolbar-role-status">
-        {receiving&&<span role="img" aria-label="接受协助"><MonitorDown size={17} aria-hidden="true"/></span>}
-        {assisting&&<span role="img" aria-label="协助对方"><MonitorUp size={17} aria-hidden="true"/></span>}
-      </div>)}
+    {(receiving||sessionControls)&&<div className="toolbar-session-zone">
+      {receiving&&<div className="toolbar-role-status"><span role="img" aria-label="接受协助"><MonitorDown size={17} aria-hidden="true"/></span></div>}
       {sessionControls&&<div className="toolbar-sessions">{sessionControls}</div>}
     </div>}
     <div className="toolbar-actions">
       <div className="toolbar-status-pill">
-        <AppTooltip content={runtimeConnected?relayDescriptions[relayStatus]:'未连接桌面核心'}><div className="relay-indicator" aria-label={runtimeConnected?`中继连接状态：${relayLabels[relayStatus]}`:'未连接桌面核心'}><StatusBadge tone={tone} icon={<RelayIcon size={14}/>} label={runtimeConnected?relayLabels[relayStatus]:'未连接桌面核心'}/></div></AppTooltip>
+        <AppTooltip content={runtimeConnected?relayDescriptions[relayStatus]:'未连接桌面核心'}><div className="relay-indicator" aria-label={runtimeConnected?`中继连接状态：${relayLabels[relayStatus]}`:'未连接桌面核心'}><StatusBadge tone={tone} pulse={runtimeConnected&&relayStatus==='connected'} icon={runtimeConnected&&relayStatus==='reconnecting'?<Spinner size="sm" label="连接中"/>:<RelayIcon size={14}/>} label={runtimeConnected?relayLabels[relayStatus]:'未连接桌面核心'}/></div></AppTooltip>
         {name&&<AppTooltip content={name}><span className="toolbar-device" aria-label="本机协助名称"><bdi>{name}</bdi></span></AppTooltip>}
       </div>
       <DropdownMenu.Root>

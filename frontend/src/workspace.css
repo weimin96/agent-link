@@ -64,7 +64,6 @@ summary {cursor:pointer}
 .desk-update:focus-visible{outline:2px solid var(--accent-primary);outline-offset:1px}.desk-update:disabled{cursor:default}
 .desk-update span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.desk-update svg{flex:none}
 
-@keyframes desk-update-spin{to{transform:rotate(360deg)}}
 .desk-update .desk-update-compact{display:none}
 .desk-rail .desk-update{flex-direction:column;gap:2px;width:100%;font-size:var(--al-type-micro)}.desk-rail .desk-update .desk-update-label,.desk-rail .desk-update .desk-update-icon{display:none}.desk-rail .desk-update-compact{display:block;font-size:var(--al-type-micro)}
 
@@ -114,7 +113,6 @@ summary {cursor:pointer}
 [data-wii] .toolbar-actions .toolbar-theme-trigger[data-wii-button]{border:1px solid var(--border-default);border-radius:50%;background:var(--bg-surface);width:30px;height:30px;min-width:30px;min-height:30px;color:var(--text-secondary)}
 .theme-system-dark,:root.dark .theme-system-light{display:none}
 :root.dark .theme-system-dark{display:block}
-@media(prefers-reduced-motion:no-preference){.toolbar-refreshing{animation:desk-update-spin 1s linear infinite}}
 @media(max-width:850px){.toolbar-status-pill .toolbar-device{max-width:130px}.desk-stage .desk-toolbar{padding-inline:7px;gap:5px}}
 @media(max-width:650px){.toolbar-history .ui-button{width:24px;min-width:24px;height:24px;min-height:24px}.toolbar-status-pill{padding-inline:3px}.toolbar-status-pill .toolbar-device{max-width:100px}.toolbar-session-zone{gap:3px}.desk-stage .desk-toolbar:has(.session-control) .toolbar-device{display:none}}
 @media(max-width:420px){.toolbar-history .ui-button:first-child,.toolbar-history .ui-button:nth-child(2){display:none}.toolbar-status-pill{font-size:var(--al-type-micro);line-height:16px}.toolbar-status-pill .toolbar-device{max-width:65px}}

@@ -37,7 +37,7 @@ export function Field({label,htmlFor,description,error,children,hideLabel=false}
 export function InlineAlert({tone='neutral',children}:{tone?:'warning'|'danger'|'success'|'neutral';children:ReactNode}){
   return <Alert variant={tone==='neutral'?'info':tone} icon={false} className="ui-alert" role={tone==='danger'?'alert':'status'}>{children}</Alert>;
 }
-interface StatusBadgeProps {tone:'success'|'warning'|'danger'|'neutral';icon:ReactNode;label:string;}
-export function StatusBadge({tone,icon,label}:StatusBadgeProps){
-  return <Badge variant="plain" tone={tone} size="sm" className={`ui-badge ui-badge--${tone}`}><span key={tone+label} aria-hidden="true" className="inline-flex ui-badge-icon">{icon}</span><span>{label}</span></Badge>;
+interface StatusBadgeProps {tone:'success'|'warning'|'danger'|'neutral';icon:ReactNode;label:string;pulse?:boolean;}
+export function StatusBadge({tone,icon,label,pulse=false}:StatusBadgeProps){
+  return <Badge variant="plain" tone={tone} size="sm" pulse={pulse} indicator={<span className="inline-flex ui-badge-icon">{icon}</span>} className={`ui-badge ui-badge--${tone}`}><span>{label}</span></Badge>;
 }

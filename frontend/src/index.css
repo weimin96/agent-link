@@ -270,10 +270,6 @@ code, pre, .font-mono {
 .ui-field {min-inline-size:0;max-inline-size:100%}
 [data-wii-native-select].ui-field {--wii-radius-pill:var(--radius-control)}
 .ui-alert {overflow-wrap:anywhere}
-@media (prefers-reduced-motion: no-preference) {
-  .ui-badge-icon {animation: badge-state-in 150ms var(--ease-out, ease-out);}
-  @keyframes badge-state-in {from {opacity:.65;} to {opacity:1;}}
-}
 
 .favorite-device-identity{display:flex;align-items:center;gap:10px;min-width:0}
 .favorite-device-avatar[data-wii-avatar]{flex:none;width:34px;height:34px;border-radius:8px;--wii-canvas:var(--surface-well);--wii-border:var(--border-subtle);color:var(--text-secondary)}
