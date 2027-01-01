@@ -117,6 +117,10 @@
   --accent-primary: #75aaff;
   --accent-primary-hover: #a4c8ff;
   --accent-primary-fg: #102347;
+  --wii-button-neutral-primary-bg: #34445d;
+  --wii-button-neutral-primary-fg: #f0f3f8;
+  --wii-button-neutral-primary-hover: #405574;
+  --wii-button-neutral-primary-active: #2c3950;
   --danger: #dc2626;
   --danger-ink: #fca5a5;
   --danger-hover: #b91c1c;
