@@ -18,9 +18,10 @@ import {useEffect,useState,useRef,useCallback,useMemo,type ReactNode} from 'reac
 import {Terminal, RefreshCw, ListChecks, FileClock} from 'lucide-react';
 import {Button,Select} from '../../components/ui';
 import type {DesktopBridge} from '../../lib/bridge';
-import type {AuditEntry,SharedCliApi,SharedCliSession,SharedCliTask,SharedCliTasks,SharedCliObservation,RemoteAction,SharedTransferReceipt,TransferItem,SharedHistoryView} from '../../lib/types';
+import type {AuditEntry,SharedCliApi,SharedCliSession,SharedCliTask,SharedCliTasks,SharedCliObservation,RemoteAction,SharedHistoryView} from '../../lib/types';
 import {RemoteWorkspace,type WorkspaceSection} from '../remote/RemoteWorkspace';
-import {sharedWorkspaceBridge,mapSharedTransfers} from './sharedWorkspaceBridge';
+import {sharedWorkspaceBridge} from './sharedWorkspaceBridge';
+import {useTransferObservations} from '../remote/useTransferObservations';
 import {historyTitle,historyStatus} from './historyLabels';
 import {ActivityTimeline} from './ActivityTimeline';
 import {BindCurrentDevice} from './DeviceDirectory';
@@ -77,7 +78,6 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   const [error,setError]=useState('');
   const [loading,setLoading]=useState(false);
   const [receiptLoaded,setReceiptLoaded]=useState(false);
-  const [transfers,setTransfers]=useState<TransferItem[]>([]);
   const [history,setHistory]=useState<SharedHistoryView>({events:[],receipts:[]});
   const [historyError,setHistoryError]=useState('');
   const [historyLoaded,setHistoryLoaded]=useState(false);
@@ -94,6 +94,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   const available=operational(remoteSession,transportAvailable);
   const allowed=(op:SessionOperation)=>operationAllowed(remoteSession,op,available);
   const allowTaskList=allowed('task.list'),allowObservation=allowed('task.observe');
+  const {rows:transfers,refresh:refreshTransfers}=useTransferObservations({sessionId:session.session_id,enabled:available&&!!api.workspace&&(section==='transfers'||section==='overview'),read:workspaceBridge.remoteTransferList,sharedApi:api,recoveryEnabled:section==='transfers'});
   const currentAuthority=useRef(remoteSession);currentAuthority.current=remoteSession;
 
   const inFlight=useRef(false);
@@ -108,15 +109,11 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   useEffect(()=>()=>reads.invalidate(),[reads]);
   useEffect(()=>{if(!allowTaskList)reads.invalidate('tasks');},[reads,allowTaskList]);
   const refresh=useCallback(async(batch?:SharedChangeBatch)=>{
-    const wants=(kind:'tasks'|'transfers'|'history')=>!batch||batch.reset||batch.scopes.some(scope=>scope.kind===kind&&(scope.session_id===null||scope.session_id===session.session_id||kind==='history'));
+    const wants=(kind:'tasks'|'history')=>!batch||batch.reset||batch.scopes.some(scope=>scope.kind===kind&&(scope.session_id===null||scope.session_id===session.session_id||kind==='history'));
     const jobs:Promise<void>[]=[];
     if(!available)return;
     if(wants('tasks')&&allowTaskList){
       jobs.push(reads.read('tasks',()=>api.tasks(session.session_id),list=>{setReceipts(list);setReceiptLoaded(true);retainTask(id=>list.tasks.some(t=>t.task_id===id));},e=>setError(String(e))));
-    }
-    if(wants('transfers')&&api.workspace){
-      const workspace=api.workspace.bind(api);
-      jobs.push(reads.read('transfers',()=>workspace<SharedTransferReceipt[]>(session.session_id,{operation:'transfers'}),rows=>setTransfers(mapSharedTransfers(rows,session.session_id)),e=>setError(String(e))));
     }
     if(wants('history')&&api.history){
       const history=api.history.bind(api);
@@ -125,7 +122,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     await Promise.all(jobs);
   },[api,session.session_id,session.target_device_id,retainTask,reads,available,allowTaskList]);
   useEffect(()=>{alive.current=true;return()=>{alive.current=false;};},[available,refresh]);
-  useSharedRefresh(api,refresh,batch=>batch.scopes.some(scope=>scope.kind==='history'||((scope.kind==='tasks'||scope.kind==='transfers')&&(scope.session_id===null||scope.session_id===session.session_id))),2000,available);
+  useSharedRefresh(api,refresh,batch=>batch.scopes.some(scope=>scope.kind==='history'||(scope.kind==='tasks'&&(scope.session_id===null||scope.session_id===session.session_id))),2000,available);
   const perform=async(effect:()=>Promise<void>)=>{
     if(!available||inFlight.current||cancelInFlight.current)return;
     inFlight.current=true;setLoading(true);setError('');
@@ -318,7 +315,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     </div>
     {historyError&&<p role={feedbackRole(historyError)} className="text-xs break-all text-[var(--text-secondary)]">本机历史读取未确认，保留上次已知回执：{historyError}</p>}
     {section==='history'&&<ActivityTimeline key={session.session_id} records={history.events} pending={history.pending_actions} audit={audit.filter(e=>e.scope?.session_id===session.session_id)} sessionId={session.session_id}/>}
-    {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="remote-workspace-content min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
+    {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="remote-workspace-content min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} onTransferRefresh={refreshTransfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
     </div>
   </div>
 }

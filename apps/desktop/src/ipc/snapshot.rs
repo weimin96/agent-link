@@ -614,6 +614,7 @@ mod event_journal_tests {
                 can_continue: false,
                 entry_kind: Some("directory".into()),
                 can_retry: None,
+                recovered_only: false,
             });
         let delta =
             core.get_app_state_delta("owner", Some(initial.epoch), Some(initial.revision))?;

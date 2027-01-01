@@ -1,5 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import type {TransferItem} from '../../lib/types';
+import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 
 const WINDOW_MS=2500;
 const MIN_SAMPLE_MS=250;
@@ -49,19 +50,29 @@ export function useTransferRates(rows:TransferItem[]){
   const observations=useRef<Observations>(new Map());
   const latest=useRef(rows);latest.current=rows;
   const [rates,setRates]=useState<Rates>(new Map());
+  const [visible,setVisible]=useState(isWindowVisible);
   const measure=useCallback(()=>{
+    if(!isWindowVisible())return;
     const next=observeTransferRates(observations.current,latest.current,performance.now());
     observations.current=next.observations;
     setRates(prior=>prior.size===next.rates.size&&[...prior].every(([key,rate])=>next.rates.get(key)===rate)?prior:next.rates);
   },[]);
-  useEffect(()=>{measure();},[rows,measure]);
+  useEffect(()=>subscribeWindowActivity(activity=>{
+    if(activity==='hidden'){
+      // Do not include hidden time/bytes in a rate printed after resumption.
+      observations.current=new Map();setRates(new Map());setVisible(false);
+    }else{
+      setVisible(true);if(activity==='foreground')measure();
+    }
+  }),[measure]);
+  useEffect(()=>{if(visible)measure();},[rows,measure,visible]);
   // A stalled transfer must decay even if its bridge stops producing snapshots.
   const active=rows.some(row=>row.status==='streaming');
   useEffect(()=>{
-    if(!active)return;
+    if(!active||!visible)return;
     const timer=window.setInterval(measure,500);
     return()=>window.clearInterval(timer);
-  },[active,measure]);
+  },[active,measure,visible]);
   return (row:TransferItem)=>{
     const key=identity(row),prior=observations.current.get(key);
     return row.status==='streaming'&&prior&&(prior.samples.at(-1)?.bytes??0)<=row.transferredBytes&&(prior.total===null||row.totalBytes===null||prior.total===row.totalBytes)?rates.get(key):undefined;

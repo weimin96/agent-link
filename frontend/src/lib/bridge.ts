@@ -92,7 +92,7 @@ export interface DesktopBridge {
   remoteSearchTaskLogs(taskId:string,sessionId:string,request:LogSearchRequest):Promise<LogSearchPage>;
   remoteReadTaskLogBefore(taskId:string,sessionId:string,before:number):Promise<TaskLogPage>;
   remoteListFiles(path: string, cursor?: string): Promise<DirectoryPage>;
-  remoteTransferList?():Promise<TransferItem[]>;
+  remoteTransferList?(refreshRecovery?:boolean):Promise<TransferItem[]>;
   remoteTransferControl?(action:TransferAction,id:string):Promise<unknown>;
   remotePushAuto?(local:string,remote:string):Promise<unknown>;
   remotePullAuto?(remote:string,local:string):Promise<unknown>;

@@ -5,8 +5,9 @@ use agentlink_application::{
     TransferStopIntent,
 };
 use agentlink_session_core::daemon::TransferDaemonOperation;
+use std::collections::{HashMap, HashSet};
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DesktopTransferDto {
     pub transfer_request_id: Option<String>,
     pub id: Uuid,
@@ -29,6 +30,8 @@ pub struct DesktopTransferDto {
     pub entry_kind: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub can_retry: Option<bool>,
+    #[serde(skip)]
+    pub(super) recovered_only: bool,
 }
 struct TransferObservation {
     rows: Arc<StateCell<Vec<DesktopTransferDto>>>,
@@ -110,6 +113,104 @@ impl Drop for TransferObservation {
     }
 }
 
+// Reconcile only the exact, unchanged observations present before disk I/O.
+// A concurrent resume, completed receipt, delete, or new local observation
+// must never be overwritten by a slower read of the durable pause journal.
+fn reconcile_owner_stops(
+    rows: &[DesktopTransferDto],
+    session: SessionId,
+    before: Vec<DesktopTransferDto>,
+    tasks: Vec<agentlink_application::OwnerTransferTask>,
+    controls: &agentlink_application::OwnerTransferControls,
+) -> Vec<DesktopTransferDto> {
+    let before: HashMap<_, _> = before.iter().map(|row| (row.id, row)).collect();
+    let present: HashSet<_> = tasks
+        .iter()
+        .map(|task| task.transfer_id.as_uuid())
+        .collect();
+    let mut rows = rows.to_vec();
+    rows.retain_mut(|row| {
+        if row.session_id == session
+            && !present.contains(&row.id)
+            && before
+                .get(&row.id)
+                .is_some_and(|previous| **previous == *row)
+            && !controls.active(session, RequestId::from_uuid(row.id))
+        {
+            if row.recovered_only {
+                return false;
+            }
+            if row.state == "paused" {
+                row.state = "unknown".into();
+                row.can_continue = false;
+            }
+        }
+        true
+    });
+    let mut positions: HashMap<_, _> = rows
+        .iter()
+        .enumerate()
+        .map(|(index, row)| (row.id, index))
+        .collect();
+    for task in tasks {
+        if controls.active(session, task.transfer_id) {
+            continue;
+        }
+        let directory = task.is_directory();
+        let id = task.transfer_id.as_uuid();
+        let mut row = DesktopTransferDto {
+            transfer_request_id: Some(task.transfer_id.to_string()),
+            id,
+            session_id: session,
+            direction: match task.direction {
+                OwnerTransferDirection::Push => "push",
+                OwnerTransferDirection::Pull => "pull",
+            }
+            .into(),
+            target_path: task.target_path,
+            state: if task.stop.confirmed {
+                "paused"
+            } else {
+                "unknown"
+            }
+            .into(),
+            transferred_bytes: task.confirmed_offset,
+            sent_bytes: None,
+            data_path: None,
+            total_bytes: Some(task.size_bytes),
+            error: None,
+            owner_controlled: true,
+            can_continue: task.stop.confirmed && !task.expired,
+            entry_kind: directory.then(|| "directory".to_owned()),
+            can_retry: directory.then_some(false),
+            recovered_only: true,
+        };
+        if let Some(index) = positions.get(&id).copied() {
+            let existing = &mut rows[index];
+            if existing.session_id != session {
+                // The desktop has one live session. A recovered ID can be
+                // reattached after reconnection but only if the original row
+                // was already inactive; never replace a concurrent operation.
+                if !matches!(existing.state.as_str(), "paused" | "unknown" | "suspended") {
+                    continue;
+                }
+                *existing = row;
+            } else if before.get(&id).is_some_and(|old| **old == *existing)
+                && matches!(existing.state.as_str(), "paused" | "unknown" | "suspended")
+            {
+                row.sent_bytes = existing.sent_bytes;
+                row.data_path = existing.data_path;
+                row.recovered_only = existing.recovered_only;
+                *existing = row;
+            }
+        } else if !before.contains_key(&id) && rows.len() < 100 {
+            positions.insert(id, rows.len());
+            rows.push(row);
+        }
+    }
+    rows
+}
+
 impl DesktopAppCore {
     pub async fn remote_list_files(
         &self,
@@ -174,6 +275,7 @@ impl DesktopAppCore {
             can_continue: false,
             entry_kind: None,
             can_retry: None,
+            recovered_only: false,
         });
         Ok(TransferObservation {
             rows: self.transfers.clone(),
@@ -258,6 +360,7 @@ impl DesktopAppCore {
             entry_kind: (root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
                 .then(|| "directory".to_owned()),
             can_retry: (root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT).then_some(true),
+            recovered_only: false,
         });
         Ok((
             TransferObservation {
@@ -268,82 +371,81 @@ impl DesktopAppCore {
         ))
     }
 
+    fn transfer_observations(
+        &self,
+        session: SessionId,
+    ) -> Result<Vec<DesktopTransferDto>, DomainError> {
+        Ok(self
+            .transfers
+            .lock()
+            .map_err(|_| {
+                DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
+            })?
+            .iter()
+            .filter(|r| r.session_id == session)
+            .cloned()
+            .collect())
+    }
+
     async fn list_owned_transfers(
         &self,
         controller: &ControllerSession,
     ) -> Result<Vec<DesktopTransferDto>, DomainError> {
+        static RECOVERY_REFRESH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _refresh = RECOVERY_REFRESH.lock().await;
+        let session = controller.session_id;
+        let before = self.transfer_observations(session)?;
         let journal = self.data_dir.join("controller-pulls.sqlite");
-        let durable = controller.owner_transfer_tasks(&journal).await;
+        let inspected = controller.owner_transfer_tasks(&journal).await;
+        if controller.is_closed() {
+            return Err(DomainError::new(
+                ErrorCode::SessionExpired,
+                "session closed during transfer recovery",
+            ));
+        }
+        let durable = match inspected {
+            Ok(rows) => rows,
+            // A transient recovery read failure does not invalidate actual
+            // current-session progress. Preserve known receipts; never
+            // reconcile their absence from an unsuccessful inspection.
+            Err(_) if !before.is_empty() => return self.transfer_observations(session),
+            Err(error) => return Err(error),
+        };
         let mut rows = self.transfers.lock().map_err(|_| {
             DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
         })?;
-        let durable = match durable {
-            Ok(tasks) => tasks,
-            Err(_) if rows.iter().any(|r| r.session_id == controller.session_id) => Vec::new(),
-            Err(err) => return Err(err),
-        };
-        for task in durable {
-            let id = task.transfer_id.as_uuid();
-            if self
-                .owner_transfer_controls
-                .active(controller.session_id, task.transfer_id)
-            {
-                continue;
-            }
-            let directory = task.is_directory();
-            let row = DesktopTransferDto {
-                transfer_request_id: Some(task.transfer_id.to_string()),
-                id,
-                session_id: controller.session_id,
-                direction: match task.direction {
-                    OwnerTransferDirection::Push => "push",
-                    OwnerTransferDirection::Pull => "pull",
-                }
-                .into(),
-                target_path: task.target_path,
-                state: if task.stop.confirmed {
-                    "paused"
-                } else {
-                    "unknown"
-                }
-                .into(),
-                transferred_bytes: task.confirmed_offset,
-                sent_bytes: None,
-                data_path: None,
-                total_bytes: Some(task.size_bytes),
-                error: None,
-                owner_controlled: true,
-                can_continue: task.stop.confirmed && !task.expired,
-                entry_kind: directory.then(|| "directory".to_owned()),
-                can_retry: directory.then_some(false),
-            };
-            if let Some(existing) = rows.iter_mut().find(|old| old.id == id) {
-                // A concurrent resume may have completed after we inspected
-                // the journal. Never regress its actual terminal receipt.
-                if existing.session_id != controller.session_id
-                    || matches!(existing.state.as_str(), "paused" | "unknown" | "suspended")
-                {
-                    *existing = row;
-                }
-            } else if rows.len() < 100 {
-                rows.push(row)
-            }
+        let next = reconcile_owner_stops(
+            &rows,
+            session,
+            before,
+            durable,
+            &self.owner_transfer_controls,
+        );
+        // Compare before taking a mutable guard so an unchanged recovery
+        // calibration does not mark the desktop transfer section dirty.
+        if *rows != next {
+            *rows = next;
         }
         Ok(rows
             .iter()
-            .filter(|r| r.session_id == controller.session_id)
+            .filter(|r| r.session_id == session)
             .cloned()
             .collect())
     }
+
     pub(super) async fn remote_transfer_list_for(
         &self,
         caller: &str,
         expected: Option<SessionId>,
+        refresh_recovery: bool,
     ) -> Result<serde_json::Value, DomainError> {
         let controller = self.controller_for(caller, expected)?;
-        Ok(serde_json::json!(
+        let rows = if refresh_recovery {
             self.list_owned_transfers(&controller).await?
-        ))
+        } else {
+            self.transfer_observations(controller.session_id)?
+        };
+        Ok(serde_json::json!(rows))
     }
 
     pub(super) async fn remote_transfer_control_for(
@@ -421,6 +523,7 @@ impl DesktopAppCore {
                     .find(|r| r.session_id == session && r.id == id && r.state == "paused")
                 {
                     r.state = "cancelled".into();
+                    r.recovered_only = false;
                     r.can_continue = false;
                     r.error = None;
                 }
@@ -958,5 +1061,51 @@ impl DesktopAppCore {
                 "local transfer cleanup unconfirmed",
             )
         })?
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+    #[test]
+    fn retired_recovery_rows_do_not_resurrect_or_overwrite_newer_progress(
+    ) -> Result<(), DomainError> {
+        let session = SessionId::new();
+        let make = |recovered_only| DesktopTransferDto {
+            transfer_request_id: None,
+            id: Uuid::new_v4(),
+            session_id: session,
+            direction: "pull".into(),
+            target_path: "test.bin".into(),
+            state: "paused".into(),
+            transferred_bytes: 48,
+            sent_bytes: None,
+            data_path: None,
+            total_bytes: Some(64),
+            error: None,
+            owner_controlled: true,
+            can_continue: true,
+            entry_kind: None,
+            can_retry: None,
+            recovered_only,
+        };
+        let before = vec![make(true), make(false), make(false)];
+        let mut current = before.clone();
+        current[2].state = "completed".into();
+        current[2].transferred_bytes = 64;
+        let result = reconcile_owner_stops(
+            &current,
+            session,
+            before,
+            vec![],
+            &agentlink_application::OwnerTransferControls::default(),
+        );
+        assert_eq!(result.len(), 2);
+        assert_eq!(result[0].state, "unknown");
+        assert_eq!(result[0].transferred_bytes, 48);
+        assert!(!result[0].can_continue);
+        assert_eq!(result[1].state, "completed");
+        assert_eq!(result[1].transferred_bytes, 64);
+        Ok(())
     }
 }

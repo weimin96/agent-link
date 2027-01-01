@@ -8,7 +8,7 @@ export function workspaceBridge(call:<T>(operation:SharedWorkspaceOperation)=>Pr
   return {
     pickLocalPath,
     localBrowser:localFolderBrowser(),
-    ...(sessionId===undefined?{}:{remoteTransferList:async()=>mapSharedTransfers(await call<SharedTransferReceipt[]>({operation:'transfers'}),sessionId)}),
+    ...(sessionId===undefined?{}:{remoteTransferList:async(refreshRecovery=true)=>mapSharedTransfers(await call<SharedTransferReceipt[]>({operation:refreshRecovery?'transfers':'transfer_observations'}),sessionId)}),
     remoteTransferControl:(action,transfer_id)=>call({operation:'transfer_control',body:{action,transfer_id}}),
     remoteNetworkStart:request=>call({operation:'network',body:{action:'start',request,show_credentials:request.mode==='socks5'}}),
     remoteNetworkList:()=>call({operation:'network',body:{action:'list'}}),

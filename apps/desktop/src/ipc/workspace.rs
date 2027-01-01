@@ -268,7 +268,7 @@ impl DesktopAppCore {
         use agentlink_session_core::daemon::{
             ChangeDaemonOperation as Change, TerminalDaemonOperation as Terminal,
         };
-        let client = if matches!(operation, Op::Transfers) {
+        let client = if matches!(operation, Op::Transfers | Op::TransferObservations) {
             self.shared_daemon(caller)?
         } else {
             self.shared_network_daemon(caller)?
@@ -619,7 +619,10 @@ impl DesktopAppCore {
             }
             Op::Terminal(operation) => self.remote_terminal_for(caller, expected, operation).await,
             Op::Change(operation) => self.remote_change_for(caller, expected, operation).await,
-            Op::Transfers => self.remote_transfer_list_for(caller, expected).await,
+            Op::Transfers => self.remote_transfer_list_for(caller, expected, true).await,
+            Op::TransferObservations => {
+                self.remote_transfer_list_for(caller, expected, false).await
+            }
             Op::TransferControl(operation) => {
                 Box::pin(self.remote_transfer_control_for(caller, expected, operation)).await
             }

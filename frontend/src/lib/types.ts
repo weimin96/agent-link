@@ -470,7 +470,7 @@ export interface NetworkStatus extends NetworkRequest {id:string;path:string;sta
 export interface NetworkStartReceipt extends NetworkStatus {socks_username?:string|null;socks_password?:string|null}
 export type SharedWorkspaceOperation =
   |{operation:'network';body:{action:'start';request:NetworkRequest;show_credentials:boolean}|{action:'list'}|{action:'stop';id:string}}
-  |{operation:'info'|'transfers'|'actions'}
+  |{operation:'info'|'transfers'|'transfer_observations'|'actions'}
   |{operation:'browser_check_tools';body:{request_id:string}}
   |{operation:'browser_read';body:{request_id:string;request:BrowserReadRequest}}
   |{operation:'browser_operate';body:{request_id:string;operation:BrowserOperation}}
