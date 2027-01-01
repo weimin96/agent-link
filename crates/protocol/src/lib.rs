@@ -639,6 +639,9 @@ pub struct SessionRequestBody {
     /// Continuations of one authenticated file window need no extra relay markers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub direct_file_bursts_v1: bool,
+    /// Bilateral data-only folder stream support; never supplies a file grant.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub directory_transfers_v1: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -695,6 +698,9 @@ pub struct SessionDecisionBody {
     /// Continuations of one authenticated file window need no extra relay markers.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub direct_file_bursts_v1: bool,
+    /// Bilateral data-only folder stream support; never supplies a file grant.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub directory_transfers_v1: bool,
 }
 
 /// Private IPv4 candidates, disclosed only within an already authenticated
@@ -1043,6 +1049,10 @@ impl std::fmt::Debug for FilePullResponseBody {
             .finish_non_exhaustive()
     }
 }
+
+/// Explicit opt-in on the existing resumable file stream, never a regular
+/// file scope or an authorization. Older peers reject this root.
+pub const DIRECTORY_TRANSFER_ROOT: &str = "PROJECT_DIRECTORY_V1";
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TransferOfferBody {

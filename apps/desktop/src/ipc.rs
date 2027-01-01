@@ -635,11 +635,11 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
             .await
     }
     async fn approve_resumable_read(&self, pending: &PendingResumableRead) -> bool {
-        self.confirm_operation("file_pull_resume", serde_json::json!({"peer":pending.peer,"session":pending.session,"root":pending.root_id,"project_directory":self.directory,"path":pending.path,"checkpoint":pending.checkpoint,"resuming":pending.resuming,"scope":"read_only_exact_version; receiver may retain downloaded bytes"})).await
+        self.confirm_operation("file_pull_resume", serde_json::json!({"peer":pending.peer,"session":pending.session,"root":pending.root_id,"entry_kind":if pending.root_id==agentlink_protocol::DIRECTORY_TRANSFER_ROOT{"directory"}else{"file"},"project_directory":self.directory,"path":pending.path,"checkpoint":pending.checkpoint,"resuming":pending.resuming,"scope":"read_only_exact_version; receiver may retain downloaded bytes"})).await
     }
 
     async fn approve_resumable_write(&self, pending: &PendingResumableWrite) -> bool {
-        self.confirm_operation("file_resume",serde_json::json!({"peer":pending.peer,"session":pending.session,"root":pending.root_id,"project_directory":self.directory,"transfer_id":pending.transfer_id,"preview":pending.preview,"confirmed_offset":pending.confirmed_offset,"prefix_sha256":pending.prefix_sha256,"resuming":pending.resuming,"retention":"retain_staging_on_network_interruption_or_pause; reapprove_before_resume"})).await
+        self.confirm_operation("file_resume",serde_json::json!({"peer":pending.peer,"session":pending.session,"root":pending.root_id,"entry_kind":if pending.root_id==agentlink_protocol::DIRECTORY_TRANSFER_ROOT{"directory"}else{"file"},"project_directory":self.directory,"transfer_id":pending.transfer_id,"preview":pending.preview,"confirmed_offset":pending.confirmed_offset,"prefix_sha256":pending.prefix_sha256,"resuming":pending.resuming,"retention":"retain_staging_on_network_interruption_or_pause; reapprove_before_resume"})).await
     }
 
     async fn approve_file_write(

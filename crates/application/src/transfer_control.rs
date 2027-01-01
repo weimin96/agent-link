@@ -164,6 +164,7 @@ pub struct OwnerTransferDescriptor {
     pub session_id: SessionId,
     pub transfer_id: RequestId,
     pub direction: OwnerTransferDirection,
+    pub remote_root:String,
     pub local_path: PathBuf,
     pub target_path: String,
 }
@@ -322,6 +323,7 @@ mod registry_tests {
             session_id: current,
             transfer_id: id,
             direction: OwnerTransferDirection::Push,
+            remote_root:"PROJECT".into(),
             local_path: PathBuf::from("fixture"),
             target_path: "target".into(),
         };

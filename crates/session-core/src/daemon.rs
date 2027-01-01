@@ -240,6 +240,11 @@ pub enum DaemonRequest {
         root_id: String,
         path: String,
     },
+    FilePushDirectoryAuto {
+        session_id: SessionId,
+        source_directory: PathBuf,
+        to: String,
+    },
     FilePushAuto {
         session_id: SessionId,
         local_file: PathBuf,
@@ -1654,6 +1659,13 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
         DaemonRequest::LocalPullReceipts => dispatch_files::local_pull_receipts(state).await,
         DaemonRequest::DiscardLocalPull { transfer_id } => {
             dispatch_files::discard_local_pull(state, transfer_id).await
+        }
+        DaemonRequest::FilePushDirectoryAuto {
+            session_id,
+            source_directory,
+            to,
+        } => {
+            dispatch_files::file_push_directory_auto(state, session_id, source_directory, to).await
         }
         DaemonRequest::FilePushAuto {
             session_id,

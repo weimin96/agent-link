@@ -67,6 +67,11 @@ pub(crate) struct PullReader {
     file: tokio::fs::File,
     path: PathBuf,
     relative_path: String,
+    root_id:String,
+    // Owned private spool for the verified directory snapshot. Dropped on
+    // end/revoke/next stream; an exact resume repacks and verifies the prefix.
+    directory_spool:Option<tempfile::TempDir>,
+    directory_source:Option<PathBuf>,
     version: Metadata,
     expected_sha: String,
     stream_hash: FileDigest,
@@ -162,11 +167,50 @@ impl PullReader {
             file,
             path,
             relative_path: request.path.clone(),
+            root_id:request.root_id.clone(),
+            directory_spool:None,
+            directory_source:None,
             version,
             expected_sha,
             stream_hash: prefix,
             offset,
         })
+    }
+
+    pub(crate) async fn open_directory_at(
+        scope:&FileScope,request:&FilePullOpenBody,revoke:&watch::Receiver<bool>
+    )->Result<Self,DomainError>{
+        if request.root_id!=agentlink_protocol::DIRECTORY_TRANSFER_ROOT||scope.root_id!="PROJECT"{return Err(changed());}
+        check_revoked(revoke)?;
+        let scope=scope.clone();
+        let relative=request.path.clone();
+        let prior=request.checkpoint.clone();
+        let offset=prior.as_ref().map_or(0,|c|c.offset);
+        let worker_revoke=revoke.clone();
+        let (spool,path,source_dir,source,version,expected_sha,prefix)=crate::file_io::run(move||{
+            let checked=||check_revoked(&worker_revoke);
+            checked()?;
+            let source_dir=scope.resolve_safe(&relative,true)?;
+            if source_dir==scope.canonical_root(){return Err(changed());}
+            let spool=agentlink_files::private_staging::create_dir(&std::env::temp_dir(),".agentlink-dir-spool-")?;
+            let path=spool.path().join("snapshot");
+            let mut source=agentlink_files::private_staging::create_file(&path)?;
+            let limits=agentlink_files::directory_bundle::DirectoryLimits{
+                bytes:agentlink_files::DEFAULT_MAX_TEMP_BYTES/2-4*1024*1024,
+                ..agentlink_files::directory_bundle::DirectoryLimits::default()
+            };
+            let summary=agentlink_files::directory_bundle::pack(&source_dir,&mut source,limits,checked)?;
+            let version=source.metadata().map_err(|_|io_error())?;
+            let size=version.len();
+            if size!=summary.archive_bytes||offset>size||prior.as_ref().is_some_and(|c|c.total_size!=size){return Err(changed());}
+            let digest=agentlink_files::read_file_digests(&mut source,size,offset,checked)?;
+            let expected_sha=digest.full_sha256;let prefix=digest.prefix;
+            if digest.bytes!=size || !same_version(&version,&source.metadata().map_err(|_|io_error())?) || prior.as_ref().is_some_and(|c|c.sha256!=expected_sha||c.prefix_sha256!=prefix.clone().into_hex()){return Err(changed());}
+            source.seek(SeekFrom::Start(offset)).map_err(|_|io_error())?;
+            Ok((spool,path,source_dir,source,version,expected_sha,prefix))
+        }).await?;
+        check_revoked(revoke)?;
+        Ok(Self{file:tokio::fs::File::from_std(source),path,relative_path:request.path.clone(),root_id:request.root_id.clone(),directory_spool:Some(spool),directory_source:Some(source_dir),version,expected_sha,stream_hash:prefix,offset})
     }
 
     pub(crate) fn checkpoint(&self) -> FilePullCheckpointBody {
@@ -181,7 +225,8 @@ impl PullReader {
     pub(crate) async fn validate_source(&self, scope: &FileScope) -> Result<(), DomainError> {
         let scope = scope.clone();
         let relative_path = self.relative_path.clone();
-        if crate::file_io::run(move || scope.resolve_safe(&relative_path, true)).await? != self.path
+        let scoped=crate::file_io::run(move || scope.resolve_safe(&relative_path, true)).await?;
+        if scoped != *self.directory_source.as_ref().unwrap_or(&self.path)
             || !same_version(
                 &self.version,
                 &tokio::fs::symlink_metadata(&self.path)
@@ -204,7 +249,8 @@ impl PullReader {
         request: &FilePullRequestBody,
         revoke: &watch::Receiver<bool>,
     ) -> Result<FilePullResponseBody, DomainError> {
-        check_root(scope, &request.root_id)?;
+        if request.root_id!=self.root_id {return Err(changed());}
+        if self.directory_spool.is_none(){check_root(scope,&request.root_id)?;}
         check_revoked(revoke)?;
         if request.path != self.relative_path || request.offset != self.offset {
             return Err(changed());

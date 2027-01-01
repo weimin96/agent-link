@@ -63,6 +63,7 @@ async fn start_owner_task(
     direction: OwnerTransferDirection,
     local: PathBuf,
     remote: &str,
+    root: &str,
 ) -> Result<
     (
         crate::daemon_transfer_index::Observation,
@@ -76,6 +77,7 @@ async fn start_owner_task(
             session_id: session.session_id,
             transfer_id: id,
             direction,
+            remote_root: root.to_owned(),
             local_path: local,
             target_path: remote.to_owned(),
         })?;
@@ -89,6 +91,7 @@ async fn start_owner_task(
         remote,
         id,
         &state.owner_transfer_controls,
+        root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT,
     )?;
     state.transfer_history(session, &observation).await;
     Ok((observation, lease))
@@ -132,7 +135,7 @@ pub(super) async fn transfer_control(
                     state,
                     session_id,
                     descriptor.local_path,
-                    "PROJECT".into(),
+                    descriptor.remote_root,
                     descriptor.target_path,
                 ))
                 .await
@@ -141,7 +144,7 @@ pub(super) async fn transfer_control(
                 Box::pin(file_pull_auto(
                     state,
                     session_id,
-                    "PROJECT".into(),
+                    descriptor.remote_root,
                     descriptor.target_path,
                     descriptor.local_path,
                 ))
@@ -208,6 +211,7 @@ pub(super) async fn transfer_control(
                             direction,
                             descriptor.local_path,
                             &descriptor.target_path,
+                            &descriptor.remote_root,
                         )
                         .await?;
                         let result = Box::pin(session.push_auto_observed_controlled(
@@ -233,6 +237,7 @@ pub(super) async fn transfer_control(
                             direction,
                             descriptor.local_path,
                             &descriptor.target_path,
+                            &descriptor.remote_root,
                         )
                         .await?;
                         let result = Box::pin(session.pull_auto_observed_controlled(
@@ -446,12 +451,43 @@ pub(super) async fn file_push_auto(
     root: String,
     remote: String,
 ) -> DaemonMessage {
+    file_push_auto_kind(state, session_id, local, root, remote, false).await
+}
+pub(super) async fn file_push_directory_auto(
+    state: &DaemonState,
+    session_id: SessionId,
+    source: PathBuf,
+    remote: String,
+) -> DaemonMessage {
+    file_push_auto_kind(
+        state,
+        session_id,
+        source,
+        agentlink_protocol::DIRECTORY_TRANSFER_ROOT.into(),
+        remote,
+        true,
+    )
+    .await
+}
+async fn file_push_auto_kind(
+    state: &DaemonState,
+    session_id: SessionId,
+    local: PathBuf,
+    root: String,
+    remote: String,
+    directory_source: bool,
+) -> DaemonMessage {
     let s = match state.get_session(session_id).await {
         Ok(s) => s,
         Err(e) => return err_msg(e),
     };
     let journal = agentlink_application::auto_push_journal(&state.pull_journal);
-    let prepared = match s.prepare_auto_push(&local, &root, &remote, &journal).await {
+    let preparation = if directory_source {
+        s.prepare_directory_push(&local, &remote, &journal).await
+    } else {
+        s.prepare_auto_push(&local, &root, &remote, &journal).await
+    };
+    let prepared = match preparation {
         Ok(p) => p,
         Err(e) => return err_msg(e),
     };
@@ -488,6 +524,7 @@ pub(super) async fn file_push_auto(
         OwnerTransferDirection::Push,
         prepared.local_path(),
         &remote,
+        &root,
     )
     .await
     {
@@ -531,6 +568,7 @@ pub(super) async fn file_pull_auto(
         OwnerTransferDirection::Pull,
         prepared.local_path(),
         &remote,
+        &root,
     )
     .await
     {

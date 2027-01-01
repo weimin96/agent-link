@@ -712,6 +712,13 @@ async fn controller_workspace(
     target: crate::ipc::WorkspaceTarget,
     operation: agentlink_session_core::shared_daemon::SharedWorkspaceOperation,
 ) -> Result<serde_json::Value, String> {
+    if matches!(
+        &operation,
+        agentlink_session_core::shared_daemon::SharedWorkspaceOperation::PushDirectoryAuto { .. }
+            | agentlink_session_core::shared_daemon::SharedWorkspaceOperation::PullDirectoryAuto { .. }
+    ) {
+        return Err("目录传输必须从本机目录选择入口发起".into());
+    }
     core.workspace(core.owner_user(), target, operation)
         .await
         .map_err(|e| e.to_string())
@@ -722,6 +729,13 @@ async fn shared_workspace(
     session_id: String,
     operation: agentlink_session_core::shared_daemon::SharedWorkspaceOperation,
 ) -> Result<serde_json::Value, String> {
+    if matches!(
+        &operation,
+        agentlink_session_core::shared_daemon::SharedWorkspaceOperation::PushDirectoryAuto { .. }
+            | agentlink_session_core::shared_daemon::SharedWorkspaceOperation::PullDirectoryAuto { .. }
+    ) {
+        return Err("目录传输必须从本机目录选择入口发起".into());
+    }
     let session_id = SessionId::parse(&session_id).map_err(|e| e.to_string())?;
     core.workspace(
         core.owner_user(),
@@ -935,6 +949,7 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
             crate::picker::transfer_browser::choose_transfer_folder,
             crate::picker::transfer_browser::list_transfer_folder,
             crate::picker::transfer_browser::resolve_transfer_file,
+            crate::picker::transfer_browser::directory_transfer,
             crate::picker::transfer_browser::close_transfer_folder,
             crate::update::check_update,
             crate::update::download_update,

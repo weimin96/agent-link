@@ -86,12 +86,23 @@ impl SessionSummary {
         } else {
             Availability::Active
         };
-        SessionReadiness::project_controller(
+        let mut result = SessionReadiness::project_controller(
             state,
             s.target_admission(),
             &s.granted_capabilities,
             s.network_requests_available(),
-        )
+        );
+        if s.directory_transfers_available() {
+            for (base, dir) in [
+                ("file.push", "file.push_directory"),
+                ("file.pull", "file.pull_directory"),
+            ] {
+                if let Some(value) = result.operations.get(base).copied() {
+                    result.operations.insert(dir.to_owned(), value);
+                }
+            }
+        }
+        result
     }
 
     pub(crate) fn from_session(s: &ControllerSession) -> Self {

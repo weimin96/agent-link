@@ -416,6 +416,24 @@ impl SafeDir {
         #[cfg(not(any(unix, windows)))]
         Err(unsafe_artifact())
     }
+    pub(crate) fn verify_spool_parent(&self) -> Result<(), DomainError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let m = self.fd.metadata().map_err(|_| unsafe_artifact())?;
+            if !m.is_dir()
+                || m.uid() != rustix::process::geteuid().as_raw()
+                || m.mode() & 0o022 != 0
+            {
+                return Err(unsafe_artifact());
+            }
+            Ok(())
+        }
+        #[cfg(windows)]
+        return self.verify_private_directory();
+        #[cfg(not(any(unix, windows)))]
+        Err(unsafe_artifact())
+    }
     pub(crate) fn verify_private_directory(&self) -> Result<(), DomainError> {
         #[cfg(any(unix, windows))]
         return crate::private_staging::verify_directory_handle(&self.fd);

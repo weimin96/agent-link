@@ -123,6 +123,16 @@ pub enum SharedWorkspaceOperation {
         remote: String,
         preview: bool,
     },
+    PushDirectoryAuto {
+        local: PathBuf,
+        remote: String,
+        local_relative: String,
+    },
+    PullDirectoryAuto {
+        local: PathBuf,
+        remote: String,
+        local_relative: String,
+    },
     PushAuto {
         local: PathBuf,
         remote: String,
@@ -1106,6 +1116,25 @@ impl SharedDaemonClient {
                 root_id: "PROJECT".into(),
                 to: remote,
                 dry_run: preview,
+            },
+            PushDirectoryAuto {
+                local,
+                remote,
+                local_relative: _,
+            } => DaemonRequest::FilePushDirectoryAuto {
+                session_id,
+                source_directory: absolute(local)?,
+                to: remote,
+            },
+            PullDirectoryAuto {
+                local,
+                remote,
+                local_relative: _,
+            } => DaemonRequest::FilePullAuto {
+                session_id,
+                root_id: agentlink_protocol::DIRECTORY_TRANSFER_ROOT.into(),
+                from: remote,
+                to: absolute(local)?,
             },
             PushAuto { local, remote } => DaemonRequest::FilePushAuto {
                 session_id,

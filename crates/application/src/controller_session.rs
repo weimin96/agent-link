@@ -24,6 +24,15 @@ impl ControllerSession {
         self.transport.direct_file_lane_available()
     }
     /// Advisory only; a live target always retains the final gate.
+    pub fn directory_transfers_available(&self)->bool{
+        self.directory_transfers_v1
+    }
+    pub(crate) fn check_directory_negotiated(&self,root:&str)->Result<(),DomainError>{
+        if root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT&&!self.directory_transfers_available(){
+            return Err(DomainError::new(ErrorCode::CapabilityUnavailable,"peer does not support verified directory transfers"));
+        }
+        Ok(())
+    }
     pub fn target_admission(&self) -> agentlink_domain::readiness::Admission {
         if self.is_closed() {
             agentlink_domain::readiness::Admission::Unknown
@@ -355,6 +364,7 @@ impl ControllerSession {
                 async_network_review: request_network_reviews,
                 direct_wide_file_windows: requested_files && policy.allows_lan_direct(),
                 direct_file_bursts_v1: requested_files && policy.allows_lan_direct(),
+                directory_transfers_v1: requested_files,
                 data_destination: "controller-device; downstream AI/data use unknown".to_owned(),
             }),
         };
@@ -400,6 +410,7 @@ impl ControllerSession {
                 async_network_review,
                 direct_wide_file_windows,
                 direct_file_bursts_v1,
+                directory_transfers_v1,
                 ..
             }) if expires_at > Utc::now() => {
                 if turn_relay && !requested_turn {
@@ -607,6 +618,7 @@ impl ControllerSession {
                     direct_file_negotiation,
                     granted_capabilities: granted_capabilities.clone(),
                     paged_file_list,
+                    directory_transfers_v1:directory_transfers_v1&&requested_files,
                     live_until: watch::channel(expires_at).0,
                     peer_admission,
                     transport_loss: transport.loss_signal(),

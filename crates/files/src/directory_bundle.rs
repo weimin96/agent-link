@@ -108,6 +108,26 @@ fn authorize_path(s: &str) -> Result<(), DomainError> {
     {
         return Err(denied());
     }
+    if matches!(
+        s.split('.')
+            .next()
+            .unwrap_or_default()
+            .to_ascii_uppercase()
+            .as_str(),
+        "CONIN$"
+            | "CONOUT$"
+            | "CLOCK$"
+            | "COM0"
+            | "LPT0"
+            | "COM¹"
+            | "COM²"
+            | "COM³"
+            | "LPT¹"
+            | "LPT²"
+            | "LPT³"
+    ) {
+        return Err(denied());
+    }
     validate_segment(s).map_err(|_| denied())
 }
 fn path_key(path: &str, limits: DirectoryLimits) -> Result<String, DomainError> {
@@ -565,12 +585,26 @@ pub fn publish(
     input: &mut File,
     destination: &Path,
     limits: DirectoryLimits,
+    check: impl FnMut() -> Result<(), DomainError>,
+) -> Result<DirectorySummary, DomainError> {
+    publish_bound(input, destination, limits, None, check)
+}
+pub(crate) fn publish_bound(
+    input: &mut File,
+    destination: &Path,
+    limits: DirectoryLimits,
+    expected_parent: Option<DirId>,
     mut check: impl FnMut() -> Result<(), DomainError>,
 ) -> Result<DirectorySummary, DomainError> {
     let (entries, summary) = read_manifest(input, limits)?;
     ensure_shareable_path(destination)?;
     let (filesystem, path) = local_anchor(destination)?;
     let parent = filesystem.parent(&path)?;
+    if let Some(expected) = expected_parent {
+        if parent.directory_identity()? != expected {
+            return Err(denied());
+        }
+    }
     let target = path.file_name().ok_or_else(denied)?;
     authorize_path(target.to_str().ok_or_else(denied)?)?;
     parent.directory_entry_absent(target)?;
@@ -806,5 +840,324 @@ mod tests {
             let header = serde_json::to_vec(&entries).unwrap_or_default();
             assert!(validate_manifest(&entries, &header, limits).is_err());
         }
+    }
+}
+
+const SPOOL_PREFIX: &str = ".agentlink-dir-spool-";
+const SPOOL_FILE: &str = "snapshot";
+const MAX_SPOOLS: usize = 256;
+static SPOOL_ADMISSION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+fn spool_name(key: &str) -> Result<OsString, DomainError> {
+    if key.len() != 64 || !key.bytes().all(|b| b.is_ascii_hexdigit()) {
+        return Err(denied());
+    }
+    Ok(OsString::from(format!("{SPOOL_PREFIX}{key}")))
+}
+fn compare_existing_snapshot(
+    source: &Path,
+    input: &mut File,
+    limits: DirectoryLimits,
+    check: &mut impl FnMut() -> Result<(), DomainError>,
+) -> Result<DirectorySummary, DomainError> {
+    let (entries, summary) = read_manifest(input, limits)?;
+    let (filesystem, path, root) = open_source(source)?;
+    let id = root.directory_identity()?;
+    let mut collected = Vec::new();
+    let mut bytes = 0;
+    scan(&root, &path, "", limits, &mut collected, &mut bytes, check)?;
+    collected.sort_unstable_by(|a, b| a.entry.path.cmp(&b.entry.path));
+    if collected.iter().map(|e| &e.entry).ne(entries.iter()) {
+        return Err(changed());
+    }
+    for item in &collected {
+        if item.entry.kind == Kind::Directory {
+            continue;
+        }
+        let archive_hash = read_payload(&mut *input, item.entry.size, std::io::sink(), check)?;
+        let mut expected = [0; 32];
+        input.read_exact(&mut expected).map_err(|_| malformed())?;
+        if archive_hash != expected {
+            return Err(malformed());
+        }
+        with_parent(&root, &item.entry.path, |dir, name| {
+            let file = dir.open_existing(name, false)?.ok_or_else(changed)?;
+            if stamp(&file)? != item.identity
+                || file.metadata().map_err(|_| changed())?.len() != item.entry.size
+            {
+                return Err(changed());
+            }
+            if read_payload(&file, item.entry.size, std::io::sink(), check)? != expected
+                || stamp(&file)? != item.identity
+            {
+                return Err(changed());
+            }
+            Ok(())
+        })?;
+    }
+    let live = filesystem
+        .parent(&path)?
+        .child_directory(path.file_name().ok_or_else(denied)?)?;
+    if live.directory_identity()? != id {
+        return Err(changed());
+    }
+    let mut fresh = Vec::new();
+    let mut size = 0;
+    scan(&live, &path, "", limits, &mut fresh, &mut size, check)?;
+    fresh.sort_unstable_by(|a, b| a.entry.path.cmp(&b.entry.path));
+    if fresh != collected {
+        return Err(changed());
+    }
+    input.seek(SeekFrom::Start(0)).map_err(|_| io_error())?;
+    Ok(summary)
+}
+/// Owner-side deterministic spool. Only a privately validated archive bound
+/// to the exact caller-supplied source/peer/destination key can be resumed.
+pub fn prepare_spool(
+    parent_path: &Path,
+    key: &str,
+    source: &Path,
+    limits: DirectoryLimits,
+    mut check: impl FnMut() -> Result<(), DomainError>,
+) -> Result<(PathBuf, DirectorySummary), DomainError> {
+    let _admission = SPOOL_ADMISSION.lock().map_err(|_| io_error())?;
+    let name = spool_name(key)?;
+    let (filesystem, parent_path) = crate::local_io::private_spool_anchor(parent_path)?;
+    let parent = filesystem.parent(&parent_path.join("entry"))?;
+    parent.verify_spool_parent()?;
+    let path = parent_path.join(&name).join(SPOOL_FILE);
+    check()?;
+    match parent.directory_entry_absent(&name) {
+        Err(e) if e.code() == ErrorCode::RequestConflict => {
+            let stage = parent.child_directory(&name)?;
+            stage.verify_private_directory()?;
+            let mut file = stage
+                .open_existing(OsStr::new(SPOOL_FILE), false)?
+                .ok_or_else(changed)?;
+            crate::private_staging::verify_file(&file)?;
+            let summary = compare_existing_snapshot(source, &mut file, limits, &mut check)?;
+            return Ok((path, summary));
+        }
+        Err(e) => return Err(e),
+        Ok(()) => {}
+    }
+    let mut count = 0usize;
+    let mut bytes = 0u64;
+    for entry in parent.entries()? {
+        check()?;
+        let e = entry.map_err(|_| denied())?;
+        let Ok(n) = e.file_name().into_string() else {
+            continue;
+        };
+        if !n.starts_with(SPOOL_PREFIX) {
+            continue;
+        }
+        count += 1;
+        if count >= MAX_SPOOLS {
+            return Err(limit());
+        }
+        let d = parent.child_directory(OsStr::new(&n))?;
+        d.verify_private_directory()?;
+        let f = d
+            .open_existing(OsStr::new(SPOOL_FILE), false)?
+            .ok_or_else(io_error)?;
+        crate::private_staging::verify_file(&f)?;
+        bytes = bytes
+            .checked_add(f.metadata().map_err(|_| io_error())?.len())
+            .ok_or_else(limit)?;
+        if bytes >= HARD_BYTES {
+            return Err(limit());
+        }
+    }
+    // Reserve the full configured bounded artifact before creating any file.
+    if bytes
+        .saturating_add(limits.bytes)
+        .saturating_add(4 * 1024 * 1024)
+        > HARD_BYTES
+    {
+        return Err(limit());
+    }
+    let stage = parent.create_directory(&name)?;
+    let identity = stage.directory_identity()?;
+    let prepared = (|| {
+        stage.verify_private_directory()?;
+        let mut archive = stage.create(OsStr::new(SPOOL_FILE))?;
+        let result = pack(source, &mut archive, limits, &mut check);
+        if result.is_err() {
+            let _ = stage.remove_owned(OsStr::new(SPOOL_FILE), &archive);
+        }
+        let summary = result?;
+        stage.sync()?;
+        parent.sync()?;
+        Ok(summary)
+    })();
+    drop(stage);
+    match prepared {
+        Ok(summary) => Ok((path, summary)),
+        Err(e) => {
+            if parent.remove_empty_directory(&name, identity).is_err() {
+                Err(io_error())
+            } else {
+                Err(e)
+            }
+        }
+    }
+}
+/// Remove only the exact retained owner-private archive proven by the
+/// successful/cancelled receipt; never remove the original directory.
+pub fn retire_spool(path: &Path, expected_sha: &str) -> Result<(), DomainError> {
+    if path.file_name() != Some(OsStr::new(SPOOL_FILE)) {
+        return Err(denied());
+    }
+    let stage_path = path.parent().ok_or_else(denied)?;
+    let name = stage_path.file_name().ok_or_else(denied)?;
+    let n = name.to_str().ok_or_else(denied)?;
+    spool_name(n.strip_prefix(SPOOL_PREFIX).ok_or_else(denied)?)?;
+    let (filesystem, path) = crate::local_io::private_spool_anchor(path)?;
+    let stage_path = path.parent().ok_or_else(denied)?;
+    let parent = filesystem.parent(stage_path)?;
+    parent.verify_spool_parent()?;
+    let stage = parent.child_directory(name)?;
+    stage.verify_private_directory()?;
+    let identity = stage.directory_identity()?;
+    let file = stage
+        .open_existing(OsStr::new(SPOOL_FILE), false)?
+        .ok_or_else(denied)?;
+    crate::private_staging::verify_file(&file)?;
+    if crate::scope::sha256_reader(&file)?.1 != expected_sha {
+        return Err(changed());
+    }
+    stage.remove_owned(OsStr::new(SPOOL_FILE), &file)?;
+    drop(file);
+    drop(stage);
+    parent.remove_empty_directory(name, identity)?;
+    parent.sync()
+}
+
+/// The sole archive opener for directory upload receipts. Ordinary local
+/// upload APIs continue to reject all protected spool/profile paths.
+pub fn open_verified_spool(
+    path: &Path,
+    journal_parent: &Path,
+) -> Result<(File, u64, String, PathBuf), DomainError> {
+    if path.file_name() != Some(OsStr::new(SPOOL_FILE)) {
+        return Err(denied());
+    }
+    let (root, parent_path) = crate::local_io::private_spool_anchor(journal_parent)?;
+    let (_, candidate) = crate::local_io::private_spool_anchor(path)?;
+    let stage_path = candidate.parent().ok_or_else(denied)?;
+    if stage_path.parent() != Some(parent_path.as_path()) {
+        return Err(denied());
+    }
+    let name = stage_path.file_name().ok_or_else(denied)?;
+    let n = name.to_str().ok_or_else(denied)?;
+    spool_name(n.strip_prefix(SPOOL_PREFIX).ok_or_else(denied)?)?;
+    let parent = root.parent(&parent_path.join("entry"))?;
+    parent.verify_spool_parent()?;
+    let stage = parent.child_directory(name)?;
+    stage.verify_private_directory()?;
+    let mut file = stage
+        .open_existing(OsStr::new(SPOOL_FILE), false)?
+        .ok_or_else(denied)?;
+    crate::private_staging::verify_file(&file)?;
+    let summary = inspect(&mut file, DirectoryLimits::default())?;
+    file.seek(SeekFrom::Start(0)).map_err(|_| io_error())?;
+    let (size, sha) = crate::scope::sha256_reader(&file)?;
+    if size != summary.archive_bytes {
+        return Err(changed());
+    }
+    file.seek(SeekFrom::Start(0)).map_err(|_| io_error())?;
+    Ok((file, size, sha, candidate))
+}
+
+#[cfg(test)]
+mod spool_tests {
+    use super::*;
+    #[test]
+    fn actual_private_profile_and_resume_snapshot_never_open_via_regular_file_api(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let profile = root.path().join(".agentlink");
+        std::fs::create_dir(&profile)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&profile, std::fs::Permissions::from_mode(0o755))?;
+        }
+        let src = root.path().join("folder");
+        std::fs::create_dir(&src)?;
+        std::fs::create_dir(src.join("empty"))?;
+        std::fs::write(src.join("file.txt"), b"snapshot")?;
+        let key = "a".repeat(64);
+        let limits = DirectoryLimits {
+            bytes: 1024 * 1024,
+            ..Default::default()
+        };
+        let (path, summary) = prepare_spool(&profile, &key, &src, limits, || Ok(()))?;
+        assert!(crate::local_io::open_upload_identified(&path).is_err());
+        let (mut raw, size, sha, resolved) = open_verified_spool(&path, &profile)?;
+        assert_eq!(size, summary.archive_bytes);
+        assert_eq!(resolved, path);
+        assert_eq!(
+            prepare_spool(&profile, &key, &src, limits, || Ok(()))?,
+            (path.clone(), summary)
+        );
+        std::fs::write(src.join("file.txt"), b"changed")?;
+        assert!(prepare_spool(&profile, &key, &src, limits, || Ok(())).is_err());
+        let dest = root.path().join("published");
+        publish(&mut raw, &dest, limits, || Ok(()))?;
+        assert_eq!(std::fs::read(dest.join("file.txt"))?, b"snapshot");
+        assert!(dest.join("empty").is_dir());
+        drop(raw);
+        retire_spool(&path, &sha)?;
+        assert!(!path.exists());
+        Ok(())
+    }
+
+    #[test]
+    fn directory_stream_resumes_durable_record_before_single_tree_commit(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let temp = tempfile::tempdir()?;
+        let source = temp.path().join("source");
+        std::fs::create_dir(&source)?;
+        std::fs::create_dir(source.join("empty"))?;
+        std::fs::write(source.join("payload"), vec![42; 10000])?;
+        let mut archive = crate::private_staging::create_file(&temp.path().join("archive"))?;
+        pack(&source, &mut archive, Default::default(), || Ok(()))?;
+        let mut bytes = Vec::new();
+        archive.read_to_end(&mut bytes)?;
+        let target = temp.path().join("target");
+        std::fs::create_dir(&target)?;
+        let scope = crate::FileScope::new("PROJECT", &target, None)?;
+        let id = RequestId::new();
+        let offer = crate::TransferOffer {
+            transfer_id: id,
+            relative_path: "folder".into(),
+            expected_size: bytes.len() as u64,
+            expected_sha256: crate::sha256_hex(&bytes),
+        };
+        let mgr = crate::TransferManager::new(scope.clone(), 1024 * 1024);
+        if !mgr.supports_durable_resume() {
+            return Ok(());
+        }
+        mgr.offer_directory(offer.clone())?;
+        let half = bytes.len() / 2;
+        mgr.write_chunk(id, 0, &bytes[..half])?;
+        assert!(!target.join("folder").exists());
+        drop(mgr);
+        let resumed = crate::TransferManager::new(scope, 1024 * 1024);
+        assert!(resumed.is_directory_transfer(id)?);
+        assert_eq!(
+            resumed.verified_checkpoint(id)?.confirmed_offset,
+            half as u64
+        );
+        resumed.write_chunk(id, half as u64, &bytes[half..])?;
+        assert_eq!(resumed.commit(id)?, offer.expected_sha256);
+        assert_eq!(
+            std::fs::read(target.join("folder/payload"))?,
+            vec![42; 10000]
+        );
+        assert!(target.join("folder/empty").is_dir());
+        assert_eq!(std::fs::read_dir(&target)?.count(), 1);
+        Ok(())
     }
 }

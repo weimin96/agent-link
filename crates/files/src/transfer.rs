@@ -75,6 +75,8 @@ pub struct TransferCheckpoint {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 struct TransferRecord {
     format_version: u32,
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    directory: bool,
     relative_path: String,
     target_path: PathBuf,
     temp_path: PathBuf,
@@ -90,6 +92,12 @@ struct TransferRecord {
     #[serde(default)]
     progress_token: Option<FileToken>,
     state: TransferState,
+}
+impl TransferRecord {
+    fn reservation(&self) -> u64 {
+        self.expected_size
+            .saturating_mul(if self.directory { 2 } else { 1 })
+    }
 }
 struct ActiveTransfer {
     record: TransferRecord,
@@ -312,6 +320,19 @@ impl TransferManager {
                     continue;
                 }
                 if info.is_dir() {
+                    if path
+                        .file_name()
+                        .and_then(OsStr::to_str)
+                        .is_some_and(|n| n.starts_with(".agentlink-dir-stage-"))
+                    {
+                        // Interrupted tree publication needs local inspection.
+                        // Do not count an unverified partial tree as reusable
+                        // space or silently remove potentially changed files.
+                        return Err(DomainError::new(
+                            ErrorCode::StateUnknown,
+                            "retained directory installation needs owner inspection",
+                        ));
+                    }
                     if let Ok(rel) = path.strip_prefix(self.scope.canonical_root()) {
                         if let Some(relative) = rel.to_str() {
                             if self.scope.resolve_safe(relative, true).is_ok() {
@@ -386,14 +407,14 @@ impl TransferManager {
                     ));
                 }
                 if guard.len() >= MAX_TRANSFERS
-                    || reserved.saturating_add(tx.record.expected_size) > self.max_temp_bytes
+                    || reserved.saturating_add(tx.record.reservation()) > self.max_temp_bytes
                 {
                     return Err(DomainError::new(
                         ErrorCode::MessageTooLarge,
                         "recovered transfer quota exceeded",
                     ));
                 }
-                reserved += tx.record.expected_size;
+                reserved += tx.record.reservation();
                 recovered_bytes = recovered_bytes
                     .saturating_add(tx.part.metadata().map_err(|_| internal())?.len());
                 guard.insert(id, Arc::new(Mutex::new(tx)));
@@ -441,7 +462,8 @@ impl TransferManager {
                 record.format_version,
                 FORMAT_VERSION | LEGACY_FORMAT_VERSION
             )
-            || record.expected_size > self.max_temp_bytes
+            || record.reservation() > self.max_temp_bytes
+            || record.directory && record.expected_existing_sha256.is_some()
             || record.confirmed_offset > record.expected_size
             || !active(record.state)
             || !valid_sha(&record.expected_sha256)
@@ -536,7 +558,24 @@ impl TransferManager {
     /// Read the exact current target through the anchored parent, never follow
     /// a symlink or hardlinked staged/destination file.
     pub fn preview(&self, offer: &TransferOffer) -> Result<OverwritePreview, DomainError> {
-        if offer.expected_size > self.max_temp_bytes {
+        self.preview_kind(offer, false)
+    }
+    pub fn preview_directory(
+        &self,
+        offer: &TransferOffer,
+    ) -> Result<OverwritePreview, DomainError> {
+        self.preview_kind(offer, true)
+    }
+    fn preview_kind(
+        &self,
+        offer: &TransferOffer,
+        directory: bool,
+    ) -> Result<OverwritePreview, DomainError> {
+        if offer
+            .expected_size
+            .saturating_mul(if directory { 2 } else { 1 })
+            > self.max_temp_bytes
+        {
             return Err(DomainError::new(
                 ErrorCode::MessageTooLarge,
                 "incoming file exceeds temporary transfer quota",
@@ -547,10 +586,14 @@ impl TransferManager {
         }
         let target = self.target(&offer.relative_path)?;
         let dir = self.parent(&target)?;
-        let existing = dir
-            .open_existing(name(&target)?, false)?
-            .map(sha256_reader)
-            .transpose()?;
+        let existing = if directory {
+            dir.directory_entry_absent(name(&target)?)?;
+            None
+        } else {
+            dir.open_existing(name(&target)?, false)?
+                .map(sha256_reader)
+                .transpose()?
+        };
         Ok(OverwritePreview {
             relative_path: offer.relative_path.clone(),
             target_exists: existing.is_some(),
@@ -561,13 +604,23 @@ impl TransferManager {
         })
     }
     pub fn offer(&self, offer: TransferOffer) -> Result<OverwritePreview, DomainError> {
+        self.offer_kind(offer, false)
+    }
+    pub fn offer_directory(&self, offer: TransferOffer) -> Result<OverwritePreview, DomainError> {
+        self.offer_kind(offer, true)
+    }
+    fn offer_kind(
+        &self,
+        offer: TransferOffer,
+        directory: bool,
+    ) -> Result<OverwritePreview, DomainError> {
         if self.recovery_incomplete {
             return Err(DomainError::new(
                 ErrorCode::StateUnknown,
                 "transfer recovery incomplete; inspect local staging before new writes",
             ));
         }
-        let preview = self.preview(&offer)?;
+        let preview = self.preview_kind(&offer, directory)?;
         let (target_path, temp_path, meta_path) =
             self.record_paths(offer.transfer_id, &offer.relative_path)?;
         let dir = self.parent(&target_path)?;
@@ -578,7 +631,10 @@ impl TransferManager {
                 "transfer id or active-transfer limit conflict",
             ));
         }
-        let mut reserved = offer.expected_size.saturating_add(self.unowned_bytes);
+        let mut reserved = offer
+            .expected_size
+            .saturating_mul(if directory { 2 } else { 1 })
+            .saturating_add(self.unowned_bytes);
         for entry in guard.values() {
             let other = entry.lock().map_err(|_| internal())?;
             if active(other.record.state) {
@@ -588,7 +644,7 @@ impl TransferManager {
                         "another transfer already owns this destination",
                     ));
                 }
-                reserved = reserved.saturating_add(other.record.expected_size);
+                reserved = reserved.saturating_add(other.record.reservation());
             }
         }
         if reserved > self.max_temp_bytes {
@@ -638,6 +694,7 @@ impl TransferManager {
         let prefix = Sha256::new();
         let record = TransferRecord {
             format_version: FORMAT_VERSION,
+            directory,
             relative_path: offer.relative_path,
             target_path,
             temp_path,
@@ -823,6 +880,27 @@ impl TransferManager {
 
     /// The preview and checkpoint describe the same opened destination. Do
     /// not hash it a second time or report a preview from a different instant.
+    pub fn is_directory_transfer(&self, id: RequestId) -> Result<bool, DomainError> {
+        let entry = self.get_entry(id)?;
+        let tx = entry.lock().map_err(|_| internal())?;
+        Ok(tx.record.directory)
+    }
+    pub fn directory_summary(
+        &self,
+        id: RequestId,
+    ) -> Result<crate::directory_bundle::DirectorySummary, DomainError> {
+        let entry = self.get_entry(id)?;
+        let mut tx = entry.lock().map_err(|_| internal())?;
+        let dir = self.validated_dir(&tx.record)?;
+        tx.verify(&dir)?;
+        if !tx.record.directory || tx.record.confirmed_offset != tx.record.expected_size {
+            return Err(unsafe_artifact());
+        }
+        crate::directory_bundle::inspect(
+            &mut tx.part,
+            crate::directory_bundle::DirectoryLimits::default(),
+        )
+    }
     pub fn verified_resume_snapshot(
         &self,
         id: RequestId,
@@ -855,10 +933,14 @@ impl TransferManager {
                 "confirmed prefix changed",
             ));
         }
-        let current = dir
-            .open_existing(name(&tx.record.target_path)?, false)?
-            .map(sha256_reader)
-            .transpose()?;
+        let current = if tx.record.directory {
+            dir.directory_entry_absent(name(&tx.record.target_path)?)?;
+            None
+        } else {
+            dir.open_existing(name(&tx.record.target_path)?, false)?
+                .map(sha256_reader)
+                .transpose()?
+        };
         if current.as_ref().map(|entry| &entry.1) != tx.record.expected_existing_sha256.as_ref() {
             return Err(DomainError::new(
                 ErrorCode::RequestConflict,
@@ -962,6 +1044,53 @@ impl TransferManager {
                 ErrorCode::RequestConflict,
                 "integrity mismatch; original target untouched",
             ));
+        }
+        if tx.record.directory {
+            if reviewed.is_some() {
+                return Err(unsafe_artifact());
+            }
+            let path = tx.record.target_path.clone();
+            let expected_parent = dir.directory_identity()?;
+            let publish = crate::directory_bundle::publish_bound(
+                &mut tx.part,
+                &path,
+                crate::directory_bundle::DirectoryLimits::default(),
+                Some(expected_parent),
+                || {
+                    still_authorized()?;
+                    if self.parent(&path)?.directory_identity()? != expected_parent {
+                        return Err(unsafe_artifact());
+                    }
+                    Ok(())
+                },
+            );
+            if let Err(error) = publish {
+                if error.code() == ErrorCode::StateUnknown {
+                    tx.poisoned = true;
+                } else {
+                    tx.cleanup(&dir).map_err(|_| {
+                        DomainError::new(
+                            ErrorCode::StateUnknown,
+                            "directory refused; staging cleanup unconfirmed",
+                        )
+                    })?;
+                    tx.record.state = TransferState::Aborted;
+                    drop(tx);
+                    self.remove_entry(id, &entry)?;
+                }
+                return Err(error);
+            }
+            tx.record.state = TransferState::Committed;
+            if tx.cleanup(&dir).is_err() {
+                tx.poisoned = true;
+                return Err(DomainError::new(
+                    ErrorCode::StateUnknown,
+                    "directory published but final cleanup receipt unavailable",
+                ));
+            }
+            drop(tx);
+            self.remove_entry(id, &entry)?;
+            return Ok(sha);
         }
         let target = name(&tx.record.target_path)?.to_owned();
         let existing = dir.open_existing(&target, false)?;

@@ -154,6 +154,27 @@ impl TransferFolder {
         entries.sort_unstable_by(|a, b| b.is_dir.cmp(&a.is_dir).then_with(|| a.name.cmp(&b.name)));
         Ok(LocalPage { entries, partial })
     }
+    /// Resolve one selected directory or its absent peer destination without
+    /// granting traversal of any other root.
+    pub fn directory_selection(
+        &self,
+        rel: &str,
+        new_directory: bool,
+    ) -> Result<PathBuf, DomainError> {
+        let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
+        if !safe_name(name) || rel.len() > PATH_LIMIT {
+            return Err(denied());
+        }
+        let (path, dir) = self.parent(parent)?;
+        let selected = path.join(name);
+        crate::sensitive_path::ensure_shareable_path(&selected)?;
+        if new_directory {
+            dir.directory_entry_absent(name.as_ref())?;
+        } else {
+            dir.child_directory(name.as_ref())?;
+        }
+        Ok(selected)
+    }
     pub fn selection(&self, rel: &str, new_file: bool) -> Result<PathBuf, DomainError> {
         let (parent, name) = rel.rsplit_once('/').unwrap_or(("", rel));
         if !safe_name(name) || rel.len() > PATH_LIMIT {

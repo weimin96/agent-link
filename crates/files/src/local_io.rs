@@ -16,6 +16,14 @@ fn invalid() -> DomainError {
 }
 
 pub(crate) fn local_anchor(path: &Path) -> Result<(RootDir, PathBuf), DomainError> {
+    anchor_path(path, true)
+}
+/// Internal owner-private spool only. Every consumer additionally verifies the
+/// exact private directory and archive name; never used by a user file API.
+pub(crate) fn private_spool_anchor(path: &Path) -> Result<(RootDir, PathBuf), DomainError> {
+    anchor_path(path, false)
+}
+fn anchor_path(path: &Path, shareable: bool) -> Result<(RootDir, PathBuf), DomainError> {
     let abs = std::path::absolute(path).map_err(|_| invalid())?;
     if abs
         .components()
@@ -23,7 +31,9 @@ pub(crate) fn local_anchor(path: &Path) -> Result<(RootDir, PathBuf), DomainErro
     {
         return Err(invalid());
     }
-    crate::sensitive_path::ensure_shareable_path(&abs)?;
+    if shareable {
+        crate::sensitive_path::ensure_shareable_path(&abs)?;
+    }
     let base = abs.ancestors().last().ok_or_else(invalid)?;
     let root = RootDir::open(base)?;
     // Native pickers return physical paths. Also accept OS-managed aliases such as
@@ -55,7 +65,9 @@ pub(crate) fn local_anchor(path: &Path) -> Result<(RootDir, PathBuf), DomainErro
     };
     // Recheck physical paths when a platform-owned alias was expanded.
     #[cfg(unix)]
-    crate::sensitive_path::ensure_shareable_path(&abs)?;
+    if shareable {
+        crate::sensitive_path::ensure_shareable_path(&abs)?;
+    }
     Ok((root, abs))
 }
 pub fn open_upload(path: &Path) -> Result<(File, u64, String), DomainError> {

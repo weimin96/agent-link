@@ -137,6 +137,70 @@ pub async fn resolve_transfer_file(
         .into_string()
         .map_err(|_| RESELECT.into())
 }
+/// The only renderer entry point for directory transfers: resolve an exact
+/// selected local scope and explicit session before handing off to the same
+/// owner-local transfer coordinator used by files.
+#[tauri::command]
+pub async fn directory_transfer(
+    window: WebviewWindow,
+    core: State<'_, Arc<crate::ipc::DesktopAppCore>>,
+    folders: State<'_, FolderSelection>,
+    target: crate::ipc::WorkspaceTarget,
+    folder_id: Uuid,
+    local_relative: String,
+    remote: String,
+    direction: String,
+) -> Result<serde_json::Value, String> {
+    main_only(&window)?;
+    let pull = match direction.as_str() {
+        "pull" => true,
+        "push" => false,
+        _ => return Err("不支持的传输方向".into()),
+    };
+    let root = folders.get(folder_id)?;
+    let relative = local_relative.clone();
+    let local = tokio::task::spawn_blocking(move || root.directory_selection(&relative, pull))
+        .await
+        .map_err(|_| RESELECT)?
+        .map_err(|e| {
+            if e.code() == agentlink_domain::ErrorCode::RequestConflict {
+                "已有同名目标，请选择其他目录".to_owned()
+            } else {
+                e.to_string()
+            }
+        })?;
+    folders.get(folder_id)?;
+    use agentlink_session_core::shared_daemon::SharedWorkspaceOperation as Op;
+    let operation = if pull {
+        Op::PullDirectoryAuto {
+            local,
+            remote: remote.clone(),
+            local_relative: local_relative.clone(),
+        }
+    } else {
+        Op::PushDirectoryAuto {
+            local,
+            remote: remote.clone(),
+            local_relative: local_relative.clone(),
+        }
+    };
+    let mut result = core
+        .workspace(core.owner_user(), target, operation)
+        .await
+        .map_err(|e| e.to_string())?;
+    let map = result.as_object_mut().ok_or("无法确认目录传输结果")?;
+    if map.get("entry_kind").and_then(serde_json::Value::as_str) != Some("directory")
+        || map.get("relative_path").and_then(serde_json::Value::as_str) != Some(remote.as_str())
+    {
+        return Err("无法确认目录传输结果".into());
+    }
+    map.insert(
+        "local_relative".to_owned(),
+        serde_json::json!(local_relative),
+    );
+    Ok(result)
+}
+
 #[tauri::command]
 pub fn close_transfer_folder(
     window: WebviewWindow,

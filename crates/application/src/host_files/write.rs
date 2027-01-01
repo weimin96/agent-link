@@ -302,19 +302,22 @@ pub(super) async fn dispatch(
                 .await;
                 return Ok(());
             }
-            if let Err(err) = pull::check_root(scope, &offer.root_id) {
-                send_error(
-                    transport,
-                    noise,
-                    route_id,
-                    msg.session_id,
-                    msg.request_id,
-                    seq,
-                    &err,
-                )
-                .await;
-                return Ok(());
-            }
+            let directory = match session_transfers.check_root(scope, &offer.root_id) {
+                Ok(mode) => mode,
+                Err(err) => {
+                    send_error(
+                        transport,
+                        noise,
+                        route_id,
+                        msg.session_id,
+                        msg.request_id,
+                        seq,
+                        &err,
+                    )
+                    .await;
+                    return Ok(());
+                }
+            };
             let root_hash = root_digest(scope);
             let proposal = TransferOffer {
                 transfer_id: offer.transfer_id,
@@ -393,9 +396,17 @@ pub(super) async fn dispatch(
             let id = offer.transfer_id;
             let snapshot = crate::file_io::run(move || {
                 if resuming {
+                    if manager.is_directory_transfer(id)? != directory {
+                        return Err(DomainError::new(
+                            ErrorCode::PermissionDenied,
+                            "transfer entry kind mismatch",
+                        ));
+                    }
                     manager
                         .verified_resume_snapshot(id)
                         .map(|(c, p)| (Some(c), p))
+                } else if directory {
+                    manager.preview_directory(&proposed).map(|p| (None, p))
                 } else {
                     manager.preview(&proposed).map(|p| (None, p))
                 }
@@ -455,16 +466,18 @@ pub(super) async fn dispatch(
                 && authority
                     .authorize(msg.session_id, controller_device_id, Capability::FileWrite)
                     .is_ok()
-                && (session_transfers.authorizes_file_write(
-                    &preview,
-                    msg.session_id,
-                    msg.request_id,
-                    resuming,
-                )? || tokio::select! {
-                    biased;
-                    _=local_revoke_rx.changed()=>false,
-                    value=tokio::time::timeout((expires_at-Utc::now()).to_std().unwrap_or_default().min(std::time::Duration::from_secs(90)),prompt.approve_resumable_write(&pending_write))=>value.unwrap_or(false),
-                });
+                && ((!directory || session_transfers.write_consent == FileWriteConsent::Scoped)
+                    && session_transfers.authorizes_file_write(
+                        &preview,
+                        msg.session_id,
+                        msg.request_id,
+                        resuming,
+                    )?
+                    || tokio::select! {
+                        biased;
+                        _=local_revoke_rx.changed()=>false,
+                        value=tokio::time::timeout((expires_at-Utc::now()).to_std().unwrap_or_default().min(std::time::Duration::from_secs(90)),prompt.approve_resumable_write(&pending_write))=>value.unwrap_or(false),
+                    });
             if !approved
                 || *local_revoke_rx.borrow()
                 || !still_admitted()
@@ -549,10 +562,11 @@ pub(super) async fn dispatch(
                     }
                 }
             } else {
-                match crate::file_io::PreparedOffer::new(
+                match crate::file_io::PreparedOffer::new_kind(
                     mgr.clone(),
                     proposal,
                     local_revoke_rx.clone(),
+                    directory,
                 )
                 .await
                 {

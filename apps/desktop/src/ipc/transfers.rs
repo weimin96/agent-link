@@ -25,6 +25,10 @@ pub struct DesktopTransferDto {
     pub owner_controlled: bool,
     #[serde(default)]
     pub can_continue: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub entry_kind: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub can_retry: Option<bool>,
 }
 struct TransferObservation {
     rows: Arc<Mutex<Vec<DesktopTransferDto>>>,
@@ -168,6 +172,8 @@ impl DesktopAppCore {
             error: None,
             owner_controlled: false,
             can_continue: false,
+            entry_kind: None,
+            can_retry: None,
         });
         Ok(TransferObservation {
             rows: self.transfers.clone(),
@@ -182,6 +188,7 @@ impl DesktopAppCore {
         direction: OwnerTransferDirection,
         local: PathBuf,
         remote: &str,
+        root: &str,
     ) -> Result<(TransferObservation, OwnerTransferLease), DomainError> {
         let id = transfer_id.as_uuid();
         self.owner_transfer_controls
@@ -192,6 +199,7 @@ impl DesktopAppCore {
                 session_id: controller.session_id,
                 transfer_id,
                 direction,
+                remote_root: root.to_owned(),
                 local_path: local,
                 target_path: remote.to_owned(),
             })?;
@@ -207,6 +215,8 @@ impl DesktopAppCore {
             let row = &rows[index];
             if row.direction != dir
                 || row.target_path != remote
+                || (row.entry_kind.as_deref() == Some("directory"))
+                    != (root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
                 || !matches!(
                     row.state.as_str(),
                     "paused" | "suspended" | "failed" | "unknown"
@@ -245,6 +255,9 @@ impl DesktopAppCore {
             error: None,
             owner_controlled: true,
             can_continue: false,
+            entry_kind: (root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
+                .then(|| "directory".to_owned()),
+            can_retry: (root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT).then_some(true),
         });
         Ok((
             TransferObservation {
@@ -277,6 +290,7 @@ impl DesktopAppCore {
             {
                 continue;
             }
+            let directory = task.is_directory();
             let row = DesktopTransferDto {
                 transfer_request_id: Some(task.transfer_id.to_string()),
                 id,
@@ -300,6 +314,8 @@ impl DesktopAppCore {
                 error: None,
                 owner_controlled: true,
                 can_continue: task.stop.confirmed && !task.expired,
+                entry_kind: directory.then(|| "directory".to_owned()),
+                can_retry: directory.then_some(false),
             };
             if let Some(existing) = rows.iter_mut().find(|old| old.id == id) {
                 // A concurrent resume may have completed after we inspected
@@ -438,6 +454,7 @@ impl DesktopAppCore {
                             direction,
                             descriptor.local_path,
                             &descriptor.target_path,
+                            &descriptor.remote_root,
                         )?;
                         let result = Box::pin(controller.push_auto_observed_controlled(
                             prepared,
@@ -460,6 +477,7 @@ impl DesktopAppCore {
                             direction,
                             descriptor.local_path,
                             &descriptor.target_path,
+                            &descriptor.remote_root,
                         )?;
                         let result = Box::pin(controller.pull_auto_observed_controlled(
                             prepared,
@@ -488,20 +506,23 @@ impl DesktopAppCore {
                     })?;
                 match descriptor.direction {
                     OwnerTransferDirection::Push => {
-                        Box::pin(self.remote_push_auto_for(
+                        Box::pin(self.remote_push_auto_for_kind(
                             caller,
                             expected,
                             descriptor.local_path,
                             &descriptor.target_path,
+                            &descriptor.remote_root,
+                            false,
                         ))
                         .await
                     }
                     OwnerTransferDirection::Pull => {
-                        Box::pin(self.remote_pull_auto_for(
+                        Box::pin(self.remote_pull_auto_for_kind(
                             caller,
                             expected,
                             &descriptor.target_path,
                             descriptor.local_path,
+                            &descriptor.remote_root,
                         ))
                         .await
                     }
@@ -579,13 +600,48 @@ impl DesktopAppCore {
         local: PathBuf,
         remote: &str,
     ) -> Result<serde_json::Value, DomainError> {
+        self.remote_push_auto_for_kind(caller, expected, local, remote, "PROJECT", false)
+            .await
+    }
+    pub(super) async fn remote_directory_push_for(
+        &self,
+        caller: &str,
+        expected: Option<SessionId>,
+        local: PathBuf,
+        remote: &str,
+    ) -> Result<serde_json::Value, DomainError> {
+        self.remote_push_auto_for_kind(
+            caller,
+            expected,
+            local,
+            remote,
+            agentlink_protocol::DIRECTORY_TRANSFER_ROOT,
+            true,
+        )
+        .await
+    }
+    async fn remote_push_auto_for_kind(
+        &self,
+        caller: &str,
+        expected: Option<SessionId>,
+        local: PathBuf,
+        remote: &str,
+        root: &str,
+        directory_source: bool,
+    ) -> Result<serde_json::Value, DomainError> {
         let controller = self.controller_for(caller, expected)?;
         let journal = agentlink_application::auto_push_journal(
             &self.data_dir.join("controller-pulls.sqlite"),
         );
-        let prepared = controller
-            .prepare_auto_push(&local, "PROJECT", remote, &journal)
-            .await?;
+        let prepared = if directory_source {
+            controller
+                .prepare_directory_push(&local, remote, &journal)
+                .await?
+        } else {
+            controller
+                .prepare_auto_push(&local, root, remote, &journal)
+                .await?
+        };
         if !prepared.is_resume() {
             let rows = self.transfers.lock().map_err(|_| {
                 DomainError::new(
@@ -623,6 +679,7 @@ impl DesktopAppCore {
             OwnerTransferDirection::Push,
             prepared.local_path(),
             remote,
+            root,
         )?;
         let result = controller
             .push_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p))
@@ -639,10 +696,37 @@ impl DesktopAppCore {
         remote: &str,
         local: PathBuf,
     ) -> Result<serde_json::Value, DomainError> {
+        self.remote_pull_auto_for_kind(caller, expected, remote, local, "PROJECT")
+            .await
+    }
+    pub(super) async fn remote_directory_pull_for(
+        &self,
+        caller: &str,
+        expected: Option<SessionId>,
+        remote: &str,
+        local: PathBuf,
+    ) -> Result<serde_json::Value, DomainError> {
+        self.remote_pull_auto_for_kind(
+            caller,
+            expected,
+            remote,
+            local,
+            agentlink_protocol::DIRECTORY_TRANSFER_ROOT,
+        )
+        .await
+    }
+    async fn remote_pull_auto_for_kind(
+        &self,
+        caller: &str,
+        expected: Option<SessionId>,
+        remote: &str,
+        local: PathBuf,
+        root: &str,
+    ) -> Result<serde_json::Value, DomainError> {
         let controller = self.controller_for(caller, expected)?;
         let prepared = controller
             .prepare_auto_pull(
-                "PROJECT",
+                root,
                 remote,
                 &local,
                 &self.data_dir.join("controller-pulls.sqlite"),
@@ -654,6 +738,7 @@ impl DesktopAppCore {
             OwnerTransferDirection::Pull,
             prepared.local_path(),
             remote,
+            root,
         )?;
         let result = controller
             .pull_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p))

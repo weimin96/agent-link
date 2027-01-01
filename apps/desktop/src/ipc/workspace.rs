@@ -550,6 +550,22 @@ impl DesktopAppCore {
                 self.remote_push_for(caller, expected, local, &remote, preview)
                     .await
             }
+            Op::PushDirectoryAuto {
+                local,
+                remote,
+                local_relative: _,
+            } => {
+                self.remote_directory_push_for(caller, expected, local, &remote)
+                    .await
+            }
+            Op::PullDirectoryAuto {
+                local,
+                remote,
+                local_relative: _,
+            } => {
+                self.remote_directory_pull_for(caller, expected, &remote, local)
+                    .await
+            }
             Op::PushAuto { local, remote } => {
                 self.remote_push_auto_for(caller, expected, local, &remote)
                     .await

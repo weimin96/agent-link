@@ -429,7 +429,20 @@ impl ControllerSession {
             resume: prepared.resume,
             pause_after_bytes: None,
         };
-        self.push_file_impl(
+        let directory=root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT;
+        let summary=if directory{
+            let mut source=prepared.source.try_clone().map_err(|_|DomainError::new(ErrorCode::StateUnknown,"directory snapshot unavailable"))?;
+            let summary=crate::file_io::run(move||{
+                let summary=agentlink_files::directory_bundle::inspect(&mut source,Default::default())?;
+                use std::io::Seek;
+                source.rewind().map_err(|_|DomainError::new(ErrorCode::StateUnknown,"directory snapshot rewind failed"))?;
+                Ok(summary)
+            }).await?;
+            if summary.archive_bytes!=prepared.receipt.size_bytes{return Err(DomainError::new(ErrorCode::RequestConflict,"directory snapshot length changed"));}
+            Some(summary)
+        }else{None};
+        let archive_sha=prepared.receipt.sha256.clone();
+        let result=self.push_file_impl(
             &local,
             &root,
             &remote,
@@ -442,7 +455,16 @@ impl ControllerSession {
             },
             observe,
         )
-        .await
+        .await;
+        if let Some(summary)=summary{
+            let mut value=result?;
+            crate::directory_transfer_receipt(&mut value,&remote,Some(&summary))?;
+            if value.get("completed").and_then(serde_json::Value::as_bool)==Some(true)||value.get("state").and_then(serde_json::Value::as_str)==Some("cancelled"){
+                let path=local.clone();
+                let _=crate::file_io::run(move||agentlink_files::directory_bundle::retire_spool(&path,&archive_sha)).await;
+            }
+            Ok(value)
+        }else{result}
     }
 
     async fn push_file_impl(
@@ -453,6 +475,7 @@ impl ControllerSession {
         upload: UploadRequest,
         observe: &(dyn Fn(TransferProgress) + Send + Sync),
     ) -> Result<serde_json::Value, DomainError> {
+        self.check_directory_negotiated(root_id)?;
         let UploadRequest {
             dry_run,
             resumable,

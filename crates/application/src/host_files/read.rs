@@ -161,7 +161,28 @@ pub(super) async fn dispatch(
                 .await;
                 return Ok(());
             };
-            let reader = match pull::PullReader::open_at(scope, &open, local_revoke_rx).await {
+            let directory = match session_transfers.check_root(scope, &open.root_id) {
+                Ok(mode) => mode,
+                Err(err) => {
+                    send_error(
+                        transport,
+                        noise,
+                        route_id,
+                        msg.session_id,
+                        msg.request_id,
+                        seq,
+                        &err,
+                    )
+                    .await;
+                    return Ok(());
+                }
+            };
+            let opened = if directory {
+                pull::PullReader::open_directory_at(scope, &open, local_revoke_rx).await
+            } else {
+                pull::PullReader::open_at(scope, &open, local_revoke_rx).await
+            };
+            let reader = match opened {
                 Ok(r) => r,
                 Err(err) => {
                     send_error(

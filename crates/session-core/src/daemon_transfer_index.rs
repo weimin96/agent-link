@@ -25,6 +25,10 @@ pub struct TransferReceipt {
     pub error: Option<String>,
     pub owner_controlled: bool,
     pub can_continue: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub entry_kind: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub can_retry: Option<bool>,
 }
 fn prunable(state: &str) -> bool {
     matches!(state, "completed" | "failed" | "cancelled")
@@ -68,7 +72,7 @@ impl TransferIndex {
         path: &str,
         transfer: Option<RequestId>,
     ) -> Result<Observation, DomainError> {
-        self.start_inner(session, direction, path, transfer, false, None)
+        self.start_inner(session, direction, path, transfer, false, None, false)
     }
     pub fn start_owner(
         &self,
@@ -77,8 +81,17 @@ impl TransferIndex {
         path: &str,
         id: RequestId,
         controls: &OwnerTransferControls,
+        directory: bool,
     ) -> Result<Observation, DomainError> {
-        self.start_inner(session, direction, path, Some(id), true, Some(controls))
+        self.start_inner(
+            session,
+            direction,
+            path,
+            Some(id),
+            true,
+            Some(controls),
+            directory,
+        )
     }
     fn start_inner(
         &self,
@@ -88,6 +101,7 @@ impl TransferIndex {
         transfer: Option<RequestId>,
         owner_controlled: bool,
         controls: Option<&OwnerTransferControls>,
+        directory: bool,
     ) -> Result<Observation, DomainError> {
         let mut rows = self.0.lock().map_err(|_| unavailable())?;
         let id = if owner_controlled {
@@ -100,6 +114,7 @@ impl TransferIndex {
                 let old = &rows[pos];
                 if old.direction != direction
                     || old.target_path != path
+                    || (old.entry_kind == Some("directory")) != directory
                     || !matches!(old.state, "paused" | "unknown" | "suspended" | "failed")
                 {
                     return Err(DomainError::new(
@@ -146,6 +161,8 @@ impl TransferIndex {
             error: None,
             owner_controlled,
             can_continue: false,
+            entry_kind: directory.then_some("directory"),
+            can_retry: directory.then_some(true),
         };
         rows.push(row.clone());
         drop(rows);
@@ -181,6 +198,7 @@ impl TransferIndex {
             if controls.active(session, task.transfer_id) {
                 continue;
             }
+            let directory = task.is_directory();
             let row = TransferReceipt {
                 transfer_request_id: Some(task.transfer_id),
                 id: task.transfer_id,
@@ -202,6 +220,8 @@ impl TransferIndex {
                 error: None,
                 owner_controlled: true,
                 can_continue: task.stop.confirmed && !task.expired,
+                entry_kind: directory.then_some("directory"),
+                can_retry: directory.then_some(false),
             };
             if let Some(old) = rows.iter_mut().find(|old| old.id == row.id) {
                 if old.session_id != session

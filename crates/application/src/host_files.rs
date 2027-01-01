@@ -16,6 +16,7 @@ pub(super) struct SessionTransfers {
     /// or inherited by a later session, including a resumed upload.
     write_consent: FileWriteConsent,
     read_consent: bool,
+    directory_transfers:bool,
     audit: Arc<dyn AuditSink>,
     ids: HashMap<RequestId, String>,
     grants: HashMap<RequestId, TransferGrant>,
@@ -37,6 +38,7 @@ impl SessionTransfers {
             journal,
             write_consent,
             read_consent,
+            directory_transfers:false,
             audit,
             ids: HashMap::new(),
             grants: HashMap::new(),
@@ -44,6 +46,15 @@ impl SessionTransfers {
             listings: Default::default(),
             pending_upload: None,
         }
+    }
+    pub(super) fn with_directory_transfers(mut self,supported:bool)->Self{self.directory_transfers=supported;self}
+    fn check_root(&self,scope:&FileScope,root:&str)->Result<bool,DomainError>{
+        if root==agentlink_protocol::DIRECTORY_TRANSFER_ROOT {
+            if !self.directory_transfers||scope.root_id!="PROJECT"{
+                return Err(DomainError::new(ErrorCode::CapabilityUnavailable,"directory transfer not negotiated"));
+            }
+            Ok(true)
+        }else{pull::check_root(scope,root)?;Ok(false)}
     }
     /// Scope and capability have already been checked and the preview was
     /// computed from the target's filesystem. Never trust a sender's "new" flag.
