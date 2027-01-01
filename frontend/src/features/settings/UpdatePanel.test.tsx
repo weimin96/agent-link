@@ -5,7 +5,7 @@ import type {NetworkPolicy} from '../../lib/types';
 import type {UpdateProgress} from '../../lib/bridge';
 import {UpdatePanel} from './UpdatePanel';
 import {UpdateBadge} from './UpdateBadge';
-import {useOnlineUpdate} from './useOnlineUpdate';
+import {useOnlineUpdate,type OnlineUpdate} from './useOnlineUpdate';
 
 function Panel({bridge,busy=false,policy='auto'}:{bridge:Parameters<typeof useOnlineUpdate>[0],busy?:boolean,policy?:NetworkPolicy}) {
   const update=useOnlineUpdate(bridge,policy!=='offline'&&policy!=='relay-only');
@@ -96,4 +96,26 @@ describe('online updates',()=>{
     await nav().findByRole('button',{name:/安装并重启/});
     expect(bridge.installUpdate).not.toHaveBeenCalled();
   });
+});
+
+it('uses concise rail text without changing full accessible update status and actions',()=>{
+ const download=vi.fn(async()=>{}),install=vi.fn(async()=>{});
+ const baseline:OnlineUpdate={enabled:true,result:release,phase:'idle',error:'',checkedAt:null,progress:null,percent:null,check:vi.fn(async()=>{}),download,install};
+ const view=render(<UpdateBadge update={baseline} installBlocked={false}/>);
+ const cases=[
+  {update:baseline,blocked:false,name:'下载新版本 0.2.0',compact:'新版本',disabled:false},
+  {update:{...baseline,phase:'downloading',percent:45},blocked:false,name:'下载中 0.2.0',compact:'下载中',disabled:true},
+  {update:{...baseline,phase:'ready',percent:100},blocked:false,name:'安装并重启 0.2.0',compact:'已下载',disabled:false},
+  {update:{...baseline,phase:'installing',percent:100},blocked:false,name:'正在安装 0.2.0',compact:'安装中',disabled:true},
+  {update:{...baseline,error:'下载失败'},blocked:false,name:'重试下载 0.2.0',compact:'重试',disabled:false},
+  {update:{...baseline,phase:'ready',percent:100},blocked:true,name:'协助结束后安装并重启 0.2.0',compact:'已下载',disabled:true},
+ ] as const;
+ for(const item of cases){
+  view.rerender(<UpdateBadge update={item.update} installBlocked={item.blocked}/>);
+  const button=screen.getByRole('button',{name:item.name});
+  expect(button.querySelector('.desk-update-compact')).toHaveTextContent(item.compact);
+  if(item.disabled)expect(button).toBeDisabled();else expect(button).toBeEnabled();
+  if(item.update.phase!=='idle')expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow',String(item.update.percent));
+ }
+ expect(download).not.toHaveBeenCalled();expect(install).not.toHaveBeenCalled();
 });

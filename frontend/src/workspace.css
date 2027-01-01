@@ -44,11 +44,14 @@ summary {cursor:pointer}
 .host-connection-summary dd{font-size:var(--wii-type-title);font-weight:var(--wii-weight-strong);overflow-wrap:anywhere;margin:0;min-width:0;font-variant-numeric:tabular-nums}
 @media(min-width:760px){.host-connection-summary dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 
-.desk-update{height:auto;min-height:32px;padding:6px 4px}.desk-update-content{display:flex;align-items:center;justify-content:center;gap:5px;min-width:0;font-size:var(--wii-type-caption);line-height:1.2}
-.desk-update-content :is(.desk-update-label,.desk-update-compact){min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.desk-update svg{flex:none}
+.desk-update{height:auto;min-height:32px;min-inline-size:0;max-inline-size:100%;padding:6px 4px}.desk-update-content{display:flex;align-items:center;justify-content:center;gap:5px;min-inline-size:0;max-inline-size:100%;font-size:var(--wii-type-caption);line-height:1.2}
+.desk-update-content :is(.desk-update-label,.desk-update-compact){min-inline-size:0;max-inline-size:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.desk-update svg{flex:none}
 
 .desk-update .desk-update-compact{display:none}
-.desk-rail .desk-update-content{flex-direction:column;gap:2px;font-size:var(--al-type-micro)}.desk-rail .desk-update .desk-update-label,.desk-rail .desk-update .desk-update-icon{display:none}.desk-rail .desk-update-compact{display:block;font-size:var(--al-type-micro)}
+.desk-rail .desk-update{--wii-button-padding-inline:2px;padding-block:6px}
+.desk-rail .desk-update-content{flex-direction:column;gap:2px;font-size:var(--wii-type-caption)}
+.desk-rail .desk-update .desk-update-label,.desk-rail .desk-update .desk-update-icon{display:none}
+.desk-rail .desk-update-compact{display:block}
 
 /* Successful disconnect is low-priority feedback, never a persistent toolbar row. */
 .disconnect-notice{position:fixed;right:16px;bottom:16px;z-index:40;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);padding:8px 10px;border:1px solid var(--border-default);border-radius:var(--radius-panel);background:var(--surface-panel);color:var(--text-primary);box-shadow:0 3px 16px #091e221c;font-size:var(--wii-type-label)}
