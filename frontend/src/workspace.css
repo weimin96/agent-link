@@ -63,7 +63,7 @@ summary {cursor:pointer}
 .desk-update{display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 4px;min-height:32px;border-radius:6px;background:var(--rail-active);color:var(--accent-primary);font-size:var(--wii-type-caption);font-weight:var(--wii-weight-strong);line-height:1.2;cursor:pointer}
 .desk-update:focus-visible{outline:2px solid var(--accent-primary);outline-offset:1px}.desk-update:disabled{cursor:default}
 .desk-update span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.desk-update svg{flex:none}
-@media(prefers-reduced-motion:no-preference){.desk-update-ring.indeterminate{animation:desk-update-spin 1.2s linear infinite}}
+
 @keyframes desk-update-spin{to{transform:rotate(360deg)}}
 .desk-update .desk-update-compact{display:none}
 .desk-rail .desk-update{flex-direction:column;gap:2px;width:100%;font-size:var(--al-type-micro)}.desk-rail .desk-update .desk-update-label,.desk-rail .desk-update .desk-update-icon{display:none}.desk-rail .desk-update-compact{display:block;font-size:var(--al-type-micro)}

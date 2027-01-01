@@ -1,3 +1,4 @@
+import {Progress} from '@weimin96/wiui';
 import {evidenceLabel,evidenceState,matchingStep,reliableBoundary} from './workflowEvidence';
 import {useState,useRef} from 'react';
 import {LinkedTask,type TaskLinks,type TaskReference} from '../tasks/LinkedTask';
@@ -77,7 +78,7 @@ export function WorkflowObservation({binding,view,busy,retry,bridge,disabled,tas
  return <section aria-label="本次手册进度" className="rounded border border-[var(--border-default)] p-3 space-y-2">
   <h4 className="font-semibold">本次运行 · {binding.plan.title}</h4>
   <p role="status" className="text-sm">{issueLabel??(snapshot&&(busy&&snapshot.verification_state==='incomplete'?(events[snapshot.recorded_state??'']??'等待后续回执'):verifiedSummary(snapshot)))}</p>
-  {snapshot?.steps&&<div className="space-y-1"><p className="text-xs">日志中成功记录 {counted} / {binding.plan.steps.length}</p><progress aria-label="日志中成功记录的步骤" value={counted} max={binding.plan.steps.length} className="block h-1.5 w-full accent-[var(--accent-primary)]"/></div>}
+  {snapshot?.steps&&<div className="space-y-1"><p className="text-xs">日志中成功记录 {counted} / {binding.plan.steps.length}</p><Progress label="日志中成功记录的步骤" value={counted} max={binding.plan.steps.length} className="w-full"/></div>}
   {!snapshot?.steps&&<p className="text-xs text-[var(--text-secondary)]">尚无逐项可信状态；是否执行仍待核实。</p>}
   {last&&<p className="text-xs">最近读取：{last}{snapshot?.last_confirmed_at&&Number.isFinite(Date.parse(snapshot.last_confirmed_at))?' · 最近确认记录：'+new Date(snapshot.last_confirmed_at).toLocaleString():''}</p>}
   {view.detail&&<details className="text-xs break-all"><summary>查询详情</summary>{view.detail}</details>}

@@ -1,6 +1,6 @@
 import {AppTooltip} from '../../components/AppTooltip';
 import {PageHeader} from '../../components/layout/PageHeader';
-import {Card,Switch,Badge,Radio,Avatar} from '@weimin96/wiui';
+import {Card,Switch,Badge,Radio,Avatar,Progress} from '@weimin96/wiui';
 import {ReadLifecycle} from '../shared/readLifecycle';
 import {DesktopOperationError} from '../../lib/desktopFeedback';
 import {OperationNotice} from '../../components/OperationNotice';
@@ -263,7 +263,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
     {row.progress&&row.progress.phase!=='preflight'?<div className="plugin-progress">
       <p role="status">{phaseName[row.progress.phase]??'正在处理'}{row.progress.source?' · '+sourceName[row.progress.source]:''} · {size(row.progress.received)}
         {row.progress.total!==null?' / '+size(row.progress.total):''}</p>
-      {row.progress.total!==null&&row.progress.total>0&&<progress className="w-full" aria-label={row.name+' 下载进度'} max={row.progress.total} value={row.progress.received}/>}
+      {row.progress.total!==null&&row.progress.total>0&&<Progress className="w-full" label={row.name+' 下载进度'} max={row.progress.total} value={row.progress.received}/>}
     </div>:pending&&!preflighting&&<p role="status" className="plugin-notice">正在处理…</p>}
     <PluginNotice source={'plugin:'+row.id} feedback={feedback}/>
     {confirmUnsigned&&<div role="group" aria-label="未签名插件确认" className="plugin-confirm">

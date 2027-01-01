@@ -1,4 +1,5 @@
 import {AppTooltip} from '../../components/AppTooltip';
+import {ProgressRing} from '@weimin96/wiui';
 import {ArrowDownToLine} from 'lucide-react';
 import type {OnlineUpdate} from './useOnlineUpdate';
 
@@ -13,11 +14,6 @@ export function UpdateBadge({update:u,installBlocked}:{update:OnlineUpdate;insta
     <ArrowDownToLine className="desk-update-icon" size={16} aria-hidden="true"/>
     <span className="desk-update-label">{label} {u.result.latest_version}</span>
     <span aria-hidden="true" className="desk-update-compact">{u.error&&!ready?'重试':label}</span>
-    {ring&&<svg role="progressbar" aria-label="更新下载进度" aria-valuemin={0} aria-valuemax={100} aria-valuenow={u.percent??undefined}
-      className={u.percent===null?'desk-update-ring indeterminate':'desk-update-ring'} width="17" height="17" viewBox="0 0 20 20">
-      <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" opacity=".28" strokeWidth="2.5"/>
-      <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="2.5" pathLength="100"
-        strokeDasharray={`${u.percent??25} 100`} transform="rotate(-90 10 10)"/>
-    </svg>}
+    {ring&&<ProgressRing label="更新下载进度" value={u.percent??undefined} indeterminate={u.percent===null} tone={ready?'success':'primary'} size={24} thickness={2.5} showValue={false} className="desk-update-ring"/>}
   </button></AppTooltip>;
 }

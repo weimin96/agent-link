@@ -1,13 +1,20 @@
 import {AppTooltip} from '../../components/AppTooltip';
 import {Avatar} from '@weimin96/wiui';
 import {Computer,Monitor,Server} from 'lucide-react';
-import {favoriteDisplayName,formatLastConnection,type FavoriteDevice} from '../../lib/favorites';
+import {favoriteDisplayName,formatLastConnection,validLastConnection,type FavoriteDevice} from '../../lib/favorites';
 import type {SharedDevice} from '../../lib/types';
 
 export function favoriteDeviceFact(row:FavoriteDevice,directory:ReadonlyMap<string,SharedDevice>){
-  // Only an exact authenticated binding can supply device metadata.
-  const device=row.bound&&row.device_id?directory.get(row.device_id):undefined;
-  return device?.bound?device:undefined;
+  // A verified saved fingerprint and current exact directory match can supply
+  // metadata from successful history without conferring durable trust. Older
+  // desktop receipts still support the original bound-only behavior.
+  const device=row.verified&&row.device_id?directory.get(row.device_id):undefined;
+  if(!device)return undefined;
+  if(row.verified_fingerprint){
+    if(row.verified_fingerprint!==device.fingerprint)return undefined;
+    return row.bound&&device.bound||validLastConnection(row.last_connected_at_ms)&&validLastConnection(device.last_connected_at_ms)?device:undefined;
+  }
+  return row.bound&&device.bound?device:undefined;
 }
 export type FavoriteDevicePlatform='mac'|'windows'|'linux'|'unknown';
 export function favoriteDevicePlatform(device?:SharedDevice):FavoriteDevicePlatform{

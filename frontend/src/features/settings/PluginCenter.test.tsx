@@ -78,7 +78,7 @@ describe('target-local plugin center',()=>{
     await waitFor(()=>expect(api.cancel).toHaveBeenCalledWith('agent-browser'));
     expect(await screen.findByRole('alert')).toHaveTextContent('插件操作未完成');
     expect(screen.queryByText(/主进程无响应/)).not.toBeInTheDocument();
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value','1200');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','1200');
     expect(screen.queryByText('已安装')).not.toBeInTheDocument();
   });
   it('uses automatic update source or explicit local rollback without silently enabling or advancing versions on error',async()=>{

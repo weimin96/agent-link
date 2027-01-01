@@ -1,4 +1,4 @@
-import {Card} from '@weimin96/wiui';
+import {Card,Progress} from '@weimin96/wiui';
 import {useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
@@ -33,8 +33,8 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
             <span className="transfer-bytes">{send?'目标端已确认':'本机已接收'} {row.transferredBytes.toLocaleString()}{row.totalBytes===null?'':' / '+row.totalBytes.toLocaleString()} B{row.dataPath&&<> · <span>{row.dataPath==="lan_direct"?"局域网直连":row.dataPath==="p2p_direct"?"P2P 直连":row.dataPath==="turn_relay"?"TURN 中继":row.dataPath==="public_tcp_direct"?"公网 TCP 直连":row.dataPath==="routed_private_tcp_direct"?"跨网段直连":row.dataPath==="mixed"?"直连 / 中继":"中继"}</span></>}</span>
           </div>
           <div className="transfer-measure">
-            {percentage!==null&&<span>{percentage}%</span>}
-            {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<progress aria-label={row.targetPath+' 传输进度'} max={100} {...(percentage===null?{}:{value:percentage})}/>}
+            {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<Progress label={row.targetPath+' 传输进度'} value={percentage??undefined} tone={row.status==='completed'?'success':'primary'} className="transfer-progress"/>}
+            {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
           </div>
           <span className="transfer-state" data-state={row.status}><Status size={15} aria-hidden="true"/>{TRANSFER_STATUS_LABELS[row.status]}</span>
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}

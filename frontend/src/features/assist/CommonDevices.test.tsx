@@ -15,7 +15,7 @@ function fixture(rows=[saved,plain],offline=false,directory:SharedDevice[]=[]){
  const startConnect=vi.fn(async()=>{});
  const favoriteRemove=vi.fn(async(id:string)=>{rows=rows.filter(r=>r.id!==id);});
  const devices=vi.fn(async()=>({devices:directory,manager_running:true}));
- const favoriteSave=vi.fn(async(input:FavoriteInput)=>{const saved:FavoriteDevice={id:'new-favorite',address:input.address!,device_id:input.address!,label:input.label??null,has_code:false,verified:true,bound:true,active_sessions:[],last_connected_at_ms:directory.find(row=>row.device_id===input.address)?.last_connected_at_ms};rows=[...rows,saved];return saved;});
+ const favoriteSave=vi.fn(async(input:FavoriteInput)=>{const saved:FavoriteDevice={id:'new-favorite',address:input.address!,device_id:input.address!,label:input.label??null,has_code:false,verified:true,bound:false,verified_fingerprint:input.expected_recent_fingerprint,active_sessions:[],last_connected_at_ms:directory.find(row=>row.device_id===input.address)?.last_connected_at_ms};rows=[...rows,saved];return saved;});
  const getAppState=vi.fn(async()=>({...base,relayStatus:offline?'offline' as const:'connected' as const,networkPolicy:offline?'offline' as const:'auto' as const}));
  const bridge={getAppState,startConnect,publicDeviceAddress:vi.fn(async()=>482910375),listAuditEvents:vi.fn(async()=>[]),shared:{favoriteList,favoriteConnect,favoriteSave,favoriteRemove,devices,sessions:vi.fn(async()=>({sessions:[]}))}} as unknown as DesktopBridge;
  render(<App bridge={bridge}/>);
@@ -39,6 +39,14 @@ it('uses only authenticated exact device metadata for platform icons, never a na
  expect(linux.closest('li')).toHaveTextContent('构建电脑');
  expect(common.getByRole('img',{name:'未知设备类型'}).closest('li')).toHaveTextContent('Linux 服务器');
  expect(common.queryByText('在线')).toBeNull();
+});
+it('keeps only the exact verified recent identity metadata after starring an unbound device',async()=>{
+ const known:SharedDevice={device_id:saved.device_id!,fingerprint:'current-pin',label:null,remote_alias:null,os:'linux',arch:'aarch64',last_seen_ms:1,last_connected_at_ms:1700000000123,bound:false,active_sessions:[]};
+ const stale:SharedDevice={...known,device_id:'88888888-8888-4888-8888-888888888888',fingerprint:'different-pin'};
+ fixture([{...saved,bound:false,verified_fingerprint:'current-pin',last_connected_at_ms:known.last_connected_at_ms},{...plain,device_id:stale.device_id,verified:true,verified_fingerprint:'old-pin',last_connected_at_ms:stale.last_connected_at_ms}],false,[known,stale]);
+ const common=within(await screen.findByRole('region',{name:'常用设备'}));
+ expect((await common.findByRole('img',{name:'Linux 设备'})).closest('li')).toHaveTextContent('构建电脑');
+ expect(common.getByRole('img',{name:'未知设备类型'}).closest('li')).toHaveTextContent('测试电脑');
 });
 it('prefills a no-code favorite, requires explicit assistance code, and keeps the favorite target binding',async()=>{
  const f=fixture([plain]);const common=within(await screen.findByRole('region',{name:'常用设备'}));

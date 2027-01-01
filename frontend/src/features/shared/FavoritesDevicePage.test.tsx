@@ -204,11 +204,11 @@ it('shows metadata only for an exact bound favorite, without inferring live onli
 
 it('filters by exact bound OS only, combines with search, and keeps the concise connection list',async()=>{
   const bookmarks=[
-    {...row,id:'mac',address:'123456701',device_id:'mac',label:'Windows 名称的 Mac',bound:true},
-    {...row,id:'darwin',address:'123456702',device_id:'darwin',label:'Mac Studio',bound:true},
-    {...row,id:'win',address:'123456703',device_id:'win',label:'工作电脑',bound:true},
-    {...row,id:'win32',address:'123456704',device_id:'win32',label:'兼容设备',bound:true},
-    {...row,id:'linux',address:'123456705',device_id:'linux',label:'服务器',bound:true},
+    {...row,id:'mac',address:'123456701',device_id:'mac',label:'Windows 名称的 Mac',bound:true,verified:true},
+    {...row,id:'darwin',address:'123456702',device_id:'darwin',label:'Mac Studio',bound:true,verified:true},
+    {...row,id:'win',address:'123456703',device_id:'win',label:'工作电脑',bound:true,verified:true},
+    {...row,id:'win32',address:'123456704',device_id:'win32',label:'兼容设备',bound:true,verified:true},
+    {...row,id:'linux',address:'123456705',device_id:'linux',label:'服务器',bound:true,verified:true},
     {...row,id:'unknown',address:'123456706',device_id:'unknown',label:'Linux 未核验',bound:false},
   ];
   const f=fixture(bookmarks);
@@ -244,8 +244,8 @@ it('does not misreport a native deduplicated add that retained an existing saved
 
 it('displays a confirmed persisted recent connection and never substitutes last_seen or a failed/unconnected favorite',async()=>{
   const timestamp=Date.UTC(2027,0,1,9,18);
-  const confirmed={...row,id:'connected',label:'成功连接设备',last_connected_at_ms:timestamp,bound:true};
-  const notConnected={...row,id:'unknown',label:'只有核验时间',device_id:'unknown',last_connected_at_ms:null,bound:true};
+  const confirmed={...row,id:'connected',label:'成功连接设备',last_connected_at_ms:timestamp,bound:true,verified:true};
+  const notConnected={...row,id:'unknown',label:'只有核验时间',device_id:'unknown',last_connected_at_ms:null,bound:true,verified:true};
   const f=fixture([confirmed,notConnected]);
   const metadata={device_id:'unknown',bound:true,label:'目录数据',last_seen_ms:timestamp+12345};
   f.devices.mockResolvedValue({manager_running:true,devices:[metadata],trusted_controllers:[]});

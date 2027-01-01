@@ -29,6 +29,10 @@ pub struct FavoriteRow {
     pub active_sessions: Vec<SessionId>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_connected_at_ms: Option<u64>,
+    /// Public authenticated fingerprint, only when the observed device book
+    /// still matches the saved exact identity. Never a durable identity grant.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub verified_fingerprint: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -213,6 +217,7 @@ fn public(
             .as_ref()
             .is_none_or(|pin| pin == &r.fingerprint)
     });
+    let exact = actual.filter(|row| record.fingerprint.as_ref() == Some(&row.fingerprint));
     FavoriteRow {
         id: record.id.clone(),
         address: record.address.clone(),
@@ -228,6 +233,7 @@ fn public(
         last_connected_at_ms: actual
             .filter(|_| verified)
             .and_then(|r| r.last_connected_at_ms),
+        verified_fingerprint: exact.map(|r| r.fingerprint.clone()),
         active_sessions: actual
             .filter(|_| verified && manager_running)
             .map(|r| r.active_sessions.clone())
@@ -421,7 +427,7 @@ impl DesktopAppCore {
         }
         let index = account(local, &relay);
         let user_id = input.id;
-        let current = input.session_id.is_some();
+        let current = input.session_id.is_some() || recent_expectation.is_some();
         self.vault(move |store| {
             let mut rows = read(store, &index)?;
             let locate = rows.iter().position(|r| {
@@ -726,8 +732,16 @@ mod tests {
             public(&favorite, &rows, false).last_connected_at_ms,
             observed.last_connected_at_ms
         );
+        assert_eq!(
+            public(&favorite, &rows, false)
+                .verified_fingerprint
+                .as_deref(),
+            Some("exact-pin")
+        );
         favorite.fingerprint = Some("different-pin".into());
-        assert_eq!(public(&favorite, &rows, true).last_connected_at_ms, None);
+        let mismatched = public(&favorite, &rows, true);
+        assert_eq!(mismatched.last_connected_at_ms, None);
+        assert_eq!(mismatched.verified_fingerprint, None);
         favorite.device_id = None;
         assert_eq!(public(&favorite, &rows, true).last_connected_at_ms, None);
         favorite.device_id = Some(id);

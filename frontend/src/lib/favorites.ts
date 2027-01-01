@@ -11,6 +11,7 @@ export interface FavoriteDevice {
   bound:boolean;
   active_sessions:string[];
   last_connected_at_ms?:number|null;
+  verified_fingerprint?:string|null;
 }
 export interface FavoriteInput {
   id?:string;

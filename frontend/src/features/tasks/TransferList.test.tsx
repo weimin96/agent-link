@@ -8,21 +8,21 @@ describe('verified transfer progress',()=>{
   it('distinguishes sent-only bytes from durable acknowledged progress',()=>{
     const pending={...item,status:'streaming' as const,transferredBytes:40,sentBytes:80};
     const {rerender}=render(<TransferList transfers={[pending]}/>);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value','40');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','40');
     expect(screen.getByText(/本机已提交发送 80 B.*等待目标持久确认/)).toBeInTheDocument();
     rerender(<TransferList transfers={[{...pending,status:'unknown'}]}/>);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value','40');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','40');
     expect(screen.getByText(/未获目标持久确认/)).toBeInTheDocument();
   });
   it('never displays 100 percent before verified commit',()=>{
     const {rerender}=render(<TransferList transfers={[item]}/>);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value','99');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
     expect(screen.getByText('完整性校验')).toBeInTheDocument();
     rerender(<TransferList transfers={[{...item,status:'completed'}]}/>);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value','100');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
     expect(screen.getByText('已核验并提交')).toBeInTheDocument();
     rerender(<TransferList transfers={[{...item,status:'unknown',error:'NetworkFailure'}]}/>);
-    expect(screen.getByRole('progressbar')).toHaveAttribute('value','99');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
     expect(screen.getByText(/不能确认是否已提交/)).toBeInTheDocument();
   });
 });
@@ -31,7 +31,7 @@ it('shows the correct durable side for a suspended download, with no invented th
   render(<TransferList transfers={[{id:'r',sessionId:'s',direction:'pull',targetPath:'out/file.zip',status:'suspended',transferredBytes:512,totalBytes:1024,error:null}]}/>);
   expect(screen.getByText(/本机已保留下载断点/)).toBeVisible();
   expect(screen.queryByText(/目标端已持久确认部分内容/)).not.toBeInTheDocument();
-  expect(screen.getByRole('progressbar')).toHaveAttribute('value','50');
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','50');
 });
 
 it('explains recognized breakpoints without offering manual IDs or unsafe unknown replay',()=>{
@@ -63,13 +63,13 @@ it('shows the actually observed LAN path and mixed fallback without changing ver
   expect(screen.getByText('跨网段直连')).toBeVisible();
   rerender(<TransferList transfers={[{...row,dataPath:'mixed'}]}/>);
   expect(screen.getByText('直连 / 中继')).toBeVisible();
-  expect(screen.getByRole('progressbar')).toHaveAttribute('value','50');
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','50');
 });
 
 it('explains that all durable bytes are not a successful final commit',()=>{
   render(<TransferList transfers={[{id:'r',sessionId:'s',direction:'push',targetPath:'f',status:'verifying',transferredBytes:1024,totalBytes:1024,error:null}]}/>);
   expect(screen.getByText('目标端已持久确认全部数据，仍待校验及最终提交确认。')).toBeVisible();
-  expect(screen.getByRole('progressbar')).toHaveAttribute('value','99');
+  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
 });
 
 it('renders at most 25 newest-first rows and bounds paging as history shrinks',async()=>{

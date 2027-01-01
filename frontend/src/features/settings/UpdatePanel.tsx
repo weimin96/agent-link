@@ -1,4 +1,4 @@
-import {Card} from '@weimin96/wiui';
+import {Card,Progress} from '@weimin96/wiui';
 import {CircleCheck,Download,RefreshCw} from 'lucide-react';
 import {version} from '../../../package.json';
 import {Button} from '../../components/ui';
@@ -24,7 +24,7 @@ export function UpdatePanel({update:u,disabled,policy}:{update:OnlineUpdate;disa
       <p className="font-semibold">发现新版本 {u.result?.latest_version}</p>
       {u.result?.notes&&<p dir="auto" className="max-h-44 overflow-auto whitespace-pre-wrap [overflow-wrap:anywhere]">{u.result.notes}</p>}
       {downloading?<div role="status"><p>{u.percent!==null?`下载中 ${u.percent}%`:'正在下载…'}</p>
-        <progress aria-label="更新下载进度" max={100} value={u.percent??undefined} className="w-full"/></div>
+        <Progress label="更新下载进度" value={u.percent??undefined} className="w-full"/></div>
       :u.phase==='installing'?<p role="status">正在安装并重启…</p>
       :ready?<><p role="status">{disabled?'更新已下载，协助结束后可安装。':'更新已下载，安装后将重启 AgentLink。'}</p>
         <Button disabled={disabled||!u.enabled} onClick={u.install}>安装并重启</Button></>
