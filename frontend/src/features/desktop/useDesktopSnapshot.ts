@@ -2,6 +2,7 @@ import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import type {DesktopBridge} from '../../lib/bridge';
 import type {AppStateSnapshot} from '../../lib/types';
 import {SnapshotOrder} from './snapshotOrder';
+import {isWindowVisible, subscribeWindowActivity} from '../../lib/windowActivity';
 
 type Selection = {id: string; sessionId: string} | null;
 type Options = {
@@ -71,12 +72,17 @@ export function useDesktopSnapshot({bridge, apply, selected, stopping, connected
       timer = window.setTimeout(() => {
         void pump();
         schedule();
-      }, document.visibilityState === 'hidden' && events ? Math.max(delay, 15000) : delay);
+      }, !isWindowVisible() && events ? Math.max(delay, 15000) : delay);
     };
-    const visible = () => { schedule(); if (document.visibilityState === 'visible') void pump(); };
-    document.addEventListener('visibilitychange', visible);
+    const unsubscribe = subscribeWindowActivity(activity => {
+      schedule();
+      // Focus/pageshow includes recovery from OS suspend. This only refreshes
+      // projection state; native grants, revocation and transfer lifetime run
+      // independently of the window's visibility.
+      if (activity === 'foreground') void pump();
+    });
     schedule();
-    return () => { window.clearTimeout(timer); document.removeEventListener('visibilitychange', visible); };
+    return () => { window.clearTimeout(timer); unsubscribe(); };
   }, [connected, events, pump, watching]);
   return {read, retire, error, events};
 }

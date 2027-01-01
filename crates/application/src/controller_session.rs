@@ -43,7 +43,11 @@ impl ControllerSession {
         ControllerStateSubscription {
             closing: self.closing.subscribe(),
             live_until: self.live_until.subscribe(),
-            loss: if self.until_disconnect { self.transport_loss.clone() } else { None },
+            loss: if self.until_disconnect {
+                self.transport_loss.clone()
+            } else {
+                None
+            },
             admission: self.peer_admission.subscribe(),
             queue: self.rpc_stats.subscribe(),
         }
@@ -52,7 +56,9 @@ impl ControllerSession {
     /// deadline solely for projection scheduling. Admission itself remains
     /// controlled by the original monotonic observation.
     pub fn admission_projection_deadline(&self) -> Option<chrono::DateTime<Utc>> {
-        self.peer_admission.remaining().and_then(|remaining| chrono::Duration::from_std(remaining).ok())
+        self.peer_admission
+            .remaining()
+            .and_then(|remaining| chrono::Duration::from_std(remaining).ok())
             .map(|remaining| Utc::now() + remaining)
     }
     pub fn direct_file_kind(&self) -> Option<agentlink_transport::DirectFileKind> {

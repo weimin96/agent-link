@@ -53,10 +53,14 @@ pub(super) struct RpcQueueStats {
     changed: watch::Sender<()>,
 }
 impl RpcQueueStats {
-    pub(super) fn subscribe(&self) -> watch::Receiver<()> { self.changed.subscribe() }
+    pub(super) fn subscribe(&self) -> watch::Receiver<()> {
+        self.changed.subscribe()
+    }
     // CLI/daemon sessions without a desktop observer do no publication work.
     fn notify(&self) {
-        if self.changed.receiver_count() > 0 { self.changed.send_replace(()); }
+        if self.changed.receiver_count() > 0 {
+            self.changed.send_replace(());
+        }
     }
 
     pub(super) fn snapshot(&self) -> RpcQueueSnapshot {
