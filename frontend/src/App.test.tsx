@@ -278,6 +278,48 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.getByRole('heading',{name:'远程协助'})).toBeInTheDocument();
   });
 
+  it('preserves direct input on rejection and retires the draft only after an observed successful session',async()=>{
+    const bridge=createMockBridge();vi.mocked(bridge.startConnect).mockRejectedValueOnce(Error('PERMISSION_DENIED'));
+    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByText('在线');
+    const id=screen.getByLabelText('对方设备 ID'),code=screen.getByLabelText('对方协助码'),connect=screen.getByRole('button',{name:'连接设备'});
+    await u.type(id,'123456789');await u.type(code,'654321');await u.click(connect);
+    await waitFor(()=>expect(connect).toBeEnabled());expect(id).toHaveValue('123456789');expect(code).toHaveValue('654321');expect(code).toHaveAttribute('type','password');
+    await u.click(connect);await screen.findByRole('dialog',{name:'连接确认'});
+    expect(code).toHaveValue('654321');await u.click(screen.getByRole('button',{name:'允许本次连接'}));
+    await screen.findByRole('region',{name:'当前活跃会话控制'});expect(screen.queryByLabelText('对方协助码')).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button',{name:'断开连接'}));expect(await screen.findByLabelText('对方协助码')).toHaveValue('');
+  });
+
+  it('retains same-user shared draft through accepted request, late denial, and a fresh edited retry',async()=>{
+    const bridge=createMockBridge(),base=await bridge.getAppState();let current:AppStateSnapshot={...base,busy:false},notify=()=>{};
+    bridge.subscribeStateChanges=vi.fn(async cb=>{notify=cb;return ()=>{}});vi.mocked(bridge.getAppState).mockImplementation(async()=>current);
+    bridge.startSharedConnect=vi.fn(async()=>{current={...base,busy:true,sharedConnectPending:true};});
+    bridge.shared={workspace:async<T,>()=>[] as T,sessions:vi.fn(async()=>({sessions:[]})),tasks:vi.fn(async()=>({tasks:[],omitted:0}))} as unknown as NonNullable<DesktopBridge['shared']>;
+    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByText('在线');
+    const id=screen.getByLabelText('对方设备 ID'),code=screen.getByLabelText('对方协助码'),connect=screen.getByRole('button',{name:'连接设备'});
+    await u.type(id,'123456789');await u.type(code,'654321');await u.click(connect);await waitFor(()=>expect(bridge.startSharedConnect).toHaveBeenCalledOnce());expect(code).toHaveValue('654321');
+    current={...base,busy:false,sharedConnectPending:false,connectionError:'PERMISSION_DENIED: owner rejected'};await act(async()=>{notify()});await waitFor(()=>expect(connect).toBeEnabled());
+    expect(id).toHaveValue('123456789');expect(code).toHaveValue('654321');await u.clear(code);await u.type(code,'111222');await u.click(connect);
+    await waitFor(()=>expect(bridge.startSharedConnect).toHaveBeenCalledTimes(2));expect(bridge.startSharedConnect).toHaveBeenLastCalledWith(expect.objectContaining({deviceId:'123456789',inviteCode:'111222'}));
+    expect(code).toHaveValue('111222');expect(bridge.startConnect).not.toHaveBeenCalled();
+  });
+
+  it('hands a manually entered favorite code to the homepage through a deferred denial, without storage or reading a saved code',async()=>{
+    const bridge=createMockBridge(),base=await bridge.getAppState();let current:AppStateSnapshot={...base,busy:false},notify=()=>{};
+    bridge.subscribeStateChanges=vi.fn(async cb=>{notify=cb;return ()=>{}});vi.mocked(bridge.getAppState).mockImplementation(async()=>current);
+    const row={id:'favorite-test',address:'123456789',device_id:null,label:'收藏测试',has_code:false,verified:false,bound:false,active_sessions:[]};
+    const favoriteConnect=vi.fn(async()=>{current={...base,busy:true,sharedConnectPending:true};});const favoriteSave=vi.fn();
+    bridge.shared={sessions:vi.fn(async()=>({sessions:[]})),devices:vi.fn(async()=>({devices:[],manager_running:true})),favoriteList:vi.fn(async()=>[row]),favoriteSave,favoriteRemove:vi.fn(),favoriteConnect} as unknown as NonNullable<DesktopBridge['shared']>;
+    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByText('在线');await u.click(screen.getByRole('button',{name:'收藏设备'}));
+    await u.click(await screen.findByRole('button',{name:'连接'}));await u.type(screen.getByLabelText('协助码'),'001234');await u.click(screen.getByRole('button',{name:'连接设备'}));
+    const id=await screen.findByLabelText('对方设备 ID'),code=screen.getByLabelText('对方协助码');expect(id).toHaveValue('123456789');expect(code).toHaveValue('001234');expect(code).toHaveAttribute('type','password');
+    current={...base,busy:false,sharedConnectPending:false,connectionError:'PERMISSION_DENIED: owner rejected'};await act(async()=>{notify()});const connect=screen.getByRole('button',{name:'连接设备'});await waitFor(()=>expect(connect).toBeEnabled());
+    expect(code).toHaveValue('001234');await u.click(connect);await waitFor(()=>expect(favoriteConnect).toHaveBeenCalledTimes(2));expect(favoriteConnect).toHaveBeenLastCalledWith(row.id,'001234',true,['browser','network_forward','computer']);expect(favoriteSave).not.toHaveBeenCalled();
+    current={...base,busy:false,sharedConnectPending:false,connectionError:'PERMISSION_DENIED: owner rejected again'};await act(async()=>{notify()});await waitFor(()=>expect(connect).toBeEnabled());
+    await u.click(screen.getByRole('button',{name:'收藏设备'}));await u.click(screen.getByRole('button',{name:'远程协助'}));expect(await screen.findByLabelText('对方协助码')).toHaveValue('');
+    expect(Object.values(localStorage)).not.toContain('001234');
+  });
+
   it('treats a failed state read after submission as observation, not a failed connection',async()=>{
     const bridge=createMockBridge(),base=await bridge.getAppState();
     const peer='33333333-3333-4333-8333-333333333333';

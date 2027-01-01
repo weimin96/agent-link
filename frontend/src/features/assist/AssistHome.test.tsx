@@ -73,7 +73,17 @@ describe('assistance launcher',()=>{
     await u.type(screen.getByLabelText('对方协助码'),'fixture-code');
     await u.click(screen.getByRole('button',{name:'连接设备'}));
     expect(connect).toHaveBeenCalledWith({deviceId:'11111111-2222-4333-8444-555555555555',inviteCode:'fixture-code',requestFullTerminal:true,requestedTools:['browser','network_forward','computer']});
-    expect(screen.getByLabelText('对方协助码')).toHaveValue('');
+    expect(screen.getByLabelText('对方协助码')).toHaveValue('fixture-code');
+    expect(screen.getByLabelText('对方协助码')).toHaveAttribute('type','password');
+  });
+  it('keeps both typed fields after a rejected request, remasks the code, and retries it',async()=>{
+    const connect=vi.fn().mockRejectedValueOnce(Error('PERMISSION_DENIED')).mockResolvedValueOnce(undefined);
+    render(<AssistHome {...defaults} onConnectCode={connect}/>);
+    const u=userEvent.setup(),id=screen.getByLabelText('对方设备 ID'),code=screen.getByLabelText('对方协助码'),submit=screen.getByRole('button',{name:'连接设备'});
+    await u.type(id,'123456789');await u.type(code,'654321');await u.click(screen.getByRole('button',{name:'显示对方协助码'}));
+    expect(code).toHaveAttribute('type','text');await u.click(submit);
+    expect(id).toHaveValue('123456789');expect(code).toHaveValue('654321');expect(code).toHaveAttribute('type','password');
+    await u.click(submit);expect(connect).toHaveBeenCalledTimes(2);expect(connect.mock.calls[1]?.[0]).toMatchObject({deviceId:'123456789',inviteCode:'654321'});
   });
   it('pastes both fields without starting a connection or granting capabilities',async()=>{
     const connect=vi.fn();
@@ -91,7 +101,7 @@ describe('assistance launcher',()=>{
     const input=screen.getByLabelText('对方协助码');const u=userEvent.setup();
     await u.click(input);await u.keyboard('{Enter}');expect(input).toHaveFocus();expect(input).toHaveAttribute('aria-invalid','true');
     await u.type(input,' secret-code ');expect(input).toHaveAttribute('aria-invalid','false');
-    await u.keyboard('{Enter}');expect(connect).not.toHaveBeenCalled();const id=screen.getByLabelText('对方设备 ID');expect(id).toHaveFocus();await u.type(id,'11111111-2222-4333-8444-555555555555');await u.keyboard('{Enter}');expect(connect).toHaveBeenCalledWith({deviceId:'11111111-2222-4333-8444-555555555555',inviteCode:'secret-code',requestFullTerminal:true,requestedTools:['browser','network_forward','computer']});expect(input).toHaveValue('');
+    await u.keyboard('{Enter}');expect(connect).not.toHaveBeenCalled();const id=screen.getByLabelText('对方设备 ID');expect(id).toHaveFocus();await u.type(id,'11111111-2222-4333-8444-555555555555');await u.keyboard('{Enter}');expect(connect).toHaveBeenCalledWith({deviceId:'11111111-2222-4333-8444-555555555555',inviteCode:'secret-code',requestFullTerminal:true,requestedTools:['browser','network_forward','computer']});expect(input).toHaveValue(' secret-code ');
   });
 });
 

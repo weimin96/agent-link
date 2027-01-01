@@ -8,7 +8,7 @@ import { Button,Input,IconButton } from '../../components/ui';
 import { Card,CopyButton } from '@weimin96/wiui';
 import { ConnectionNotice } from '../../components/ConnectionNotice';
 import type { ActiveInvite, RelayStatus,SharedCliApi } from '../../lib/types';
-import type {FavoriteDevice} from '../../lib/favorites';
+import type {FavoriteConnectionDraft,FavoriteDevice} from '../../lib/favorites';
 import {CommonDevices} from './CommonDevices';
 import {parseDeviceInvite,validDeviceId,displayDeviceId,normalizeDeviceId,desktopAssistanceRequest,type DeviceInviteConnection} from '../../lib/deviceInvite';
 import './assist-home.css';
@@ -30,6 +30,8 @@ interface AssistHomeProps {
   onCopyInvite: () => void | Promise<void>;
   onManageLongTermCode?: () => void;
   onConnectCode: (connection: DeviceInviteConnection) => void | Promise<void>;
+  initialFavoriteDraft?:FavoriteConnectionDraft;
+  onInitialDraftConsumed?:(draft:FavoriteConnectionDraft)=>void;
   favoritesApi?:SharedCliApi;
   refreshRevision?:number;
   onAllFavorites?:()=>void;
@@ -41,15 +43,18 @@ type RequestKind = 'generate' | 'copy' | 'connect';
 
 export function AssistHome({
   runtimeConnected, localDeviceId, publicAddress,numericAddressSupported,longTermControl, onStopWaiting, busy = false, canEditHostInvite=false, relayStatus, invite, remainingSeconds: fixedSeconds, actionError,
-  onGenerateInvite, onCopyInvite, onManageLongTermCode, onConnectCode,favoritesApi,refreshRevision,onAllFavorites,onInspectFavorite,onConnectFavorite,
+  onGenerateInvite, onCopyInvite, onManageLongTermCode, onConnectCode,initialFavoriteDraft,onInitialDraftConsumed,favoritesApi,refreshRevision,onAllFavorites,onInspectFavorite,onConnectFavorite,
 }: AssistHomeProps) {
   const now = useDisplayClock(!!invite && fixedSeconds===undefined);
   const remainingSeconds = fixedSeconds ?? until(invite?.expiresAt, now) ?? 0;
-  const [deviceId,setDeviceId]=useState('');
-  const [selectedFavorite,setSelectedFavorite]=useState<FavoriteDevice|null>(null);
+  const [deviceId,setDeviceId]=useState(()=>initialFavoriteDraft?.row.address??'');
+  const [selectedFavorite,setSelectedFavorite]=useState<FavoriteDevice|null>(()=>initialFavoriteDraft?.row??null);
   const idField=useRef<HTMLInputElement>(null);
   const [invalidId,setInvalidId]=useState(false);
-  const [inputCode, setInputCode] = useState('');
+  const [inputCode, setInputCode] = useState(()=>initialFavoriteDraft?.code??'');
+  // Receipt handoff is consumed after the form's first mount. Later requests
+  // must never overwrite user edits; success naturally retires this form.
+  useEffect(()=>{if(initialFavoriteDraft)onInitialDraftConsumed?.(initialFavoriteDraft);},[initialFavoriteDraft,onInitialDraftConsumed]);
   const [hideTemporary,setHideTemporary]=useState(false);
   const [showPeerCode,setShowPeerCode]=useState(false);
   useEffect(()=>{setHideTemporary(false);},[invite?.code]);
@@ -81,7 +86,9 @@ export function AssistHome({
     if (!code) { setInvalid(true); field.current?.focus(); return; }
     if (!validDeviceId(deviceId)) {setInvalidId(true);idField.current?.focus();return;}
     const favorite=selectedFavorite;
-    setInputCode('');setShowPeerCode(false);
+    // Request acceptance is not an authorized session. Keep the masked
+    // in-memory draft until success/unmount, explicit clearing or target switch.
+    setShowPeerCode(false);
     if(favorite&&normalizeDeviceId(deviceId).toLowerCase()===normalizeDeviceId(favorite.address).toLowerCase()&&onConnectFavorite){
       void run('connect',()=>onConnectFavorite(favorite,code));return;
     }
@@ -98,7 +105,9 @@ export function AssistHome({
   };
   const connectFavorite=(row:FavoriteDevice)=>{
     if(disabled||!onConnectFavorite)return;
-    setInputCode('');setShowPeerCode(false);setSelectedFavorite(null);
+    // The stored-code shortcut is a distinct attempt; never erase an
+    // unrelated draft on a failed connection.
+    setShowPeerCode(false);
     void run('connect',()=>onConnectFavorite(row));
   };
   return <div className="assist-launcher">

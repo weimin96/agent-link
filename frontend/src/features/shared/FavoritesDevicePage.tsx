@@ -10,7 +10,7 @@ import {Notification} from '../../components/NotificationProvider';
 import {isLongTermReaderCode} from '../../lib/assistanceCode';
 import {displayDeviceId,normalizeDeviceId,parseDeviceInvite,validDeviceId} from '../../lib/deviceInvite';
 import type {SharedCliApi,SharedDevice} from '../../lib/types';
-import type {FavoriteApi,FavoriteDevice,FavoriteInput} from '../../lib/favorites';
+import type {FavoriteApi,FavoriteConnectionDraft,FavoriteDevice,FavoriteInput} from '../../lib/favorites';
 import {connectFavoriteFromSnapshot,favoriteDisplayName,sameFavoriteTarget} from '../../lib/favorites';
 import {ReadLifecycle} from './readLifecycle';
 import {useSharedRefresh} from './sharedEvents';
@@ -20,7 +20,7 @@ import './favorites-device-page.css';
 interface Props {
   api:SharedCliApi&Partial<FavoriteApi>;
   onInspect:(sessionId:string)=>void;
-  onConnecting:()=>void;
+  onConnecting:(draft?:FavoriteConnectionDraft)=>void;
   connectionDisabled?:boolean;
 }
 type Panel={kind:'add'}|{kind:'edit'|'remove'|'connect';row:FavoriteDevice};
@@ -91,7 +91,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     if(action==='save'&&!row&&!validDeviceId(address))return;
     if(action==='connect'&&row&&!row.has_code&&!code.trim())return;
     const value=code.trim(),savedName=label.trim(),savedAddress=normalizeDeviceId(address);
-    locked.current=true;setBusy(true);setFailure(null);setFieldError('');setCode('');
+    locked.current=true;setBusy(true);setFailure(null);setFieldError('');if(action!=='connect')setCode('');
     owner.reads.invalidate('favorites');const generation=++owner.generation;
     const active=()=>generation===owner.generation;
     try{
@@ -101,7 +101,10 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
       if(action==='connect'){
         if(!row||blocked.current)throw Error('RequestConflict');
         await connectFavoriteFromSnapshot({favoriteConnect:api.favoriteConnect!},row,fresh,value||undefined,()=>active()&&!blocked.current);
-        if(active()){reset();onConnecting();}
+        if(active()){
+          const draft=value?{row,code}:undefined;
+          reset();onConnecting(draft);
+        }
         return;
       }
       let result:FavoriteDevice|undefined;

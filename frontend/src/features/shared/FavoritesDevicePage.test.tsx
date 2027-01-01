@@ -68,6 +68,16 @@ describe('direct local bookmarks',()=>{
     await waitFor(()=>expect(f.favoriteConnect).toHaveBeenCalledWith(row.id,'001234',true,['browser','network_forward','computer']));
     expect(f.favoriteSave).not.toHaveBeenCalled();
   });
+  it('retains a manual connection code after rejection and hands off only the exact accepted draft',async()=>{
+    const target={...row,has_code:false};const f=page([target]);
+    f.favoriteConnect.mockRejectedValueOnce(Error('PERMISSION_DENIED'));
+    await f.u.click(await screen.findByRole('button',{name:'连接'}));const field=screen.getByLabelText('协助码');
+    await f.u.type(field,'001234');await f.u.click(screen.getByRole('button',{name:'连接设备'}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'连接设备'})).toBeEnabled());
+    expect(field).toHaveValue('001234');expect(field).toHaveAttribute('type','password');expect(f.onConnecting).not.toHaveBeenCalled();
+    await f.u.click(screen.getByRole('button',{name:'连接设备'}));
+    await waitFor(()=>expect(f.onConnecting).toHaveBeenCalledWith({row:target,code:'001234'}));expect(f.favoriteSave).not.toHaveBeenCalled();
+  });
   it('opens the existing active session instead of launching another connection',async()=>{
     const f=page([{...row,active_sessions:['live']}]);
     await f.u.click(await screen.findByRole('button',{name:'查看协助'}));

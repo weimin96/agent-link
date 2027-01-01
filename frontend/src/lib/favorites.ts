@@ -13,6 +13,9 @@ export interface FavoriteDevice {
   last_connected_at_ms?:number|null;
   verified_fingerprint?:string|null;
 }
+/** A manual favorite connection may be accepted before the peer decides.
+ * This one-use in-memory draft travels to the assistance form, never storage. */
+export interface FavoriteConnectionDraft {row:FavoriteDevice;code:string;}
 export interface FavoriteInput {
   id?:string;
   address?:string;

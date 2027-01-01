@@ -3,7 +3,7 @@ import {useDesktopSnapshot} from './features/desktop/useDesktopSnapshot';
 import {connectionCommandSettled,type ConnectionCommand} from './features/desktop/connectAttempt';
 import {sessionState,operational,mapSharedSession,operationAllowed} from './lib/sessionReadiness';
 import {NetworkSessionContext,networkKey,useNetworkSessionOwner} from './features/remote/networkSession';
-import {connectFavoriteFromSnapshot,type FavoriteDevice} from './lib/favorites';
+import {connectFavoriteFromSnapshot,type FavoriteConnectionDraft,type FavoriteDevice} from './lib/favorites';
 import {formatDeviceInvite,type DeviceInviteConnection} from './lib/deviceInvite';
 import type {SessionApprovalDecision} from './lib/types';
 import {displayPath} from './lib/displayPath';
@@ -65,6 +65,9 @@ export function App({ bridge: providedBridge }: AppProps) {
   const [directorySession,setDirectorySession]=useState<string|null>(null);
   const [pageHistory,setPageHistory]=useState<{pages:NavTab[];index:number}>({pages:['assist'],index:0});
   const activeTab=pageHistory.pages[pageHistory.index]!;
+  const transferredFavoriteDraft=useRef<FavoriteConnectionDraft|null>(null);
+  const consumeFavoriteDraft=useCallback((draft:FavoriteConnectionDraft)=>{if(transferredFavoriteDraft.current===draft)transferredFavoriteDraft.current=null;},[]);
+  useLayoutEffect(()=>()=>{transferredFavoriteDraft.current=null;},[bridge]);
   const setActiveTab=useCallback((tab:NavTab)=>setPageHistory(previous=>{
     if(previous.pages[previous.index]===tab)return previous;
     const pages=[...previous.pages.slice(0,previous.index+1),tab].slice(-24);
@@ -110,6 +113,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const sharedModel=useSharedSessionModel(bridge.shared,directorySession??preferredSharedSession,runtimeConnected);
   const sharedCurrent=sharedModel.current;
   const hasSharedWork=!!bridge.shared&&(sharedModel.sessions.length>0||sharedModel.stopFences.length>0);
+  useEffect(()=>{if(activeTab!=='assist'||activeSession||hasSharedWork)transferredFavoriteDraft.current=null;},[activeTab,activeSession,hasSharedWork]);
   const sharedStopId=sharedModel.stopFences[0]??sharedCurrent?.session_id;
   const sharedStopUnconfirmed=!!sharedStopId&&sharedModel.stopFences.includes(sharedStopId);
   const inspectFavorite=(id:string)=>{setDirectorySession(id);sharedModel.setSelected(id);setActiveTab('assist');};
@@ -565,6 +569,8 @@ export function App({ bridge: providedBridge }: AppProps) {
               onGenerateInvite={handleGenerateInvite}
               onCopyInvite={handleCopyInvite}
               onConnectCode={handleConnectCode}
+              initialFavoriteDraft={transferredFavoriteDraft.current??undefined}
+              onInitialDraftConsumed={consumeFavoriteDraft}
               favoritesApi={runtimeConnected?bridge.shared:undefined}
               refreshRevision={refreshRevision}
               onAllFavorites={()=>setActiveTab('favorites')}
@@ -585,7 +591,7 @@ export function App({ bridge: providedBridge }: AppProps) {
             : <p className="empty-state">{runtimeConnected?'当前桌面核心不支持插件管理。':'插件中心需要连接桌面核心。'}</p>)}
           {activeTab==='favorites'&&(runtimeConnected&&bridge.shared?.devices?<FavoritesDevicePage api={bridge.shared}
             onInspect={inspectFavorite}
-            onConnecting={()=>{setLocalEndConfirmed(false);setActiveTab('assist');setSharedConnecting(true);}}
+            onConnecting={draft=>{transferredFavoriteDraft.current=draft??null;setLocalEndConfirmed(false);setActiveTab('assist');setSharedConnecting(true);}}
             connectionDisabled={networkPolicy==='offline'||displayRelayStatus==='policy_blocked'||busy||connecting||sharedConnecting||!!uncertainConnection||!!activeSession||stopPhase==='stopping'||stopPhase==='unconfirmed'||sharedStopUnconfirmed}/>:<p className="empty-state">{runtimeConnected?'当前桌面核心不支持收藏设备管理。':'收藏设备需要连接桌面核心。'}</p>)}
 
           {showingTaskView && (!hasSharedWork||!!activeSession) && (
