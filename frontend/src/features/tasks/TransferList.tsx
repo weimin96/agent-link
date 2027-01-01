@@ -3,6 +3,7 @@ import {useEffect,useRef,useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle,Pause,Play,Square,Trash2,RotateCcw} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
 import {Button,IconButton} from '../../components/ui';
+import {desktopMessage,describeDesktopError} from '../../lib/desktopFeedback';
 import {TRANSFER_STATUS_LABELS,type TransferAction,type TransferItem,type TransferState} from '../../lib/types';
 import '../remote/file-workspace.css';
 
@@ -41,13 +42,13 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
     updatePending({...pendingRef.current,[row.id]:entry});setError('');
     setConfirmation(null);
     try{
-      const receipt=await control(action,row.transferRequestId??row.id);
+      const receipt=await control(action,row.id);
       if(!mounted.current)return;
       // "requested" is accepted intent, not a completed pause/cancel.
       const waiting=receipt&&typeof receipt==='object'&&'requested' in receipt&&receipt.requested===true;
       if(!waiting&&pendingRef.current[row.id]===entry){const next={...pendingRef.current};delete next[row.id];updatePending(next);}
     }catch(e){
-      if(mounted.current&&pendingRef.current[row.id]===entry){const next={...pendingRef.current};delete next[row.id];updatePending(next);setError(e instanceof Error?e.message:String(e));}
+      if(mounted.current&&pendingRef.current[row.id]===entry){const next={...pendingRef.current};delete next[row.id];updatePending(next);setError(desktopMessage(describeDesktopError(e,'file')));}
     }finally{if(mounted.current)onRefresh?.();}
   }
   function actions(row:TransferItem):TransferAction[]{
@@ -70,7 +71,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
   const completed=transfers.reduce((count,row)=>count+Number(row.status==='completed'),0);
   return <Card.Root role="region" className="transfer-workspace" data-controls={!!control} aria-label="文件传输进度">
     <Card.Header className="transfer-head"><h2>{title}</h2>{transfers.length>0&&<span>{transfers.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}</Card.Header>
-    {error&&<p role="alert" className="transfer-action-error">操作未完成，请重试或刷新：{error}</p>}
+    {error&&<p role="alert" className="transfer-action-error">{error}</p>}
     {!transfers.length?<EmptyState icon={ArrowLeftRight} title="暂无本机桌面传输记录。"/>:
       <ul aria-label="传输列表">{rows.map(row=>{
         const send=row.direction==='push';

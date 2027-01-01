@@ -101,7 +101,7 @@ it('only exposes confirmed owner task actions; pause waits for durable receipt',
  const control=vi.fn().mockResolvedValue({requested:true});
  const {rerender}=render(<TransferList transfers={[row]} control={control}/>);
  fireEvent.click(screen.getByRole('button',{name:'暂停 report'}));
- await waitFor(()=>expect(control).toHaveBeenCalledWith('pause','receipt'));
+ await waitFor(()=>expect(control).toHaveBeenCalledWith('pause','row'));
  expect(screen.getByText('传输中')).toBeVisible();
  expect(screen.getByRole('button',{name:'取消传输 report'})).toBeDisabled();
  rerender(<TransferList transfers={[{...row,status:'paused',canContinue:true}]} control={control}/>);
@@ -116,7 +116,7 @@ it('only exposes confirmed owner task actions; pause waits for durable receipt',
  expect(screen.queryByRole('button',{name:'暂停 report'})).toBeNull();
 });
 it('confirms destructive actions, deletes only terminal receipt rows, and retains failures',async()=>{
- const row:TransferItem={id:'row',sessionId:'s',direction:'pull',targetPath:'a',status:'completed',ownerControlled:true,transferredBytes:100,totalBytes:100,error:null};
+ const row:TransferItem={id:'row',transferRequestId:'older-protocol-id',sessionId:'s',direction:'pull',targetPath:'a',status:'completed',ownerControlled:true,transferredBytes:100,totalBytes:100,error:null};
  const control=vi.fn().mockRejectedValueOnce(new Error('not available')).mockResolvedValue({deleted_record:true});
  const {rerender}=render(<TransferList transfers={[row]} control={control}/>);
  fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
@@ -126,7 +126,7 @@ it('confirms destructive actions, deletes only terminal receipt rows, and retain
  expect(control).not.toHaveBeenCalled();
  fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
  fireEvent.click(screen.getByRole('button',{name:'确认删除'}));
- expect(await screen.findByRole('alert')).toHaveTextContent('not available');
+ expect(await screen.findByRole('alert')).toHaveTextContent('文件操作未确认');
  expect(screen.getByText('已核验并提交')).toBeVisible();
  fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
  fireEvent.click(screen.getByRole('button',{name:'确认删除'}));
