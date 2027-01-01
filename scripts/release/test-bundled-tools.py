@@ -3,10 +3,12 @@
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
 spec = importlib.util.spec_from_file_location("bundled_tools", ROOT / "scripts/release/bundled-tools.py")
@@ -16,24 +18,70 @@ spec.loader.exec_module(tools)
 
 class BundleTests(unittest.TestCase):
     def test_all_builds_include_same_config(self):
-        cfg = json.loads((ROOT / "apps/desktop/tauri.bundle-tools.conf.json").read_text())
+        cfg = json.loads((ROOT / "apps/desktop/tauri.bundle-tools.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["bundle"]["externalBin"], ["sidecars/agentlink", "sidecars/agentlink-mcp", "sidecars/devbridge", "sidecars/devbridge-mcp"])
-        main = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_text())
+        main = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(main["bundle"]["resources"]["resources/skills/agentlink/SKILL.md"], "skills/agentlink/SKILL.md")
         self.assertTrue(tools.SKILL_SOURCE.is_file())
         nsis = main["bundle"]["windows"]["nsis"]
         self.assertEqual(nsis["installMode"], "currentUser")
-        hook = (ROOT / "apps/desktop" / nsis["installerHooks"]).read_text()
+        hook = (ROOT / "apps/desktop" / nsis["installerHooks"]).read_text(encoding="utf-8")
         self.assertIn("NSIS_HOOK_PREUNINSTALL", hook)
         self.assertIn("$UpdateMode <> 1", hook)
         self.assertIn("$PassiveMode <> 1", hook)
         self.assertIn("--remove-agentlink-skill-link", hook)
         self.assertNotIn("RMDir", hook)
         for name in ["macos.sh", "windows.ps1"]:
-            script = (ROOT / "scripts/release" / name).read_text()
+            script = (ROOT / "scripts/release" / name).read_text(encoding="utf-8")
             with self.subTest(name=name):
                 self.assertIn("tauri.bundle-tools.conf.json", script)
                 self.assertIn("bundled-tools.py stage", script)
+
+    def test_stage_reads_utf8_configuration_and_preserves_all_native_bytes(self):
+        # Exercise the actual stage routine against the tracked Tauri config,
+        # including its Chinese shortDescription, and a local synthetic x64 PE.
+        # CI can run this with -W error::EncodingWarning even when its host
+        # locale happens to be UTF-8.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp).resolve()
+            desktop = root / "apps" / "desktop"
+            desktop.mkdir(parents=True)
+            source = (ROOT / "apps/desktop/tauri.conf.json").read_bytes()
+            self.assertTrue(any(b > 127 for b in source))
+            (desktop / "tauri.conf.json").write_bytes(source)
+            version = json.loads(source)["version"]
+            target = root / "target"
+            release = target / "release"
+            release.mkdir(parents=True)
+            triple = "x86_64-pc-windows-msvc"
+            suffix = ".exe" if os.name == "nt" else ""
+            header = b"MZ" + bytes(58) + (64).to_bytes(4, "little") + b"PE\0\0d\x86"
+            for tool in tools.CANONICAL:
+                (release / (tool + suffix)).write_bytes(header + tool.encode("ascii"))
+
+            with patch.object(tools, "ROOT", root), patch.object(tools, "DESKTOP", desktop), \
+                    patch.object(tools.subprocess, "check_output",
+                                 side_effect=[str(target) + "\n", "host: " + triple + "\n"]) as output, \
+                    patch.object(tools, "check_pair") as check_pair:
+                tools.stage()
+                check_pair.assert_called_once_with(release, version, tools.CANONICAL)
+                self.assertEqual(output.call_args_list[0].kwargs["encoding"], "utf-8")
+                self.assertEqual(output.call_args_list[0].kwargs["env"]["PYTHONIOENCODING"], "utf-8")
+                self.assertEqual(output.call_args_list[1].kwargs["encoding"], "utf-8")
+            for tool in tools.NAMES:
+                staged = desktop / "sidecars" / f"{tool}-{triple}{suffix}"
+                original = release / (tools.ALIASES.get(tool, tool) + suffix)
+                self.assertEqual(staged.read_bytes(), original.read_bytes())
+
+    def test_update_feed_reads_utf8_source_version(self):
+        feed_spec = importlib.util.spec_from_file_location(
+            "update_feed", ROOT / "scripts/release/update-feed.py")
+        feed = importlib.util.module_from_spec(feed_spec)
+        feed_spec.loader.exec_module(feed)
+        version = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_bytes())["version"]
+        with patch.dict(os.environ, {"DEVBRIDGE_LOCAL_INTERNAL_RELEASE": "1",
+                                     "DEVBRIDGE_LOCAL_RELEASE_VERSION": version}, clear=True):
+            self.assertEqual(feed.validated_version(), version)
 
     def test_archive_requires_actual_both_members_and_matching_bytes(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -76,7 +124,7 @@ class BundleTests(unittest.TestCase):
                     tools.verify_archive(arch, base)
 
     def test_windows_workflow_is_candidate_only(self):
-        workflow = (ROOT / ".github/workflows/release.yml").read_text()
+        workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/worktree-build.py package windows", workflow)
         self.assertIn("permissions:\n  contents: read", workflow)
         self.assertNotIn("secrets.", workflow)

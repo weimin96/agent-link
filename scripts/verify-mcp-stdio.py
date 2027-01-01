@@ -30,7 +30,7 @@ with tempfile.TemporaryDirectory(prefix="db-mcp-") as tmp:
             path.mkdir()
             env[key] = str(path)
         env["USERPROFILE"] = tmp
-    p = subprocess.run([str(binary),"--socket",str(endpoint)], env=env, input=stdin, capture_output=True, text=True, timeout=10, check=True)
+    p = subprocess.run([str(binary),"--socket",str(endpoint)], env=env, input=stdin, capture_output=True, text=True, encoding="utf-8", timeout=10, check=True)
     messages = [json.loads(line) for line in p.stdout.splitlines()]
     by_id = {r["id"]:r["result"] for r in messages}
     assert len(messages) == 3 and set(by_id) == {1,2,3}

@@ -19,10 +19,10 @@ parser.add_argument("cli", type=Path)
 args = parser.parse_args()
 cli = str(args.cli.resolve(strict=True))
 for command in ("host", "connect"):
-    result = subprocess.run([cli, command, "--help"], capture_output=True, text=True, timeout=5)
+    result = subprocess.run([cli, command, "--help"], capture_output=True, text=True, encoding="utf-8", timeout=5)
     assert result.returncode == 0, result.stderr
     assert "--ephemeral-test-identity" not in result.stdout, command
-    result = subprocess.run([cli, command, "--ephemeral-test-identity"], capture_output=True, text=True, timeout=5)
+    result = subprocess.run([cli, command, "--ephemeral-test-identity"], capture_output=True, text=True, encoding="utf-8", timeout=5)
     assert result.returncode != 0 and "unexpected argument" in result.stderr, result.stderr
 assert os.name == "posix", "Unix IPC fixture only"
 with tempfile.TemporaryDirectory(prefix="db-id-", dir="/tmp") as tmp:
@@ -40,7 +40,7 @@ with tempfile.TemporaryDirectory(prefix="db-id-", dir="/tmp") as tmp:
     try:
         for _ in range(100):
             if proc.poll() is not None:
-                raise RuntimeError(proc.stderr.read().decode())
+                raise RuntimeError(proc.stderr.read().decode("utf-8"))
             if endpoint.exists():
                 break
             time.sleep(0.05)

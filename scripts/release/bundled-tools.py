@@ -43,7 +43,7 @@ def check_pair(directory, version, names=NAMES):
         if binary.is_symlink() or not binary.is_file():
             raise ValueError(f"expected regular binary: {binary}")
         result = subprocess.run([str(binary), "--version"], capture_output=True, check=True,
-                                timeout=15, text=True)
+                                timeout=15, text=True, encoding="utf-8")
         check_version(name, result.stdout, version)
 
 
@@ -68,10 +68,11 @@ def stage():
     # No PATH lookup for CLI/MCP or cross-worktree target overrides. Locked Cargo
     # just built both bins; validate versions before staging either one.
     target = Path(subprocess.check_output(
-        [sys.executable, str(ROOT / "scripts/worktree-build.py"), "target"], text=True).strip())
+        [sys.executable, str(ROOT / "scripts/worktree-build.py"), "target"],
+        text=True, encoding="utf-8", env=dict(os.environ, PYTHONIOENCODING="utf-8")).strip())
     release = target / "release"
-    version = json.loads((DESKTOP / "tauri.conf.json").read_text())["version"]
-    compiler = subprocess.check_output(["rustc", "-vV"], text=True)
+    version = json.loads((DESKTOP / "tauri.conf.json").read_text(encoding="utf-8"))["version"]
+    compiler = subprocess.check_output(["rustc", "-vV"], text=True, encoding="utf-8")
     triple = next(line[6:] for line in compiler.splitlines() if line.startswith("host: "))
     if triple not in ("aarch64-apple-darwin", "x86_64-apple-darwin", "x86_64-pc-windows-msvc"):
         raise ValueError(f"unsupported native desktop target: {triple}")
@@ -164,7 +165,7 @@ def check_mac_desktop_core(directory):
                 raise ValueError("isolated desktop core did not open its private socket")
             query = subprocess.run([str(directory / "agentlink"), "--json", "session", "list",
                                     "--socket", str(sock)], env=env, capture_output=True,
-                                   timeout=8, check=True, text=True)
+                                   timeout=8, check=True, text=True, encoding="utf-8")
             result = json.loads(query.stdout)
             if result.get("ok") is not True or result.get("data") not in ([], {"sessions": []}):
                 raise ValueError("expected an empty list from the isolated desktop core")
@@ -193,7 +194,7 @@ def main():
         verify_archive(args.archive, args.directory)
     else:
         directory = args.directory.resolve(strict=True)
-        check_pair(directory, json.loads((DESKTOP / "tauri.conf.json").read_text())["version"])
+        check_pair(directory, json.loads((DESKTOP / "tauri.conf.json").read_text(encoding="utf-8"))["version"])
         check_skill(directory)
         # Only a local in/out pipe and an explicitly absent daemon socket.
         suffix = ".exe" if os.name == "nt" else ""

@@ -59,15 +59,15 @@ def windows_artifact_version(version, env=os.environ, host_os=os.name, head=None
             or env.get("DEVBRIDGE_LOCAL_INTERNAL_RELEASE") == "1"
             or not re.fullmatch(r"[0-9a-f]{40}", commit)):
         raise ValueError("Windows artifact-only build requires exact protected main dispatch and version")
-    actual = head or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
+    actual = head or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, encoding="utf-8").strip()
     if actual != commit:
         raise ValueError("Windows artifact-only build checkout differs from requested commit")
     return True
 
 
 def validated_version():
-    version = tomllib.loads((ROOT / "Cargo.toml").read_text())["workspace"]["package"]["version"]
-    desktop = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_text())["version"]
+    version = tomllib.loads((ROOT / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]["package"]["version"]
+    desktop = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_text(encoding="utf-8"))["version"]
     if not VERSION.fullmatch(version) or version != desktop:
         raise ValueError("workspace and Tauri versions must be matching SemVer")
     if windows_artifact_version(version):
@@ -157,16 +157,16 @@ def fragment(out, platform, artifact, signature, cli, platform_signed):
         files[name] = digest(file)
     if not (0 < (out / artifact).stat().st_size <= MAX_BYTES):
         raise ValueError("invalid updater artifact size")
-    sig = (out / signature).read_text().strip()
+    sig = (out / signature).read_text(encoding="utf-8").strip()
     check_signature_version(sig, version)
     for name in cli:
-        check_signature_version((out / (name + ".sig")).read_text().strip(), version)
+        check_signature_version((out / (name + ".sig")).read_text(encoding="utf-8").strip(), version)
     data = {"schema": 1, "channel": "signed-release" if platform_signed else "internal-update", "version": version,
             "platform": platform, "endpoint": endpoint,
             "key_sha256": hashlib.sha256(key.encode()).hexdigest(),
             "artifact": artifact, "signature": signature,
             "cli": cli, "files": files}
-    (out / "update-fragment.json").write_text(json.dumps(data, indent=2) + "\n")
+    (out / "update-fragment.json").write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def main():
