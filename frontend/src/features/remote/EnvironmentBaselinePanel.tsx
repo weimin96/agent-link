@@ -1,3 +1,4 @@
+import {Table} from '@weimin96/wiui';
 import {summary,comparison,matchesValidation} from './environmentEvidence';
 import {lazy,Suspense,useRef,useState} from 'react';
 import {Button,Select} from '../../components/ui';
@@ -7,7 +8,7 @@ import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {ChangeStatus,EnvironmentBaselineSummary,EnvironmentBaselineRecord,EnvironmentBaselineComparison,EnvironmentRequest,EnvironmentValidationOptions,EnvironmentValidationSelection,EnvironmentObservedValidation,RepairCriterion,RepairReport,RepairSelection} from '../../lib/types';
 
 const EngineeringProduct=lazy(()=>import('./EngineeringProduct').then(module=>({default:module.EngineeringProduct})));
-const field='block w-full min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2 py-1.5 text-xs';
+const field='block w-full min-w-0';
 const date=(raw:string|null|undefined)=>raw&&Number.isFinite(Date.parse(raw))?new Date(raw).toLocaleString():'时间未核实';
 const explanations:Record<string,string>={runtime_compatibility:'可能涉及运行时兼容性',dependency_drift:'可能涉及依赖变化',service_reachability:'可能涉及本机服务连通性',configuration_or_artifact:'可能涉及配置或构建产物',platform_difference:'可能涉及平台差异'};
 const transitions:Record<string,string>={confirmed_transition:'观察到条件由不满足变为满足',already_satisfied:'两次观察都已满足',not_satisfied:'观察条件尚未满足',indeterminate:'观察不足，无法判断'};
@@ -117,7 +118,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
   {observations&&<section aria-label="历史基线差异" className="space-y-2 rounded border p-2">
    <h4 className="font-medium text-sm">实际观察差异</h4>
    <p className="text-xs">{date(observations.before.collected_at)} → {date(observations.after.collected_at)}</p>
-   {observations.observed_differences.length===0?<p className="text-xs">所选范围内未观察到差异；不代表其余环境或业务均正常。</p>:<div className="overflow-x-auto"><table aria-label="历史环境观察" className="w-full text-xs"><thead><tr><th>检查项</th><th>旧</th><th>新</th></tr></thead><tbody>{observations.observed_differences.map(d=><tr key={d.item} className="border-t"><th className="break-all text-left p-1">{labelItem(d.item)}</th><td className="break-all p-1">{display(d.left)}</td><td className="break-all p-1">{display(d.right)}</td></tr>)}</tbody></table></div>}
+   {observations.observed_differences.length===0?<p className="text-xs">所选范围内未观察到差异；不代表其余环境或业务均正常。</p>:<Table.Root aria-label="历史环境观察"><Table.Header><Table.Row><Table.Head scope="col">检查项</Table.Head><Table.Head scope="col">旧</Table.Head><Table.Head scope="col">新</Table.Head></Table.Row></Table.Header><Table.Body>{observations.observed_differences.map(d=><Table.Row key={d.item}><Table.Head scope="row" className="break-all">{labelItem(d.item)}</Table.Head><Table.Cell className="break-all">{display(d.left)}</Table.Cell><Table.Cell className="break-all">{display(d.right)}</Table.Cell></Table.Row>)}</Table.Body></Table.Root>}
    {observations.hypotheses.length>0&&<section className="text-xs"><h5 className="font-medium">待核实的可能解释（非根因）</h5><ul>{observations.hypotheses.map(h=><li key={h.fact_id+':'+h.possible_explanation}>{labelItem(h.fact_id)}：{explanations[h.possible_explanation]??'尚未确认的可能解释'}</li>)}</ul></section>}
    {!currentPair?<p className="text-xs">跨会话记录只用于历史观察；任务验证需要当前会话中的两次采集和真实执行回执。</p>:<>
     <p className="text-xs">从实际注册动作中另行批准并执行检查，在任务结束后采集新基线。这里仅核对两次采集区间内的真实任务，不自动执行任务。</p>

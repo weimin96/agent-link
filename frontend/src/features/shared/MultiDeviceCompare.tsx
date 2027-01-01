@@ -23,7 +23,7 @@ function verifyReport(raw:unknown,selection:MultiDeviceSelection,rows:Environmen
  return report;
 }
 type Props={api:SharedCliApi;sessions:SharedCliSession[];referenceSessionId:string;deviceLabels:Record<string,string>};
-const field='block w-full rounded border p-1.5 text-sm';
+const field='block w-full';
 export function MultiDeviceCompare({api,sessions,referenceSessionId,deviceLabels}:Props){
  const identity=JSON.stringify(sessions.map(s=>[s.session_id,s.target_device_id,s.target_fingerprint]).sort((a,b)=>String(a[0]).localeCompare(String(b[0]))));
  return <ComparePanel key={referenceSessionId+':'+identity} api={api} sessions={sessions} referenceSessionId={referenceSessionId} deviceLabels={deviceLabels}/>;

@@ -11,7 +11,6 @@ import './network-workspace.css';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {NetworkMode,NetworkRequest,NetworkRule,NetworkStatus} from '../../lib/types';
 
-const input='ui-field';
 function pathLabel(path:string){return ({lan:'局域网直连',public_tcp:'公网直连',routed_private_tcp:'跨网段直连',p2p:'点对点直连',turn:'TURN 中继',relay:'实时中继'} as Record<string,string>)[path]??'未知路径';}
 function knownMode(value:unknown):value is NetworkMode{return value==='tcp'||value==='socks5'||value==='browser_socks5';}
 const modeNames:Record<NetworkMode,string>={socks5:'远端网络',tcp:'TCP',browser_socks5:'浏览器代理'};
@@ -155,17 +154,17 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     </Card.Root>
     <Card.Root className="network-form-panel" aria-label="新增转发规则">
       <fieldset className="network-form" disabled={startDisabled}>
-        <label className="form-field">本机监听端口<Input className={input} type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
+        <label className="form-field">本机监听端口<Input type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
         <div className="form-field network-target-field" ref={targetField}>
           <label htmlFor={grouped?undefined:fieldId}>对端目标地址</label>
           {grouped?<Button className="network-group-value" variant="outline" aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
-            <Input id={fieldId} className={input} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
+            <Input id={fieldId} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
               onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
               suffix={mode!=='tcp'?<IconButton type="button" className="network-group-trigger" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
         </div>
         <div className="form-field network-mode-field">
           <div className="network-mode-label"><label htmlFor={modeId}>模式</label><NetworkModeHelp/></div>
-          <Select id={modeId} className={input} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}>{(['socks5','tcp','browser_socks5'] as const).map(value=><option key={value} value={value}>{modeLabel(value)}</option>)}</Select>
+          <Select id={modeId} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}>{(['socks5','tcp','browser_socks5'] as const).map(value=><option key={value} value={value}>{modeLabel(value)}</option>)}</Select>
         </div>
         <div className="network-form-actions">
           {peerKey&&!editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
@@ -181,7 +180,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
       <Dialog.Content initialFocus="#network-group-draft" animateSize={false} className="network-group-dialog">
         <Dialog.Header><Dialog.Title>编辑服务列表</Dialog.Title><Dialog.Close><IconButton aria-label="关闭"><X size={16} aria-hidden="true"/></IconButton></Dialog.Close></Dialog.Header>
         <Dialog.Body className="form-stack">
-          <label className="form-field">服务列表<Textarea id="network-group-draft" className={input} rows={5} value={groupDraft} placeholder="127.0.0.1:8080" disabled={startDisabled} aria-invalid={!!groupDraft.trim()&&!groupTargets} onChange={e=>setGroupDraft(e.target.value)}/></label>
+          <label className="form-field">服务列表<Textarea id="network-group-draft" rows={5} value={groupDraft} placeholder="127.0.0.1:8080" disabled={startDisabled} aria-invalid={!!groupDraft.trim()&&!groupTargets} onChange={e=>setGroupDraft(e.target.value)}/></label>
           <p className="network-form-hint">{mode==='tcp'?'TCP 仅支持一个明确的主机:端口。':'每行一个明确的主机:端口，最多 8 个；开启时由对方一次批准整组服务。'}</p>
           {!!groupDraft.trim()&&!groupTargets&&<p role="status" className="network-form-hint network-form-error">{serviceError}</p>}
         </Dialog.Body>

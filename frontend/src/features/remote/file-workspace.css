@@ -1,7 +1,7 @@
 .diff-review,.transfer-workspace{min-width:0;container-type:inline-size}
 .diff-pane,.transfer-workspace{border:1px solid var(--border-default);border-radius:8px;overflow:hidden;background:var(--bg-surface)}
 .diff-actions,.diff-paging,.transfer-head{display:flex;align-items:center;gap:6px}
-.diff-actions .ui-button,.diff-paging .ui-button{min-height:32px;height:auto;padding:4px 7px;font-size:var(--wii-type-label)}
+.diff-paging .ui-button{min-height:32px;height:auto;padding:4px 7px;font-size:var(--wii-type-label)}
 .diff-file:hover{background:var(--surface-hover)}
 .diff-file[aria-current]{background:var(--accent-soft);color:var(--accent-soft-ink);box-shadow:inset 3px 0 0 var(--accent-primary)}
 .diff-file:focus-visible{outline-offset:-2px}
@@ -21,7 +21,6 @@
 .diff-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;background:var(--bg-subtle);font-size:var(--wii-type-body)}
 .diff-title span{white-space:nowrap;font-variant-numeric:tabular-nums}
 .diff-actions,.diff-paging,.diff-originals{border-block-start:1px solid var(--border-default)}
-.diff-actions .ui-button[aria-pressed=true]{background:var(--accent-soft);color:var(--accent-soft-ink);border-color:var(--accent-primary)}
 .diff-actions label{display:inline-flex;align-items:center;gap:5px}
 .diff-hint{padding:4px 10px}
 .diff-code{max-block-size:max(220px,56dvh);overflow:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;border-top:1px solid var(--border-default);scrollbar-gutter:stable}

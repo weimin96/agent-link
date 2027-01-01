@@ -4,7 +4,7 @@ import {Button,Input,Select} from '../../components/ui';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {RemoteAction,WorkflowPlan,WorkflowStep,WorkflowTemplateDraft,WorkflowTemplateOperation,WorkflowTemplateRevision,WorkflowTemplateSelection} from '../../lib/types';
 
-const field='block w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] px-2 py-1.5';
+const field='block w-full';
 const clone=(draft:WorkflowTemplateDraft):WorkflowTemplateDraft=>({title:draft.title,steps:draft.steps.map(step=>({label:step.label,action_choices:[...step.action_choices],wait:{min_seconds:step.wait.min_seconds,default_seconds:step.wait.default_seconds,max_seconds:step.wait.max_seconds}}))});
 const clean=(s:string,max:number)=>!!s&&s===s.trim()&&![...s].some(ch=>{const n=ch.codePointAt(0)!;return n<32||n>=127&&n<=159})&&new TextEncoder().encode(s).length<=max;
 const seconds=(n:number)=>Number.isInteger(n)&&n>=1&&n<=3600;

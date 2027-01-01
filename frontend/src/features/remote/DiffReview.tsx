@@ -1,4 +1,4 @@
-import {Checkbox} from '@weimin96/wiui';
+import {Checkbox,SegmentedControl} from '@weimin96/wiui';
 import {memo,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Columns2, List} from 'lucide-react';
 import {lineDiff,splitDiffRows,type DiffLine} from './lineDiff';
@@ -99,8 +99,9 @@ export function DiffReview({files}:{files:DiffFile[]}){
         <header className="diff-title flex-wrap"><strong>{file.path}</strong><ReadingSize size={fontSize}/>{diff&&<span aria-label="变更行统计">+{diff.added} / −{diff.removed}</span>}</header>
         {file.beforeKnown===false?<div className="diff-note"><p>原版本尚未获取；以下仅为计划中的新内容，目标端完整差异以实际审阅为准。</p><pre style={{fontSize}}>{file.after??'拟删除文件'}</pre></div>:diff&&<>
           <div className="diff-actions">
-            <Button aria-pressed={!split} onClick={()=>setLayout('unified')}><List size={15} aria-hidden="true"/>统一视图</Button>
-            <Button aria-pressed={split} onClick={()=>setLayout('split')}><Columns2 size={15} aria-hidden="true"/>并排对照</Button>
+            <SegmentedControl aria-label="差异视图" size="sm" value={split?'split':'unified'}
+              options={[{value:'unified',label:'统一视图',icon:<List size={15}/>},{value:'split',label:'并排对照',icon:<Columns2 size={15}/> }]}
+              onValueChange={value=>{if(value==='unified'||value==='split')setLayout(value)}}/>
             <Checkbox checked={onlyChanges} onChange={e=>setOnlyChanges(e.target.checked)} label={<> 只看变更及上下文</>}/>
           </div>
           {onlyChanges&&<p className="diff-hint">保留变更前后三行，其他未修改行省略；行号仍为真实原文位置。</p>}

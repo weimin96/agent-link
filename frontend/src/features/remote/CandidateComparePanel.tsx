@@ -1,4 +1,4 @@
-import {Checkbox} from '@weimin96/wiui';
+import {Checkbox,Table} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
 import {Button,Select} from '../../components/ui';
 import {LinkedTask,type TaskLinks} from '../tasks/LinkedTask';
@@ -59,13 +59,13 @@ export function CandidateComparePanel({bridge,current,sessionId,deviceId,changes
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}
   {report&&sameCandidateStillSelected&&<section aria-label="候选修复方案比较结果" className="space-y-2 text-xs">
    <p>{report.same_action_names?'候选的登记验证动作名称一致。动作定义、运行环境与结果仍需分别核对。':'候选验证动作不一致，不能直接按通过数判断优劣。'}</p>
-   <div className="overflow-x-auto"><table className="w-full" aria-label="候选方案证据"><thead><tr><th>候选</th><th>变更文件</th><th>当前定义验证</th><th>历史定义验证</th></tr></thead><tbody>{report.observations.map((o,i)=><tr key={o.current_change.change_id} className="border-t"><th className="p-1 font-medium text-left">候选 {i+1}</th><td className="p-1">{o.current_change.file_count}</td><td className="p-1">{o.current_definition_verified}/{o.planned_checks}</td><td className="p-1">{o.historical_definition_verified}</td></tr>)}</tbody></table></div>
+   <Table.Root aria-label="候选方案证据"><Table.Header><Table.Row><Table.Head scope="col">候选</Table.Head><Table.Head scope="col">变更文件</Table.Head><Table.Head scope="col">当前定义验证</Table.Head><Table.Head scope="col">历史定义验证</Table.Head></Table.Row></Table.Header><Table.Body>{report.observations.map((o,i)=><Table.Row key={o.current_change.change_id}><Table.Head scope="row">候选 {i+1}</Table.Head><Table.Cell>{o.current_change.file_count}</Table.Cell><Table.Cell>{o.current_definition_verified}/{o.planned_checks}</Table.Cell><Table.Cell>{o.historical_definition_verified}</Table.Cell></Table.Row>)}</Table.Body></Table.Root>
    {report.observations.map((o,i)=><details key={o.current_change.change_id}><summary>候选 {i+1} · 验证与恢复观察</summary>
     <p>{stateNames[o.current_change.state]??'状态待核实'} · {recoveryNames[o.current_change.recovery_preflight??'unknown']??'恢复条件待核实'}</p>
     <ul className="space-y-1">{o.checks.map((check,j)=><li key={j} className="rounded border p-1"><strong>{check.action_name}</strong> · {validationNames[check.state]}{check.task?.exit_code!=null?' · 退出码 '+check.task.exit_code:''}{check.task&&check.stage_proof&&<LinkedTask links={taskLinks} reference={{taskId:check.task.task_id,requestId:check.task.evidence?.request_id}} disabled={unavailable}/>}</li>)}</ul>
    </details>)}
    <p>尚未验证引入依赖、配置变化、全部测试通过或根因；恢复能力只是一项当前前置检查。</p>
-   {onReviewCandidate&&<label className="block">我想进一步审阅的候选<Select aria-label="进一步审阅候选" className="block w-full rounded border p-1.5" value={choice} disabled={unavailable} onChange={e=>setChoice(e.target.value)}><option value="">请选择</option>{report.observations.map((o,i)=><option value={o.current_change.change_id} key={o.current_change.change_id}>候选 {i+1}</option>)}</Select></label>}
+   {onReviewCandidate&&<label className="block">我想进一步审阅的候选<Select aria-label="进一步审阅候选" className="block w-full" value={choice} disabled={unavailable} onChange={e=>setChoice(e.target.value)}><option value="">请选择</option>{report.observations.map((o,i)=><option value={o.current_change.change_id} key={o.current_change.change_id}>候选 {i+1}</option>)}</Select></label>}
    {onReviewCandidate&&<Button variant="secondary" disabled={!focus||unavailable} onClick={()=>{if(focus)onReviewCandidate(focus.current_change)}}>前往变更审阅（不应用）</Button>}
   </section>}
  </details>

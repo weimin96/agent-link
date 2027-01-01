@@ -11,7 +11,7 @@ it('preserves all line numbers in paired rows and distinguishes CRLF and missing
   expect(rows.flatMap(row=>row.next?[row.next.text]:[]).join('')).toBe(after);
   render(<DiffReview files={[{path:'a.ts',before,after}]}/>);
   const user=userEvent.setup();
-  await user.click(screen.getByRole('button',{name:'并排对照'}));
+  await user.click(screen.getByRole('radio',{name:'并排对照'}));
   expect(screen.getByRole('columnheader',{name:'原版本'})).toBeInTheDocument();
   expect(screen.getByRole('columnheader',{name:'修改后'})).toBeInTheDocument();
   const table=screen.getByRole('table',{name:'文件逐行差异'});
@@ -40,7 +40,7 @@ it('remembers the inspected page per file and includes visible split change sign
   const after=before.replace('row-490\n','updated-490\n');
   const user=userEvent.setup();
   render(<DiffReview files={[{path:'one',before,after},{path:'two',before:null,after:'another'}]}/>);
-  await user.click(screen.getByRole('button',{name:'并排对照'}));
+  await user.click(screen.getByRole('radio',{name:'并排对照'}));
   await user.click(screen.getByRole('button',{name:'首处变更'}));
   const table=screen.getByRole('table',{name:'文件逐行差异'});
   expect(within(table).getByText('−')).toBeVisible();
@@ -48,4 +48,16 @@ it('remembers the inspected page per file and includes visible split change sign
   await user.click(screen.getByRole('button',{name:/新增.*two/}));
   await user.click(screen.getByRole('button',{name:/修改.*one/}));
   expect(screen.getByText('updated-490')).toBeVisible();
+});
+
+it('changes diff layout by keyboard without losing the selected file',async()=>{
+  const user=userEvent.setup();
+  render(<DiffReview files={[{path:'one',before:'old',after:'new'},{path:'two',before:'first',after:'second'}]}/>);
+  await user.click(screen.getByRole('button',{name:/修改.*two/}));
+  const unified=screen.getByRole('radio',{name:'统一视图'});
+  unified.focus();
+  await user.keyboard('{ArrowRight}');
+  expect(screen.getByRole('radio',{name:'并排对照'})).toBeChecked();
+  expect(screen.getByRole('radio',{name:'并排对照'})).toHaveFocus();
+  expect(within(screen.getByRole('table',{name:'文件逐行差异'})).getByText(/second/)).toBeVisible();
 });

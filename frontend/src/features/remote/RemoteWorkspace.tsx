@@ -21,7 +21,7 @@ import {DualPaneTransfer} from './DualPaneTransfer';
 import {TransferList} from "../tasks/TransferList";
 import type { ComputerFrame, ChangeStatus, ActiveSession, LocalResources, OperationApproval, RemoteAction, TransferItem, SharedHistoryRecord } from '../../lib/types';
 
-const input = 'w-full rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-sm';
+const input = 'w-full';
 const card = 'rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3';
 
 export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {resources: LocalResources;disabled:boolean;onSave:(resources: Pick<LocalResources,'project_root'>)=>Promise<string|null|void>;pickLocalPath?:DesktopBridge['pickLocalPath']}) {
