@@ -18,6 +18,28 @@ const statusIcon={
 const actionLabel={pause:'暂停',continue:'继续',cancel:'取消传输',retry:'重试',delete:'删除记录'} as const;
 const actionIcon={pause:Pause,continue:Play,cancel:Square,retry:RotateCcw,delete:Trash2};
 type PendingAction={action:TransferAction;status:TransferState};
+
+// The queue follows the two file panes in one workspace scrollport. When a
+// direction filter removes most rows, the browser can otherwise clamp that
+// scrollport's offset almost to zero. Reserve only the part of the viewport
+// already occupied by the visible queue, not its previous (possibly 25-row)
+// height. Never write a scroll offset or move focus.
+function queueScrollport(queue:HTMLElement|null):HTMLElement|null{
+  let scrollport=queue?.parentElement??null;
+  while(scrollport&&!/^(auto|scroll|overlay)$/.test(getComputedStyle(scrollport).overflowY))scrollport=scrollport.parentElement;
+  return scrollport;
+}
+function visibleQueueFloor(queue:HTMLElement|null):number|undefined{
+  if(!queue)return;
+  const scrollport=queueScrollport(queue);
+  if(!scrollport||scrollport.scrollTop<=0||!scrollport.clientHeight)return;
+  const top=scrollport.getBoundingClientRect().top+scrollport.clientTop;
+  const bottom=top+scrollport.clientHeight;
+  const header=queue.querySelector('.transfer-head')?.getBoundingClientRect();
+  if(!header||header.bottom<=top||header.top>=bottom)return;
+  return Math.ceil(Math.min(scrollport.clientHeight,Math.max(0,bottom-queue.getBoundingClientRect().top)));
+}
+
 export function TransferList({transfers,title='文件传输',control,onRefresh,canRestart=()=>true}:{transfers:TransferItem[];title?:string;control?:(action:TransferAction,id:string)=>Promise<unknown>;onRefresh?:()=>void;canRestart?:(row:TransferItem)=>boolean}){
   const [pending,setPending]=useState<Record<string,PendingAction>>({});
   const pendingRef=useRef<Record<string,PendingAction>>({});
@@ -66,8 +88,36 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
   }
 
   const transferRate=useTransferRates(transfers);
+  const queueRef=useRef<HTMLElement>(null);
+  const [queueFloor,setQueueFloor]=useState<number>();
+  const preservingViewport=queueFloor!==undefined;
+  useEffect(()=>{
+    if(!preservingViewport||typeof ResizeObserver==='undefined')return;
+    const queue=queueRef.current,scrollport=queueScrollport(queue);
+    if(!scrollport)return;
+    let height=scrollport.clientHeight,width=scrollport.clientWidth;
+    const observer=new ResizeObserver(()=>{
+      if(height===scrollport.clientHeight&&width===scrollport.clientWidth)return;
+      height=scrollport.clientHeight;width=scrollport.clientWidth;
+      setQueueFloor(visibleQueueFloor(queue));
+    });
+    observer.observe(scrollport);
+    return()=>observer.disconnect();
+  },[preservingViewport]);
   const [direction,setDirection]=useState<'all'|TransferItem['direction']>('all');
   const [requestedPage,setPage]=useState(0);
+  function selectDirection(value:string){
+    if(value!=='all'&&value!=='push'&&value!=='pull')return;
+    const queue=queueRef.current,floor=visibleQueueFloor(queue);
+    // Apply the reservation before React replaces the list with an empty
+    // state. Chromium may recalculate scroll range during that replacement,
+    // before the declarative parent style is committed. The same value stays
+    // controlled by React for viewport resizes.
+    if(queue)queue.style.minBlockSize=floor?floor+'px':'';
+    setQueueFloor(floor);
+    setDirection(value);setPage(0);
+  }
+
   const filtered=direction==='all'?transfers:transfers.filter(row=>row.direction===direction);
   const pageSize=25;
   const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));
@@ -75,10 +125,10 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
   const end=Math.max(0,filtered.length-page*pageSize);
   const rows=filtered.slice(Math.max(0,end-pageSize),end).reverse();
   const completed=filtered.reduce((count,row)=>count+Number(row.status==='completed'),0);
-  return <Card.Root variant="outline" role="region" className="transfer-workspace" padding="none" gap="none" data-controls={!!control} aria-label="文件传输进度">
+  return <Card.Root ref={queueRef} style={queueFloor?{minBlockSize:queueFloor}:undefined} variant="outline" role="region" className="transfer-workspace" padding="none" gap="none" data-controls={!!control} aria-label="文件传输进度">
     <Card.Header appearance="subtle" divider className="transfer-head">
       <h2>{title}</h2>
-      <SegmentedControl aria-label="传输方向筛选" className="transfer-direction-filter" size="sm" value={direction} options={[{value:'all',label:'全部'},{value:'push',label:'上传'},{value:'pull',label:'下载'}]} onValueChange={value=>{if(value==='all'||value==='push'||value==='pull'){setDirection(value);setPage(0);}}}/>
+      <SegmentedControl aria-label="传输方向筛选" className="transfer-direction-filter" size="sm" value={direction} options={[{value:'all',label:'全部'},{value:'push',label:'上传'},{value:'pull',label:'下载'}]} onValueChange={selectDirection}/>
       {filtered.length>0&&<span aria-live="polite" className="transfer-count">{filtered.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}
     </Card.Header>
     {error&&<TransferFeedback summary="传输操作未确认" reason={error}/>}

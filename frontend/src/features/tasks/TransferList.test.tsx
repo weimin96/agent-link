@@ -1,4 +1,4 @@
-import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {describe,it,expect,vi} from 'vitest';
 import {TransferList} from './TransferList';
 import {TRANSFER_STATUS_LABELS,type TransferItem} from '../../lib/types';
@@ -246,4 +246,41 @@ it('filters uploaded and downloaded entries before pagination, preserves pending
  fireEvent.click(all);
  expect(screen.getAllByRole('listitem')).toHaveLength(15);
  expect(control).toHaveBeenCalledTimes(1);
+});
+
+
+it('keeps only the visible queue remainder when filtering inside a scrolled workspace; resize and top reset stay local',()=>{
+ const rows:TransferItem[]=[{id:'push',sessionId:'s',direction:'push',targetPath:'upload.txt',transferredBytes:2,totalBytes:2,status:'completed',error:null}];
+ let height=500;let resize:()=>void=()=>{};const disconnected=vi.fn();
+ class Observer{
+   constructor(private callback:ResizeObserverCallback){}
+   observe(target:Element){if(target.getAttribute('data-testid')==='scrollport')resize=()=>this.callback([],this as unknown as ResizeObserver);}
+   unobserve(){}
+   disconnect(){disconnected();}
+ }
+ vi.stubGlobal('ResizeObserver',Observer);
+ try{
+   const view=render(<div data-testid="scrollport" style={{overflowY:'auto'}}><TransferList transfers={rows}/></div>);
+   const port=screen.getByTestId('scrollport');
+   Object.defineProperty(port,'clientHeight',{get:()=>height});
+   Object.defineProperty(port,'clientWidth',{value:800});
+   port.scrollTop=240;
+   vi.spyOn(port,'getBoundingClientRect').mockImplementation(()=>new DOMRect(0,100,800,height));
+   const queue=screen.getByRole('region',{name:'文件传输进度'});
+   vi.spyOn(queue,'getBoundingClientRect').mockReturnValue(new DOMRect(0,149,800,900));
+   vi.spyOn(queue.querySelector('.transfer-head')!,'getBoundingClientRect').mockReturnValue(new DOMRect(0,150,800,52));
+   expect(queue.style.minBlockSize).toBe('');
+   const download=screen.getByRole('radio',{name:'下载'});download.focus();fireEvent.click(download);
+   expect(screen.getByText('暂无下载记录。')).toBeVisible();
+   expect(queue.style.minBlockSize).toBe('451px');
+   expect(port.scrollTop).toBe(240);
+   expect(download).toHaveFocus();
+   height=430;act(()=>resize());expect(queue.style.minBlockSize).toBe('381px');
+   port.scrollTop=0;
+   const all=screen.getByRole('radio',{name:'全部'});all.focus();fireEvent.click(all);
+   expect(queue.style.minBlockSize).toBe('');
+   expect(port.scrollTop).toBe(0);expect(all).toHaveFocus();
+   expect(screen.getByText('upload.txt',{exact:true,selector:'strong.transfer-path'})).toBeVisible();
+   expect(disconnected).toHaveBeenCalled();view.unmount();
+ }finally{vi.unstubAllGlobals();}
 });
