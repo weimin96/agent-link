@@ -111,10 +111,6 @@
 .approval-actions:has(.approval-stop) .approval-decisions{margin-inline-start:0;margin-inline-end:auto}
 .approval-panel--compact .approval-actions .approval-decisions{margin-inline-start:auto;margin-inline-end:0}
 
-/* The reference keeps the background visibly present but inert, with a pale
- * cool-gray scrim rather than a dark theatrical overlay. */
-[data-wii] .wii-dialog-backdrop:has(.agentlink-approval-dialog){background:rgb(215 223 235 / .68);backdrop-filter:blur(1px);-webkit-backdrop-filter:blur(1px)}
-:root[data-theme=dark] [data-wii] .wii-dialog-backdrop:has(.agentlink-approval-dialog){background:rgb(0 0 0 / .54)}
 .approval-actions:has(.approval-stop){justify-content:flex-end}
 .approval-actions:has(.approval-stop) .approval-decisions{margin-inline-start:auto;margin-inline-end:0}
 

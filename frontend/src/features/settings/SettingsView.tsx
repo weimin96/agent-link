@@ -255,7 +255,7 @@ export function SettingsView({
           </dl></HelpPopover>
         </div>
         <div className="network-field-group">
-          <Select id="network-policy-select" className="ui-field" value={networkPolicy}
+          <Select id="network-policy-select" value={networkPolicy}
             disabled={locked||networkBusy} aria-describedby={lockDescription}
             onChange={e=>void setPolicy(e.target.value as NetworkPolicy)}>
             <option value="auto">自动</option>
@@ -273,7 +273,7 @@ export function SettingsView({
       <form className="settings-row" onSubmit={e=>{e.preventDefault();void saveRelay();}} onBlur={e=>{if(leavesGroup(e))void saveRelay();}}>
         <label htmlFor="relay-url-input">中继地址</label>
         <div className="network-field-group">
-          <Input id="relay-url-input" type="url" className="ui-field" autoComplete="off" spellCheck={false}
+          <Input id="relay-url-input" type="url" autoComplete="off" spellCheck={false}
             value={draftUrl} disabled={endpointLocked||networkBusy} aria-invalid={!!relayValidation} aria-describedby={[endpointLockDescription,relayValidation?'settings-relay-error':null].filter(Boolean).join(' ')||undefined}
             onKeyDown={e=>enterCompletes(e,()=>void saveRelay())}
             onChange={e=>{setDraft(e.target.value);setSaveReceipt(null);setRelayValidation('');setSaveError('');setCheckError('');}}/>
@@ -309,7 +309,7 @@ export function SettingsView({
             <HelpPopover label="了解 STUN 服务器" title="STUN 服务器说明"><p>探测公网 IP 和端口映射，帮助 P2P 建立直连，不转发协助数据。填写公网 IP 或域名及端口，留空使用默认中继 STUN。</p></HelpPopover>
           </div>
           <div className="network-field-group">
-            <Input id="stun-endpoint-input" type="text" className="ui-field" autoComplete="off" spellCheck={false}
+            <Input id="stun-endpoint-input" type="text" autoComplete="off" spellCheck={false}
               placeholder="默认中继 STUN" value={stunValue} disabled={endpointLocked||networkBusy} aria-invalid={!!stunValidation}
               aria-describedby={[endpointLockDescription,stunValidation?'stun-endpoint-error':null].filter(Boolean).join(' ')||undefined}
               onKeyDown={e=>enterCompletes(e,()=>void saveStun())}
@@ -324,13 +324,13 @@ export function SettingsView({
             <HelpPopover label="了解 TURN 中继" title="TURN 中继说明"><p>P2P 直连不可用时，可经已配置的 TURN 中继转发数据，消耗中继服务器带宽。需填写公网 IP、UDP 端口及服务认证凭据。</p></HelpPopover>
           </div>
           <div className="network-field-group" onKeyDown={e=>{if(e.target instanceof HTMLInputElement)enterCompletes(e,()=>void saveTurn());}}>
-            <Input id="turn-endpoint-input" className="ui-field" autoComplete="off" spellCheck={false}
+            <Input id="turn-endpoint-input" autoComplete="off" spellCheck={false}
               placeholder="公网 IP:UDP 端口" value={turnValue} disabled={endpointLocked||networkBusy} aria-invalid={!!turnValidation}
               aria-describedby={[endpointLockDescription,turnStatus?'turn-endpoint-note':null,turnValidation?'turn-endpoint-error':null].filter(Boolean).join(' ')||undefined}
               onChange={e=>{setTurnDraft(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/>
             <div className="network-credentials">
-              <label className="form-field">用户名<Input aria-label="TURN 用户名" className="ui-field" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写用户名':''} value={turnUser} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnUser(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
-              <label className="form-field">密码<Input aria-label="TURN 密码" className="ui-field" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写密码':''} value={turnPassword} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnPassword(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
+              <label className="form-field">用户名<Input aria-label="TURN 用户名" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写用户名':''} value={turnUser} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnUser(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
+              <label className="form-field">密码<Input aria-label="TURN 密码" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写密码':''} value={turnPassword} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnPassword(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
             </div>
             {(turnStatus||turnEndpoint)&&<div className="network-status-line">
               {turnStatus&&<span id="turn-endpoint-note" role="status" className="network-hint">{turnStatus}</span>}

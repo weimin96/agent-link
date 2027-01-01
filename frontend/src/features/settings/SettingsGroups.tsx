@@ -39,7 +39,7 @@ export function SettingsGroups({panes,activeGroup,onGroupChange}: {panes: Partia
         </Sidebar.Nav>
         <label className="settings-picker">
           <span>设置分类</span>
-          <Select className="ui-field" value={selected} aria-controls={instance+'-'+selected}
+          <Select value={selected} aria-controls={instance+'-'+selected}
             onChange={e=>select(e.target.value as SettingsGroup)}>
             {available.map(({id,label})=><option key={id} value={id}>{label}</option>)}
           </Select>

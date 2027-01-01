@@ -21,6 +21,15 @@
 @import "@weimin96/wiui/styles/avatar.css";
 @import "@weimin96/wiui/styles/copy-button.css";
 @import "@weimin96/wiui/styles/progress-ring.css";
+@import "@weimin96/wiui/styles/table.css";
+@import "@weimin96/wiui/styles/description.css";
+@import "@weimin96/wiui/styles/segmented-control.css";
+@import "@weimin96/wiui/styles/collapsible.css";
+@import "@weimin96/wiui/styles/accordion.css";
+@import "@weimin96/wiui/styles/code-block.css";
+@import "@weimin96/wiui/styles/workspace-tabs.css";
+@import "@weimin96/wiui/styles/search-input.css";
+@import "@weimin96/wiui/styles/empty.css";
 @import "./workspace.css";
 
 /* Native desktop typography where available, with offline licensed CJK

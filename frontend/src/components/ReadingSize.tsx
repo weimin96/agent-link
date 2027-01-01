@@ -24,7 +24,7 @@ function subscribe(notify:()=>void){
 export function useReadingSize(){return useSyncExternalStore(subscribe,snapshot,()=>13);}
 export function ReadingSize({size}:{size:number}){
   return <label className="reading-size-field inline-flex items-center gap-1 text-[13px]">
-    字号<Select aria-label="阅读字号" className="!min-h-0 !h-8 !w-auto !py-0" value={size} onChange={e=>{
+    字号<Select aria-label="阅读字号" size="sm" className="w-auto" value={size} onChange={e=>{
       volatileSize=parse(e.target.value);
       try{localStorage.setItem(KEY,String(volatileSize));volatileOnly=false;}catch{volatileOnly=true;}
       window.dispatchEvent(new Event(KEY));

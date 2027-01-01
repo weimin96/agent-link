@@ -82,7 +82,7 @@ function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, 
       <dl className="approval-facts form-panel form-stack">
         <div className="form-field">
           <dt>会话时长</dt><dd>{request.supportsConnectedLifetime
-            ? <Select className="ui-field" aria-label="会话时长" disabled={disabled} value={untilDisconnect?'connected':'fixed'} onChange={e=>setUntilDisconnect(e.target.value==='connected')}>
+            ? <Select aria-label="会话时长" disabled={disabled} value={untilDisconnect?'connected':'fixed'} onChange={e=>setUntilDisconnect(e.target.value==='connected')}>
                 <option value="connected">直到断开或撤销</option>
                 <option value="fixed">限时 {minutes} 分钟（空闲 10 分钟结束）</option>
               </Select> : <div className="approval-readout">{minutes} 分钟（空闲 10 分钟结束）</div>}</dd>

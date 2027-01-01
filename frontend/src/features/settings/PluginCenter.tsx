@@ -284,7 +284,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
     {browserScopeAvailable&&row.enabled&&!browserPickerOpen&&<div className="plugin-scope-action"><Button size="sm" variant="secondary" disabled={busy||stale||!!row.health_error} onClick={openBrowserPicker}>{browserScopeSelected?'更换网页范围':'选择网页范围'}</Button></div>}
     {browserPickerOpen&&browserScopeAvailable&&<form aria-label="本机网页范围" className="plugin-confirm plugin-browser-scope" onSubmit={saveBrowserScope}>
       <label htmlFor={statusId+'-browser-url'}>网页地址</label>
-      <Input ref={browserInput} id={statusId+'-browser-url'} className="ui-field" type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/ 或本机回环地址" value={browserUrl} disabled={browserWorking} onChange={event=>setBrowserUrl(event.target.value)}/>
+      <Input ref={browserInput} id={statusId+'-browser-url'} type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/ 或本机回环地址" value={browserUrl} disabled={browserWorking} onChange={event=>setBrowserUrl(event.target.value)}/>
       <p>已批准协助内，仅此网站同源操作免逐次确认。</p>
       <div className="form-actions"><Button type="submit" variant="primary" disabled={busy||stale||!browserUrl.trim()}>{browserWorking?'正在核实…':row.enabled?'确认范围':'开启并确认'}</Button><Button type="button" disabled={browserWorking} variant="secondary" onClick={()=>setBrowserPickerOpen(false)}>取消</Button></div>
     </form>}

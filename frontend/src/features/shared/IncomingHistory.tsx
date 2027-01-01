@@ -38,7 +38,7 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
     <PageHeader title="连接记录与审计日志" actions={<Button size="sm" variant="primary" disabled={!connected||!read} feedback="rotate" onClick={()=>setGeneration(n=>n+1)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button>}/>
     <div className="incoming-history-filter">
       <div className="incoming-history-categories" role="group" aria-label="记录筛选">{([{id:'all',label:'全部记录',count:searched.length},{id:'confirmed',label:'已确认',count:searched.filter(row=>outcomeGroup(row.outcome)==='confirmed').length},{id:'failed',label:'未执行 / 失败',count:searched.filter(row=>outcomeGroup(row.outcome)==='failed').length},{id:'other',label:'其他状态',count:searched.filter(row=>outcomeGroup(row.outcome)==='other').length}] as const).map(item=><Button key={item.id} size="sm" variant="ghost" aria-pressed={category===item.id} onClick={()=>{setCategory(item.id);setLimit(100);}}>{item.label} ({item.count})</Button>)}</div>
-      <Input type="search" aria-label="设备名称" placeholder="搜索设备名称" className="ui-field" suffix={<Search size={14} aria-hidden="true"/>} value={query} onChange={e=>{setQuery(e.target.value);setLimit(100);}}/>
+      <Input type="search" aria-label="设备名称" placeholder="搜索设备名称" suffix={<Search size={14} aria-hidden="true"/>} value={query} onChange={e=>{setQuery(e.target.value);setLimit(100);}}/>
     </div>
     {!connected?<p className="incoming-history-empty">桌面核心未连接</p>:!read?<p className="incoming-history-empty">当前客户端不支持操作记录</p>:<>
       {error&&<p role="status" className="incoming-history-empty">记录暂时读取失败</p>}

@@ -71,7 +71,7 @@ export function BundledCommandTools({access=native,heading,leadingCard}:{access?
         <Tabs.Content value={client}>
           {!access.bundled?<p className="text-sm text-[var(--text-secondary)]">请在桌面安装包中查看本机配置。</p>:busy?<p role="status" className="text-sm">正在读取安装位置…</p>:loadError?<div className="flex flex-wrap gap-2 items-center"><p>未找到内置工具。</p><Button size="sm" onClick={()=>setRetry(n=>n+1)}>重试</Button></div>:tools&&<>
             <label htmlFor="ai-mcp-config" className="ai-config-location">{selected.location}</label>
-            <Textarea id="ai-mcp-config" aria-label="MCP 配置" className="ui-field w-full min-w-0 font-mono text-xs" readOnly rows={Math.max(10,config.split('\n').length+1)} value={config}/>
+            <Textarea id="ai-mcp-config" aria-label="MCP 配置" className="w-full min-w-0 font-mono text-xs" readOnly rows={Math.max(10,config.split('\n').length+1)} value={config}/>
           </>}
         </Tabs.Content>
       </Tabs.Root>
