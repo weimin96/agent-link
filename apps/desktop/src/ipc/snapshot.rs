@@ -77,7 +77,7 @@ impl DesktopAppCore {
             }
         }
         if let Some(session) = active_session.as_mut() {
-            use devbridge_domain::readiness::{Admission, Availability, SessionReadiness};
+            use agentlink_domain::readiness::{Admission, Availability, SessionReadiness};
             let readiness = if session.role == "controller" {
                 let current = self.active_controller.current_single()?.filter(|active| {
                     active.session_id == session.session_id
@@ -86,7 +86,7 @@ impl DesktopAppCore {
                 session.rpc_queue = current.as_ref().map(|active| active.rpc_queue());
                 if let Some(active) = current {
                     session.expires_at = active.live_until();
-                    devbridge_session_core::daemon::SessionSummary::controller_readiness(&active)
+                    agentlink_session_core::daemon::SessionSummary::controller_readiness(&active)
                 } else {
                     SessionReadiness::project(
                         Availability::Unavailable,

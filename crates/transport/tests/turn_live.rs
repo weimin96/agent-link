@@ -1,5 +1,5 @@
 #![cfg(feature = "rtc-local-fixtures")]
-use devbridge_transport::{
+use agentlink_transport::{
     relay_client::TurnConfig,
     rtc::{Candidates, RtcPeer},
     DirectFileKind,
@@ -9,7 +9,7 @@ use std::time::Duration;
 #[ignore = "requires an operator-authorized TURN endpoint and ephemeral credentials file"]
 async fn authenticated_turn_selected_pair_and_synthetic_data(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    let path = std::env::var("DEVBRIDGE_TEST_TURN_CREDENTIAL_FILE")?;
+    let path = std::env::var("AGENTLINK_TEST_TURN_CREDENTIAL_FILE")?;
     let bytes = std::fs::read(path)?;
     let credentials: TurnConfig = serde_json::from_slice(&bytes)?;
     credentials.validate()?;

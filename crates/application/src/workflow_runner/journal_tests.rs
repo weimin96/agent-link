@@ -1,5 +1,5 @@
 use super::*;
-use devbridge_protocol::{ReviewedWorkflowStep, TaskExecutionEvidence, WorkflowStep};
+use agentlink_protocol::{ReviewedWorkflowStep, TaskExecutionEvidence, WorkflowStep};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 fn legacy_trace() -> Result<Vec<Value>> {
@@ -25,7 +25,7 @@ fn legacy_trace() -> Result<Vec<Value>> {
             action_name: step.action_name.clone(),
             definition_sha256: "b".repeat(64),
             runtime_timeout_seconds: 10,
-            required_capability: devbridge_domain::Capability::PredefinedAction,
+            required_capability: agentlink_domain::Capability::PredefinedAction,
         }],
     };
     let status = TaskStatusBody {

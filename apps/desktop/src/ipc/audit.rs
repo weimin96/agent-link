@@ -4,7 +4,7 @@
 //! Invalid or oversized records are never displayed and are retained verbatim
 //! because no trustworthy expiry time can be extracted. No worker is needed.
 use super::*;
-use devbridge_identity::IncomingOperation;
+use agentlink_identity::IncomingOperation;
 use std::{
     collections::VecDeque,
     io::{Read, Seek, SeekFrom},
@@ -534,8 +534,8 @@ impl PersistentAuditSink {
                         && old.peer_device_id == receipt.peer_device_id
                         && old.action == receipt.action
                         && (old.outcome == receipt.outcome
-                            || (receipt.outcome == devbridge_identity::IncomingOutcome::Accepted
-                                && old.outcome != devbridge_identity::IncomingOutcome::Accepted))
+                            || (receipt.outcome == agentlink_identity::IncomingOutcome::Accepted
+                                && old.outcome != agentlink_identity::IncomingOutcome::Accepted))
                 })
             }) {
                 return Ok(());
@@ -634,8 +634,8 @@ impl AuditSink for PersistentAuditSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use agentlink_identity::{IncomingAction, IncomingOutcome};
     use chrono::TimeZone;
-    use devbridge_identity::{IncomingAction, IncomingOutcome};
 
     #[test]
     fn incoming_calendar_window_uses_local_midnight_not_elapsed_hours(

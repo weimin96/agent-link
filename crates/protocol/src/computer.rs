@@ -1,7 +1,7 @@
 //! Target-selected window operations. No global coordinates, arbitrary chords,
 //! process, app ID, driver argument, clipboard or window identity from peers.
+use agentlink_domain::{DomainError, RequestId};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
-use devbridge_domain::{DomainError, RequestId};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 

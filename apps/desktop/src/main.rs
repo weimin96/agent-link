@@ -1,9 +1,9 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-use devbridge_desktop::{
+use agentlink_desktop::{
     ipc::{DesktopAppCore, SameUserIpcGuard},
     ui::run_desktop,
 };
-use devbridge_domain::DomainError;
+use agentlink_domain::DomainError;
 use std::{process::ExitCode, sync::Arc};
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
@@ -24,7 +24,7 @@ fn startup_core() -> Result<Option<DesktopAppCore>, DomainError> {
     #[cfg(any(target_os = "macos", target_os = "windows"))]
     if first
         .as_ref()
-        .is_err_and(devbridge_identity::local_paths::needs_independent_profile_confirmation)
+        .is_err_and(agentlink_identity::local_paths::needs_independent_profile_confirmation)
     {
         use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
         let response = MessageDialog::new()
@@ -34,7 +34,7 @@ fn startup_core() -> Result<Option<DesktopAppCore>, DomainError> {
             .set_buttons(MessageButtons::OkCancelCustom("启用新身份".into(), "取消".into()))
             .show();
         if response == MessageDialogResult::Custom("启用新身份".into()) {
-            devbridge_identity::local_paths::prepare_independent_profile_after_confirmation()?;
+            agentlink_identity::local_paths::prepare_independent_profile_after_confirmation()?;
             return DesktopAppCore::new(SameUserIpcGuard::for_current_user()).map(Some);
         }
         return Ok(None);
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
             arg == "--remove-agentlink-skill-link" || arg == "--remove-devbridge-skill-link"
         })
     {
-        return if devbridge_desktop::skill_link::uninstall_managed_skill() {
+        return if agentlink_desktop::skill_link::uninstall_managed_skill() {
             ExitCode::SUCCESS
         } else {
             ExitCode::FAILURE
@@ -56,11 +56,11 @@ fn main() -> ExitCode {
     }
     #[cfg(windows)]
     if std::env::args_os().len() == 2
-        && std::env::args_os()
-            .nth(1)
-            .is_some_and(|arg| arg == "--devbridge-conpty-helper")
+        && std::env::args_os().nth(1).is_some_and(|arg| {
+            arg == "--agentlink-conpty-helper" || arg == "--devbridge-conpty-helper"
+        })
     {
-        return devbridge_session_core::run_windows_conpty_helper();
+        return agentlink_session_core::run_windows_conpty_helper();
     }
     // Launched only by an explicit owner GUI shared-connect action. The same
     // executable acts as the authenticated local daemon, with no GUI or shell.
@@ -76,8 +76,8 @@ fn main() -> ExitCode {
             Ok(runtime) => runtime,
             Err(_) => return ExitCode::FAILURE,
         };
-        return match runtime.block_on(devbridge_session_core::daemon::run_daemon(
-            &devbridge_session_core::daemon::default_socket_path(),
+        return match runtime.block_on(agentlink_session_core::daemon::run_daemon(
+            &agentlink_session_core::daemon::default_socket_path(),
         )) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
@@ -95,9 +95,9 @@ fn main() -> ExitCode {
             // Keep diagnostic details in the local stderr only; the visible
             // dialog contains no paths, credentials or caller-provided strings.
             show_startup_error(
-                if err.code() == devbridge_domain::ErrorCode::Unauthenticated {
+                if err.code() == agentlink_domain::ErrorCode::Unauthenticated {
                     "本机加密凭据库无法访问。请检查凭据目录权限、密钥和数据库完整性。不会自动重建设备身份，也没有降级为明文存储。"
-                } else if err.code() == devbridge_domain::ErrorCode::PermissionDenied {
+                } else if err.code() == agentlink_domain::ErrorCode::PermissionDenied {
                     "无法安全确认现有本机配置。请保留原 DevBridge / AgentLink 数据及凭据，核实是否缺失数据库或存在两套配置后再试；不会自动覆盖或重建设备身份。"
                 } else {
                     "本地服务初始化失败。请重新打开 AgentLink；仍有问题时检查本机诊断。"

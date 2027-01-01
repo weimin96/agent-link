@@ -1,6 +1,6 @@
 //! Local NTFS database protection: use actual handle identity and Windows DACLs,
 //! never a username, file extension, or the absence of a symlink alone.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use std::{
     fs::{File, OpenOptions},
     os::windows::fs::{MetadataExt, OpenOptionsExt},

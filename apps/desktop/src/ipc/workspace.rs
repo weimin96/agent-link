@@ -1,7 +1,7 @@
 //! Common typed workspace routing. Direct and shared sessions never fall
 //! back to one another; only the selected, exact session can receive work.
 use super::*;
-use devbridge_session_core::shared_daemon::SharedWorkspaceOperation as Op;
+use agentlink_session_core::shared_daemon::SharedWorkspaceOperation as Op;
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 #[serde(tag = "source", rename_all = "snake_case")]
@@ -54,7 +54,7 @@ impl DesktopAppCore {
             // state is unknown. It does not cancel/revoke or make a remote RPC.
             self.guard.verify_caller(caller)?;
 
-            return devbridge_application::workflow_runner::request_stop_after_current(
+            return agentlink_application::workflow_runner::request_stop_after_current(
                 journal, sid, *plan_id,
             )
             .await;
@@ -86,7 +86,7 @@ impl DesktopAppCore {
         }
         let store = self.shared_daemon(caller)?.baseline_store().await?;
         let preview = store.read_support_preview(content_sha256.clone()).await?;
-        devbridge_application::diagnostics::history::engineering::support::export_support_package(
+        agentlink_application::diagnostics::history::engineering::support::export_support_package(
             out.clone(),
             preview,
             content_sha256.clone(),
@@ -98,11 +98,11 @@ impl DesktopAppCore {
         &self,
         caller: &str,
         target: WorkspaceTarget,
-        op: devbridge_session_core::shared_daemon::WorkflowTemplateOperation,
+        op: agentlink_session_core::shared_daemon::WorkflowTemplateOperation,
     ) -> Result<serde_json::Value, DomainError> {
         self.guard.verify_caller(caller)?;
-        use devbridge_application::workflow_store::templates::*;
-        use devbridge_session_core::shared_daemon::WorkflowTemplateOperation::*;
+        use agentlink_application::workflow_store::templates::*;
+        use agentlink_session_core::shared_daemon::WorkflowTemplateOperation::*;
         let root = self.data_dir.clone();
         let value = match op {
             Create { draft } => serde_json::to_value(create_template(root, draft).await?),
@@ -164,12 +164,12 @@ impl DesktopAppCore {
         &self,
         caller: &str,
         target: WorkspaceTarget,
-        op: devbridge_session_core::daemon::EnvironmentBaselineOperation,
+        op: agentlink_session_core::daemon::EnvironmentBaselineOperation,
     ) -> Result<serde_json::Value, DomainError> {
         self.guard.verify_caller(caller)?;
-        use devbridge_application::diagnostics::history::verification::validation_options;
-        use devbridge_session_core::daemon::EnvironmentBaselineOperation::*;
-        use devbridge_session_core::shared_daemon::{
+        use agentlink_application::diagnostics::history::verification::validation_options;
+        use agentlink_session_core::daemon::EnvironmentBaselineOperation::*;
+        use agentlink_session_core::shared_daemon::{
             baseline_needs_session, verify_baseline_session,
         };
         let sid = match target {
@@ -233,7 +233,7 @@ impl DesktopAppCore {
         operation: Op,
     ) -> Result<serde_json::Value, DomainError> {
         self.guard.verify_caller(caller)?;
-        use devbridge_application::workflow_store::{allocate_journal, list_journals};
+        use agentlink_application::workflow_store::{allocate_journal, list_journals};
         let value = match operation {
             Op::AllocateWorkflowJournal { plan_id } => {
                 serde_json::to_value(allocate_journal(self.data_dir.clone(), plan_id).await?)
@@ -242,7 +242,7 @@ impl DesktopAppCore {
                 serde_json::to_value(list_journals(self.data_dir.clone()).await?)
             }
             Op::InspectWorkflow { journal } => {
-                return devbridge_application::workflow_runner::inspect_journal_async(&journal)
+                return agentlink_application::workflow_runner::inspect_journal_async(&journal)
                     .await;
             }
             _ => {
@@ -265,7 +265,7 @@ impl DesktopAppCore {
         session_id: SessionId,
         operation: Op,
     ) -> Result<serde_json::Value, DomainError> {
-        use devbridge_session_core::daemon::{
+        use agentlink_session_core::daemon::{
             ChangeDaemonOperation as Change, TerminalDaemonOperation as Terminal,
         };
         let client = if matches!(operation, Op::Transfers) {
@@ -331,7 +331,7 @@ impl DesktopAppCore {
             Op::PrecheckWorkflow { plan, budget } => {
                 let controller = self.controller_for(caller, expected)?;
                 let report = Box::pin(
-                    devbridge_session_core::preflight::precheck_controller_session(
+                    agentlink_session_core::preflight::precheck_controller_session(
                         controller.as_ref(),
                         &plan,
                         budget.unwrap_or_default(),
@@ -385,7 +385,7 @@ impl DesktopAppCore {
                 let value = if let Some(id) = request_id {
                     serde_json::to_value(
                         Box::pin(
-                            devbridge_application::workflow_runner::recover_handoff_step(
+                            agentlink_application::workflow_runner::recover_handoff_step(
                                 c.as_ref(),
                                 &journal,
                                 id,
@@ -396,7 +396,7 @@ impl DesktopAppCore {
                 } else if let Some(out) = remaining_plan {
                     serde_json::to_value(
                         Box::pin(
-                            devbridge_application::workflow_runner::prepare_remaining_plan(
+                            agentlink_application::workflow_runner::prepare_remaining_plan(
                                 c.as_ref(),
                                 &journal,
                                 &out,
@@ -406,7 +406,7 @@ impl DesktopAppCore {
                     )
                 } else {
                     serde_json::to_value(
-                        devbridge_application::workflow_runner::preview_handoff_async(
+                        agentlink_application::workflow_runner::preview_handoff_async(
                             c.as_ref(),
                             &journal,
                         )
@@ -418,7 +418,7 @@ impl DesktopAppCore {
                 })
             }
             Op::RunWorkflow { plan, journal } => {
-                Box::pin(devbridge_application::workflow_runner::run_workflow(
+                Box::pin(agentlink_application::workflow_runner::run_workflow(
                     self.controller_for(caller, expected)?.as_ref(),
                     plan,
                     &journal,
@@ -431,7 +431,7 @@ impl DesktopAppCore {
                 budget,
             } => {
                 Box::pin(
-                    devbridge_application::workflow_runner::run_workflow_with_budget(
+                    agentlink_application::workflow_runner::run_workflow_with_budget(
                         self.controller_for(caller, expected)?.as_ref(),
                         plan,
                         &journal,
@@ -442,7 +442,7 @@ impl DesktopAppCore {
             }
             Op::StopWorkflowAfterCurrent { journal, plan_id } => {
                 self.guard.verify_caller(caller)?;
-                devbridge_application::workflow_runner::request_stop_after_current(
+                agentlink_application::workflow_runner::request_stop_after_current(
                     &journal, sid, plan_id,
                 )
                 .await
@@ -453,11 +453,11 @@ impl DesktopAppCore {
                 task_id,
             } => {
                 let c = self.controller_for(caller, expected)?;
-                let active = devbridge_application::workflow_runner::current_workflow_task(
+                let active = agentlink_application::workflow_runner::current_workflow_task(
                     &journal, sid, plan_id, task_id,
                 )
                 .await?;
-                use devbridge_session_core::shared_daemon::{
+                use agentlink_session_core::shared_daemon::{
                     verify_workflow_cancel_receipt, verify_workflow_cancel_target,
                 };
                 let status = c.task_status(task_id).await?;
@@ -473,7 +473,7 @@ impl DesktopAppCore {
                 request,
                 local_project,
             } => Ok(serde_json::json!(
-                devbridge_application::diagnostics::compare_live_environment(
+                agentlink_application::diagnostics::compare_live_environment(
                     self.controller_for(caller, expected)?.as_ref(),
                     request,
                     local_project.as_deref()
@@ -490,7 +490,7 @@ impl DesktopAppCore {
             )),
             Op::Network(operation) => {
                 let session = self.controller_for(caller, expected)?;
-                devbridge_session_core::network::dispatch(session.as_ref(), operation).await
+                agentlink_session_core::network::dispatch(session.as_ref(), operation).await
             }
             Op::BrowserCheckTools { request_id } => Ok(serde_json::json!(
                 self.controller_for(caller, expected)?
@@ -566,7 +566,7 @@ impl DesktopAppCore {
                     expected,
                     local,
                     &remote,
-                    devbridge_application::ResumablePush {
+                    agentlink_application::ResumablePush {
                         transfer_id,
                         resume,
                         pause_after_bytes,
@@ -593,7 +593,7 @@ impl DesktopAppCore {
                     expected,
                     &remote,
                     local,
-                    devbridge_application::ResumablePull {
+                    agentlink_application::ResumablePull {
                         transfer_id,
                         resume,
                         pause_after_bytes,

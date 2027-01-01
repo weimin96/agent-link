@@ -1,6 +1,6 @@
 //! Local main-window commands, deliberately absent from controller/shared/MCP routing.
 use super::{pick_local_path, PickerGate, PickerKind};
-use devbridge_files::local_browser::{LocalPage, TransferFolder};
+use agentlink_files::local_browser::{LocalPage, TransferFolder};
 use serde::Serialize;
 use std::{
     path::PathBuf,
@@ -126,7 +126,7 @@ pub async fn resolve_transfer_file(
         .await
         .map_err(|_| RESELECT)?
         .map_err(|e| {
-            if e.code() == devbridge_domain::ErrorCode::RequestConflict {
+            if e.code() == agentlink_domain::ErrorCode::RequestConflict {
                 "本机已有同名文件，请选择其他本机目录"
             } else {
                 RESELECT
@@ -182,7 +182,7 @@ mod tests {
     #[test]
     fn isolated_home_resolves_its_own_desktop_not_the_user_desktop(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        const CHILD: &str = "DEVBRIDGE_DEFAULT_FOLDER_FIXTURE_HOME";
+        const CHILD: &str = "AGENTLINK_DEFAULT_FOLDER_FIXTURE_HOME";
         if let Some(home) = std::env::var_os(CHILD) {
             let expected = PathBuf::from(home).join("Desktop");
             assert_eq!(dirs::desktop_dir(), Some(expected.clone()));

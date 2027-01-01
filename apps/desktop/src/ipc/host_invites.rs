@@ -1,9 +1,9 @@
 //! Owner-only aliases for one invitation. Both addresses reach the same fresh
 //! route; the relay spends that single route atomically before any approval.
 use super::*;
-use devbridge_domain::{Redacted, RouteId};
-use devbridge_protocol::rendezvous;
-use devbridge_transport::RelayHttpClient;
+use agentlink_domain::{Redacted, RouteId};
+use agentlink_protocol::rendezvous;
+use agentlink_transport::RelayHttpClient;
 
 #[derive(Clone)]
 pub(super) struct LongCode {
@@ -12,8 +12,8 @@ pub(super) struct LongCode {
 }
 pub(super) struct LiveInvite {
     pub route: RouteId,
-    pub mailbox: devbridge_transport::MailboxCredential,
-    pub network_lane_credential: Option<devbridge_transport::network_lane::NetworkLaneCredential>,
+    pub mailbox: agentlink_transport::MailboxCredential,
+    pub network_lane_credential: Option<agentlink_transport::network_lane::NetworkLaneCredential>,
     pub view: Arc<InviteView>,
     publisher: Redacted<String>,
     pub long: Option<LongCode>,
@@ -65,7 +65,7 @@ pub(super) fn temporary_code(input: Option<&str>) -> Result<Redacted<String>, Do
     if input.is_some() {
         return Err(DomainError::invalid_argument("临时码由系统随机生成"));
     }
-    Ok(devbridge_application::generate_invite_code_and_hash().0)
+    Ok(agentlink_application::generate_invite_code_and_hash().0)
 }
 impl LiveInvite {
     pub async fn open(
@@ -134,13 +134,13 @@ impl LiveInvite {
             Ok(code)
         } else {
             let mut code = temporary_code(short)?;
-            let mut hash = devbridge_application::hash_invite_code(code.expose());
+            let mut hash = agentlink_application::hash_invite_code(code.expose());
             for _ in 0..32 {
                 if self.short_hash.as_deref() != Some(&hash) {
                     break;
                 }
                 code = temporary_code(None)?;
-                hash = devbridge_application::hash_invite_code(code.expose());
+                hash = agentlink_application::hash_invite_code(code.expose());
             }
             if self.short_hash.as_deref() == Some(&hash) {
                 return Err(DomainError::new(

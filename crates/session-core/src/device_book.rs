@@ -1,7 +1,7 @@
 //! Owner-local recent verified identities and explicitly persisted pins.
 //! No invite, secret, remote authorization, or downstream data is stored here.
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, SessionId};
-use devbridge_identity::{public_key_fingerprint, PeerRegistry};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, SessionId};
+use agentlink_identity::{public_key_fingerprint, PeerRegistry};
 use serde::{Deserialize, Serialize};
 use std::{
     fs,
@@ -164,7 +164,7 @@ pub(crate) fn storage_path(socket_path: &Path) -> Result<Option<PathBuf>, Domain
         if meta.file_attributes() & 0x400 != 0 {
             return Err(unavailable());
         }
-        let paths = devbridge_identity::local_paths::discover()?;
+        let paths = agentlink_identity::local_paths::discover()?;
         let allowed = paths
             .socket_path
             .parent()
@@ -306,7 +306,7 @@ impl DeviceBook {
         self.change(|book| {
             let row = Self::upsert(book, id, key)?;
             if let Some(value) = alias {
-                row.remote_alias = devbridge_domain::device_name(&value).ok();
+                row.remote_alias = agentlink_domain::device_name(&value).ok();
             }
             Ok(())
         })
@@ -332,7 +332,7 @@ impl DeviceBook {
         &self,
         id: DeviceId,
         key: [u8; 32],
-        info: &devbridge_protocol::InfoResponseBody,
+        info: &agentlink_protocol::InfoResponseBody,
     ) -> Result<(), DomainError> {
         if info.device_id != id {
             return Err(DomainError::new(

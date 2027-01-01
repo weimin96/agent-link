@@ -1,15 +1,15 @@
 //! Separate native-window authority. No terminal/browser grant substitutes for
 //! an initial Computer grant, a chosen window or target approval of this exact action.
 use crate::{ApprovalPrompt, ControllerSession, PendingReceipt};
-use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, MessageId, RequestId, SessionId,
 };
-use devbridge_identity::{AuditEvent, AuditSink, LocalSessionAuthority};
-use devbridge_protocol::{
+use agentlink_identity::{AuditEvent, AuditSink, LocalSessionAuthority};
+use agentlink_protocol::{
     ComputerEvidence, ComputerFrame, ComputerOperation, ComputerReceipt, InnerMessage, MessageBody,
 };
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use std::{
     collections::BTreeSet,
     sync::{atomic::Ordering, Arc},
@@ -631,7 +631,7 @@ mod cua_diagnostic_tests {
 mod owner_scope_tests {
     use super::*;
     use crate::{OwnerDecision, PendingApproval};
-    use devbridge_identity::{InMemoryAuditSink, SystemClock};
+    use agentlink_identity::{InMemoryAuditSink, SystemClock};
     use std::sync::atomic::{AtomicBool, AtomicUsize};
 
     struct Deny;

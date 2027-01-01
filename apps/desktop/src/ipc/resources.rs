@@ -31,7 +31,7 @@ fn normalized(path: &Path) -> PathBuf {
 impl SharingPaths {
     pub(super) fn production(
         data: &Path,
-        paths: &devbridge_identity::local_paths::LocalPaths,
+        paths: &agentlink_identity::local_paths::LocalPaths,
     ) -> Self {
         let mut reserved = paths.protected.clone();
         reserved.push(normalized(data));
@@ -59,7 +59,7 @@ impl SharingPaths {
         match std::fs::symlink_metadata(parent) {
             Ok(_) => safe_dir(parent)?,
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                devbridge_storage::ensure_private_directory(parent)?;
+                agentlink_storage::ensure_private_directory(parent)?;
             }
             Err(_) => {
                 return Err(DomainError::new(
@@ -78,7 +78,7 @@ impl SharingPaths {
                 "默认共享目录父目录已改变",
             ));
         }
-        let actual = devbridge_storage::ensure_private_directory(workspace)?;
+        let actual = agentlink_storage::ensure_private_directory(workspace)?;
         safe_dir(workspace)?;
         if actual != expected
             || workspace
@@ -192,10 +192,10 @@ fn retained_journal(
         return Ok(None);
     };
     if parent != data {
-        devbridge_storage::verify_private_directory(&parent)?;
+        agentlink_storage::verify_private_directory(&parent)?;
     }
     #[cfg(windows)]
-    devbridge_storage::verify_private_directory(&parent)?;
+    agentlink_storage::verify_private_directory(&parent)?;
     Ok(Some(path))
 }
 
@@ -217,10 +217,10 @@ impl DesktopAppCore {
         }
         let audit_dir = if legacy {
             #[cfg(windows)]
-            devbridge_storage::verify_private_directory(&data).map_err(|_|DomainError::new(ErrorCode::PermissionDenied,"existing desktop audit directory is not owner-private; preserve the database and correct its ACL locally"))?;
+            agentlink_storage::verify_private_directory(&data).map_err(|_|DomainError::new(ErrorCode::PermissionDenied,"existing desktop audit directory is not owner-private; preserve the database and correct its ACL locally"))?;
             data.clone()
         } else {
-            devbridge_storage::ensure_private_directory(&data.join("owner-audit"))?
+            agentlink_storage::ensure_private_directory(&data.join("owner-audit"))?
         };
 
         // Old configured actions shared tasks.sqlite with transfer/terminal
@@ -385,7 +385,7 @@ impl DesktopAppCore {
         // Owner may choose only the folder. Neither a caller-supplied audit path
         // nor a legacy manifest can configure a desktop execution registry.
         let resources = self.validate_resources(requested)?;
-        devbridge_application::validate_local_host_resources(resources.clone())?;
+        agentlink_application::validate_local_host_resources(resources.clone())?;
         let mut next = cfg.clone();
         next.resources = resources;
         if next != *cfg {

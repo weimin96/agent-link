@@ -12,8 +12,8 @@ use crate::{
     },
     ControllerSession,
 };
+use agentlink_domain::{Capability, DeviceId, DomainError, RequestId, SessionId};
 use chrono::{DateTime, Utc};
-use devbridge_domain::{Capability, DeviceId, DomainError, RequestId, SessionId};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, sync::Arc};
 
@@ -166,7 +166,7 @@ impl BaselineStore {
         for candidate in &records[1..] {
             if reference.summary.request != candidate.summary.request {
                 return Err(DomainError::new(
-                    devbridge_domain::ErrorCode::PermissionDenied,
+                    agentlink_domain::ErrorCode::PermissionDenied,
                     "device comparison requires equivalent approved collection scopes",
                 ));
             }

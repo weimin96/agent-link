@@ -1,7 +1,7 @@
 //! Owner-only rendezvous, separate from Noise identity pins and session grants.
 use super::*;
-use devbridge_domain::Redacted;
-use devbridge_protocol::rendezvous;
+use agentlink_domain::Redacted;
+use agentlink_protocol::rendezvous;
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HostCodeAction {
@@ -164,7 +164,7 @@ impl DesktopAppCore {
                     live.long = None;
                 } else {
                     if let Err(reason) = live
-                        .disable_long(&devbridge_transport::RelayHttpClient::new(&relay)?, id)
+                        .disable_long(&agentlink_transport::RelayHttpClient::new(&relay)?, id)
                         .await
                     {
                         live.long = None;
@@ -424,7 +424,7 @@ impl DesktopAppCore {
 
 pub(super) struct VerifiedContact {
     pub ordinary: DesktopFingerprintVerifier,
-    pub directory: devbridge_session_core::shared_daemon::SharedDaemonClient,
+    pub directory: agentlink_session_core::shared_daemon::SharedDaemonClient,
     pub expected: Option<(DeviceId, String, String)>,
     pub require_bound: bool,
 }
@@ -532,7 +532,7 @@ impl FingerprintVerifier for VerifiedContact {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use devbridge_identity::MemoryCredentialStore;
+    use agentlink_identity::MemoryCredentialStore;
     use std::{collections::HashMap, time::Duration};
     use tempfile::TempDir;
     type TestResult = Result<(), Box<dyn std::error::Error>>;

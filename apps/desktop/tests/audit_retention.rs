@@ -1,7 +1,7 @@
+use agentlink_desktop::ipc::{DesktopAppCore, SameUserIpcGuard};
+use agentlink_domain::{RequestId, SessionId};
+use agentlink_identity::MemoryCredentialStore;
 use chrono::{Duration, Utc};
-use devbridge_desktop::ipc::{DesktopAppCore, SameUserIpcGuard};
-use devbridge_domain::{RequestId, SessionId};
-use devbridge_identity::MemoryCredentialStore;
 use serde_json::json;
 use uuid::Uuid;
 

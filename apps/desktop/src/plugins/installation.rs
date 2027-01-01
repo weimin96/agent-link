@@ -268,7 +268,7 @@ mod transaction_tests {
         DesktopAppCore::with_store_and_dir(
             crate::ipc::SameUserIpcGuard::with_owner("plugin-transaction-test"),
             root.join("desktop"),
-            &devbridge_identity::MemoryCredentialStore::new(),
+            &agentlink_identity::MemoryCredentialStore::new(),
         )
         .map_err(error)
     }
@@ -311,7 +311,7 @@ mod transaction_tests {
     #[ignore = "offline native Mac install transaction: explicitly supply cached official CUA archive"]
     async fn native_staged_archive_is_published_disabled_after_verification() -> Result<()> {
         let official =
-            std::env::var_os("DEVBRIDGE_TEST_CUA_ARCHIVE").ok_or("missing native fixture")?;
+            std::env::var_os("AGENTLINK_TEST_CUA_ARCHIVE").ok_or("missing native fixture")?;
         let temp = tempfile::tempdir().map_err(error)?;
         let core = fixture(temp.path())?;
         let id = PluginId::CuaDriver;

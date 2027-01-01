@@ -138,7 +138,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
   it('keeps the saved device name when a pre-save native snapshot arrives late',async()=>{
     const bridge=createMockBridge();
     const base=await bridge.getAppState();
-    let persisted='devbridge-fixture';
+    let persisted='agentlink-fixture';
     const actual=()=>({...base,localDeviceName:persisted});
     vi.mocked(bridge.getAppState).mockImplementation(async()=>actual());
     bridge.updateDeviceName=vi.fn(async name=>{persisted=name;return name;});

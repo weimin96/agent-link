@@ -1,6 +1,6 @@
+use agentlink_domain::ErrorCode;
+use agentlink_protocol::InnerMessage;
 use chrono::Utc;
-use devbridge_domain::ErrorCode;
-use devbridge_protocol::InnerMessage;
 use std::path::PathBuf;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -48,9 +48,9 @@ fn invalid_v1_fixtures_are_rejected() -> TestResult {
 
 #[test]
 fn chunk_timing_is_optional_for_legacy_ack() -> TestResult {
-    let id = devbridge_domain::RequestId::new();
+    let id = agentlink_domain::RequestId::new();
     let old = serde_json::json!({"transfer_id":id,"confirmed_offset":4096});
-    let ack: devbridge_protocol::TransferChunkAckBody = serde_json::from_value(old.clone())?;
+    let ack: agentlink_protocol::TransferChunkAckBody = serde_json::from_value(old.clone())?;
     assert!(ack.timing.is_none());
     assert_eq!(serde_json::to_value(&ack)?, old);
     Ok(())
@@ -58,25 +58,25 @@ fn chunk_timing_is_optional_for_legacy_ack() -> TestResult {
 
 #[test]
 fn upload_window_negotiation_and_parts_are_backward_compatible() -> TestResult {
-    let id = devbridge_domain::RequestId::new();
+    let id = agentlink_domain::RequestId::new();
     let old_offer = serde_json::json!({"transfer_id":id,"target_exists":false,"existing_size":null,"existing_sha256":null,"confirmed_offset":0});
-    let ack: devbridge_protocol::TransferOfferAckBody = serde_json::from_value(old_offer.clone())?;
+    let ack: agentlink_protocol::TransferOfferAckBody = serde_json::from_value(old_offer.clone())?;
     assert!(ack.upload_window_chunks.is_none());
     assert!(ack.compact_file_frames.is_none());
     assert_eq!(serde_json::to_value(ack)?, old_offer);
     let old_chunk = serde_json::json!({"transfer_id":id,"offset":0,"data_b64":"AQ=="});
-    let chunk: devbridge_protocol::TransferChunkBody = serde_json::from_value(old_chunk.clone())?;
+    let chunk: agentlink_protocol::TransferChunkBody = serde_json::from_value(old_chunk.clone())?;
     assert!(chunk.window.is_none());
     assert_eq!(chunk.data, [1]);
     assert!(format!("{chunk:?}").contains("payload_bytes"));
     assert_eq!(serde_json::to_value(chunk)?, old_chunk);
     let mut malformed = old_chunk.clone();
     malformed["data_b64"] = serde_json::json!("%%%not-base64");
-    assert!(serde_json::from_value::<devbridge_protocol::TransferChunkBody>(malformed).is_err());
-    let part = devbridge_protocol::UploadWindowPart { index: 0, count: 4 };
+    assert!(serde_json::from_value::<agentlink_protocol::TransferChunkBody>(malformed).is_err());
+    let part = agentlink_protocol::UploadWindowPart { index: 0, count: 4 };
     assert!(part.validate(44 * 1024).is_ok());
     assert!(part.validate(44 * 1024 + 1).is_err());
-    assert!(devbridge_protocol::UploadWindowPart { index: 4, count: 4 }
+    assert!(agentlink_protocol::UploadWindowPart { index: 4, count: 4 }
         .validate(1)
         .is_err());
     Ok(())
@@ -84,9 +84,9 @@ fn upload_window_negotiation_and_parts_are_backward_compatible() -> TestResult {
 
 #[test]
 fn task_execution_evidence_rejects_unconfirmed_success() -> Result<(), Box<dyn std::error::Error>> {
+    use agentlink_domain::{RequestId, TaskId, TaskState};
+    use agentlink_protocol::{TaskExecutionEvidence, TaskStatusBody};
     use chrono::Utc;
-    use devbridge_domain::{RequestId, TaskId, TaskState};
-    use devbridge_protocol::{TaskExecutionEvidence, TaskStatusBody};
     let mut status = TaskStatusBody {
         task_id: TaskId::new(),
         state: TaskState::Succeeded,
@@ -115,9 +115,9 @@ fn task_execution_evidence_rejects_unconfirmed_success() -> Result<(), Box<dyn s
 
 #[test]
 fn compact_file_frames_roundtrip_and_save_wire_bytes() -> TestResult {
+    use agentlink_domain::{RequestId, SessionId};
+    use agentlink_protocol::{MessageBody, TransferChunkBody, UploadWindowPart};
     use chrono::Duration;
-    use devbridge_domain::{RequestId, SessionId};
-    use devbridge_protocol::{MessageBody, TransferChunkBody, UploadWindowPart};
     let now = Utc::now();
     let mut state = 0x9e3779b9u32;
     let random: Vec<u8> = (0..44 * 1024)
@@ -157,9 +157,9 @@ fn compact_file_frames_roundtrip_and_save_wire_bytes() -> TestResult {
 
 #[test]
 fn compact_frame_rejects_expansion_trailing_and_non_file_metadata() -> TestResult {
+    use agentlink_domain::{RequestId, SessionId};
+    use agentlink_protocol::{FilePullResponseBody, MessageBody};
     use chrono::Duration;
-    use devbridge_domain::{RequestId, SessionId};
-    use devbridge_protocol::{FilePullResponseBody, MessageBody};
     let now = Utc::now();
     let msg = InnerMessage {
         session_id: SessionId::new(),
@@ -205,12 +205,12 @@ fn compact_frame_rejects_expansion_trailing_and_non_file_metadata() -> TestResul
 
 #[test]
 fn download_window_and_p2p_descriptions_are_bounded() -> TestResult {
-    use chrono::Duration;
-    use devbridge_domain::{RequestId, SessionId};
-    use devbridge_protocol::{
+    use agentlink_domain::{RequestId, SessionId};
+    use agentlink_protocol::{
         FilePullRequestBody, FilePullResponseBody, MessageBody, P2pFileOfferBody,
         PublicFileCandidates,
     };
+    use chrono::Duration;
     let now = Utc::now();
     let mut msg = InnerMessage {
         session_id: SessionId::new(),

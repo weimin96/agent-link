@@ -1,7 +1,7 @@
 //! Fail-closed, owner-local stop intents. A request interrupted before IPC
 //! acknowledgement still closes the exact in-process session at its next
 //! dispatch boundary or the independent daemon stop poll.
-use devbridge_domain::{DomainError, ErrorCode, SessionId};
+use agentlink_domain::{DomainError, ErrorCode, SessionId};
 use std::{
     fs,
     path::{Path, PathBuf},

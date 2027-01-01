@@ -1,7 +1,7 @@
 //! Only the target owner can turn a proposed list of services into a session grant.
 //! Store `ApprovedScope` in the current session, not in a profile or protocol frame.
 
-use devbridge_protocol::{canonical_network_host, usable_network_ip};
+use agentlink_protocol::{canonical_network_host, usable_network_ip};
 use serde::{de, Deserialize, Deserializer, Serialize};
 use std::{
     collections::BTreeMap,

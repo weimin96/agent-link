@@ -54,14 +54,14 @@ pnpm --dir frontend dev
 ```
 
 ```sh
-cargo run --locked -p devbridge-desktop
+cargo run --locked -p agentlink-desktop
 ```
 
 只开发 CLI 或 MCP 不需要启动前端：
 
 ```sh
-cargo run --locked -p devbridge-cli --bin agentlink -- --help
-cargo build --locked -p devbridge-cli --bin agentlink-mcp
+cargo run --locked -p agentlink-cli --bin agentlink -- --help
+cargo build --locked -p agentlink-cli --bin agentlink-mcp
 ```
 
 ### 检查与测试

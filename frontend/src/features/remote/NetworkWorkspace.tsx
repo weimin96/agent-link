@@ -79,6 +79,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   }
   function dismiss(id:string){setShown(prior=>{const next=new Map(prior);next.delete(id);return next;});}
   const startDisabled=disabled||paused||pending||session.credentialsFull||session.key===null||!bridge.remoteNetworkStart;
+  // Stable persisted per-device presets; do not discard saved configurations.
   const peerKey=deviceId&&/^[a-zA-Z0-9-]{1,128}$/.test(deviceId)?'devbridge.network-presets.v1.'+deviceId:null;
   const [presets,setPresets]=useState<NetworkRequest[]>(()=>readPresets(peerKey)),[notice,setNotice]=useState('');
   const [copiedId,setCopiedId]=useState('');

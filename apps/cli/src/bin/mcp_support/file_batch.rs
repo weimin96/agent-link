@@ -1,8 +1,8 @@
 //! Optional local source envelope, enabled only by the process owner at launch.
 //! It does not select a remote filesystem path and cannot approve import.
-use devbridge_cli::batch_send::{deliver, BatchSource};
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_files::batch::MAX_MEMBERS;
+use agentlink_cli::batch_send::{deliver, BatchSource};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_files::batch::MAX_MEMBERS;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, path::Path, sync::Arc};

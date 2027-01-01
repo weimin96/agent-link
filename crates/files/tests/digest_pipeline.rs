@@ -1,5 +1,5 @@
-use devbridge_domain::RequestId;
-use devbridge_files::{sha256_file, FileScope, TransferManager, TransferOffer};
+use agentlink_domain::RequestId;
+use agentlink_files::{sha256_file, FileScope, TransferManager, TransferOffer};
 use std::time::Instant;
 
 // Run explicitly in release mode on a local disk; constants independently generated using
@@ -87,7 +87,7 @@ fn durable_install_readback_profile() -> Result<(), Box<dyn std::error::Error>> 
 #[test]
 fn prefix_snapshot_survives_short_reads_and_resumes_exact_bytes(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use devbridge_files::{read_file_digests, sha256_hex};
+    use agentlink_files::{read_file_digests, sha256_hex};
     use std::io::{self, Cursor, Read};
     // Non-aligned short reads exercise checkpoints before, within and beyond the large-scan boundary.
     struct Short(Cursor<Vec<u8>>, bool);
@@ -137,8 +137,8 @@ fn prefix_snapshot_survives_short_reads_and_resumes_exact_bytes(
 #[test]
 fn failed_and_cancelled_scans_never_return_digest_state() -> Result<(), Box<dyn std::error::Error>>
 {
-    use devbridge_domain::{DomainError, ErrorCode};
-    use devbridge_files::read_file_digests;
+    use agentlink_domain::{DomainError, ErrorCode};
+    use agentlink_files::read_file_digests;
     use std::io::{self, Read};
     fn code<T>(r: Result<T, DomainError>) -> Option<ErrorCode> {
         r.err().map(|e| e.code())

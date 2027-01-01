@@ -1,7 +1,7 @@
 //! Shared owner-local controller session registry, independent of CLI/GUI
 //! presentation and IPC. Never authorizes a target-side operation.
 use crate::ControllerSession;
-use devbridge_domain::{DomainError, ErrorCode, SessionId};
+use agentlink_domain::{DomainError, ErrorCode, SessionId};
 use std::{
     collections::HashMap,
     sync::{Arc, Mutex, MutexGuard},

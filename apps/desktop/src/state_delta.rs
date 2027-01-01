@@ -1,6 +1,6 @@
 //! Owner-local state journal. One epoch per desktop core; section revisions
 //! permit missed polls, independent clients, and resync after core restart.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::Serialize;
 use serde_json::{Map, Value};
 use std::collections::BTreeMap;

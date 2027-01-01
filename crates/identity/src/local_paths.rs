@@ -3,7 +3,7 @@
 //! Discovery is read-only; only an explicit production initialization creates
 //! a known, owner-private new layout. Unidentified directories are not adopted.
 use crate::sqlite_vault::{init_dir, open_private, safe_metadata};
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use rusqlite::{Connection, OpenFlags};
 use std::{
     fs::{self, File},
@@ -14,6 +14,8 @@ use std::{
 
 const PROFILE_LOCK: &str = ".agentlink-profile-init-v1.lock";
 const LEGACY_VAULT_SEEN: &str = ".agentlink-legacy-vault-v1";
+// Stable markers from the published encrypted-vault layout, including fresh
+// AgentLink profiles; exact byte matching protects against identity reset.
 const LEGACY_VAULT_BYTES: &[u8] = b"DevBridge legacy encrypted vault observed v1\n";
 const ISOLATED_LEGACY: &str = ".devbridge-keychain-era-isolated-v1";
 const ISOLATED_BYTES: &[u8] = b"AgentLink independent profile; old DevBridge data retained v1\n";

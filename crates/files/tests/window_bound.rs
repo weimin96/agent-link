@@ -1,5 +1,5 @@
-use devbridge_domain::RequestId;
-use devbridge_files::{sha256_hex, FileScope, TransferManager, TransferOffer};
+use agentlink_domain::RequestId;
+use agentlink_files::{sha256_hex, FileScope, TransferManager, TransferOffer};
 #[test]
 fn negotiated_durable_window_has_a_hard_sixteen_frame_bound(
 ) -> Result<(), Box<dyn std::error::Error>> {

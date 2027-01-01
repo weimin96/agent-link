@@ -1,5 +1,5 @@
-use devbridge_domain::{DeviceId, ErrorCode, RequestId};
-use devbridge_storage::{AutoPushReceipt, AutoPushState as State, TargetStore};
+use agentlink_domain::{DeviceId, ErrorCode, RequestId};
+use agentlink_storage::{AutoPushReceipt, AutoPushState as State, TargetStore};
 use std::path::Path;
 fn receipt(path: &Path) -> AutoPushReceipt {
     AutoPushReceipt {

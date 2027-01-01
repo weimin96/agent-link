@@ -6,7 +6,7 @@ type TestResult = Result<(), Box<dyn std::error::Error>>;
 async fn assistance_case_incomplete_workflow_no_replay_and_foreign_journal_rejected() -> TestResult
 {
     use crate::workflow_runner::{WorkflowStepEvidence, WorkflowVerificationState};
-    use devbridge_protocol::{WorkflowPlan, WorkflowStep};
+    use agentlink_protocol::{WorkflowPlan, WorkflowStep};
     use std::io::Write;
     use std::os::unix::fs::{symlink, OpenOptionsExt};
     let root = crate::test_support::PrivateTempDir::new()?;
@@ -85,7 +85,7 @@ fn assistance_case_missing_or_stale_receipt_is_not_execution() -> TestResult {
         evidence: None,
     };
     assert!(task_projection(&status, task, request).is_err());
-    status.evidence = Some(devbridge_protocol::TaskExecutionEvidence {
+    status.evidence = Some(agentlink_protocol::TaskExecutionEvidence {
         ordinary_fixed_action: None,
         request_id: request,
         action_name: "fixture".into(),

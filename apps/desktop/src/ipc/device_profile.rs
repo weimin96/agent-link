@@ -1,6 +1,6 @@
 //! Owner-managed labels, favorites and remembered incoming devices. None grant remote access.
 use super::*;
-use devbridge_session_core::DeviceDirectoryRow;
+use agentlink_session_core::DeviceDirectoryRow;
 use std::time::{Duration as StdDuration, Instant};
 type FavoriteCheck = (Vec<String>, BTreeSet<DeviceId>, bool, Instant);
 #[derive(Default)]
@@ -22,7 +22,7 @@ pub struct DesktopDirectoryRow {
 impl DesktopAppCore {
     pub fn update_device_name(&self, caller: &str, value: &str) -> Result<String, DomainError> {
         self.guard.verify_caller(caller)?;
-        let alias = devbridge_domain::device_name(value)?;
+        let alias = agentlink_domain::device_name(value)?;
         let mut cfg = self.config.lock().map_err(|_| {
             DomainError::new(ErrorCode::StateUnknown, "暂时无法保存设备名，请稍后重试。")
         })?;
@@ -133,7 +133,7 @@ impl DesktopAppCore {
                         for (account, id) in keys {
                             match store.load_secret(&account) {
                                 Ok(Some(s))
-                                    if devbridge_protocol::rendezvous::normalize(s.expose())
+                                    if agentlink_protocol::rendezvous::normalize(s.expose())
                                         .is_some() =>
                                 {
                                     found.insert(id);
@@ -176,7 +176,7 @@ mod tests {
     fn name_change_persists_without_changing_identity_or_grant(
     ) -> Result<(), Box<dyn std::error::Error>> {
         let dir = tempfile::tempdir()?;
-        let store = devbridge_identity::MemoryCredentialStore::new();
+        let store = agentlink_identity::MemoryCredentialStore::new();
         let create = || {
             DesktopAppCore::with_store_and_dir(
                 SameUserIpcGuard::with_owner("fixture"),

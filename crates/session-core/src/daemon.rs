@@ -35,21 +35,21 @@ use crate::ipc_unix;
 #[cfg(windows)]
 use crate::ipc_windows;
 #[cfg(any(unix, windows))]
-use async_trait::async_trait;
-#[cfg(any(unix, windows))]
-use devbridge_application::{ControllerRegistry, ControllerSession, TaskSubmissionReceipt};
-use devbridge_application::{FingerprintVerifier, PairingPeerMetadata};
-use devbridge_domain::{
+use agentlink_application::{ControllerRegistry, ControllerSession, TaskSubmissionReceipt};
+use agentlink_application::{FingerprintVerifier, PairingPeerMetadata};
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId,
 };
 #[cfg(all(any(unix, windows), any(debug_assertions, feature = "test-fixtures")))]
-use devbridge_identity::MemoryCredentialStore;
+use agentlink_identity::MemoryCredentialStore;
 #[cfg(any(unix, windows))]
-use devbridge_identity::{CredentialStore, DeviceIdentity, PeerRegistry, SqliteCredentialStore};
-use devbridge_protocol::InfoResponseBody;
+use agentlink_identity::{CredentialStore, DeviceIdentity, PeerRegistry, SqliteCredentialStore};
+use agentlink_protocol::InfoResponseBody;
 #[cfg(any(unix, windows))]
-use devbridge_transport::TransportMode;
-use devbridge_transport::{NetworkPolicy, TransportPreference};
+use agentlink_transport::TransportMode;
+use agentlink_transport::{NetworkPolicy, TransportPreference};
+#[cfg(any(unix, windows))]
+use async_trait::async_trait;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -69,7 +69,7 @@ const MAX_SESSIONS: usize = 64;
 pub fn default_socket_path() -> PathBuf {
     // An infallible compatibility API returns no usable endpoint on a profile
     // conflict. Actual startup/IPC validation reports the checked error.
-    devbridge_identity::local_paths::discover()
+    agentlink_identity::local_paths::discover()
         .map(|p| p.socket_path)
         .unwrap_or_default()
 }
@@ -112,9 +112,9 @@ pub enum DaemonRequest {
         connect_request_id: Option<RequestId>,
         relay_url: String,
         #[serde(default)]
-        stun_endpoint: Option<devbridge_transport::relay_client::StunEndpoint>,
+        stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
         #[serde(default)]
-        turn_config: Option<devbridge_transport::relay_client::TurnConfig>,
+        turn_config: Option<agentlink_transport::relay_client::TurnConfig>,
         policy: NetworkPolicy,
         preference: TransportPreference,
         alias: String,
@@ -148,7 +148,7 @@ pub enum DaemonRequest {
     },
     CompareEnvironment {
         session_id: SessionId,
-        request: devbridge_protocol::EnvironmentRequest,
+        request: agentlink_protocol::EnvironmentRequest,
         local_project: Option<PathBuf>,
     },
     ActionList {
@@ -160,11 +160,11 @@ pub enum DaemonRequest {
         action_name: String,
         args: Vec<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        workflow: Option<devbridge_protocol::WorkflowStepContext>,
+        workflow: Option<agentlink_protocol::WorkflowStepContext>,
     },
     ReviewWorkflow {
         session_id: SessionId,
-        plan: devbridge_protocol::WorkflowPlan,
+        plan: agentlink_protocol::WorkflowPlan,
     },
     TaskHistoryByRequest {
         session_id: SessionId,
@@ -191,7 +191,7 @@ pub enum DaemonRequest {
     TaskLogSearch {
         session_id: SessionId,
         task_id: TaskId,
-        request: devbridge_protocol::LogSearchRequest,
+        request: agentlink_protocol::LogSearchRequest,
     },
     TaskCancel {
         session_id: SessionId,
@@ -200,12 +200,12 @@ pub enum DaemonRequest {
     BrowserOperate {
         session_id: SessionId,
         request_id: RequestId,
-        operation: devbridge_protocol::BrowserOperation,
+        operation: agentlink_protocol::BrowserOperation,
     },
     BrowserRead {
         session_id: SessionId,
         request_id: RequestId,
-        request: devbridge_protocol::BrowserReadRequest,
+        request: agentlink_protocol::BrowserReadRequest,
     },
     BrowserFormCheck {
         session_id: SessionId,
@@ -214,12 +214,12 @@ pub enum DaemonRequest {
     BrowserNavigate {
         session_id: SessionId,
         request_id: RequestId,
-        request: devbridge_protocol::BrowserNavigationRequest,
+        request: agentlink_protocol::BrowserNavigationRequest,
     },
     ComputerOperate {
         session_id: SessionId,
         request_id: RequestId,
-        operation: devbridge_protocol::ComputerOperation,
+        operation: agentlink_protocol::ComputerOperation,
     },
     Terminal {
         session_id: SessionId,
@@ -227,7 +227,7 @@ pub enum DaemonRequest {
     },
     Explore {
         session_id: SessionId,
-        request: devbridge_protocol::WorkspaceRequest,
+        request: agentlink_protocol::WorkspaceRequest,
     },
     Change {
         session_id: SessionId,
@@ -316,26 +316,26 @@ pub enum DaemonRequest {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "operation", content = "body", rename_all = "snake_case")]
 pub enum TerminalDaemonOperation {
-    Open(devbridge_protocol::TerminalOpenBody),
-    Input(devbridge_protocol::TerminalInputBody),
-    EndInput(devbridge_protocol::TerminalRefBody),
-    Read(devbridge_protocol::TerminalReadBody),
-    Resize(devbridge_protocol::TerminalResizeBody),
-    Close(devbridge_protocol::TerminalRefBody),
+    Open(agentlink_protocol::TerminalOpenBody),
+    Input(agentlink_protocol::TerminalInputBody),
+    EndInput(agentlink_protocol::TerminalRefBody),
+    Read(agentlink_protocol::TerminalReadBody),
+    Resize(agentlink_protocol::TerminalResizeBody),
+    Close(agentlink_protocol::TerminalRefBody),
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "operation", content = "body", rename_all = "snake_case")]
 pub enum ChangeDaemonOperation {
-    Context(devbridge_protocol::ChangeContextRequest),
-    Propose(devbridge_protocol::ChangePlan),
-    Recover(devbridge_protocol::ChangePlanReference),
-    Status(devbridge_protocol::ChangeReference),
-    Apply(devbridge_protocol::ChangeReference),
-    Restore(devbridge_protocol::ChangeReference),
-    Discard(devbridge_protocol::ChangeReference),
+    Context(agentlink_protocol::ChangeContextRequest),
+    Propose(agentlink_protocol::ChangePlan),
+    Recover(agentlink_protocol::ChangePlanReference),
+    Status(agentlink_protocol::ChangeReference),
+    Apply(agentlink_protocol::ChangeReference),
+    Restore(agentlink_protocol::ChangeReference),
+    Discard(agentlink_protocol::ChangeReference),
     Validate {
         request_id: RequestId,
-        request: devbridge_protocol::ChangeValidationRequest,
+        request: agentlink_protocol::ChangeValidationRequest,
     },
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -515,7 +515,7 @@ impl DaemonState {
         request: RequestId,
         action: &str,
         args: &[String],
-        workflow: Option<&devbridge_protocol::WorkflowStepContext>,
+        workflow: Option<&agentlink_protocol::WorkflowStepContext>,
     ) -> Result<bool, DomainError> {
         let store = self.history.clone().ok_or_else(|| {
             DomainError::new(
@@ -529,7 +529,7 @@ impl DaemonState {
             authenticated_key: session.authenticated_target_key(),
             request,
             action: action.to_owned(),
-            digest: devbridge_application::workflow::submission_digest(action, args, workflow),
+            digest: agentlink_application::workflow::submission_digest(action, args, workflow),
             retry_without_args: args.is_empty() && workflow.is_none(),
         };
         let result = tokio::task::spawn_blocking(move || store.prepare_action(&draft))
@@ -641,7 +641,7 @@ impl DaemonState {
         &self,
         device: DeviceId,
         session_id: SessionId,
-        status: &devbridge_protocol::TaskStatusBody,
+        status: &agentlink_protocol::TaskStatusBody,
     ) {
         let mut tasks = self.tasks.lock().await;
         let previous = tasks.receipt(session_id, status.task_id);
@@ -1000,12 +1000,12 @@ pub(crate) async fn open_local_connection(
 #[cfg(any(unix, windows))]
 pub async fn run_daemon(socket_path: &Path) -> Result<(), DomainError> {
     if socket_path.as_os_str().is_empty() {
-        return Err(devbridge_identity::local_paths::discover()
+        return Err(agentlink_identity::local_paths::discover()
             .err()
             .unwrap_or_else(|| DomainError::invalid_argument("default IPC endpoint unavailable")));
     }
-    if devbridge_identity::local_paths::is_default_socket_candidate(socket_path) {
-        let paths = devbridge_identity::local_paths::discover()?;
+    if agentlink_identity::local_paths::is_default_socket_candidate(socket_path) {
+        let paths = agentlink_identity::local_paths::discover()?;
         // Explicitly naming the other brand's default must not create a second
         // daemon/identity fork. Canonical path aliases of the chosen one work.
         let same = socket_path
@@ -1184,11 +1184,11 @@ async fn handle_client(
             let verifier = IpcFingerprintVerifier {
                 io: Mutex::new((reader, write_half)),
                 expires_at_ms: verification_clock_ms().unwrap_or(0).saturating_add(
-                    devbridge_application::CONNECTION_SETUP_TIMEOUT.as_millis() as i64,
+                    agentlink_application::CONNECTION_SETUP_TIMEOUT.as_millis() as i64,
                 ),
             };
             let approval = tokio::time::timeout(
-                devbridge_application::CONNECTION_SETUP_TIMEOUT,
+                agentlink_application::CONNECTION_SETUP_TIMEOUT,
                 ControllerSession::connect_with_invite_ice(
                     &relay_url,
                     policy,
@@ -1457,7 +1457,7 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
             request,
             local_project,
         } => match state.get_session(session_id).await {
-            Ok(s) => match devbridge_application::diagnostics::compare_live_environment(
+            Ok(s) => match agentlink_application::diagnostics::compare_live_environment(
                 &s,
                 request,
                 local_project.as_deref(),
@@ -1617,7 +1617,7 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
                 local_file,
                 root_id,
                 to,
-                devbridge_application::ResumablePush {
+                agentlink_application::ResumablePush {
                     transfer_id,
                     resume,
                     pause_after_bytes,
@@ -1653,7 +1653,7 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
                 root_id,
                 from,
                 to,
-                devbridge_application::ResumablePull {
+                agentlink_application::ResumablePull {
                     transfer_id,
                     resume,
                     pause_after_bytes,
@@ -1766,10 +1766,11 @@ fn load_identity(
     }
     match credential {
         ConnectCredential::Cli => {
-            SqliteCredentialStore::new("devbridge-cli").load_or_create(profile)
+            SqliteCredentialStore::new(agentlink_identity::CLI_VAULT_SERVICE_ID)
+                .load_or_create(profile)
         }
         ConnectCredential::Desktop { device_id } => load_desktop_identity(
-            &SqliteCredentialStore::new("devbridge-desktop"),
+            &SqliteCredentialStore::new(agentlink_identity::DESKTOP_VAULT_SERVICE_ID),
             profile,
             *device_id,
         ),
@@ -1938,7 +1939,7 @@ pub async fn send_daemon_connect(
     // stages plus transport negotiation. Keep this side bounded by the same
     // overall budget (with a small IPC-delivery margin), not one 130s stage.
     let deadline = tokio::time::Instant::now()
-        + devbridge_application::CONNECTION_SETUP_TIMEOUT
+        + agentlink_application::CONNECTION_SETUP_TIMEOUT
         + Duration::from_secs(5);
     loop {
         let remaining = deadline.saturating_duration_since(tokio::time::Instant::now());

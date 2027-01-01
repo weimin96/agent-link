@@ -14,9 +14,9 @@ mod output_retention;
 mod pull_receipts;
 pub use change_receipts::{ChangeCheckEvidence, ChangeReceipt, ChangeState, StoredChange};
 mod transfer_grants;
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState};
+use agentlink_identity::{AuditEvent, AuditSink};
 use chrono::{DateTime, Utc};
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState};
-use devbridge_identity::{AuditEvent, AuditSink};
 pub use pull_receipts::{LocalPullReceipt, PullReceipt};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
@@ -27,7 +27,7 @@ pub use transfer_grants::{TransferGrant, TransferGrantState};
 /// Durable target-side evidence that raw output passed the current line-safe pipeline.
 pub const REMOTE_OUTPUT_POLICY_VERSION: &str = "line-safe-v2";
 
-pub use devbridge_domain::workflow::compute_request_digest;
+pub use agentlink_domain::workflow::compute_request_digest;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskRecord {

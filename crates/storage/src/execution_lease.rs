@@ -1,7 +1,7 @@
 //! A cooperating execution owner holds an OS file lock for its entire task-store
 //! lifetime. The lock file is intentionally never unlinked. On owner death, the
 //! next owner can conservatively reconcile records without launching any process.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 #[cfg(windows)]
 #[path = "windows_private.rs"]
 mod windows_private;

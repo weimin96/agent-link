@@ -1,12 +1,12 @@
-use chrono::Utc;
-use devbridge_domain::{Capability, DeviceId, ErrorCode, RequestId, SessionId, TaskState};
-use devbridge_runtime::{
+use agentlink_domain::{Capability, DeviceId, ErrorCode, RequestId, SessionId, TaskState};
+use agentlink_runtime::{
     ensure_pty_allowed, redact_sensitive_output, ExecutionConfig, ProcessRunner,
 };
 #[cfg(unix)]
-use devbridge_runtime::{ActionDefinition, ActionRegistry, PtySession};
-use devbridge_storage::{compute_request_digest, TargetStore};
-use devbridge_transport::{TransportCapabilities, TransportMode};
+use agentlink_runtime::{ActionDefinition, ActionRegistry, PtySession};
+use agentlink_storage::{compute_request_digest, TargetStore};
+use agentlink_transport::{TransportCapabilities, TransportMode};
+use chrono::Utc;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 #[cfg(unix)]
@@ -241,7 +241,7 @@ fn b04_pty_capability_gate_utf8_chinese_resize_and_cleanup() -> TestResult {
     {
         let mut pty = PtySession::spawn("/bin/sh", &[], 80, 24)?;
         pty.resize(100, 30)?;
-        pty.write_input("echo '你好DevBridge终端'\nexit 0\n".as_bytes())?;
+        pty.write_input("echo '你好AgentLink终端'\nexit 0\n".as_bytes())?;
 
         let mut collected = String::new();
         let mut buf = [0u8; 1024];
@@ -250,7 +250,7 @@ fn b04_pty_capability_gate_utf8_chinese_resize_and_cleanup() -> TestResult {
                 Ok(0) => break,
                 Ok(n) => {
                     collected.push_str(&String::from_utf8_lossy(&buf[..n]));
-                    if collected.contains("你好DevBridge终端") {
+                    if collected.contains("你好AgentLink终端") {
                         break;
                     }
                 }
@@ -259,7 +259,7 @@ fn b04_pty_capability_gate_utf8_chinese_resize_and_cleanup() -> TestResult {
         }
         pty.terminate()?;
         assert!(
-            collected.contains("你好DevBridge终端"),
+            collected.contains("你好AgentLink终端"),
             "expected UTF-8 Chinese echo from PTY, got: {collected:?}"
         );
     }
@@ -286,7 +286,7 @@ async fn p0_08_spawn_failure_marks_task_failed_not_stuck_running() -> TestResult
         .run_task(
             running.id,
             running.revision,
-            "/nonexistent/devbridge-does-not-exist",
+            "/nonexistent/agentlink-does-not-exist",
             &[],
             None,
             &ExecutionConfig::default(),

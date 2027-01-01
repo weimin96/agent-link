@@ -4,13 +4,13 @@
 use super::{
     ControllerSession, PendingReceipt, TransferPhase, TransferProgress, REMOTE_FILE_CHUNK_BYTES,
 };
-use chrono::{Duration, Utc};
-use devbridge_domain::{Capability, DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_files::{FileScope, TransferManager, TransferOffer, DEFAULT_MAX_TEMP_BYTES};
-use devbridge_protocol::{
+use agentlink_domain::{Capability, DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_files::{FileScope, TransferManager, TransferOffer, DEFAULT_MAX_TEMP_BYTES};
+use agentlink_protocol::{
     FilePullCheckpointBody, FilePullOpenBody, FilePullRequestBody, InnerMessage, MessageBody,
 };
-use devbridge_storage::{LocalPullReceipt, PullReceipt, TargetStore};
+use agentlink_storage::{LocalPullReceipt, PullReceipt, TargetStore};
+use chrono::{Duration, Utc};
 use sha2::{Digest, Sha256};
 use std::{
     path::{Path, PathBuf},
@@ -96,7 +96,7 @@ async fn prepare_stage(local_dest: &Path, journal: &Path) -> Result<PullStage, D
     let dest_path = local_dest.to_owned();
     let journal = journal.to_owned();
     crate::file_io::run(move || {
-        let anchored = devbridge_files::local_io::anchor_download_path(&dest_path)?;
+        let anchored = agentlink_files::local_io::anchor_download_path(&dest_path)?;
         let (scope, name, dest) = local_scope(&anchored)?;
         let destination = dest.to_str().ok_or_else(conflict)?.to_owned();
         if dest.try_exists().map_err(|_| unknown())? {
@@ -572,6 +572,7 @@ pub fn discard_local_pull(journal: &Path, id: RequestId) -> Result<(), DomainErr
     // reservation without reading or changing the user's destination.
     if manager.abort_bound(&proposal(record, &name), None).is_err() {
         for artifact in [
+            // Stable on-disk recovery names shared with earlier clients.
             format!(".devbridge-part-{id}"),
             format!(".devbridge-meta-{id}.json"),
             format!(".devbridge-meta-{id}.progress"),

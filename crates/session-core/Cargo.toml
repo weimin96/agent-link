@@ -1,5 +1,5 @@
 [package]
-name = "devbridge-session-core"
+name = "agentlink-session-core"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,14 +10,14 @@ test-fixtures = []
 
 [dependencies]
 async-trait.workspace = true
-devbridge-application.workspace = true
-devbridge-domain.workspace = true
-devbridge-identity.workspace = true
-devbridge-local-ipc.workspace = true
-devbridge-protocol.workspace = true
-devbridge-runtime.workspace = true
-devbridge-storage.workspace = true
-devbridge-transport.workspace = true
+agentlink-application.workspace = true
+agentlink-domain.workspace = true
+agentlink-identity.workspace = true
+agentlink-local-ipc.workspace = true
+agentlink-protocol.workspace = true
+agentlink-runtime.workspace = true
+agentlink-storage.workspace = true
+agentlink-transport.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true

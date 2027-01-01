@@ -2,7 +2,7 @@
 //! 双方通过 3 步 XX 握手相互交换并验证静态 X25519 公钥，建立前向安全 AEAD 通道。
 
 use crate::{public_key_fingerprint, DeviceIdentity};
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 
@@ -137,6 +137,7 @@ fn into_channel(state: snow::HandshakeState) -> Result<NoiseChannel, DomainError
     // before entering transport mode. This is a local display value, never
     // sent to or accepted from the remote peer as an authorization token.
     let mut digest = Sha256::new();
+    // Stable verification transcript domain shared by existing clients.
     digest.update(b"DevBridge/Noise-XX/pairing-verification/v1\0");
     digest.update(state.get_handshake_hash());
     let digest = digest.finalize();

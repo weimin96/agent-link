@@ -1,7 +1,7 @@
 //! Real official CUA Windows route: a per-read, current-user, exact-window
 //! bounded service plus its MCP client. Not a general purpose driver proxy.
 use super::{vision, SelectedWindow};
-use devbridge_application::computer::CuaFailure;
+use agentlink_application::computer::CuaFailure;
 use serde_json::{json, Value};
 type Result<T> = std::result::Result<T, &'static str>;
 const BAD: &str = "CUA 匿名窗口回执不完整或与已批准窗口不符";
@@ -322,7 +322,7 @@ mod native {
             Err(NOT_READY)
         }
         async fn init(&mut self) -> Result<()> {
-            let init=self.call(1,"initialize",json!({"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"devbridge-selected-window","version":"1"}})).await?;
+            let init=self.call(1,"initialize",json!({"protocolVersion":"2024-11-05","capabilities":{},"clientInfo":{"name":"agentlink-selected-window","version":"1"}})).await?;
             if !init["protocolVersion"].is_string() {
                 return Err(NOT_READY);
             }
@@ -369,10 +369,10 @@ mod native {
         }
     }
     impl RunFailure {
-        fn diagnostic(self) -> devbridge_domain::DomainError {
+        fn diagnostic(self) -> agentlink_domain::DomainError {
             match self {
-                Self::Stale => devbridge_domain::DomainError::new(
-                    devbridge_domain::ErrorCode::RequestConflict,
+                Self::Stale => agentlink_domain::DomainError::new(
+                    agentlink_domain::ErrorCode::RequestConflict,
                     vision::STALE,
                 ),
                 Self::Safe(f) => f.error(),
@@ -412,7 +412,7 @@ mod native {
         cancel: watch::Receiver<bool>,
         disabled: watch::Receiver<bool>,
         budget: Duration,
-    ) -> std::result::Result<vision::Outcome, devbridge_domain::DomainError> {
+    ) -> std::result::Result<vision::Outcome, agentlink_domain::DomainError> {
         match operate(plugin_dir, w, Some(job), cancel, disabled, budget)
             .await
             .map_err(RunFailure::diagnostic)?
@@ -456,7 +456,7 @@ mod native {
                     .create_new(true)
                     .open(scratch.path().join("scope.json"))
                     .map_err(|_| NOT_READY)?;
-                devbridge_storage::verify_private_file(&f).map_err(|_| NOT_READY)?;
+                agentlink_storage::verify_private_file(&f).map_err(|_| NOT_READY)?;
                 let images = windows_cua::hold_executables(&entry).map_err(|_| NOT_READY)?;
                 Ok((guard, state, entry, images, scratch_id, (scratch, f)))
             })
@@ -477,7 +477,7 @@ mod native {
             .map_err(|_| CuaFailure::PrivateService)?;
         f.sync_all().map_err(|_| CuaFailure::PrivateService)?;
         drop(f);
-        let pipe = format!(r"\\.\pipe\devbridge-cua-{}", uuid::Uuid::new_v4());
+        let pipe = format!(r"\\.\pipe\agentlink-cua-{}", uuid::Uuid::new_v4());
         let pid_file = dir.join("service.pid");
         plugins::cua_recovery::arm(plugin_dir, &mut state, scratch_id, &mut scratch)
             .map_err(|_| CuaFailure::PrivateService)?;
@@ -538,7 +538,7 @@ mod native {
                             super::super::windows::ScrollStatus::Verified=>{
                                 phase=CuaFailure::PostScopeLost;
                                 super::super::windows::check(w).await.map_err(|_|phase)?;
-                                eprintln!("DEVBRIDGE_CUA stage=CUA_NATIVE_SCROLL_VERIFIED elapsed_ms={}",started.elapsed().as_millis());
+                                eprintln!("AGENTLINK_CUA stage=CUA_NATIVE_SCROLL_VERIFIED elapsed_ms={}",started.elapsed().as_millis());
                                 return Ok(Outcome::Visual(vision::Outcome::Dispatched))
                             }
                             super::super::windows::ScrollStatus::Edge=>{
@@ -611,7 +611,7 @@ mod native {
         if let Err(reason) = result {
             // Stable categories only. The vendor response is never logged.
             eprintln!(
-                "DEVBRIDGE_CUA stage={} code={} elapsed_ms={}",
+                "AGENTLINK_CUA stage={} code={} elapsed_ms={}",
                 phase.tag(),
                 reason.tag(),
                 started.elapsed().as_millis()

@@ -1,5 +1,5 @@
 //! Bounded reviewable UTF-8 plan and authenticated change operation contracts.
-use devbridge_domain::{DomainError, ErrorCode, RequestId, TaskId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, TaskId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;

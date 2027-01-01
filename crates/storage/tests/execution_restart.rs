@@ -1,8 +1,8 @@
 #![cfg(unix)]
 
+use agentlink_domain::{DeviceId, ErrorCode, RequestId, SessionId, TaskId, TaskState};
+use agentlink_storage::{compute_request_digest, TargetStore};
 use chrono::Utc;
-use devbridge_domain::{DeviceId, ErrorCode, RequestId, SessionId, TaskId, TaskState};
-use devbridge_storage::{compute_request_digest, TargetStore};
 use std::{
     os::unix::fs::PermissionsExt,
     path::Path,
@@ -42,8 +42,8 @@ fn make_record(
 #[test]
 #[ignore = "subprocess fixture; invoked by actual crash recovery test"]
 fn execution_owner_child() -> TestResult {
-    let db = std::env::var_os("DEVBRIDGE_TEST_DB").ok_or("fixture db missing")?;
-    let ready = std::env::var_os("DEVBRIDGE_TEST_READY").ok_or("fixture ready missing")?;
+    let db = std::env::var_os("AGENTLINK_TEST_DB").ok_or("fixture db missing")?;
+    let ready = std::env::var_os("AGENTLINK_TEST_READY").ok_or("fixture ready missing")?;
     let store = TargetStore::open_for_execution(Path::new(&db))?;
     let states = [
         TaskState::AwaitingApproval,
@@ -80,8 +80,8 @@ fn task_owner_crash_recovers_uncertainty_without_replaying_or_rewriting_terminal
     let ready = dir.path().join("ready");
     let mut child = Command::new(std::env::current_exe()?)
         .args(["--ignored", "--exact", "execution_owner_child"])
-        .env("DEVBRIDGE_TEST_DB", &db)
-        .env("DEVBRIDGE_TEST_READY", &ready)
+        .env("AGENTLINK_TEST_DB", &db)
+        .env("AGENTLINK_TEST_READY", &ready)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()?;

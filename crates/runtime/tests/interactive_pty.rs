@@ -1,6 +1,6 @@
 #![cfg(unix)]
-use devbridge_domain::TerminalState;
-use devbridge_runtime::{InteractivePty, TerminalConfig, MAX_TERMINAL_READ};
+use agentlink_domain::TerminalState;
+use agentlink_runtime::{InteractivePty, TerminalConfig, MAX_TERMINAL_READ};
 use std::{
     process::Command,
     time::{Duration, Instant},
@@ -236,7 +236,7 @@ fn configured_account_shell_is_authoritative_and_unsafe_executable_is_rejected()
 /// assume the user's real profile defines this command.
 #[test]
 fn configured_shell_uses_isolated_existing_alias_when_fixture_home_is_set() -> TestResult {
-    if std::env::var_os("DEVBRIDGE_TEST_ISOLATED_SHELL_ALIAS").is_none() {
+    if std::env::var_os("AGENTLINK_TEST_ISOLATED_SHELL_ALIAS").is_none() {
         return Ok(());
     }
     let dir = tempfile::tempdir()?;
@@ -244,7 +244,7 @@ fn configured_shell_uses_isolated_existing_alias_when_fixture_home_is_set() -> T
     let mut terminal = InteractivePty::spawn(&cfg, 80, 24)?;
     terminal.enqueue(b"ll\n")?;
     let mut cursor = 0;
-    read_until(&mut terminal, &mut cursor, "DEVBRIDGE_ALIAS_OK")?;
+    read_until(&mut terminal, &mut cursor, "AGENTLINK_ALIAS_OK")?;
     terminal.enqueue(b"printf '\\n%s%s\\n' REAL_ SHELL_OK\n")?;
     read_until(&mut terminal, &mut cursor, "REAL_SHELL_OK")?;
     assert_eq!(terminal.close(), TerminalState::Closed);

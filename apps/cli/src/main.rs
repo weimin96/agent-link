@@ -11,29 +11,29 @@ mod cli_update;
 mod cli_workflow;
 mod cli_workspace;
 mod terminal_text;
-use async_trait::async_trait;
-use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
-use devbridge_application::{
+use agentlink_application::{
     ensure_network_allowed, prepare_host_invite, serve_host_session_with_services, ApprovalPrompt,
     FingerprintVerifier, HostServices, HostSessionConfig, OwnerDecision, PendingApproval,
     PendingResumableRead, PendingResumableWrite, PendingTaskHistory, TaskApprover,
 };
-use devbridge_cli::daemon::{
+use agentlink_cli::daemon::{
     decode_info, default_socket_path, run_daemon, send_daemon_connect, send_daemon_request,
     ChangeDaemonOperation, ConnectCredential, DaemonRequest, TerminalDaemonOperation,
 };
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId,
 };
-use devbridge_files::{FileScope, OverwritePreview, TransferManager, TransferOffer};
+use agentlink_files::{FileScope, OverwritePreview, TransferManager, TransferOffer};
 #[cfg(any(debug_assertions, feature = "test-fixtures"))]
-use devbridge_identity::MemoryCredentialStore;
-use devbridge_identity::{
+use agentlink_identity::MemoryCredentialStore;
+use agentlink_identity::{
     CredentialStore, DeviceIdentity, InMemoryAuditSink, SqliteCredentialStore, SystemClock,
 };
-use devbridge_runtime::ActionRegistry;
-use devbridge_storage::TargetStore;
-use devbridge_transport::{run_doctor, NetworkPolicy, TransportPreference};
+use agentlink_runtime::ActionRegistry;
+use agentlink_storage::TargetStore;
+use agentlink_transport::{run_doctor, NetworkPolicy, TransportPreference};
+use async_trait::async_trait;
+use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
@@ -784,6 +784,19 @@ enum LocalTransferSubcommand {
         transfer_db: PathBuf,
     },
 }
+fn default_local_task_db() -> PathBuf {
+    let current = PathBuf::from(".agentlink-local/target.sqlite");
+    let legacy = PathBuf::from(".devbridge-local/target.sqlite");
+    // Preserve prior local task history, without moving a database or its WAL.
+    if std::fs::symlink_metadata(&current).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+        && !std::fs::symlink_metadata(&legacy).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
+    {
+        legacy
+    } else {
+        current
+    }
+}
+
 #[derive(Debug, Subcommand)]
 enum TaskSubcommand {
     /// 列出该持久会话内真实已受理的任务回执（最近已知状态）
@@ -812,7 +825,7 @@ enum TaskSubcommand {
         session: Option<String>,
         #[arg(long)]
         socket: Option<PathBuf>,
-        #[arg(long, default_value = ".devbridge-local/target.sqlite")]
+        #[arg(long, default_value_os_t = default_local_task_db())]
         db: PathBuf,
     },
     /// 分页读取任务脱敏输出（支持 --json 或 --jsonl 事件流；传入 --session 走远程会话）
@@ -822,7 +835,7 @@ enum TaskSubcommand {
         session: Option<String>,
         #[arg(long)]
         socket: Option<PathBuf>,
-        #[arg(long, default_value = ".devbridge-local/target.sqlite")]
+        #[arg(long, default_value_os_t = default_local_task_db())]
         db: PathBuf,
         #[arg(long, default_value_t = 0)]
         offset: u64,
@@ -952,7 +965,7 @@ fn local_session_choice(
     can_live: bool,
     can_command: bool,
     can_write: bool,
-) -> Option<devbridge_application::LocalApprovalOptions> {
+) -> Option<agentlink_application::LocalApprovalOptions> {
     let word = line.strip_suffix("+new-files");
     if word.is_some() && !can_write {
         return None;
@@ -964,7 +977,7 @@ fn local_session_choice(
         "approve-live-commands" if can_live && can_command => (true, true),
         _ => return None,
     };
-    Some(devbridge_application::LocalApprovalOptions {
+    Some(agentlink_application::LocalApprovalOptions {
         until_disconnect,
         command_preauthorized,
         new_files_preauthorized: word.is_some(),
@@ -975,7 +988,7 @@ fn local_session_choice(
 impl ApprovalPrompt for InteractiveApprovalConsole {
     fn pairing_started(
         &self,
-        pending: &devbridge_application::PendingPairing,
+        pending: &agentlink_application::PendingPairing,
     ) -> Result<(), DomainError> {
         if io::stderr().is_terminal() {
             eprintln!(
@@ -1066,7 +1079,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
 
     async fn approve_network(
         &self,
-        p: &devbridge_application::network_tunnel::PendingNetworkApproval,
+        p: &agentlink_application::network_tunnel::PendingNetworkApproval,
     ) -> bool {
         if !io::stdin().is_terminal() || !io::stderr().is_terminal() {
             return false;
@@ -1075,7 +1088,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
             "网络服务访问申请 · 模式 {:?} · 对端 {} · 会话 {}",
             p.mode, p.peer_device_id, p.session_id
         );
-        if p.mode == devbridge_application::network_tunnel::NetworkMode::BrowserSocks5 {
+        if p.mode == agentlink_application::network_tunnel::NetworkMode::BrowserSocks5 {
             eprintln!("浏览器代理（主控端本机）：不要求本机密码。对方设备上的任何本机进程都能访问以下获批的服务；不授权其他地址。");
         }
         for target in &p.targets {
@@ -1086,7 +1099,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
     }
     async fn approve_live_browser(
         &self,
-        p: &devbridge_application::browser::PendingLiveBrowser,
+        p: &agentlink_application::browser::PendingLiveBrowser,
     ) -> bool {
         let Ok(review) = serde_json::to_string_pretty(p) else {
             return false;
@@ -1104,7 +1117,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
     }
     async fn approve_browser_read(
         &self,
-        pending: &devbridge_application::browser::PendingBrowserNavigation,
+        pending: &agentlink_application::browser::PendingBrowserNavigation,
         preview: Option<&str>,
     ) -> bool {
         // Print untrusted material as quoted data, never as terminal escape sequences.
@@ -1150,7 +1163,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
     }
     async fn approve_environment(
         &self,
-        pending: &devbridge_application::diagnostics::PendingEnvironmentApproval,
+        pending: &agentlink_application::diagnostics::PendingEnvironmentApproval,
     ) -> bool {
         eprintln!("环境诊断审批：对端={} 会话={}，固定工具版本={}，配置/依赖锁摘要/产物存在性={}，本机项目={:?}。不会发送文件原文、环境变量或凭据。",pending.peer,pending.session,pending.request.probe_tools,pending.request.include_project,pending.local_project);
         if !pending.request.loopback_ports.is_empty() {
@@ -1171,7 +1184,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
     }
     async fn approve_workflow(
         &self,
-        pending: &devbridge_application::workflow::PendingWorkflowApproval,
+        pending: &agentlink_application::workflow::PendingWorkflowApproval,
     ) -> bool {
         eprintln!("工作流计划审批：{} / 对端 {}。方案不授予额外权限；每步固定动作仍须逐次批准，成功才执行下一步，未知/失败停止，恢复由本机用户另外确认。",pending.plan.title,pending.peer);
         for (step, review) in pending.plan.steps.iter().zip(&pending.review.steps) {
@@ -1200,7 +1213,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
 
     async fn approve_terminal(
         &self,
-        pending: &devbridge_application::terminal::PendingTerminalApproval,
+        pending: &agentlink_application::terminal::PendingTerminalApproval,
     ) -> bool {
         let Ok(details) = serde_json::to_string_pretty(pending) else {
             return false;
@@ -1212,9 +1225,9 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
     }
     async fn workspace_decision(
         &self,
-        pending: &devbridge_application::workspace_explore::PendingWorkspaceRead<'_>,
-    ) -> devbridge_application::workspace_explore::ReadDecision {
-        use devbridge_application::workspace_explore::ReadDecision;
+        pending: &agentlink_application::workspace_explore::PendingWorkspaceRead<'_>,
+    ) -> agentlink_application::workspace_explore::ReadDecision {
+        use agentlink_application::workspace_explore::ReadDecision;
         let Ok(details) = serde_json::to_string_pretty(pending) else {
             return ReadDecision::Deny;
         };
@@ -1231,7 +1244,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
     }
     async fn approve_change_context(
         &self,
-        pending: &devbridge_application::change_workspace::PendingChangeContext,
+        pending: &agentlink_application::change_workspace::PendingChangeContext,
     ) -> bool {
         let Ok(details) = serde_json::to_string_pretty(pending) else {
             return false;
@@ -1246,7 +1259,7 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
     }
     async fn approve_reviewed_change(
         &self,
-        pending: &devbridge_application::change_workspace::PendingChangeApproval,
+        pending: &agentlink_application::change_workspace::PendingChangeApproval,
     ) -> bool {
         let Ok(details) = serde_json::to_string_pretty(pending) else {
             return false;
@@ -1381,7 +1394,7 @@ enum DiagnosticCommand {
     },
 }
 async fn diagnostic_command(action: DiagnosticCommand) -> Result<serde_json::Value, DomainError> {
-    use devbridge_application::diagnostics::{
+    use agentlink_application::diagnostics::{
         collect_diagnostics, compare_diagnostics, DiagnosticBundle,
     };
     let value = match action {
@@ -1412,7 +1425,7 @@ async fn diagnostic_command(action: DiagnosticCommand) -> Result<serde_json::Val
                 &socket.unwrap_or_else(default_socket_path),
                 &DaemonRequest::CompareEnvironment {
                     session_id: SessionId::parse(&session)?,
-                    request: devbridge_protocol::EnvironmentRequest {
+                    request: agentlink_protocol::EnvironmentRequest {
                         probe_tools,
                         include_project: target_project,
                         loopback_ports,
@@ -1435,11 +1448,11 @@ async fn diagnostic_command(action: DiagnosticCommand) -> Result<serde_json::Val
 async fn main() -> ExitCode {
     #[cfg(windows)]
     if std::env::args_os().len() == 2
-        && std::env::args_os()
-            .nth(1)
-            .is_some_and(|arg| arg == "--devbridge-conpty-helper")
+        && std::env::args_os().nth(1).is_some_and(|arg| {
+            arg == "--agentlink-conpty-helper" || arg == "--devbridge-conpty-helper"
+        })
     {
-        return devbridge_runtime::run_windows_conpty_helper();
+        return agentlink_runtime::run_windows_conpty_helper();
     }
     // Existing installations may still invoke the byte-identical legacy alias.
     // Preserve its machine-readable version name, but the canonical binary
@@ -1471,7 +1484,7 @@ async fn main() -> ExitCode {
                     &DomainError::invalid_argument("invalid identity profile"),
                 );
             }
-            let store = SqliteCredentialStore::new("devbridge-cli");
+            let store = SqliteCredentialStore::new(agentlink_identity::CLI_VAULT_SERVICE_ID);
             let identity = match action {
                 IdentityAction::Init => store.load_or_create(&profile),
                 IdentityAction::Show => store.load_identity(&profile).and_then(|identity| {
@@ -1649,11 +1662,11 @@ async fn main() -> ExitCode {
         }) => {
             let path = socket.unwrap_or_else(default_socket_path);
             if background || stop_idle {
-                let client = devbridge_cli::shared_daemon::SharedDaemonClient::at(path.clone());
+                let client = agentlink_cli::shared_daemon::SharedDaemonClient::at(path.clone());
                 let result = if stop_idle {
                     client.shutdown_idle_for_update().await
                 } else {
-                    devbridge_cli::daemon_start::ensure_local_daemon(
+                    agentlink_cli::daemon_start::ensure_local_daemon(
                         &client,
                         true,
                         ["daemon".into(), "--socket".into(), path.into_os_string()],
@@ -1686,10 +1699,10 @@ async fn main() -> ExitCode {
             let result = async {
                 let device_id = device
                     .as_deref()
-                    .map(devbridge_domain::DeviceId::parse)
+                    .map(agentlink_domain::DeviceId::parse)
                     .transpose()?;
                 let session_id = session.as_deref().map(SessionId::parse).transpose()?;
-                let history = devbridge_cli::shared_daemon::SharedDaemonClient::at(
+                let history = agentlink_cli::shared_daemon::SharedDaemonClient::at(
                     socket.unwrap_or_else(default_socket_path),
                 )
                 .history(device_id, session_id)
@@ -1900,7 +1913,7 @@ async fn main() -> ExitCode {
                 ChangeLocalSubcommand::List {
                     project_root,
                     transfer_db,
-                } => devbridge_application::change_workspace::local_change_receipts(
+                } => agentlink_application::change_workspace::local_change_receipts(
                     &project_root,
                     &transfer_db,
                 )
@@ -1915,7 +1928,7 @@ async fn main() -> ExitCode {
                     transfer_db,
                 } => RequestId::parse(&change_id)
                     .and_then(|id| {
-                        devbridge_application::change_workspace::discard_local_change(
+                        agentlink_application::change_workspace::discard_local_change(
                             &project_root,
                             &transfer_db,
                             id,
@@ -1950,7 +1963,7 @@ async fn main() -> ExitCode {
             limit,
             action,
         }) => {
-            use devbridge_protocol::{WorkspaceQuery as Q, WorkspaceRequest};
+            use agentlink_protocol::{WorkspaceQuery as Q, WorkspaceRequest};
             use ProjectSubcommand as C;
             let mut scan_from = None;
             let query = match action {
@@ -2058,7 +2071,7 @@ async fn main() -> ExitCode {
                 LocalTransferSubcommand::List {
                     project_root,
                     transfer_db,
-                } => devbridge_application::local_transfer_receipts(&project_root, &transfer_db)
+                } => agentlink_application::local_transfer_receipts(&project_root, &transfer_db)
                     .and_then(|rows| {
                         serde_json::to_value(rows).map_err(|_| {
                             DomainError::new(
@@ -2073,7 +2086,7 @@ async fn main() -> ExitCode {
                     transfer_db,
                 } => RequestId::parse(&transfer_id)
                     .and_then(|id| {
-                        devbridge_application::discard_local_transfer(
+                        agentlink_application::discard_local_transfer(
                             &project_root,
                             &transfer_db,
                             id,
@@ -2112,7 +2125,7 @@ async fn main() -> ExitCode {
         }) => {
             let transfer_options = match (resumable, resume, transfer_id) {
                 (true, None, id) => match id.map(|raw| RequestId::parse(&raw)).transpose() {
-                    Ok(id) => Some(devbridge_application::ResumablePush {
+                    Ok(id) => Some(agentlink_application::ResumablePush {
                         transfer_id: id.unwrap_or(req_id),
                         resume: false,
                         pause_after_bytes,
@@ -2120,7 +2133,7 @@ async fn main() -> ExitCode {
                     Err(err) => return render_error(cli.json, req_id, &err),
                 },
                 (false, Some(raw), None) => match RequestId::parse(&raw) {
-                    Ok(id) => Some(devbridge_application::ResumablePush {
+                    Ok(id) => Some(agentlink_application::ResumablePush {
                         transfer_id: id,
                         resume: true,
                         pause_after_bytes,
@@ -2180,7 +2193,7 @@ async fn main() -> ExitCode {
         }) => {
             let options = match (resumable, resume, transfer_id) {
                 (true, None, id) => match id.map(|raw| RequestId::parse(&raw)).transpose() {
-                    Ok(id) => Some(devbridge_application::ResumablePull {
+                    Ok(id) => Some(agentlink_application::ResumablePull {
                         transfer_id: id.unwrap_or(req_id),
                         resume: false,
                         pause_after_bytes,
@@ -2188,7 +2201,7 @@ async fn main() -> ExitCode {
                     Err(err) => return render_error(cli.json, req_id, &err),
                 },
                 (false, Some(id), None) => match RequestId::parse(&id) {
-                    Ok(id) => Some(devbridge_application::ResumablePull {
+                    Ok(id) => Some(agentlink_application::ResumablePull {
                         transfer_id: id,
                         resume: true,
                         pause_after_bytes,
@@ -2226,11 +2239,11 @@ async fn main() -> ExitCode {
             }
         }
         Some(Commands::PullCache { socket, action }) => {
-            let journal = devbridge_cli::daemon::pull_journal_path(
+            let journal = agentlink_cli::daemon::pull_journal_path(
                 &socket.unwrap_or_else(default_socket_path),
             );
             let result = match action {
-                PullCacheSubcommand::List => devbridge_application::local_pull_receipts(&journal)
+                PullCacheSubcommand::List => agentlink_application::local_pull_receipts(&journal)
                     .and_then(|list| {
                         serde_json::to_value(list).map_err(|_| {
                             DomainError::new(
@@ -2240,7 +2253,7 @@ async fn main() -> ExitCode {
                         })
                     }),
                 PullCacheSubcommand::Discard { transfer_id } => RequestId::parse(&transfer_id)
-                    .and_then(|id| devbridge_application::discard_local_pull(&journal, id))
+                    .and_then(|id| agentlink_application::discard_local_pull(&journal, id))
                     .map(|()| serde_json::json!({"discarded":true,"transfer_id":transfer_id})),
             };
             match result {
@@ -2339,7 +2352,7 @@ async fn run_push_cmd(
     root_dir: Option<PathBuf>,
     to: String,
     dry_run: bool,
-    resumable: Option<devbridge_application::ResumablePush>,
+    resumable: Option<agentlink_application::ResumablePush>,
     json_output: bool,
     req_id: RequestId,
 ) -> Result<(), DomainError> {
@@ -2378,9 +2391,9 @@ async fn run_push_cmd(
     let dir = root_dir.ok_or_else(|| {
         DomainError::invalid_argument("pass either --session for remote or --root-dir for local")
     })?;
-    let (size, sha) = devbridge_files::sha256_file(&local_file)?;
+    let (size, sha) = agentlink_files::sha256_file(&local_file)?;
     let scope = FileScope::new(root, &dir, None)?;
-    let mgr = TransferManager::new(scope, devbridge_files::DEFAULT_MAX_TEMP_BYTES);
+    let mgr = TransferManager::new(scope, agentlink_files::DEFAULT_MAX_TEMP_BYTES);
     let tx_id = RequestId::new();
     let preview = mgr.offer(TransferOffer {
         transfer_id: tx_id,
@@ -2442,7 +2455,7 @@ async fn run_browser_cmd(
     use std::io::Read;
     let session_id = SessionId::parse(&session)?;
     let socket = socket.unwrap_or_else(default_socket_path);
-    use devbridge_protocol::BrowserOperation as Live;
+    use agentlink_protocol::BrowserOperation as Live;
     let live = match &action {
         BrowserSubcommand::Inspect { request_id } => Some((request_id, Live::Inspect {})),
         BrowserSubcommand::Close { request_id } => Some((request_id, Live::Close {})),
@@ -2558,13 +2571,13 @@ async fn run_browser_cmd(
         DaemonRequest::BrowserRead {
             session_id,
             request_id,
-            request: devbridge_protocol::BrowserReadRequest {
+            request: agentlink_protocol::BrowserReadRequest {
                 url: String::new(),
-                action: Some(devbridge_protocol::DocumentAction::Current),
+                action: Some(agentlink_protocol::DocumentAction::Current),
             },
         }
     } else if document {
-        let request: devbridge_protocol::BrowserReadRequest = serde_json::from_str(&url)
+        let request: agentlink_protocol::BrowserReadRequest = serde_json::from_str(&url)
             .map_err(|_| DomainError::invalid_argument("invalid document interaction JSON"))?;
         request.validate()?;
         DaemonRequest::BrowserRead {
@@ -2573,7 +2586,7 @@ async fn run_browser_cmd(
             request,
         }
     } else {
-        let request = devbridge_protocol::BrowserNavigationRequest {
+        let request = agentlink_protocol::BrowserNavigationRequest {
             url: url.trim_end_matches(['\r', '\n']).to_owned(),
         };
         request.validate()?;
@@ -2599,10 +2612,10 @@ async fn run_terminal_cmd(
     json_output: bool,
     req_id: RequestId,
 ) -> Result<(), DomainError> {
-    use base64::Engine;
-    use devbridge_protocol::{
+    use agentlink_protocol::{
         TerminalInputBody, TerminalOpenBody, TerminalReadBody, TerminalRefBody, TerminalResizeBody,
     };
+    use base64::Engine;
     let socket = socket.unwrap_or_else(default_socket_path);
     let session = SessionId::parse(&session)?;
     let operation = match action {
@@ -2629,7 +2642,7 @@ async fn run_terminal_cmd(
             let id = RequestId::parse(&terminal_id)?;
             let mut raw = Vec::new();
             io::stdin()
-                .take(devbridge_protocol::TERMINAL_INPUT_MAX as u64 + 1)
+                .take(agentlink_protocol::TERMINAL_INPUT_MAX as u64 + 1)
                 .read_to_end(&mut raw)
                 .map_err(|_| DomainError::invalid_argument("cannot read terminal input stdin"))?;
             let input = TerminalInputBody {
@@ -2694,12 +2707,12 @@ async fn attach_terminal(
     cols: u16,
     rows: u16,
 ) -> Result<(), DomainError> {
-    use base64::Engine;
-    use devbridge_domain::TerminalState;
-    use devbridge_protocol::{
+    use agentlink_domain::TerminalState;
+    use agentlink_protocol::{
         TerminalClosedBody, TerminalInputBody, TerminalOpenBody, TerminalOpenedBody,
         TerminalOutputBody, TerminalReadBody, TerminalRefBody,
     };
+    use base64::Engine;
     eprintln!(
         "终端编号: {id}。输入行将发往目标端；Ctrl+C 停止。终端控制序列已安全过滤，仅显示可读文本。"
     );
@@ -2726,7 +2739,7 @@ async fn attach_terminal(
     // Dedicated stdin reader avoids making Tokio runtime shutdown wait for
     // a blocking terminal read after the remote terminal has exited.
     if std::thread::Builder::new()
-        .name("devbridge-terminal-input".into())
+        .name("agentlink-terminal-input".into())
         .spawn(move || {
             for line in io::stdin().lock().lines() {
                 let failed = line.is_err();
@@ -2762,7 +2775,7 @@ async fn attach_terminal(
                     let op = match line {
                         Some(Ok(line)) => {
                             let bytes = format!("{line}{}", opened.line_ending.as_str()).into_bytes();
-                            if bytes.len() > devbridge_protocol::TERMINAL_INPUT_MAX {
+                            if bytes.len() > agentlink_protocol::TERMINAL_INPUT_MAX {
                                 eprintln!("输入行过长，未发送");
                                 continue;
                             }
@@ -2786,7 +2799,7 @@ async fn attach_terminal(
                 }
                 _ = tick.tick() => {
                     let value = send_daemon_request(socket, &request(TerminalDaemonOperation::Read(TerminalReadBody {
-                        terminal_id:id,cursor,limit:devbridge_protocol::TERMINAL_OUTPUT_MAX as u32
+                        terminal_id:id,cursor,limit:agentlink_protocol::TERMINAL_OUTPUT_MAX as u32
                     }))).await?;
                     let output: TerminalOutputBody = serde_json::from_value(value).map_err(|_|DomainError::new(ErrorCode::ProtocolViolation,"invalid terminal read response"))?;
                     if output.gap {
@@ -2852,7 +2865,7 @@ async fn run_change_cmd(
     json_output: bool,
     req_id: RequestId,
 ) -> Result<(), DomainError> {
-    use devbridge_protocol::{ChangePlanReference, ChangeReference, ChangeValidationRequest};
+    use agentlink_protocol::{ChangePlanReference, ChangeReference, ChangeValidationRequest};
     let reference = |raw: &str, review_sha256: String| -> Result<ChangeReference, DomainError> {
         let value = ChangeReference {
             change_id: RequestId::parse(raw)?,
@@ -2863,7 +2876,7 @@ async fn run_change_cmd(
     };
     let operation = match action {
         ChangeSubcommand::Context { paths } => {
-            ChangeDaemonOperation::Context(devbridge_protocol::ChangeContextRequest { paths })
+            ChangeDaemonOperation::Context(agentlink_protocol::ChangeContextRequest { paths })
         }
         ChangeSubcommand::Propose { plan } => {
             use std::io::Read;
@@ -2876,7 +2889,7 @@ async fn run_change_cmd(
             if raw.len() > 40 * 1024 {
                 return Err(DomainError::invalid_argument("plan exceeds 40KiB"));
             }
-            let plan: devbridge_protocol::ChangePlan = serde_json::from_slice(&raw)
+            let plan: agentlink_protocol::ChangePlan = serde_json::from_slice(&raw)
                 .map_err(|_| DomainError::invalid_argument("invalid change plan JSON"))?;
             let digest = plan.validated_digest()?;
             eprintln!(
@@ -2953,7 +2966,7 @@ async fn run_pull_cmd(
     root_dir: Option<PathBuf>,
     from: String,
     to: PathBuf,
-    options: Option<devbridge_application::ResumablePull>,
+    options: Option<agentlink_application::ResumablePull>,
     json_output: bool,
     req_id: RequestId,
 ) -> Result<(), DomainError> {
@@ -3052,7 +3065,7 @@ async fn run_action_cmd(
                 },
             )
             .await?;
-            let accepted: devbridge_protocol::TaskAcceptedBody = serde_json::from_value(val)
+            let accepted: agentlink_protocol::TaskAcceptedBody = serde_json::from_value(val)
                 .map_err(|_| {
                     DomainError::new(
                         ErrorCode::StateUnknown,
@@ -3099,7 +3112,7 @@ async fn run_task_cmd(
                 },
             )
             .await?;
-            let list: devbridge_cli::DaemonTaskList = serde_json::from_value(value.clone())
+            let list: agentlink_cli::DaemonTaskList = serde_json::from_value(value.clone())
                 .map_err(|_| {
                     DomainError::new(ErrorCode::ProtocolViolation, "invalid daemon task list")
                 })?;
@@ -3191,7 +3204,7 @@ async fn run_task_cmd(
             if json_output {
                 let mut result = serde_json::json!(task);
                 result["evidence"] = serde_json::json!(
-                    devbridge_application::task_service::task_execution_evidence(&store, &task)
+                    agentlink_application::task_service::task_execution_evidence(&store, &task)
                 );
                 print_json_ok(req_id, result);
             } else {
@@ -3317,7 +3330,7 @@ async fn run_device_cmd(
     json_output: bool,
     req_id: RequestId,
 ) -> Result<(), DomainError> {
-    use devbridge_cli::shared_daemon::SharedDaemonClient;
+    use agentlink_cli::shared_daemon::SharedDaemonClient;
     let value = match action {
         DeviceSubcommand::List { socket } => {
             let directory = SharedDaemonClient::at(socket.unwrap_or_else(default_socket_path))
@@ -3337,7 +3350,7 @@ async fn run_device_cmd(
         }
         DeviceSubcommand::Unbind { device_id, socket } => {
             SharedDaemonClient::at(socket.unwrap_or_else(default_socket_path))
-                .unbind_device(devbridge_domain::DeviceId::parse(&device_id)?)
+                .unbind_device(agentlink_domain::DeviceId::parse(&device_id)?)
                 .await?;
             serde_json::json!({"unbound":true})
         }
@@ -3391,17 +3404,17 @@ fn load_identity(profile: &str, ephemeral_test: bool) -> Result<DeviceIdentity, 
             "test identity unavailable in production build",
         ));
     }
-    let store = SqliteCredentialStore::new("devbridge-cli");
+    let store = SqliteCredentialStore::new(agentlink_identity::CLI_VAULT_SERVICE_ID);
     store.load_or_create(profile)
 }
 
 /// A locally enabled full terminal always has a durable audit journal, even
 /// when the owner did not provide an explicit database path.
 fn default_terminal_audit_db() -> Result<PathBuf, DomainError> {
-    let root = devbridge_identity::local_paths::discover()?
+    let root = agentlink_identity::local_paths::discover()?
         .prepare()?
         .app_root;
-    let audit = devbridge_storage::ensure_private_directory(&root.join("cli-terminal-audit"))?;
+    let audit = agentlink_storage::ensure_private_directory(&root.join("cli-terminal-audit"))?;
     Ok(audit.join("terminal.sqlite"))
 }
 
@@ -3425,8 +3438,8 @@ async fn load_host_resources(
     } else {
         resources.terminal_db
     };
-    let (mut services, registry, mut caps) = devbridge_application::load_local_host_resources(
-        devbridge_application::LocalHostResources {
+    let (mut services, registry, mut caps) = agentlink_application::load_local_host_resources(
+        agentlink_application::LocalHostResources {
             project_root: resources.project_root,
             allow_file_write: resources.allow_file_write,
             allow_full_terminal: resources.allow_full_terminal,
@@ -3441,12 +3454,12 @@ async fn load_host_resources(
     }
     if resources.allow_browser_documents || resources.browser_page.is_some() {
         if let Some(url) = resources.browser_page {
-            let target = devbridge_protocol::BrowserNavigationRequest { url };
+            let target = agentlink_protocol::BrowserNavigationRequest { url };
             target.validate()?;
             services.browser_selection = Some(tokio::sync::watch::channel(Some(target)).0);
         }
         services.browser = Some(Arc::new(
-            devbridge_application::browser::StaticDocumentReader,
+            agentlink_application::browser::StaticDocumentReader,
         ));
         caps.insert(Capability::Browser);
     }
@@ -3456,7 +3469,7 @@ async fn load_host_resources(
             all(windows, target_arch = "x86_64")
         ))]
         {
-            let root = devbridge_identity::local_paths::discover()?.app_root;
+            let root = agentlink_identity::local_paths::discover()?.app_root;
             let bin = root
                 .join("plugins/agent-browser/versions/0.45.1")
                 .join(if cfg!(windows) {
@@ -3466,7 +3479,7 @@ async fn load_host_resources(
                 });
             let (lease, rx) = tokio::sync::watch::channel(0);
             let driver =
-                devbridge_application::browser::managed::ManagedFormDriver::new(bin, rx).await?;
+                agentlink_application::browser::managed::ManagedFormDriver::new(bin, rx).await?;
             services.browser = Some(Arc::new(driver));
             Some(lease)
         }
@@ -3495,7 +3508,7 @@ async fn load_host_resources(
 async fn prompt_turn_config(
     endpoint: Option<String>,
     policy: NetworkPolicy,
-) -> Result<Option<devbridge_transport::relay_client::TurnConfig>, DomainError> {
+) -> Result<Option<agentlink_transport::relay_client::TurnConfig>, DomainError> {
     let Some(endpoint) = endpoint else {
         return Ok(None);
     };
@@ -3504,7 +3517,7 @@ async fn prompt_turn_config(
             "TURN 仅可用于 P2P 直连优先模式",
         ));
     }
-    devbridge_transport::relay_client::parse_stun_literal_endpoint(
+    agentlink_transport::relay_client::parse_stun_literal_endpoint(
         endpoint.strip_prefix("turn:").unwrap_or(&endpoint),
     )?
     .ok_or_else(|| DomainError::invalid_argument("请输入 TURN 地址"))?;
@@ -3518,7 +3531,7 @@ async fn prompt_turn_config(
             .map_err(|_| DomainError::invalid_argument("无法读取 TURN 用户名"))?;
         let password = rpassword::prompt_password("TURN 密码: ")
             .map_err(|_| DomainError::invalid_argument("无法读取 TURN 密码"))?;
-        devbridge_transport::relay_client::TurnConfig::new(&endpoint, username, password).map(Some)
+        agentlink_transport::relay_client::TurnConfig::new(&endpoint, username, password).map(Some)
     })
     .await
     .map_err(|_| DomainError::invalid_argument("TURN 凭据输入失败"))?
@@ -3541,12 +3554,12 @@ async fn run_host(
         && (resources.allow_browser_documents || resources.browser_page.is_some())
     {
         return Err(DomainError::new(
-            devbridge_domain::ErrorCode::PermissionDenied,
+            agentlink_domain::ErrorCode::PermissionDenied,
             "当前网络策略不允许直接读取网页；未访问本机凭据或网络。",
         ));
     }
     let stun_endpoint =
-        devbridge_transport::relay_client::parse_stun_endpoint(stun.as_deref().unwrap_or(""))?;
+        agentlink_transport::relay_client::parse_stun_endpoint(stun.as_deref().unwrap_or(""))?;
     let identity = load_identity(&profile, ephemeral_test)?;
     let (mut services, prompt, allowed_capabilities, _plugin_lease) =
         load_host_resources(resources).await?;
@@ -3561,7 +3574,7 @@ async fn run_host(
         allowed_capabilities,
         invite_ttl_seconds: Some(600),
     };
-    let address = devbridge_transport::RelayHttpClient::new(&config.relay_url)?
+    let address = agentlink_transport::RelayHttpClient::new(&config.relay_url)?
         .public_device_address(identity.device_id)
         .await
         .ok()
@@ -3618,23 +3631,23 @@ async fn run_connect(
     req_id: RequestId,
 ) -> Result<(), DomainError> {
     ensure_network_allowed(policy)?;
-    let target_device_id = devbridge_transport::RelayHttpClient::new(&relay_url)?
+    let target_device_id = agentlink_transport::RelayHttpClient::new(&relay_url)?
         .resolve_device_address(&target_device_id)
         .await?;
     let stun_endpoint =
-        devbridge_transport::relay_client::parse_stun_endpoint(stun.as_deref().unwrap_or(""))?;
+        agentlink_transport::relay_client::parse_stun_endpoint(stun.as_deref().unwrap_or(""))?;
     let turn_config = prompt_turn_config(turn, policy).await?;
     if turn_config.is_some() {
-        devbridge_session_core::shared_daemon::SharedDaemonClient::at(socket_path.clone())
+        agentlink_session_core::shared_daemon::SharedDaemonClient::at(socket_path.clone())
             .require_custom_turn_support()
             .await?;
     }
     if let Some(endpoint) = &stun_endpoint {
-        devbridge_session_core::shared_daemon::SharedDaemonClient::at(socket_path.clone())
+        agentlink_session_core::shared_daemon::SharedDaemonClient::at(socket_path.clone())
             .require_custom_stun_support(endpoint.is_hostname())
             .await?;
     }
-    devbridge_session_core::shared_daemon::SharedDaemonClient::at(socket_path.clone())
+    agentlink_session_core::shared_daemon::SharedDaemonClient::at(socket_path.clone())
         .require_connect_support()
         .await?;
     let code = tokio::task::spawn_blocking(|| {

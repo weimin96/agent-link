@@ -1,13 +1,13 @@
 //! Local controller endpoint only. No caller supplies a DB path, public key or snapshot.
-use devbridge_application::diagnostics::history::{
+use agentlink_application::diagnostics::history::{
     assistance_case::CaseSelection,
     device_comparison::DeviceSelections,
     engineering::{support::SupportSelection, CandidateSelection, HealthSelection},
     repair::RepairSelection,
     verification::ValidationSelection,
 };
-use devbridge_domain::{RequestId, SessionId};
-use devbridge_protocol::EnvironmentRequest;
+use agentlink_domain::{RequestId, SessionId};
+use agentlink_protocol::EnvironmentRequest;
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,7 +47,7 @@ pub enum EnvironmentBaselineOperation {
         session_id: SessionId,
         selection: Box<SupportSelection>,
     },
-    OfflineRecheck {session_id:SessionId, selection:devbridge_application::diagnostics::history::engineering::support::OfflineRecheckSelection},
+    OfflineRecheck {session_id:SessionId, selection:agentlink_application::diagnostics::history::engineering::support::OfflineRecheckSelection},
     SupportPreviewRead {
         content_sha256: String,
     },
@@ -64,11 +64,11 @@ pub enum EnvironmentBaselineOperation {
 pub(super) async fn dispatch(
     state: &super::DaemonState,
     op: EnvironmentBaselineOperation,
-) -> Result<serde_json::Value, devbridge_domain::DomainError> {
-    use devbridge_application::diagnostics::history::{
+) -> Result<serde_json::Value, agentlink_domain::DomainError> {
+    use agentlink_application::diagnostics::history::{
         verification::validation_options, BaselineStore,
     };
-    use devbridge_domain::{DomainError, ErrorCode};
+    use agentlink_domain::{DomainError, ErrorCode};
     let root = state
         .socket_path
         .parent()

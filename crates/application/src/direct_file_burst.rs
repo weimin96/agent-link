@@ -1,8 +1,8 @@
 //! Only validated application metadata may open a bounded continuation run.
 //! Each continuation is still a distinct Noise message with a checked nonce.
-use devbridge_domain::{DomainError, MessageId};
-use devbridge_protocol::{Envelope, MAX_DIRECT_FILE_WINDOW_PARTS};
-use devbridge_transport::FileBurstPart;
+use agentlink_domain::{DomainError, MessageId};
+use agentlink_protocol::{Envelope, MAX_DIRECT_FILE_WINDOW_PARTS};
+use agentlink_transport::FileBurstPart;
 
 use super::direct_file_lane::invalid;
 #[derive(Default)]

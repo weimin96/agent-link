@@ -59,7 +59,7 @@ export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {res
       <LocalPathField compact hideLabel label="工作目录" value={root}
         onChange={value=>{setDraft(value);setReceipt(null);setError('');setValidation('');}}
         onPick={value=>void save(value,true)} disabled={disabled||saving} picker={pickLocalPath}
-        placeholder="默认 ~/.devbridge/workspace" choices={[{kind:'directory',label:'选择文件夹'}]}/>
+        placeholder="默认 ~/.agentlink/workspace" choices={[{kind:'directory',label:'选择文件夹'}]}/>
       {validation&&<p role="alert" className="text-sm text-[var(--danger-ink)]">{validation}</p>}
       {(saving||changed&&!confirmed)&&<p role="status" className="text-xs text-[var(--text-secondary)]">
         {saving?'保存中…':receipt?'等待配置确认':'尚未保存'}

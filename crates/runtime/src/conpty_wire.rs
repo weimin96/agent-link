@@ -16,7 +16,7 @@ pub(crate) fn write_frame(w: &mut impl Write, kind: u8, data: &[u8]) -> io::Resu
     w.flush()
 }
 /// portable-pty enables PSEUDOCONSOLE_INHERIT_CURSOR. A newly created
-/// DevBridge text terminal starts at the origin, with no inherited UI cursor.
+/// AgentLink text terminal starts at the origin, with no inherited UI cursor.
 /// Respond to the *initial* DSR only, on the local pipe, before accepting any
 /// user input. Do not interpret application-generated control sequences later.
 /// Reading one byte at a time handles split sequences without consuming

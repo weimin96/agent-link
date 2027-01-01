@@ -1,10 +1,10 @@
 //! Explicit baseline retention. Historical data is a local observation, never remote authorization.
 use super::{compare_diagnostics, DiagnosticBundle, DiagnosticDifference};
 use crate::{ControllerSession, HostServices};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_protocol::{BaselineApproval, EnvironmentRequest};
+use agentlink_storage::baselines;
 use chrono::{DateTime, Utc};
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_protocol::{BaselineApproval, EnvironmentRequest};
-use devbridge_storage::baselines;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -38,7 +38,7 @@ async fn blocking<T: Send + 'static>(
         .await
         .map_err(|_| unknown())?
 }
-async fn project_key(scope: Arc<devbridge_files::FileScope>) -> Result<String, DomainError> {
+async fn project_key(scope: Arc<agentlink_files::FileScope>) -> Result<String, DomainError> {
     blocking(move || scope.local_baseline_scope_key()).await
 }
 #[derive(Default)]

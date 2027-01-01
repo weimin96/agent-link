@@ -1,4 +1,4 @@
-//! DevBridge 传输抽象、故障注入内存通道、WSS 实时通道、HTTPS 长轮询通道与 doctor 诊断。
+//! AgentLink 传输抽象、故障注入内存通道、WSS 实时通道、HTTPS 长轮询通道与 doctor 诊断。
 
 pub mod direct_frames;
 pub mod doctor;
@@ -15,9 +15,9 @@ pub mod rtc;
 mod ws_upgrade;
 pub mod wss;
 
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, MessageId, RouteId};
+use agentlink_protocol::Envelope;
 use async_trait::async_trait;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, MessageId, RouteId};
-use devbridge_protocol::Envelope;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -129,12 +129,12 @@ pub struct FileSendReport {
 /// from an unauthenticated marker or from bytes merely queued for delivery.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct FileBurstPart {
-    pub session: devbridge_domain::SessionId,
-    pub request: devbridge_domain::RequestId,
+    pub session: agentlink_domain::SessionId,
+    pub request: agentlink_domain::RequestId,
     pub seq: u64,
     pub remaining: u8,
     /// Upload transfer identity. Pull frames are correlated by their read request.
-    pub upload: Option<devbridge_domain::RequestId>,
+    pub upload: Option<agentlink_domain::RequestId>,
 }
 
 #[async_trait]
@@ -184,14 +184,14 @@ pub trait Transport: Send + Sync {
     }
     /// Maximum negotiated data frames; relay and legacy peers always use four.
     fn file_window_cap(&self) -> u8 {
-        devbridge_protocol::MAX_UPLOAD_WINDOW_PARTS
+        agentlink_protocol::MAX_UPLOAD_WINDOW_PARTS
     }
     /// Authenticated file frame was actually delivered by the relay, not a
     /// direct reference. A fallback cannot grow a new wide data window.
     fn note_relay_file_frame(&self, remaining: u8) -> Result<(), DomainError> {
-        if remaining >= devbridge_protocol::MAX_UPLOAD_WINDOW_PARTS {
+        if remaining >= agentlink_protocol::MAX_UPLOAD_WINDOW_PARTS {
             return Err(DomainError::new(
-                devbridge_domain::ErrorCode::ProtocolViolation,
+                agentlink_domain::ErrorCode::ProtocolViolation,
                 "file window exceeds relay budget",
             ));
         }
@@ -380,9 +380,9 @@ impl Transport for InMemoryTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use agentlink_domain::RouteId;
+    use agentlink_protocol::PROTOCOL_VERSION_V1;
     use chrono::{Duration, Utc};
-    use devbridge_domain::RouteId;
-    use devbridge_protocol::PROTOCOL_VERSION_V1;
 
     type TestResult = Result<(), Box<dyn std::error::Error>>;
 

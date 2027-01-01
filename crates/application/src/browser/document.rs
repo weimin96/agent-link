@@ -1,7 +1,7 @@
 //! An anonymous HTML document with a bounded set of same-origin controls.
 //! No script execution, hidden parameters, credentials or page-provided instructions.
-use devbridge_domain::{DomainError, ErrorCode};
-use devbridge_protocol::{
+use agentlink_domain::{DomainError, ErrorCode};
+use agentlink_protocol::{
     BrowserNavigationRequest, BrowserReadRequest, DocumentAction, DocumentControl,
 };
 
@@ -124,7 +124,7 @@ pub(super) fn controls(html: &str, source: &str) -> Vec<DocumentControl> {
                 let input = node.select("input");
                 if input.length()!=1 || !input.is("input[type=search][name]:not([disabled]):not([readonly]):not([value]):not([list])") || input.has_attr("autocomplete") && input.attr_or("autocomplete","").as_ref()!="off" {return None;}
                 let field = input.attr("name")?.to_string();
-                if !devbridge_protocol::public_search_field(&field) {
+                if !agentlink_protocol::public_search_field(&field) {
                     return None;
                 }
                 let target = destination(&node.attr_or("action", source))?;

@@ -5,18 +5,18 @@ use super::{
     PendingTerminalApproval,
 };
 use crate::ApprovalPrompt;
-use base64::Engine;
-use chrono::{DateTime, Utc};
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, MessageId, RequestId, SessionId, TerminalState,
 };
-use devbridge_identity::{AuditEvent, AuditSink, LocalSessionAuthority};
-use devbridge_protocol::{
+use agentlink_identity::{AuditEvent, AuditSink, LocalSessionAuthority};
+use agentlink_protocol::{
     MessageBody, TerminalClosedBody, TerminalInputAckBody, TerminalLineEnding, TerminalOpenedBody,
     TerminalOutputBody,
 };
-use devbridge_runtime::{InteractivePty, TerminalConfig};
-use devbridge_transport::TransportCapabilities;
+use agentlink_runtime::{InteractivePty, TerminalConfig};
+use agentlink_transport::TransportCapabilities;
+use base64::Engine;
+use chrono::{DateTime, Utc};
 use std::{
     collections::{BTreeSet, HashMap},
     sync::Arc,
@@ -156,7 +156,7 @@ impl SessionTerminal {
         admitted: impl Fn() -> bool,
         command_preauthorized: bool,
     ) -> Result<MessageBody, DomainError> {
-        devbridge_runtime::ensure_pty_allowed(caps, &BTreeSet::from([Capability::FullTerminal]))?;
+        agentlink_runtime::ensure_pty_allowed(caps, &BTreeSet::from([Capability::FullTerminal]))?;
         let session = self.session;
         let peer = self.peer;
         let ensure = |revoke: &watch::Receiver<bool>| {

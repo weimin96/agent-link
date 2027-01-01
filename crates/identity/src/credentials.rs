@@ -1,8 +1,8 @@
 //! 本机自动解锁的加密 SQLite 凭据库；测试使用隔离内存存储。
 
 use crate::DeviceIdentity;
+use agentlink_domain::{DeviceId, DomainError, ErrorCode};
 use base64::Engine;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -79,6 +79,11 @@ pub trait CredentialStore: Send + Sync {
     }
 }
 
+// These service identifiers are persisted as keyed record indexes in existing
+// encrypted vaults. Do not rename them when changing the product's branding.
+pub const CLI_VAULT_SERVICE_ID: &str = "devbridge-cli";
+pub const DESKTOP_VAULT_SERVICE_ID: &str = "devbridge-desktop";
+
 /// 所有平台共用加密 SQLite；无系统钥匙串、无明文或旧库回退。
 #[derive(Debug, Clone)]
 pub struct SqliteCredentialStore {
@@ -94,10 +99,10 @@ impl SqliteCredentialStore {
     pub fn load_secret(
         &self,
         account: &str,
-    ) -> Result<Option<devbridge_domain::Redacted<String>>, DomainError> {
+    ) -> Result<Option<agentlink_domain::Redacted<String>>, DomainError> {
         Ok(crate::sqlite_vault::default_vault()?
             .read(&self.service_name, account, "secret")?
-            .map(|v| devbridge_domain::Redacted::new(v.to_string())))
+            .map(|v| agentlink_domain::Redacted::new(v.to_string())))
     }
     pub fn save_secret(&self, account: &str, value: &str) -> Result<(), DomainError> {
         crate::sqlite_vault::default_vault()?.write(&self.service_name, account, "secret", value)
@@ -117,13 +122,13 @@ impl SqliteCredentialStore {
             Some((id, pin)) => format!("peer/{device}/{relay}/{id}/{pin}"),
         }
     }
-    pub fn generate_publisher() -> Result<devbridge_domain::Redacted<String>, DomainError> {
+    pub fn generate_publisher() -> Result<agentlink_domain::Redacted<String>, DomainError> {
         use rand::RngCore;
         let mut bytes = [0u8; 32];
         rand::rngs::OsRng
             .try_fill_bytes(&mut bytes)
             .map_err(|_| DomainError::new(ErrorCode::InternalError, "系统随机数不可用"))?;
-        Ok(devbridge_domain::Redacted::new(hex::encode(bytes)))
+        Ok(agentlink_domain::Redacted::new(hex::encode(bytes)))
     }
 }
 fn decode_stored_identity(raw: &str) -> Result<DeviceIdentity, DomainError> {

@@ -1,8 +1,8 @@
 #![cfg(windows)]
+use agentlink_domain::{DeviceId, RequestId, SessionId, TaskState};
+use agentlink_runtime::{ExecutionConfig, ProcessRunner};
+use agentlink_storage::{compute_request_digest, TargetStore};
 use chrono::Utc;
-use devbridge_domain::{DeviceId, RequestId, SessionId, TaskState};
-use devbridge_runtime::{ExecutionConfig, ProcessRunner};
-use devbridge_storage::{compute_request_digest, TargetStore};
 use std::{
     fs,
     process::{Command, Stdio},
@@ -11,8 +11,8 @@ use std::{
 };
 use tokio::sync::watch;
 type R = Result<(), Box<dyn std::error::Error>>;
-const PREFIX: &str = "devbridge-native-job-fixture-";
-const MARKER: &str = ".devbridge-qa-controlled-root";
+const PREFIX: &str = "agentlink-native-job-fixture-";
+const MARKER: &str = ".agentlink-qa-controlled-root";
 fn inside_fixture() -> bool {
     let Ok(cwd) = std::env::current_dir().and_then(|p| p.canonicalize()) else {
         return false;

@@ -4,9 +4,9 @@ use super::{
     default_socket_path, print_json_ok, DomainError, ErrorCode, ExitCode, FileScope, RequestId,
     SessionId,
 };
+use agentlink_cli::batch_send::{blocking, deliver, output_file, BatchSource};
+use agentlink_files::batch::{Batch, MemberState, Review};
 use clap::Subcommand;
-use devbridge_cli::batch_send::{blocking, deliver, output_file, BatchSource};
-use devbridge_files::batch::{Batch, MemberState, Review};
 use std::{
     io::{self, IsTerminal, Write},
     path::{Path, PathBuf},

@@ -1,6 +1,6 @@
 //! Controller-local durable pull identity. No remote message may enumerate it.
 use super::TargetStore;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 

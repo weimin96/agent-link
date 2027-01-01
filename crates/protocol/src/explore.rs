@@ -1,5 +1,5 @@
 //! Bounded read-only queries. No client-supplied root, program, flags or revision.
-use devbridge_domain::DomainError;
+use agentlink_domain::DomainError;
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

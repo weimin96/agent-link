@@ -7,10 +7,10 @@ use crate::direct_file_lane::{
     self, balanced_candidates, invalid, network, public_ip, public_ipv4, public_ipv6, DirectStream,
     Negotiation,
 };
-use devbridge_domain::{DomainError, RequestId};
-use devbridge_protocol::{FileLaneReadyBody, MessageBody, PublicFileCandidates};
-use devbridge_transport::interfaces::LocalInterfaces;
-use devbridge_transport::DirectFileKind;
+use agentlink_domain::{DomainError, RequestId};
+use agentlink_protocol::{FileLaneReadyBody, MessageBody, PublicFileCandidates};
+use agentlink_transport::interfaces::LocalInterfaces;
+use agentlink_transport::DirectFileKind;
 use std::{
     net::{IpAddr, SocketAddr},
     time::Duration,
@@ -26,6 +26,18 @@ const ATTEMPT: Duration = Duration::from_secs(5);
 const CONNECT: Duration = Duration::from_millis(900);
 const PRIVATE_PREFACE_ATTEMPTS: usize = 8;
 const PRIVATE_PREFACE_WAIT: Duration = Duration::from_millis(500);
+
+// These four optional local overrides already existed in shipped clients.
+// Prefer the new name; only fall back when it is entirely absent.
+fn local_override(primary: &str, legacy: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(primary).or_else(|| std::env::var_os(legacy))
+}
+fn local_override_text(primary: &str, legacy: &str) -> Result<String, std::env::VarError> {
+    local_override(primary, legacy)
+        .ok_or(std::env::VarError::NotPresent)?
+        .into_string()
+        .map_err(std::env::VarError::NotUnicode)
+}
 
 // Routed private addresses are not inferred from a peer message. A local user
 // separately selects the exact remote IPs allowed to receive transport probes,
@@ -55,12 +67,18 @@ fn unscoped(addr: SocketAddr) -> bool {
     !matches!(addr, SocketAddr::V6(v6) if v6.scope_id() != 0 || v6.flowinfo() != 0)
 }
 impl RoutedPrivateConfig {
-    pub(crate) fn from_policy(policy: devbridge_transport::NetworkPolicy) -> Option<Self> {
+    pub(crate) fn from_policy(policy: agentlink_transport::NetworkPolicy) -> Option<Self> {
         if !policy.allows_p2p_direct() {
             return None;
         }
-        let peers = std::env::var_os("DEVBRIDGE_ROUTED_PRIVATE_PEERS");
-        let listen = std::env::var_os("DEVBRIDGE_ROUTED_PRIVATE_LISTEN");
+        let peers = local_override(
+            "AGENTLINK_ROUTED_PRIVATE_PEERS",
+            "DEVBRIDGE_ROUTED_PRIVATE_PEERS",
+        );
+        let listen = local_override(
+            "AGENTLINK_ROUTED_PRIVATE_LISTEN",
+            "DEVBRIDGE_ROUTED_PRIVATE_LISTEN",
+        );
         let peers = match peers.as_ref() {
             Some(v) => Some(v.to_str()?),
             None => None,
@@ -234,24 +252,37 @@ impl Offered {
         .ok()
         .and_then(Result::ok)
         .unwrap_or_default();
-        let mut public_binds = match std::env::var("DEVBRIDGE_PUBLIC_FILE_BIND") {
-            Ok(bind) => {
-                let advertised = std::env::var("DEVBRIDGE_PUBLIC_FILE_ADVERTISE").ok();
-                configured_pair(&bind, advertised.as_deref(), &ips)
-                    .map(|(bind, advertise)| vec![(bind, Some(advertise))])
-                    .unwrap_or_default()
-            }
-            Err(_) if std::env::var_os("DEVBRIDGE_PUBLIC_FILE_ADVERTISE").is_some() => vec![],
-            Err(_) => {
-                let mut ips: Vec<_> = ips.iter().copied().filter(|ip| public_ip(*ip)).collect();
-                ips.sort_by_key(|ip| (ip.is_ipv4(), *ip));
-                ips.dedup();
-                balanced_candidates(&ips)
-                    .into_iter()
-                    .map(|index| (SocketAddr::new(ips[index], 0), None))
-                    .collect()
-            }
-        };
+        let mut public_binds =
+            match local_override_text("AGENTLINK_PUBLIC_FILE_BIND", "DEVBRIDGE_PUBLIC_FILE_BIND") {
+                Ok(bind) => {
+                    let advertised = local_override_text(
+                        "AGENTLINK_PUBLIC_FILE_ADVERTISE",
+                        "DEVBRIDGE_PUBLIC_FILE_ADVERTISE",
+                    )
+                    .ok();
+                    configured_pair(&bind, advertised.as_deref(), &ips)
+                        .map(|(bind, advertise)| vec![(bind, Some(advertise))])
+                        .unwrap_or_default()
+                }
+                Err(_)
+                    if local_override(
+                        "AGENTLINK_PUBLIC_FILE_ADVERTISE",
+                        "DEVBRIDGE_PUBLIC_FILE_ADVERTISE",
+                    )
+                    .is_some() =>
+                {
+                    vec![]
+                }
+                Err(_) => {
+                    let mut ips: Vec<_> = ips.iter().copied().filter(|ip| public_ip(*ip)).collect();
+                    ips.sort_by_key(|ip| (ip.is_ipv4(), *ip));
+                    ips.dedup();
+                    balanced_candidates(&ips)
+                        .into_iter()
+                        .map(|index| (SocketAddr::new(ips[index], 0), None))
+                        .collect()
+                }
+            };
         let mut private_binds = match scope {
             Scope::WithPrivate(config) => match config.listen {
                 Some(PrivateListen::Exact(addr)) if ips.contains(&addr.ip()) => vec![(addr, None)],
@@ -452,7 +483,7 @@ async fn host_confirm(
     ctx: &Negotiation<'_>,
     seq: &mut u64,
     stream: Option<DirectStream>,
-    ready: devbridge_protocol::InnerMessage,
+    ready: agentlink_protocol::InnerMessage,
 ) -> Result<Option<DirectStream>, DomainError> {
     let MessageBody::FileLaneReady(peer) = ready.body else {
         return Err(invalid());
@@ -598,9 +629,9 @@ async fn controller_with(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use devbridge_domain::{RouteId, SessionId};
-    use devbridge_identity::{DeviceIdentity, NoiseInitiator, NoiseResponder};
-    use devbridge_transport::NetworkPolicy;
+    use agentlink_domain::{RouteId, SessionId};
+    use agentlink_identity::{DeviceIdentity, NoiseInitiator, NoiseResponder};
+    use agentlink_transport::NetworkPolicy;
 
     #[test]
     fn routed_private_requires_exact_local_peer_and_explicit_listen(
@@ -725,7 +756,7 @@ mod tests {
     #[tokio::test]
     async fn routed_listener_discards_incidental_probe_then_accepts_authenticated_reverse(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use devbridge_transport::{FaultProfile, InMemoryTransport};
+        use agentlink_transport::{FaultProfile, InMemoryTransport};
         let a = DeviceIdentity::generate()?;
         let b = DeviceIdentity::generate()?;
         let mut init = NoiseInitiator::new(&a)?;
@@ -829,7 +860,7 @@ mod tests {
     #[tokio::test]
     async fn production_scope_never_dials_loopback_and_listener_rejects_wrong_preface(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use devbridge_transport::{FaultProfile, InMemoryTransport};
+        use agentlink_transport::{FaultProfile, InMemoryTransport};
         let a = DeviceIdentity::generate()?;
         let b = DeviceIdentity::generate()?;
         let mut init = NoiseInitiator::new(&a)?;

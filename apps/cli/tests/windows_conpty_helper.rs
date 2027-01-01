@@ -1,5 +1,5 @@
 #![cfg(windows)]
-use devbridge_runtime::TerminalConfig;
+use agentlink_runtime::TerminalConfig;
 use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 use std::{
     io::{Read, Write},
@@ -49,11 +49,11 @@ type HelperProcess = (
 fn helper(project: &std::path::Path) -> Result<HelperProcess, Box<dyn std::error::Error>> {
     // A cross-compiled test harness may run on a separate physical Windows host.
     // Explicitly name the already verified production CLI on that host.
-    let executable = std::env::var_os("DEVBRIDGE_NATIVE_TEST_BINARY")
+    let executable = std::env::var_os("AGENTLINK_NATIVE_TEST_BINARY")
         .unwrap_or_else(|| std::ffi::OsString::from(env!("CARGO_BIN_EXE_agentlink")));
     let mut cmd = Command::new(executable);
-    cmd.env("DEVBRIDGE_TEST_NOT_INHERITED", "synthetic")
-        .arg("--devbridge-conpty-helper")
+    cmd.env("AGENTLINK_TEST_NOT_INHERITED", "synthetic")
+        .arg("--agentlink-conpty-helper")
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -141,7 +141,7 @@ fn real_windows_conpty_startup_without_controller_cursor_reply() -> TestResult {
     send(
         &mut writer,
         2,
-        b"echo DEVBRIDGE-CONPTY-PROBE-42>startup.txt\r\ntype startup.txt\r\nexit 0\r\n",
+        b"echo AGENTLINK-CONPTY-PROBE-42>startup.txt\r\ntype startup.txt\r\nexit 0\r\n",
     )?;
     let mut output = Vec::new();
     let deadline = Instant::now() + Duration::from_secs(8);
@@ -164,10 +164,10 @@ fn real_windows_conpty_startup_without_controller_cursor_reply() -> TestResult {
             _ => {}
         }
     }
-    assert!(String::from_utf8_lossy(&output).contains("DEVBRIDGE-CONPTY-PROBE-42"));
+    assert!(String::from_utf8_lossy(&output).contains("AGENTLINK-CONPTY-PROBE-42"));
     assert_eq!(
         std::fs::read_to_string(root.path().join("startup.txt"))?.trim(),
-        "DEVBRIDGE-CONPTY-PROBE-42"
+        "AGENTLINK-CONPTY-PROBE-42"
     );
     assert!(
         !output.windows(4).any(|part| part == b"\x1b[6n"),
@@ -184,7 +184,7 @@ fn real_windows_conpty_exposes_only_expected_os_paths() -> TestResult {
     assert_project_cwd(root.path(), &mut writer, &rx)?;
     // No network, SSH login, secret reads or remote effects. Verify actual
     // shell inheritance and that unrelated parent variables remain excluded.
-    send(&mut writer, 2, b"if not defined SystemDrive exit 21\r\nif not defined ProgramData exit 22\r\nif not defined ALLUSERSPROFILE exit 23\r\nif defined DEVBRIDGE_TEST_NOT_INHERITED exit 24\r\nexit 0\r\n")?;
+    send(&mut writer, 2, b"if not defined SystemDrive exit 21\r\nif not defined ProgramData exit 22\r\nif not defined ALLUSERSPROFILE exit 23\r\nif defined AGENTLINK_TEST_NOT_INHERITED exit 24\r\nexit 0\r\n")?;
     let exit = frame_with_deadline(&rx, 12)?;
     assert_eq!(exit, 0u32.to_le_bytes());
     wait_job(&mut *child)?;
@@ -197,10 +197,10 @@ fn real_windows_conpty_negotiated_controller_line_ending() -> TestResult {
     assert_project_cwd(root.path(), &mut writer, &rx)?;
     // Exercise the same line-ending selection advertised by Windows
     // TerminalOpened receipts; raw byte input is not transformed.
-    let ending = devbridge_protocol::TerminalLineEnding::for_current_platform();
-    assert_eq!(ending, devbridge_protocol::TerminalLineEnding::Cr);
+    let ending = agentlink_protocol::TerminalLineEnding::for_current_platform();
+    assert_eq!(ending, agentlink_protocol::TerminalLineEnding::Cr);
     let command = format!(
-        "echo DEVBRIDGE-LINE-ENTER>line-confirmed.txt{}",
+        "echo AGENTLINK-LINE-ENTER>line-confirmed.txt{}",
         ending.as_str()
     );
     send(&mut writer, 2, command.as_bytes())?;
@@ -219,7 +219,7 @@ fn real_windows_conpty_negotiated_controller_line_ending() -> TestResult {
     }
     assert_eq!(
         std::fs::read_to_string(&witness)?.trim(),
-        "DEVBRIDGE-LINE-ENTER"
+        "AGENTLINK-LINE-ENTER"
     );
     send(&mut writer, 2, b"exit 0\r\n")?;
     let exit = frame_with_deadline(&rx, 12)?;

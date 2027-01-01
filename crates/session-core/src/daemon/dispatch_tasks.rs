@@ -15,7 +15,7 @@ pub(super) async fn action_list(state: &DaemonState, session_id: SessionId) -> D
 pub(super) async fn review_workflow(
     state: &DaemonState,
     session_id: SessionId,
-    plan: devbridge_protocol::WorkflowPlan,
+    plan: agentlink_protocol::WorkflowPlan,
 ) -> DaemonMessage {
     state
         .remote_reply(session_id, async move |s| s.review_workflow(plan).await)
@@ -28,7 +28,7 @@ pub(super) async fn action_run(
     request_id: RequestId,
     action_name: String,
     args: Vec<String>,
-    workflow: Option<devbridge_protocol::WorkflowStepContext>,
+    workflow: Option<agentlink_protocol::WorkflowStepContext>,
 ) -> DaemonMessage {
     match state.get_session(session_id).await {
         Ok(s) => {
@@ -239,7 +239,7 @@ pub(super) async fn task_log_search(
     state: &DaemonState,
     session_id: SessionId,
     task_id: TaskId,
-    request: devbridge_protocol::LogSearchRequest,
+    request: agentlink_protocol::LogSearchRequest,
 ) -> DaemonMessage {
     state
         .remote_reply(session_id, async move |s| {

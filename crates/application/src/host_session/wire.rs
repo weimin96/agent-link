@@ -112,7 +112,7 @@ where
                                     seq: *seq,
                                     deadline: Utc::now() + Duration::seconds(30),
                                     body: MessageBody::SessionPresenceAck(
-                                        devbridge_protocol::PresenceAck {
+                                        agentlink_protocol::PresenceAck {
                                             target_paused: Some(prompt.operation_gate().is_some_and(HostOperationGate::is_paused)),
                                             next_challenge: next,
                                             live_until,

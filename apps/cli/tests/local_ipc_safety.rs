@@ -1,8 +1,8 @@
 #![cfg(unix)]
 
-use devbridge_cli::daemon::{run_daemon, send_daemon_request, DaemonMessage, DaemonRequest};
-use devbridge_domain::ErrorCode;
-use devbridge_local_ipc::ipc::MAX_IPC_FRAME_BYTES;
+use agentlink_cli::daemon::{run_daemon, send_daemon_request, DaemonMessage, DaemonRequest};
+use agentlink_domain::ErrorCode;
+use agentlink_local_ipc::ipc::MAX_IPC_FRAME_BYTES;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;

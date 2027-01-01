@@ -122,9 +122,7 @@ mod mac {
                 .and_then(|n| n.to_str())
                 != Some("Contents")
         {
-            return Err(
-                "需要从原生 AgentLink 应用（DevBridge.app）启动检测，不能使用命令行或开发裸进程",
-            );
+            return Err("需要从原生 AgentLink 桌面应用启动检测，不能使用命令行或开发裸进程");
         }
         Ok((host.clone(), bundle.to_path_buf()))
     }
@@ -261,7 +259,7 @@ mod mac {
                     1,
                     json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{
                         "protocolVersion":"2024-11-05","capabilities":{},
-                        "clientInfo":{"name":"devbridge-local-preflight","version":"1"}
+                        "clientInfo":{"name":"agentlink-local-preflight","version":"1"}
                     }}),
                 )
                 .await?;

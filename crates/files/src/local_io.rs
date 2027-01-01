@@ -1,7 +1,7 @@
 //! Local ends of ordinary transfers: keep the selected source or staging file open.
 //! Do not reopen an ambient path after a remote approval or network wait.
 use crate::transfer_fs::{RootDir, SafeDir};
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use std::{
     ffi::OsString,
     fs::File,
@@ -98,6 +98,7 @@ impl DownloadStage {
                 "local destination already exists",
             ));
         }
+        // Same stable prefix used by transfer recovery and protected-path rules.
         let temp = OsString::from(format!(".devbridge-part-{}", uuid::Uuid::new_v4().simple()));
         let file = parent.create(&temp)?;
         let stage = Self {

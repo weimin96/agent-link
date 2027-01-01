@@ -6,7 +6,7 @@ impl DesktopAppCore {
     pub fn list_incoming_operations(
         &self,
         caller_user: &str,
-    ) -> Result<Vec<devbridge_identity::IncomingOperation>, DomainError> {
+    ) -> Result<Vec<agentlink_identity::IncomingOperation>, DomainError> {
         self.guard.verify_caller(caller_user)?;
         self.audit.incoming_snapshot()
     }

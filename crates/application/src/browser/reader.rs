@@ -2,9 +2,9 @@
 //! following, page scripts or subresources. Its output stays on the target until
 //! an owner has reviewed the exact redacted excerpt proposed for disclosure.
 use super::document::{ApprovedDocumentAddress, PublicDocument};
-use devbridge_domain::DomainError;
-use devbridge_domain::ErrorCode;
-use devbridge_protocol::BrowserNavigationRequest;
+use agentlink_domain::DomainError;
+use agentlink_domain::ErrorCode;
+use agentlink_protocol::BrowserNavigationRequest;
 use std::time::Duration;
 
 const MAX_BYTES: usize = 65536;
@@ -138,7 +138,7 @@ fn excerpt(mime: &str, text: &str) -> Result<String, DomainError> {
 }
 pub(super) fn clean_text(source: &str, limit: usize) -> String {
     let clean=source.chars().map(|c|if c.is_control()||matches!(c,'\u{061c}'|'\u{200b}'..='\u{200f}'|'\u{202a}'..='\u{202e}'|'\u{2060}'..='\u{206f}'){' '}else{c}).collect::<String>();
-    let clean = devbridge_runtime::redact_sensitive_output(&clean);
+    let clean = agentlink_runtime::redact_sensitive_output(&clean);
     clean
         .split_whitespace()
         .collect::<Vec<_>>()
@@ -248,7 +248,7 @@ s=http.server.HTTPServer(('127.0.0.1',0),F);context=ssl.SSLContext(ssl.PROTOCOL_
     assert!(!text.contains("fake-secret"));
     assert!(!text.contains("fetch"));
     use super::document::DocumentView;
-    use devbridge_protocol::{BrowserReadRequest, DocumentAction};
+    use agentlink_protocol::{BrowserReadRequest, DocumentAction};
     let interaction = |action| BrowserReadRequest {
         url: url("page").url,
         action: Some(action),

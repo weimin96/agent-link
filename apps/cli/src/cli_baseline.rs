@@ -1,16 +1,16 @@
 //! Baseline IDs are owner-local locators; captures always query the real target.
 #[path = "cli_engineering.rs"]
 mod engineering;
-use clap::{Subcommand, ValueEnum};
-use devbridge_application::diagnostics::history::{
+use agentlink_application::diagnostics::history::{
     repair::{Artifact, Configuration, IpFamily, RepairCriterion, RepairSelection},
     verification::ValidationSelection,
 };
-use devbridge_cli::daemon::{
+use agentlink_cli::daemon::{
     default_socket_path, send_daemon_request, DaemonRequest, EnvironmentBaselineOperation as Op,
 };
-use devbridge_domain::{DomainError, RequestId, SessionId, TaskId};
-use devbridge_protocol::{ChangeReference, EnvironmentRequest};
+use agentlink_domain::{DomainError, RequestId, SessionId, TaskId};
+use agentlink_protocol::{ChangeReference, EnvironmentRequest};
+use clap::{Subcommand, ValueEnum};
 use std::path::PathBuf;
 
 #[derive(Debug, Clone, Copy, ValueEnum)]
@@ -216,7 +216,7 @@ pub async fn run(
             fresh,
             session,
         } => {
-            let package=devbridge_application::diagnostics::history::engineering::support::inspect_support_package(path).await?;
+            let package=agentlink_application::diagnostics::history::engineering::support::inspect_support_package(path).await?;
             let selection = package.select_recheck(
                 &package_sha256,
                 RequestId::parse(&original)?,

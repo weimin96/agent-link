@@ -1,10 +1,10 @@
 //! 一次性邀请原子核销、对端公钥固定（防身份替换）、会话授权与本地即时撤销、脱敏审计。
 
 use crate::Clock;
-use chrono::{DateTime, Duration, Utc};
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, Redacted, SessionId, SessionState,
 };
+use chrono::{DateTime, Duration, Utc};
 use rand::RngCore;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeSet, HashMap};
@@ -76,7 +76,7 @@ pub struct IncomingOperation {
     /// Target-generated identity for this grant, independent of peer-chosen IDs.
     pub host_connection_id: SessionId,
     pub session_id: SessionId,
-    pub request_id: devbridge_domain::RequestId,
+    pub request_id: agentlink_domain::RequestId,
     pub peer_device_id: DeviceId,
     pub peer_name: String,
     pub action: IncomingAction,
@@ -95,7 +95,7 @@ pub trait AuditSink: Send + Sync {
         &self,
         event: AuditEvent,
         _session: SessionId,
-        _request: devbridge_domain::RequestId,
+        _request: agentlink_domain::RequestId,
     ) -> Result<(), DomainError> {
         self.record(event)
     }

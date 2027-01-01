@@ -1,12 +1,12 @@
 //! Target-authorized signaling, nonce/identity verification and path fallback.
 //! The transport adapter supplies an untrusted ordered channel, never authority.
 use crate::direct_file_lane::{invalid, DirectStream, Negotiation};
-use devbridge_domain::{DomainError, RequestId};
-use devbridge_protocol::{FileLaneReadyBody, MessageBody, P2pFileAnswerBody, P2pFileOfferBody};
-pub(super) use devbridge_transport::rtc::CONNECT_TIMEOUT;
-use devbridge_transport::rtc::{Candidates, RtcPeer};
+use agentlink_domain::{DomainError, RequestId};
+use agentlink_protocol::{FileLaneReadyBody, MessageBody, P2pFileAnswerBody, P2pFileOfferBody};
+pub(super) use agentlink_transport::rtc::CONNECT_TIMEOUT;
+use agentlink_transport::rtc::{Candidates, RtcPeer};
 #[cfg(test)]
-use devbridge_transport::DirectFileKind;
+use agentlink_transport::DirectFileKind;
 use std::time::Duration;
 #[cfg(test)]
 use tokio::time::timeout;
@@ -24,7 +24,7 @@ impl Negotiation<'_> {
         stun: Option<&str>,
         dual_stack: bool,
         seq: &mut u64,
-        turn: Option<&devbridge_transport::relay_client::TurnConfig>,
+        turn: Option<&agentlink_transport::relay_client::TurnConfig>,
     ) -> Result<Option<DirectStream>, DomainError> {
         self.host_scope_turn(
             stun,
@@ -45,7 +45,7 @@ impl Negotiation<'_> {
         stun: Option<&str>,
         seq: &mut u64,
         scope: Candidates,
-        turn: Option<&devbridge_transport::relay_client::TurnConfig>,
+        turn: Option<&agentlink_transport::relay_client::TurnConfig>,
     ) -> Result<Option<DirectStream>, DomainError> {
         let proposed = self
             .budget
@@ -111,7 +111,7 @@ impl Negotiation<'_> {
         stun: Option<String>,
         dual_stack: bool,
         next_seq: &mut u64,
-        turn: Option<&devbridge_transport::relay_client::TurnConfig>,
+        turn: Option<&agentlink_transport::relay_client::TurnConfig>,
     ) -> Result<Option<DirectStream>, DomainError> {
         self.controller_scope_turn(
             stun,
@@ -132,7 +132,7 @@ impl Negotiation<'_> {
         stun: Option<String>,
         next_seq: &mut u64,
         scope: Candidates,
-        turn: Option<&devbridge_transport::relay_client::TurnConfig>,
+        turn: Option<&agentlink_transport::relay_client::TurnConfig>,
     ) -> Result<Option<DirectStream>, DomainError> {
         let offer = self.recv(None).await?;
         let MessageBody::P2pFileOffer(offer_body) = offer.body else {
@@ -227,12 +227,12 @@ mod tests {
         let answer = b.answer(&offer).await?;
         a.accept_answer(&answer).await?;
         let (a, b) = tokio::try_join!(candidate_frames(a), candidate_frames(b))?;
-        let id1 = devbridge_identity::DeviceIdentity::generate()?;
-        let id2 = devbridge_identity::DeviceIdentity::generate()?;
+        let id1 = agentlink_identity::DeviceIdentity::generate()?;
+        let id2 = agentlink_identity::DeviceIdentity::generate()?;
         let binding = crate::direct_file_lane::binding(
-            devbridge_domain::SessionId::new(),
-            devbridge_domain::RouteId::new(),
-            devbridge_domain::RequestId::new(),
+            agentlink_domain::SessionId::new(),
+            agentlink_domain::RouteId::new(),
+            agentlink_domain::RequestId::new(),
         );
         let (a, b) = timeout(CONNECT_TIMEOUT, async {
             tokio::try_join!(

@@ -1,7 +1,7 @@
 //! Bounded, same-user observations of actual transfers. Never infer a commit.
 use crate::events::{ChangeKind, EventJournal};
-use devbridge_application::{TransferPhase, TransferProgress};
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_application::{TransferPhase, TransferProgress};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 
@@ -17,7 +17,7 @@ pub struct TransferReceipt {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub data_path: Option<devbridge_application::TransferDataPath>,
+    pub data_path: Option<agentlink_application::TransferDataPath>,
     pub total_bytes: Option<u64>,
     pub error: Option<String>,
 }
@@ -193,7 +193,7 @@ mod tests {
             phase: TransferPhase::Streaming,
             transferred_bytes: 12,
             sent_bytes: Some(19),
-            data_path: Some(devbridge_application::TransferDataPath::LanDirect),
+            data_path: Some(agentlink_application::TransferDataPath::LanDirect),
             total_bytes: Some(20),
         });
         drop(observation);
@@ -202,7 +202,7 @@ mod tests {
         assert_eq!(row.transferred_bytes, 12);
         assert_eq!(
             row.data_path,
-            Some(devbridge_application::TransferDataPath::LanDirect)
+            Some(agentlink_application::TransferDataPath::LanDirect)
         );
         index.clear(a);
         assert!(index.list(a)?.is_empty());

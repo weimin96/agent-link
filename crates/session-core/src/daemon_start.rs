@@ -1,7 +1,7 @@
 //! Explicit local start only. Never connects to a peer, restores a grant, or
 //! retries a remote action. Both entry points launch their own trusted binary.
 use crate::shared_daemon::SharedDaemonClient;
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use std::{
     ffi::OsString,
     process::{Command, Stdio},

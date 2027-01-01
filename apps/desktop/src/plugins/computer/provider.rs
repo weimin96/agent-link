@@ -3,13 +3,13 @@
 //! a fresh tree with the same protected fingerprint must precede an action.
 use super::super::mac;
 use super::{controls, vision, Release, SelectedWindow};
-use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use devbridge_application::computer::ScopedComputerProvider;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_protocol::{
+use agentlink_application::computer::ScopedComputerProvider;
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_protocol::{
     ComputerControl, ComputerControlRole, ComputerOperation, ComputerReceipt,
 };
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use std::{
     collections::BTreeMap,
     path::PathBuf,
@@ -230,7 +230,7 @@ impl ScopedComputerProvider for NativeProvider {
         s: SessionId,
         p: DeviceId,
         op: &ComputerOperation,
-    ) -> Result<devbridge_protocol::ComputerFrame> {
+    ) -> Result<agentlink_protocol::ComputerFrame> {
         self.authorized(s, p)?;
         self.local.lock().map_err(|_| denied())?.visual.preview(op)
     }

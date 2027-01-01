@@ -1,7 +1,7 @@
 //! Target-local admission control independent of lifetime and capabilities.
 //! Pause denies new requests and invalidates outstanding approval tickets;
 //! already accepted work may finish and can be queried/cancelled.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use std::sync::{
     atomic::{AtomicU64, Ordering},
     Arc,
@@ -72,14 +72,14 @@ impl PeerAdmission {
             *sample = value.map(|v| (std::time::Instant::now(), v));
         }
     }
-    pub(crate) fn state(&self) -> devbridge_domain::readiness::Admission {
+    pub(crate) fn state(&self) -> agentlink_domain::readiness::Admission {
         const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(35);
         self.0
             .lock()
             .ok()
             .and_then(|sample| *sample)
             .filter(|(time, _)| time.elapsed() <= MAX_AGE)
-            .map_or(devbridge_domain::readiness::Admission::Unknown, |(_, v)| {
+            .map_or(agentlink_domain::readiness::Admission::Unknown, |(_, v)| {
                 v.into()
             })
     }
@@ -89,7 +89,7 @@ mod tests {
     use super::*;
     #[test]
     fn missing_and_stale_peer_observations_never_imply_open_or_stuck_paused() {
-        use devbridge_domain::readiness::Admission::*;
+        use agentlink_domain::readiness::Admission::*;
         let fact = PeerAdmission::default();
         assert_eq!(fact.state(), Unknown);
         fact.observe(Some(false));

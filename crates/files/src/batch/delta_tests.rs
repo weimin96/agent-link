@@ -6,10 +6,10 @@ use std::{
     path::Path,
 };
 type T = std::result::Result<(), Box<dyn Error>>;
-fn fixture_io(_: std::io::Error) -> devbridge_domain::DomainError {
-    devbridge_domain::DomainError::invalid_argument("fixture IO failed")
+fn fixture_io(_: std::io::Error) -> agentlink_domain::DomainError {
+    agentlink_domain::DomainError::invalid_argument("fixture IO failed")
 }
-fn scope(p: &Path) -> Result<FileScope, devbridge_domain::DomainError> {
+fn scope(p: &Path) -> Result<FileScope, agentlink_domain::DomainError> {
     FileScope::new("DELTA", p, None)
 }
 fn out(path: &Path) -> std::io::Result<File> {

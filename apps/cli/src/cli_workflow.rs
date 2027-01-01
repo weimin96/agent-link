@@ -1,11 +1,11 @@
 //! CLI entry for the shared reviewed workflow controller.
-use clap::Subcommand;
-use devbridge_application::workflow_runner::{
+use agentlink_application::workflow_runner::{
     inspect_journal_async, load_plan_async, request_stop_after_current, save_new_plan_async,
     WorkflowBudget,
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_protocol::{WorkflowPlan, WorkflowStep};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_protocol::{WorkflowPlan, WorkflowStep};
+use clap::Subcommand;
 use serde_json::Value;
 use std::path::PathBuf;
 #[derive(Debug, Subcommand)]
@@ -124,8 +124,8 @@ pub async fn command(action: WorkflowCommand) -> Result<Value, DomainError> {
             request_id,
             remaining_plan_out,
         } => {
-            let client = devbridge_cli::shared_daemon::SharedDaemonClient::at(
-                socket.unwrap_or_else(devbridge_cli::daemon::default_socket_path),
+            let client = agentlink_cli::shared_daemon::SharedDaemonClient::at(
+                socket.unwrap_or_else(agentlink_cli::daemon::default_socket_path),
             );
             client
                 .workflow_handoff(
@@ -144,8 +144,8 @@ pub async fn command(action: WorkflowCommand) -> Result<Value, DomainError> {
             max_elapsed_seconds,
         } => {
             let plan = load_plan_async(&plan).await?;
-            let client = devbridge_cli::shared_daemon::SharedDaemonClient::at(
-                socket.unwrap_or_else(devbridge_cli::daemon::default_socket_path),
+            let client = agentlink_cli::shared_daemon::SharedDaemonClient::at(
+                socket.unwrap_or_else(agentlink_cli::daemon::default_socket_path),
             );
             serde_json::to_value(
                 client
@@ -172,8 +172,8 @@ pub async fn command(action: WorkflowCommand) -> Result<Value, DomainError> {
             max_elapsed_seconds,
         } => {
             let plan = load_plan_async(&plan).await?;
-            let client = devbridge_cli::shared_daemon::SharedDaemonClient::at(
-                socket.unwrap_or_else(devbridge_cli::daemon::default_socket_path),
+            let client = agentlink_cli::shared_daemon::SharedDaemonClient::at(
+                socket.unwrap_or_else(agentlink_cli::daemon::default_socket_path),
             );
             let sid = SessionId::parse(&session)?;
             tokio::select! {

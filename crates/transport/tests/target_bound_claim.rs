@@ -1,7 +1,7 @@
 //! Compatibility boundaries: a code cannot be consumed through the legacy route.
+use agentlink_domain::{DeviceId, ErrorCode, RouteId};
+use agentlink_transport::RelayHttpClient;
 use axum::{routing::post, Json, Router};
-use devbridge_domain::{DeviceId, ErrorCode, RouteId};
-use devbridge_transport::RelayHttpClient;
 use std::sync::{
     atomic::{AtomicUsize, Ordering},
     Arc,

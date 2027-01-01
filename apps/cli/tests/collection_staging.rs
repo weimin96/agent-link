@@ -1,6 +1,6 @@
 //! A purely local package-staging failure must precede durable dispatch intent.
 #![cfg(unix)]
-use devbridge_domain::SessionId;
+use agentlink_domain::SessionId;
 use serde_json::Value;
 use std::{fs, path::Path, process::Command};
 

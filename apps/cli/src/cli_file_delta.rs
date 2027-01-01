@@ -1,11 +1,11 @@
 use super::{file_err, Outcome};
-use clap::Subcommand;
-use devbridge_cli::batch_send::blocking;
-use devbridge_domain::{DomainError, ErrorCode};
-use devbridge_files::{
+use agentlink_cli::batch_send::blocking;
+use agentlink_domain::{DomainError, ErrorCode};
+use agentlink_files::{
     batch::delta::{self, Basis, LocalAnchor, Mode},
     FileScope,
 };
+use clap::Subcommand;
 use std::{
     fs::{self, File},
     io::{self, IsTerminal, Write},

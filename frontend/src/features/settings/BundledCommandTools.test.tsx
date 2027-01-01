@@ -11,7 +11,7 @@ afterEach(() => { vi.resetAllMocks(); vi.unstubAllEnvs(); vi.restoreAllMocks(); 
 
 describe('bundled MCP tools', () => {
   it.each([[true, ''], [false, '1']])('does not claim tools in source/web previews', (native, flag) => {
-    vi.stubEnv('VITE_DEVBRIDGE_BUNDLED_TOOLS', flag);
+    vi.stubEnv('VITE_AGENTLINK_BUNDLED_TOOLS', flag);
     vi.mocked(isTauri).mockReturnValue(native);
     render(<BundledCommandTools/>);
     expect(screen.getByText('请在桌面安装包中查看本机配置。')).toBeVisible();
@@ -23,7 +23,7 @@ describe('bundled MCP tools', () => {
     ["/Users/Al's Apps/DevBridge.app/Contents/MacOS/", '', "'/Users/Al'\\''s Apps/DevBridge.app/Contents/MacOS/agentlink' --version"],
     ["D:\\My Apps\\Al's Tools\\", '.exe', "& 'D:\\My Apps\\Al''s Tools\\agentlink.exe' --version"],
   ])('uses exact native paths in six documented agent configurations', async (base, ext, expected) => {
-    vi.stubEnv('VITE_DEVBRIDGE_BUNDLED_TOOLS', '1');
+    vi.stubEnv('VITE_AGENTLINK_BUNDLED_TOOLS', '1');
     vi.mocked(isTauri).mockReturnValue(true);
     vi.mocked(resolveExternalBin).mockImplementation(async name => base + name + ext);
     render(<BundledCommandTools/>);

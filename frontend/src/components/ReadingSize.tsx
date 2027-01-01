@@ -1,6 +1,7 @@
 import {useSyncExternalStore} from 'react';
 import {Select} from './ui';
 
+// Stable user preference key across desktop upgrades.
 const KEY='devbridge.reading-size';
 const SIZES=[12,13,14,16,18,20] as const;
 function parse(raw:unknown){

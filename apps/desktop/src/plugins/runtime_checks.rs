@@ -19,7 +19,7 @@ pub(super) fn managed_browser_available() -> bool {
 }
 #[cfg(all(windows, target_arch = "x86_64"))]
 pub(super) fn managed_browser_available() -> bool {
-    devbridge_application::browser::managed::browser_available()
+    agentlink_application::browser::managed::browser_available()
 }
 #[cfg(not(any(
     all(target_os = "macos", target_arch = "aarch64"),

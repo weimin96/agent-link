@@ -2,16 +2,16 @@
 //! 结合 TargetStore（幂等登记 + 审批摘要绑定 + CAS 启动权）、ActionRegistry 与 ProcessRunner，
 //! 保证提交确认丢失、网络重试或中继重启均不会导致同一 `request_id` 重复执行。
 
-use chrono::Utc;
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState,
 };
-use devbridge_identity::LocalSessionAuthority;
-use devbridge_runtime::{ActionRegistry, ExecutionConfig, ExecutionResult, ProcessRunner};
-use devbridge_storage::{
+use agentlink_identity::LocalSessionAuthority;
+use agentlink_runtime::{ActionRegistry, ExecutionConfig, ExecutionResult, ProcessRunner};
+use agentlink_storage::{
     compute_request_digest, OutputPage, RegistrationOutcome, TargetStore, TaskBinding, TaskEvent,
     TaskRecord,
 };
+use chrono::Utc;
 use std::{
     collections::HashSet,
     path::Path,
@@ -356,7 +356,7 @@ impl TaskOrchestrator {
     pub fn execution_evidence(
         &self,
         observed: &TaskRecord,
-    ) -> devbridge_protocol::TaskExecutionEvidence {
+    ) -> agentlink_protocol::TaskExecutionEvidence {
         task_execution_evidence(&self.store, observed)
     }
     pub fn read_logs_page(
@@ -373,8 +373,8 @@ impl TaskOrchestrator {
     pub fn search_logs(
         &self,
         task_id: TaskId,
-        request: &devbridge_protocol::LogSearchRequest,
-    ) -> Result<devbridge_protocol::LogSearchPage, DomainError> {
+        request: &agentlink_protocol::LogSearchRequest,
+    ) -> Result<agentlink_protocol::LogSearchPage, DomainError> {
         if request.query.is_empty() || request.query.len() > 256 {
             return Err(DomainError::invalid_argument(
                 "search must be 1–256 UTF-8 bytes",
@@ -413,7 +413,7 @@ impl TaskOrchestrator {
                 break;
             }
         }
-        Ok(devbridge_protocol::LogSearchPage {
+        Ok(agentlink_protocol::LogSearchPage {
             offset: page.offset,
             next_offset: page.offset + next as u64,
             end,
@@ -460,7 +460,7 @@ impl TaskOrchestrator {
     }
 
     #[must_use]
-    pub fn list_action_definitions(&self) -> Vec<devbridge_runtime::ActionDefinition> {
+    pub fn list_action_definitions(&self) -> Vec<agentlink_runtime::ActionDefinition> {
         self.registry.list()
     }
 
@@ -479,7 +479,7 @@ impl TaskOrchestrator {
 pub fn task_execution_evidence(
     store: &TargetStore,
     observed: &TaskRecord,
-) -> devbridge_protocol::TaskExecutionEvidence {
+) -> agentlink_protocol::TaskExecutionEvidence {
     let facts = store.task_receipt_facts(observed.id).ok();
     let matched = facts.as_ref().is_some_and(|(record, _)| {
         record.state == observed.state
@@ -491,10 +491,10 @@ pub fn task_execution_evidence(
         .verify_remote_output_policy(observed.id)
         .and_then(|()| store.read_output_page(observed.id, 0, 0))
         .ok();
-    devbridge_protocol::TaskExecutionEvidence {
+    agentlink_protocol::TaskExecutionEvidence {
         ordinary_fixed_action: facts.as_ref().filter(|_| matched).map(|(record, _)| {
             record.request_digest
-                == devbridge_storage::compute_request_digest(&record.action_name, &[])
+                == agentlink_storage::compute_request_digest(&record.action_name, &[])
         }),
         request_id: observed.request_id,
         action_name: observed.action_name.clone(),

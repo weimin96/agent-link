@@ -1,5 +1,5 @@
 [package]
-name = "devbridge-storage"
+name = "agentlink-storage"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,8 +7,8 @@ license.workspace = true
 
 [dependencies]
 chrono.workspace = true
-devbridge-domain.workspace = true
-devbridge-identity.workspace = true
+agentlink-domain.workspace = true
+agentlink-identity.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true

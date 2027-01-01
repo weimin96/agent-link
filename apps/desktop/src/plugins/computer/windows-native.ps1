@@ -41,7 +41,7 @@ try {
       if (-not ($roots | Where-Object { $_ -and $path.StartsWith(($_+'\'),[StringComparison]::OrdinalIgnoreCase) })) {return}
       if ($path.StartsWith($pack,[StringComparison]::OrdinalIgnoreCase)) {return}
       $base=[IO.Path]::GetFileNameWithoutExtension($leaf)
-      if ($base -notmatch '^[a-zA-Z0-9_.+-]{1,56}$' -or $base -match '(?i)pass|cred|auth|login|vault|terminal|shell|console|ssh|putty|browser|chrome|msedge|firefox|devbridge|powershell|mstsc|remote.?desktop|keepass|bitwarden|keychain|securecrt|winscp|wezterm|tabby|mintty|vscode|devenv') {return}
+      if ($base -notmatch '^[a-zA-Z0-9_.+-]{1,56}$' -or $base -match '(?i)pass|cred|auth|login|vault|terminal|shell|console|ssh|putty|browser|chrome|msedge|firefox|devbridge|agentlink|powershell|mstsc|remote.?desktop|keepass|bitwarden|keychain|securecrt|winscp|wezterm|tabby|mintty|vscode|devenv') {return}
       $app='win.structure.'+$base
     }
     # Machine's trusted system/WindowsApps directories only. Refuse redirected
@@ -142,7 +142,7 @@ try {
   if ($q.mode -cne 'inspect' -and $q.mode -cne 'act' -and $q.mode -cne 'visual' -and $q.mode -cne 'visual_scroll') {throw 'mode'}
   if ($q.mode -in @('act','visual','visual_scroll')) {
     # The owner can click back into their chosen window after approving in
-    # DevBridge. Observe focus only; never move it or retry an action.
+    # AgentLink. Observe focus only; never move it or retry an action.
     $deadline=[DateTime]::UtcNow.AddSeconds(4)
     do {
       try {Assert-Foreground $w $root; break}

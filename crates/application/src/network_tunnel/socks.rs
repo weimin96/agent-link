@@ -14,6 +14,7 @@ use tokio::{
     time::timeout,
 };
 
+// Existing local SOCKS credential contract; not a package/product identifier.
 const USER: &[u8] = b"devbridge";
 const DEADLINE: Duration = Duration::from_secs(8);
 

@@ -420,12 +420,12 @@ mod tests {
         run(&[
             "config",
             "diff.external",
-            "devbridge-nonexistent-external-helper",
+            "agentlink-nonexistent-external-helper",
         ])?;
         run(&[
             "config",
             "core.fsmonitor",
-            "devbridge-nonexistent-external-helper",
+            "agentlink-nonexistent-external-helper",
         ])?;
         fs::write(
             root.join(".gitattributes"),
@@ -434,12 +434,12 @@ mod tests {
         run(&[
             "config",
             "diff.custom.textconv",
-            "devbridge-nonexistent-external-helper",
+            "agentlink-nonexistent-external-helper",
         ])?;
         run(&[
             "config",
             "filter.custom.clean",
-            "devbridge-nonexistent-external-helper",
+            "agentlink-nonexistent-external-helper",
         ])?;
         run(&["config", "filter.custom.required", "true"])?;
         let scope = Arc::new(FileScope::new("P", root, None)?);

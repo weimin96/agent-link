@@ -3,8 +3,8 @@
 //! - HTTPS 轮询模式下返回 `CapabilityUnavailable`（退出码 10）
 //! - 支持 UTF-8 中文输入输出、窗口尺寸调整（resize）及撤销/断开时的进程清理
 
-use devbridge_domain::{Capability, DomainError, ErrorCode};
-use devbridge_transport::TransportCapabilities;
+use agentlink_domain::{Capability, DomainError, ErrorCode};
+use agentlink_transport::TransportCapabilities;
 use portable_pty::{native_pty_system, CommandBuilder, MasterPty, PtySize};
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
@@ -16,7 +16,7 @@ pub fn ensure_pty_allowed(
 ) -> Result<(), DomainError> {
     if !transport_caps.supports_pty
         || !transport_caps.supports_realtime_push
-        || transport_caps.mode != devbridge_transport::TransportMode::Wss
+        || transport_caps.mode != agentlink_transport::TransportMode::Wss
     {
         return Err(DomainError::new(
             ErrorCode::CapabilityUnavailable,

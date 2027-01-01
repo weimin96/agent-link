@@ -9,10 +9,10 @@ use super::super::{
 };
 use super::*;
 use crate::diagnostics::DiagnosticBundle;
+use agentlink_domain::{TaskId, TaskState};
+use agentlink_protocol::{ChangeRecoveryPreflight, ChangeStatusState};
+use agentlink_storage::baselines;
 use chrono::{DateTime, Duration, Utc};
-use devbridge_domain::{TaskId, TaskState};
-use devbridge_protocol::{ChangeRecoveryPreflight, ChangeStatusState};
-use devbridge_storage::baselines;
 use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
@@ -536,7 +536,7 @@ pub async fn export_support_package(
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or(Path::new("."));
         #[cfg(windows)]
-        devbridge_storage::verify_private_directory(parent)?;
+        agentlink_storage::verify_private_directory(parent)?;
         let bytes = serde_json::to_vec(&preview.package).map_err(|_| unknown())?;
         if bytes.len() > baselines::MAX_SUPPORT_BYTES {
             return Err(DomainError::new(
@@ -715,7 +715,7 @@ impl BaselineStore {
         let age = Utc::now() - b.summary.saved_at;
         if !session
             .granted_capabilities
-            .contains(&devbridge_domain::Capability::Diagnostics)
+            .contains(&agentlink_domain::Capability::Diagnostics)
             || a.target.content_sha256 != s.source_snapshot_sha256
             || b.summary.saved_at < s.reviewed_at
             || age < Duration::zero()

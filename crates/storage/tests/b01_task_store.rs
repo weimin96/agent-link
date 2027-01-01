@@ -1,6 +1,6 @@
+use agentlink_domain::{DeviceId, ErrorCode, RequestId, SessionId, TaskState};
+use agentlink_storage::{compute_request_digest, RegistrationOutcome, TargetStore};
 use chrono::Utc;
-use devbridge_domain::{DeviceId, ErrorCode, RequestId, SessionId, TaskState};
-use devbridge_storage::{compute_request_digest, RegistrationOutcome, TargetStore};
 use std::sync::{Arc, Barrier};
 use std::thread;
 use tempfile::TempDir;
@@ -103,7 +103,7 @@ fn approval_binding_single_launch_claim_and_event_cursor() -> TestResult {
 
     // 事件游标与分页日志
     store.append_event(running.id, "stdout", 0, "hello ", now)?;
-    store.append_event(running.id, "stdout", 6, "devbridge!", now)?;
+    store.append_event(running.id, "stdout", 6, "agentlink!", now)?;
     let done = store.transition_state(
         running.id,
         running.revision,
@@ -120,7 +120,7 @@ fn approval_binding_single_launch_claim_and_event_cursor() -> TestResult {
     assert_eq!(page1.data, "hello ");
     assert_eq!(page1.next_offset, 6);
     let page2 = store.read_output_page(running.id, page1.next_offset, 100)?;
-    assert_eq!(page2.data, "devbridge!");
+    assert_eq!(page2.data, "agentlink!");
     Ok(())
 }
 
@@ -176,7 +176,7 @@ fn utf8_chinese_pagination_never_emits_replacement_chars_and_cursor_advances() -
 
 #[test]
 fn task_grants_are_durable_and_never_backfilled() -> TestResult {
-    use devbridge_storage::TaskBinding;
+    use agentlink_storage::TaskBinding;
     let dir = TempDir::new()?;
     let db = dir.path().join("target.sqlite");
     let peer = DeviceId::new();
@@ -284,7 +284,7 @@ fn v1_task_store_migrates_without_inventing_authentication() -> TestResult {
     let migrated = TargetStore::open(&path)?;
     assert_eq!(migrated.get_task(task.id)?.map(|t| t.id), Some(task.id));
     assert!(migrated.get_task_binding(task.id)?.is_none());
-    let binding = devbridge_storage::TaskBinding {
+    let binding = agentlink_storage::TaskBinding {
         peer_key_sha256: "c".repeat(64),
         grant_epoch: SessionId::new(),
     };
@@ -304,7 +304,7 @@ fn v1_task_store_migrates_without_inventing_authentication() -> TestResult {
 
 #[test]
 fn lost_receipt_lookup_matches_exact_request_and_authenticated_previous_grant() -> TestResult {
-    use devbridge_storage::TaskBinding;
+    use agentlink_storage::TaskBinding;
     let dir = TempDir::new()?;
     let store = TargetStore::open(&dir.path().join("receipt.sqlite"))?;
     let peer = DeviceId::new();

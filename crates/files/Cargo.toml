@@ -1,5 +1,5 @@
 [package]
-name = "devbridge-files"
+name = "agentlink-files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,7 +8,7 @@ license.workspace = true
 [dependencies]
 cap-primitives = "4.0.3"
 chrono.workspace = true
-devbridge-domain.workspace = true
+agentlink-domain.workspace = true
 hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true

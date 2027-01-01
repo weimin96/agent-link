@@ -5,12 +5,12 @@ impl DesktopAppCore {
     pub async fn local_change_receipts(
         &self,
         caller: &str,
-    ) -> Result<Vec<devbridge_application::change_workspace::LocalChangeReceipt>, DomainError> {
+    ) -> Result<Vec<agentlink_application::change_workspace::LocalChangeReceipt>, DomainError> {
         let Some((root, db)) = self.local_receipt_paths(caller)? else {
             return Ok(Vec::new());
         };
         tokio::task::spawn_blocking(move || {
-            devbridge_application::change_workspace::local_change_receipts(&root, &db)
+            agentlink_application::change_workspace::local_change_receipts(&root, &db)
         })
         .await
         .map_err(|_| {
@@ -29,7 +29,7 @@ impl DesktopAppCore {
             .local_receipt_paths(caller)?
             .ok_or_else(|| DomainError::invalid_argument("no local change journal"))?;
         tokio::task::spawn_blocking(move || {
-            devbridge_application::change_workspace::discard_local_change(&root, &db, id)
+            agentlink_application::change_workspace::discard_local_change(&root, &db, id)
                 .map(|_| ())
         })
         .await

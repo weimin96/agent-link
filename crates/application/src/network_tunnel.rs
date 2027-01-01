@@ -6,8 +6,8 @@ pub(crate) mod review;
 pub mod scope;
 pub mod socks;
 
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, Redacted, RequestId, RouteId, SessionId};
-pub use devbridge_protocol::{NetworkMode, NetworkTarget as NetworkRule};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, Redacted, RequestId, RouteId, SessionId};
+pub use agentlink_protocol::{NetworkMode, NetworkTarget as NetworkRule};
 use serde::{Deserialize, Serialize};
 use std::sync::{
     atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
@@ -132,10 +132,10 @@ fn disconnected() -> DomainError {
 
 pub(crate) struct NetworkContext {
     pub turn_relay: bool,
-    pub client: devbridge_transport::RelayHttpClient,
-    pub policy: devbridge_transport::NetworkPolicy,
-    pub identity: devbridge_identity::DeviceIdentity,
-    pub credential: devbridge_transport::network_lane::NetworkLaneCredential,
+    pub client: agentlink_transport::RelayHttpClient,
+    pub policy: agentlink_transport::NetworkPolicy,
+    pub identity: agentlink_identity::DeviceIdentity,
+    pub credential: agentlink_transport::network_lane::NetworkLaneCredential,
     pub async_review: bool,
     pub routed_private: Option<crate::public_file_lane::RoutedPrivateConfig>,
 }

@@ -1,7 +1,7 @@
 //! Explicitly authorized ephemeral PTY wire messages. No startup command,
 //! environment or cwd comes from the remote controller.
+use agentlink_domain::{DomainError, RequestId, TerminalState};
 use base64::Engine;
-use devbridge_domain::{DomainError, RequestId, TerminalState};
 use serde::{Deserialize, Serialize};
 
 pub const TERMINAL_INPUT_MAX: usize = 8 * 1024;

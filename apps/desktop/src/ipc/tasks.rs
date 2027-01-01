@@ -13,7 +13,7 @@ pub struct DesktopTaskDto {
     pub state: String,
     pub exit_code: Option<i32>,
     #[serde(default)]
-    pub evidence: Option<devbridge_protocol::TaskExecutionEvidence>,
+    pub evidence: Option<agentlink_protocol::TaskExecutionEvidence>,
     pub truncated: bool,
     pub remote_truncated: bool,
     pub cache_truncated: bool,
@@ -173,7 +173,7 @@ impl DesktopAppCore {
         expected: Option<SessionId>,
         action: String,
         request_id: RequestId,
-    ) -> Result<devbridge_protocol::TaskAcceptedBody, DomainError> {
+    ) -> Result<agentlink_protocol::TaskAcceptedBody, DomainError> {
         let controller = self.controller_for(caller, expected)?;
         // Retain only the request identifier in the local audit before any
         // network side effect, so a lost response or app restart can recover it.
@@ -493,7 +493,7 @@ impl DesktopAppCore {
         task_id: TaskId,
         session_id: SessionId,
         before: u64,
-    ) -> Result<devbridge_protocol::TaskLogsResponseBody, DomainError> {
+    ) -> Result<agentlink_protocol::TaskLogsResponseBody, DomainError> {
         let controller = self.controller(caller)?;
         if controller.session_id != session_id {
             return Err(DomainError::new(
@@ -557,7 +557,7 @@ impl DesktopAppCore {
         task_id: TaskId,
         session_id: SessionId,
         offset: u64,
-    ) -> Result<devbridge_protocol::TaskLogsResponseBody, DomainError> {
+    ) -> Result<agentlink_protocol::TaskLogsResponseBody, DomainError> {
         let controller = self.controller(caller)?;
         if controller.session_id != session_id
             || !self
@@ -589,8 +589,8 @@ impl DesktopAppCore {
         caller: &str,
         task_id: TaskId,
         session_id: SessionId,
-        request: devbridge_protocol::LogSearchRequest,
-    ) -> Result<devbridge_protocol::LogSearchPage, DomainError> {
+        request: agentlink_protocol::LogSearchRequest,
+    ) -> Result<agentlink_protocol::LogSearchPage, DomainError> {
         let controller = self.controller(caller)?;
         if controller.session_id != session_id
             || !self

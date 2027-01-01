@@ -3,7 +3,7 @@
 use super::*;
 use crate::diagnostics::history::SessionProjectAlias;
 use crate::workflow::{BoundEvidence, PendingWorkflowApproval, WorkflowGrant};
-use devbridge_protocol::{
+use agentlink_protocol::{
     BaselineApproval, EnvironmentRequest, WorkflowPlan, WorkflowReviewReceipt,
 };
 
@@ -99,7 +99,7 @@ impl InfoHost<'_> {
             binding: self.binding,
         };
         for step in &grant.receipt.steps {
-            let ctx = devbridge_protocol::WorkflowStepContext {
+            let ctx = agentlink_protocol::WorkflowStepContext {
                 plan_id: grant.plan.plan_id,
                 plan_sha256: grant.receipt.plan_sha256.clone(),
                 definition_sha256: step.definition_sha256.clone(),

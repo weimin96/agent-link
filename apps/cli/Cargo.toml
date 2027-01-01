@@ -1,5 +1,5 @@
 [package]
-name = "devbridge-cli"
+name = "agentlink-cli"
 default-run = "agentlink"
 autobins = false
 
@@ -14,25 +14,25 @@ path = "src/main.rs"
 
 [[bin]]
 name = "agentlink-mcp"
-path = "src/bin/devbridge-mcp.rs"
+path = "src/bin/agentlink-mcp.rs"
 
 [features]
 # Only explicit non-production release benchmarks may opt into fixtures.
-test-fixtures = ["devbridge-session-core/test-fixtures"]
+test-fixtures = ["agentlink-session-core/test-fixtures"]
 
 [dependencies]
 async-trait.workspace = true
 base64.workspace = true
 clap.workspace = true
-devbridge-application.workspace = true
-devbridge-session-core.workspace = true
-devbridge-domain.workspace = true
-devbridge-files.workspace = true
-devbridge-identity.workspace = true
-devbridge-protocol.workspace = true
-devbridge-runtime.workspace = true
-devbridge-storage.workspace = true
-devbridge-transport.workspace = true
+agentlink-application.workspace = true
+agentlink-session-core.workspace = true
+agentlink-domain.workspace = true
+agentlink-files.workspace = true
+agentlink-identity.workspace = true
+agentlink-protocol.workspace = true
+agentlink-runtime.workspace = true
+agentlink-storage.workspace = true
+agentlink-transport.workspace = true
 rpassword = "7.4.0"
 serde.workspace = true
 serde_json.workspace = true
@@ -48,7 +48,7 @@ process-wrap = { version = "11.1.0", default-features = false, features = ["std"
 
 [dev-dependencies]
 chrono.workspace = true
-devbridge-local-ipc.workspace = true
+agentlink-local-ipc.workspace = true
 reqwest.workspace = true
 axum.workspace = true
 

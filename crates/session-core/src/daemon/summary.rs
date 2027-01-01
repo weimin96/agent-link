@@ -1,6 +1,6 @@
 //! Public session snapshot shared by daemon, CLI, desktop and MCP.
 use super::*;
-use devbridge_domain::readiness::{Availability, SessionReadiness};
+use agentlink_domain::readiness::{Availability, SessionReadiness};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SessionSummary {
@@ -16,11 +16,11 @@ pub struct SessionSummary {
     #[serde(default)]
     pub lan_file_lane: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub direct_file_kind: Option<devbridge_transport::DirectFileKind>,
+    pub direct_file_kind: Option<agentlink_transport::DirectFileKind>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub direct_file_lane_available: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub direct_file_negotiation: Option<devbridge_application::DirectNegotiationSummary>,
+    pub direct_file_negotiation: Option<agentlink_application::DirectNegotiationSummary>,
     pub fallback_reason: Option<String>,
     pub granted_capabilities: BTreeSet<Capability>,
     /// Only permission prerequisites. Runtime readiness and local approval are checked per call.
@@ -33,7 +33,7 @@ pub struct SessionSummary {
     #[serde(default)]
     pub until_disconnect: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub rpc_queue: Option<devbridge_application::RpcQueueSnapshot>,
+    pub rpc_queue: Option<agentlink_application::RpcQueueSnapshot>,
 }
 
 pub fn inspection_tools_by_grant(caps: &BTreeSet<Capability>) -> Vec<String> {

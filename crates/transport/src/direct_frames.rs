@@ -1,7 +1,7 @@
 //! Shared bounded binary-frame contract and public candidate policy for existing
 //! direct lanes. These are not grants; session binding is checked by the caller.
+use agentlink_domain::{DomainError, ErrorCode};
 use async_trait::async_trait;
-use devbridge_domain::{DomainError, ErrorCode};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 pub const MAX_CANDIDATES: usize = 4;
 pub const MAX_FRAME: usize = u16::MAX as usize;

@@ -1,7 +1,7 @@
 //! Only a live, already negotiated ICE transport may recover, on the same
 //! selected path. This gate owns no file, authorization, payload or retry.
 use crate::direct_frames::network;
-use devbridge_domain::DomainError;
+use agentlink_domain::DomainError;
 use std::time::Duration;
 use tokio::sync::watch;
 use tokio::time::{timeout_at, Instant};

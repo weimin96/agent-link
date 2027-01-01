@@ -2,7 +2,7 @@
 //! resumable kernels still validate fresh grants, source version and checkpoint.
 //! This module does not read from or enumerate the remote filesystem itself.
 use super::*;
-use devbridge_storage::{AutoPushReceipt, AutoPushState, TargetStore};
+use agentlink_storage::{AutoPushReceipt, AutoPushState, TargetStore};
 use std::{fs::File, path::PathBuf};
 
 pub struct PreparedAutoPush {
@@ -114,7 +114,7 @@ impl ControllerSession {
         crate::file_io::run(move || {
             let store = Arc::new(TargetStore::open_for_execution(&journal)?);
             let (source, size, sha256, path) =
-                devbridge_files::local_io::open_upload_identified(&local_path)?;
+                agentlink_files::local_io::open_upload_identified(&local_path)?;
             let receipt = AutoPushReceipt {
                 transfer_id: RequestId::new(),
                 peer_id: peer,

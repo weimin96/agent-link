@@ -1,10 +1,10 @@
 //! MCP-specific read-only projection over the existing target-approved
 //! BrowserOperate::Inspect IPC path. No new wire message or grant.
 use super::{encode, object, tool, typed, uuid};
-use devbridge_application::browser::observation_plan::{ObservationPlan, MAX_ELAPSED};
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_protocol::{BrowserOperation, BrowserOperationReceipt};
-use devbridge_session_core::shared_daemon::{SharedDaemonClient, SharedWorkspaceOperation};
+use agentlink_application::browser::observation_plan::{ObservationPlan, MAX_ELAPSED};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_protocol::{BrowserOperation, BrowserOperationReceipt};
+use agentlink_session_core::shared_daemon::{SharedDaemonClient, SharedWorkspaceOperation};
 use serde::Deserialize;
 use serde_json::{json, Value};
 

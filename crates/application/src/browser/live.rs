@@ -2,7 +2,7 @@
 //! A provider must enforce the approved origin via routing and use Chromium's
 //! native sandbox; this is not an additional OS network sandbox.
 use super::*;
-use devbridge_protocol::{
+use agentlink_protocol::{
     BrowserControl, BrowserControlRole, BrowserOperation, BrowserOperationReceipt,
 };
 

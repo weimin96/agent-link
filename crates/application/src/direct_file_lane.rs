@@ -2,13 +2,13 @@
 //! control transport. Only authenticated Noise ciphertext for file chunks
 //! travels directly; a small relay reference preserves the RPC order. No
 //! port forwarding, NAT punching, discovery broadcasts or public listeners.
+use agentlink_domain::{DomainError, ErrorCode, MessageId, RequestId, RouteId, SessionId};
+use agentlink_identity::{DeviceIdentity, NoiseChannel, NoiseInitiator, NoiseResponder};
+use agentlink_protocol::{Envelope, InnerMessage, LanFileOffer, MessageBody};
+use agentlink_transport::interfaces::LocalInterfaces;
+use agentlink_transport::{DirectFileKind, FileSendReport, Transport, TransportCapabilities};
 use async_trait::async_trait;
 use base64::Engine;
-use devbridge_domain::{DomainError, ErrorCode, MessageId, RequestId, RouteId, SessionId};
-use devbridge_identity::{DeviceIdentity, NoiseChannel, NoiseInitiator, NoiseResponder};
-use devbridge_protocol::{Envelope, InnerMessage, LanFileOffer, MessageBody};
-use devbridge_transport::interfaces::LocalInterfaces;
-use devbridge_transport::{DirectFileKind, FileSendReport, Transport, TransportCapabilities};
 use sha2::{Digest, Sha256};
 use std::{
     net::{Ipv4Addr, SocketAddr, SocketAddrV4},
@@ -29,12 +29,13 @@ use tokio::{
     time::{timeout, Instant},
 };
 
-pub(super) use devbridge_transport::direct_frames::{
+pub(super) use agentlink_transport::direct_frames::{
     balanced_candidates, invalid, network, public_ip, public_ipv4, public_ipv6, FrameIo,
     MAX_CANDIDATES, MAX_FRAME,
 };
 const LANE_TIMEOUT: Duration = Duration::from_secs(4);
 const IO_TIMEOUT: Duration = Duration::from_secs(4);
+// Stable v1 on-wire reference and direct-lane authentication namespaces.
 const REF_MAGIC: &[u8] = b"devbridge-file-reference-v1\0";
 const REF_LEN: usize = REF_MAGIC.len() + 4 + 32;
 
@@ -632,7 +633,7 @@ impl Transport for DirectFileTransport {
     async fn send_file_part(
         &self,
         envelope: Envelope,
-        part: Option<devbridge_transport::FileBurstPart>,
+        part: Option<agentlink_transport::FileBurstPart>,
     ) -> Result<FileSendReport, DomainError> {
         let Some(burst) = &self.bursts else {
             return self.transmit(envelope, false, false).await;
@@ -642,7 +643,7 @@ impl Transport for DirectFileTransport {
             .map_err(|_| invalid())?
             .sending_continuation(part)?;
         let strict =
-            part.is_some_and(|p| p.remaining >= devbridge_protocol::MAX_UPLOAD_WINDOW_PARTS);
+            part.is_some_and(|p| p.remaining >= agentlink_protocol::MAX_UPLOAD_WINDOW_PARTS);
         let sent = self.transmit(envelope, continuation, strict).await?;
         if sent.direct_kind.is_some() {
             burst.lock().map_err(|_| invalid())?.sent(part)?;
@@ -652,7 +653,7 @@ impl Transport for DirectFileTransport {
     fn validate_file_part(
         &self,
         id: MessageId,
-        part: Option<devbridge_transport::FileBurstPart>,
+        part: Option<agentlink_transport::FileBurstPart>,
     ) -> Result<(), DomainError> {
         if let Some(burst) = &self.bursts {
             burst.lock().map_err(|_| invalid())?.validated(id, part)?;
@@ -715,19 +716,19 @@ impl Transport for DirectFileTransport {
     fn file_window_cap(&self) -> u8 {
         if self.wide_windows && self.lane.usable.load(Ordering::Acquire) {
             if self.bursts.is_some() {
-                devbridge_protocol::MAX_DIRECT_FILE_WINDOW_PARTS
+                agentlink_protocol::MAX_DIRECT_FILE_WINDOW_PARTS
             } else {
-                devbridge_protocol::LEGACY_DIRECT_FILE_WINDOW_PARTS
+                agentlink_protocol::LEGACY_DIRECT_FILE_WINDOW_PARTS
             }
         } else {
-            devbridge_protocol::MAX_UPLOAD_WINDOW_PARTS
+            agentlink_protocol::MAX_UPLOAD_WINDOW_PARTS
         }
     }
     fn note_relay_file_frame(&self, remaining: u8) -> Result<(), DomainError> {
         self.lane.usable.store(false, Ordering::Release);
         // Older direct peers may finish their already-in-flight group. A v1
         // wide group never starts on the relay, even if a grant cached the old cap.
-        if self.bursts.is_some() && remaining >= devbridge_protocol::MAX_UPLOAD_WINDOW_PARTS {
+        if self.bursts.is_some() && remaining >= agentlink_protocol::MAX_UPLOAD_WINDOW_PARTS {
             return Err(invalid());
         }
         Ok(())
@@ -763,9 +764,9 @@ impl Transport for DirectFileTransport {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use agentlink_protocol::PROTOCOL_VERSION_V1;
+    use agentlink_transport::{FaultProfile, InMemoryTransport};
     use chrono::Utc;
-    use devbridge_protocol::PROTOCOL_VERSION_V1;
-    use devbridge_transport::{FaultProfile, InMemoryTransport};
 
     type ResultTest = Result<(), Box<dyn std::error::Error>>;
 
@@ -801,7 +802,7 @@ mod tests {
             request_id: RequestId::new(),
             seq: 2,
             deadline: Utc::now() + chrono::Duration::seconds(30),
-            body: MessageBody::FileLaneReady(devbridge_protocol::FileLaneReadyBody {
+            body: MessageBody::FileLaneReady(agentlink_protocol::FileLaneReadyBody {
                 ready: false,
             }),
         };
@@ -852,7 +853,7 @@ mod tests {
         ] {
             assert!(!net.allows(ip));
         }
-        use devbridge_transport::NetworkPolicy;
+        use agentlink_transport::NetworkPolicy;
         for policy in [
             NetworkPolicy::Auto,
             NetworkPolicy::RelayOnly,
@@ -866,7 +867,7 @@ mod tests {
 
     #[tokio::test]
     async fn burst_references_once_and_legacy_references_every_frame() -> ResultTest {
-        use devbridge_transport::FileBurstPart;
+        use agentlink_transport::FileBurstPart;
         for burst_v1 in [false, true] {
             let (a, b) = tcp_pair().await?;
             let (r1, r2) =
@@ -905,7 +906,7 @@ mod tests {
     #[test]
     fn cursor_checks_identity_order_bounds_and_authentication_before_continuing() -> ResultTest {
         use crate::direct_file_burst::Burst;
-        use devbridge_transport::FileBurstPart;
+        use agentlink_transport::FileBurstPart;
         let mut b = Burst::default();
         let p = FileBurstPart {
             session: SessionId::new(),
@@ -965,7 +966,7 @@ mod tests {
     #[tokio::test]
     async fn interrupted_negotiated_group_does_not_replay_a_continuation_over_relay() -> ResultTest
     {
-        use devbridge_transport::FileBurstPart;
+        use agentlink_transport::FileBurstPart;
         let (a, peer_socket) = tcp_pair().await?;
         let (r1, r2) = InMemoryTransport::pair(8, FaultProfile::default(), FaultProfile::default());
         let left = wrap_negotiated(Box::new(r1), Some(DirectStream::tcp(a)), true, true);

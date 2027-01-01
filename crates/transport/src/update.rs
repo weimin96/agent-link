@@ -1,6 +1,6 @@
 //! Version-bound signed artifacts for the explicitly invoked online updater.
+use agentlink_domain::{DomainError, ErrorCode};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use devbridge_domain::{DomainError, ErrorCode};
 use minisign_verify::{PublicKey, Signature};
 use reqwest::{redirect::Policy, Client, Url};
 use serde::{Deserialize, Serialize};
@@ -83,7 +83,7 @@ pub struct UpdateFeed {
     pub cli_packages: BTreeMap<String, Vec<CliArtifact>>,
 }
 pub fn expected_channel() -> &'static str {
-    option_env!("DEVBRIDGE_UPDATE_CHANNEL")
+    option_env!("AGENTLINK_UPDATE_CHANNEL")
         .filter(|value| !value.trim().is_empty())
         .unwrap_or("signed-release")
 }

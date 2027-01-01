@@ -1,9 +1,9 @@
 //! The controller can address only opaque controls returned by the selected
 //! window. No backend executable, app identifier, or key sequence on this API.
 use super::{default_socket_path, print_json_ok, send_daemon_request, DaemonRequest};
+use agentlink_domain::{DomainError, RequestId, SessionId};
+use agentlink_protocol::ComputerOperation;
 use clap::Subcommand;
-use devbridge_domain::{DomainError, RequestId, SessionId};
-use devbridge_protocol::ComputerOperation;
 use std::{io::Read, path::PathBuf};
 
 #[derive(Debug, Subcommand)]

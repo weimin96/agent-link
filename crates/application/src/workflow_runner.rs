@@ -4,11 +4,11 @@ mod stop;
 #[cfg(test)]
 #[path = "workflow_runner/stop_tests.rs"]
 mod stop_tests;
-use async_trait::async_trait;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState};
-use devbridge_protocol::{
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState};
+use agentlink_protocol::{
     TaskAcceptedBody, TaskStatusBody, WorkflowPlan, WorkflowReviewReceipt, WorkflowStepContext,
 };
+use async_trait::async_trait;
 use serde_json::{json, Value};
 use std::{
     fs::{File, OpenOptions},
@@ -35,7 +35,7 @@ pub trait WorkflowExecutor: Send + Sync {
     async fn recover_read_only(
         &self,
         request_id: RequestId,
-    ) -> Result<devbridge_protocol::TaskHistoryGrantBody, DomainError>;
+    ) -> Result<agentlink_protocol::TaskHistoryGrantBody, DomainError>;
 }
 #[async_trait]
 impl WorkflowExecutor for crate::ControllerSession {
@@ -69,7 +69,7 @@ impl WorkflowExecutor for crate::ControllerSession {
     async fn recover_read_only(
         &self,
         request_id: RequestId,
-    ) -> Result<devbridge_protocol::TaskHistoryGrantBody, DomainError> {
+    ) -> Result<agentlink_protocol::TaskHistoryGrantBody, DomainError> {
         self.request_task_history_by_request(request_id).await
     }
 }
@@ -448,7 +448,7 @@ pub enum WorkflowHandoffBoundary {
 
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorkflowHandoffStep {
-    pub step: devbridge_protocol::WorkflowStep,
+    pub step: agentlink_protocol::WorkflowStep,
     pub historical_phase: String,
     pub known_task_id: Option<TaskId>,
     /// Whether the valid prefix contains a dispatch intent; false is not proof of non-dispatch.
@@ -717,7 +717,7 @@ pub async fn prepare_remaining_plan(
     }
     let suffix = suffix
         .into_iter()
-        .map(|step| devbridge_protocol::WorkflowStep {
+        .map(|step| agentlink_protocol::WorkflowStep {
             request_id: RequestId::new(),
             action_name: step.action_name.clone(),
             wait_seconds: step.wait_seconds,
@@ -750,7 +750,7 @@ pub async fn prepare_remaining_plan(
 #[cfg(test)]
 mod handoff_tests {
     use super::*;
-    use devbridge_protocol::{TaskExecutionEvidence, TaskHistoryGrantBody, WorkflowStep};
+    use agentlink_protocol::{TaskExecutionEvidence, TaskHistoryGrantBody, WorkflowStep};
 
     use std::sync::atomic::{AtomicUsize, Ordering};
     // Synthetic executor for strict local planning; it cannot dispatch anything.
@@ -868,19 +868,19 @@ mod handoff_tests {
         let control = stop::StopIntent::open(&journal, f.original, old.plan_id).await?;
         let mut file = journal::Writer::new(&journal, old.plan_id, f.original, f.device).await?;
         file.record(json!({"state":"review_pending","session_id":f.original,"target_device_id":f.device,"target_fingerprint":"fixture-fingerprint","plan_sha256":old.digest()?,"plan":old,"budget":WorkflowBudget::default(),"control_key":control.key})).await?;
-        let review = devbridge_protocol::WorkflowReviewReceipt {
+        let review = agentlink_protocol::WorkflowReviewReceipt {
             session_id: f.original,
             plan_id: old.plan_id,
             plan_sha256: old.digest()?,
             steps: old
                 .steps
                 .iter()
-                .map(|s| devbridge_protocol::ReviewedWorkflowStep {
+                .map(|s| agentlink_protocol::ReviewedWorkflowStep {
                     request_id: s.request_id,
                     action_name: s.action_name.clone(),
                     definition_sha256: "c".repeat(64),
                     runtime_timeout_seconds: 10,
-                    required_capability: devbridge_domain::Capability::PredefinedAction,
+                    required_capability: agentlink_domain::Capability::PredefinedAction,
                 })
                 .collect(),
         };

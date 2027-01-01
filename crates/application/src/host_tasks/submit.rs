@@ -195,7 +195,7 @@ pub(super) async fn dispatch(
                 let _ = orch.store().transition_state(
                     record.id,
                     record.revision,
-                    devbridge_domain::TaskState::Denied,
+                    agentlink_domain::TaskState::Denied,
                     None,
                     Utc::now(),
                 );
@@ -261,7 +261,7 @@ pub(super) async fn dispatch(
             let history = incoming_history::capture(
                 msg.session_id,
                 msg.request_id,
-                devbridge_identity::IncomingAction::TaskStart,
+                agentlink_identity::IncomingAction::TaskStart,
             );
             task_workers.insert(
                 running.id,
@@ -285,7 +285,7 @@ pub(super) async fn dispatch(
                             Ok(receipt) if receipt.storage_error.is_none() => {
                                 history.finish_task(receipt.final_state)
                             }
-                            _ => history.finish(devbridge_identity::IncomingOutcome::Unconfirmed),
+                            _ => history.finish(agentlink_identity::IncomingOutcome::Unconfirmed),
                         }
                     }
                 }),

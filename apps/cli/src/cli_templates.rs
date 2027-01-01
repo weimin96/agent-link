@@ -1,12 +1,12 @@
 //! Independent CLI adapter for local, immutable templates. Instantiation
 //! obtains the actual current target action directory and never runs a plan.
-use clap::{Args, Subcommand};
-use devbridge_application::workflow_runner::save_new_plan_async;
-use devbridge_application::workflow_store::templates::{
+use agentlink_application::workflow_runner::save_new_plan_async;
+use agentlink_application::workflow_store::templates::{
     create_template, instantiate_template, list_templates, read_template, revise_template,
     WorkflowTemplateDraft, WorkflowTemplateSelection,
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use clap::{Args, Subcommand};
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 use std::{
@@ -155,8 +155,8 @@ pub async fn command(args: TemplateArgs) -> Result<Value, DomainError> {
             let id = RequestId::parse(&template_id)?;
             let sid = SessionId::parse(&session)?;
             let selections = load::<Vec<WorkflowTemplateSelection>>(selections).await?;
-            let client = devbridge_cli::shared_daemon::SharedDaemonClient::at(
-                socket.unwrap_or_else(devbridge_cli::daemon::default_socket_path),
+            let client = agentlink_cli::shared_daemon::SharedDaemonClient::at(
+                socket.unwrap_or_else(agentlink_cli::daemon::default_socket_path),
             );
             let actions = client.actions(sid).await?;
             // This is the compatibility check against the current authenticated

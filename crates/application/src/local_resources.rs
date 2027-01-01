@@ -1,9 +1,9 @@
 //! Shared local resource configuration; no remote-provided execution definitions.
 use crate::{HostServices, TaskOrchestrator};
-use devbridge_domain::{Capability, DomainError, ErrorCode};
-use devbridge_files::{FileScope, TransferManager, DEFAULT_MAX_TEMP_BYTES};
-use devbridge_runtime::{ActionDefinition, ActionRegistry};
-use devbridge_storage::TargetStore;
+use agentlink_domain::{Capability, DomainError, ErrorCode};
+use agentlink_files::{FileScope, TransferManager, DEFAULT_MAX_TEMP_BYTES};
+use agentlink_runtime::{ActionDefinition, ActionRegistry};
+use agentlink_storage::TargetStore;
 use std::{collections::BTreeSet, path::PathBuf, sync::Arc};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -79,7 +79,7 @@ fn prepare(resources: LocalHostResources, activate: bool) -> Result<LoadedResour
         let mut task_store_path = None;
         caps.insert(Capability::FileRead);
         if resources.allow_full_terminal {
-            let terminal = devbridge_runtime::TerminalConfig::for_project(scope.canonical_root())?;
+            let terminal = agentlink_runtime::TerminalConfig::for_project(scope.canonical_root())?;
             caps.insert(Capability::FullTerminal);
             if activate {
                 services.terminal_config = Some(terminal);

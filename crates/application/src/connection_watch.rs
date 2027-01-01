@@ -15,7 +15,7 @@ fn deadline(utc: DateTime<Utc>) -> Instant {
             .to_std()
             .unwrap_or_default()
             .min(std::time::Duration::from_secs(
-                devbridge_identity::authority::CONNECTED_LEASE_SECONDS as u64,
+                agentlink_identity::authority::CONNECTED_LEASE_SECONDS as u64,
             ))
 }
 impl ConnectionWatch {
@@ -79,8 +79,8 @@ impl Drop for ConnectionWatch {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use devbridge_domain::{Capability, DeviceId};
-    use devbridge_identity::{InMemoryAuditSink, SystemClock};
+    use agentlink_domain::{Capability, DeviceId};
+    use agentlink_identity::{InMemoryAuditSink, SystemClock};
     #[tokio::test]
     async fn socket_loss_reaches_pending_operations_without_another_rpc(
     ) -> Result<(), Box<dyn std::error::Error>> {

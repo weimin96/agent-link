@@ -3,9 +3,9 @@
 //! permission to carry arbitrary TCP bytes.
 use super::*;
 use crate::direct_file_lane::{DirectStream, FrameIo};
+use agentlink_identity::{DeviceIdentity, NoiseChannel, NoiseInitiator, NoiseResponder};
+use agentlink_transport::network_lane::{NetworkLane, NetworkLaneReader, NetworkLaneWriter};
 use async_trait::async_trait;
-use devbridge_identity::{DeviceIdentity, NoiseChannel, NoiseInitiator, NoiseResponder};
-use devbridge_transport::network_lane::{NetworkLane, NetworkLaneReader, NetworkLaneWriter};
 use std::sync::Arc;
 use tokio::sync::Mutex;
 
@@ -46,7 +46,7 @@ pub(super) fn binding(
     session: SessionId,
     route: RouteId,
     grant: RequestId,
-    request: &devbridge_protocol::NetworkOpenBody,
+    request: &agentlink_protocol::NetworkOpenBody,
 ) -> Result<Vec<u8>, DomainError> {
     use sha2::{Digest, Sha256};
     let mut digest = Sha256::new();
@@ -57,6 +57,7 @@ pub(super) fn binding(
     )
     .into_bytes())
 }
+// V1 peer handshake literal retained for compatibility.
 const HELLO: &[u8] = b"devbridge-network-v1";
 pub(super) async fn authenticate(
     io: &dyn FrameIo,

@@ -9,7 +9,7 @@ pub enum TaskSubmissionReceipt {
 }
 
 impl ControllerSession {
-    /// 列出目标端已注册的预定义动作（`devbridge action list --session`）。
+    /// 列出目标端已注册的预定义动作（`agentlink action list --session`）。
     pub async fn list_actions(&self) -> Result<Vec<ActionSummary>, DomainError> {
         let _rpc = self.begin_rpc().await?;
         let mut receipt = PendingReceipt::new(&self.closing);
@@ -78,7 +78,7 @@ impl ControllerSession {
         &self,
         request_id: RequestId,
         action_name: &str,
-        context: devbridge_protocol::WorkflowStepContext,
+        context: agentlink_protocol::WorkflowStepContext,
     ) -> Result<TaskSubmissionReceipt, DomainError> {
         self.submit_task_with_context(request_id, action_name, Vec::new(), Some(context))
             .await
@@ -88,7 +88,7 @@ impl ControllerSession {
         request_id: RequestId,
         action_name: &str,
         args: Vec<String>,
-        workflow: Option<devbridge_protocol::WorkflowStepContext>,
+        workflow: Option<agentlink_protocol::WorkflowStepContext>,
     ) -> Result<TaskSubmissionReceipt, DomainError> {
         let _rpc = self.begin_rpc().await?;
         let mut receipt = PendingReceipt::new(&self.closing);
@@ -140,7 +140,7 @@ impl ControllerSession {
 
     pub async fn request_task_history(
         &self,
-        task_id: devbridge_domain::TaskId,
+        task_id: agentlink_domain::TaskId,
     ) -> Result<TaskHistoryGrantBody, DomainError> {
         self.request_task_history_impl(
             MessageBody::TaskHistoryRequest(TaskHistoryRequestBody { task_id }),
@@ -165,7 +165,7 @@ impl ControllerSession {
     async fn request_task_history_impl(
         &self,
         body: MessageBody,
-        expected_task_id: Option<devbridge_domain::TaskId>,
+        expected_task_id: Option<agentlink_domain::TaskId>,
     ) -> Result<TaskHistoryGrantBody, DomainError> {
         let _rpc = self.begin_rpc().await?;
         let mut receipt = PendingReceipt::new(&self.closing);
@@ -208,7 +208,7 @@ impl ControllerSession {
     /// 查询远程任务状态与退出码。
     pub async fn task_status(
         &self,
-        task_id: devbridge_domain::TaskId,
+        task_id: agentlink_domain::TaskId,
     ) -> Result<TaskStatusBody, DomainError> {
         let _rpc = self.begin_observation().await?;
         let mut receipt = PendingReceipt::new(&self.closing);
@@ -254,7 +254,7 @@ impl ControllerSession {
     /// 分页读取远程任务脱敏日志或 JSONL 事件流（`after_seq` 游标）。
     pub async fn task_logs(
         &self,
-        task_id: devbridge_domain::TaskId,
+        task_id: agentlink_domain::TaskId,
         offset: u64,
         limit: usize,
         after_seq: Option<i64>,
@@ -265,9 +265,9 @@ impl ControllerSession {
 
     pub async fn search_task_logs(
         &self,
-        task_id: devbridge_domain::TaskId,
-        request: devbridge_protocol::LogSearchRequest,
-    ) -> Result<devbridge_protocol::LogSearchPage, DomainError> {
+        task_id: agentlink_domain::TaskId,
+        request: agentlink_protocol::LogSearchRequest,
+    ) -> Result<agentlink_protocol::LogSearchPage, DomainError> {
         let response = self
             .task_logs_extended(task_id, request.offset, 0, None, Some(request.clone()))
             .await?;
@@ -303,11 +303,11 @@ impl ControllerSession {
 
     async fn task_logs_extended(
         &self,
-        task_id: devbridge_domain::TaskId,
+        task_id: agentlink_domain::TaskId,
         offset: u64,
         limit: usize,
         after_seq: Option<i64>,
-        search: Option<devbridge_protocol::LogSearchRequest>,
+        search: Option<agentlink_protocol::LogSearchRequest>,
     ) -> Result<TaskLogsResponseBody, DomainError> {
         let _rpc = self.begin_rpc().await?;
         let mut receipt = PendingReceipt::new(&self.closing);
@@ -358,7 +358,7 @@ impl ControllerSession {
     /// 取消远程正在运行的任务。
     pub async fn cancel_task(
         &self,
-        task_id: devbridge_domain::TaskId,
+        task_id: agentlink_domain::TaskId,
     ) -> Result<TaskStatusBody, DomainError> {
         let _rpc = self.begin_control_rpc().await?;
         let mut receipt = PendingReceipt::new(&self.closing);

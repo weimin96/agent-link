@@ -1,6 +1,6 @@
 //! File workers have a separate, bounded admission budget. Holding the permit
 //! inside the worker (not its awaiting future) also bounds abandoned jobs.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use tokio::sync::Semaphore;
 
 static DISK_WORKERS: Semaphore = Semaphore::const_new(4);
@@ -22,15 +22,15 @@ pub(super) async fn run<T: Send + 'static>(
 /// Until the session records its admission, a late or dropped worker result
 /// owns cleanup of exactly the staging it created, not another transfer.
 pub(super) struct PreparedOffer {
-    manager: std::sync::Arc<devbridge_files::TransferManager>,
-    offer: devbridge_files::TransferOffer,
-    pub(super) preview: devbridge_files::OverwritePreview,
+    manager: std::sync::Arc<agentlink_files::TransferManager>,
+    offer: agentlink_files::TransferOffer,
+    pub(super) preview: agentlink_files::OverwritePreview,
     adopted: bool,
 }
 impl PreparedOffer {
     pub(super) async fn new(
-        manager: std::sync::Arc<devbridge_files::TransferManager>,
-        offer: devbridge_files::TransferOffer,
+        manager: std::sync::Arc<agentlink_files::TransferManager>,
+        offer: agentlink_files::TransferOffer,
         revoke: tokio::sync::watch::Receiver<bool>,
     ) -> Result<Self, DomainError> {
         run(move || {

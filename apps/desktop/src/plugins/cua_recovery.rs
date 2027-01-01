@@ -419,7 +419,7 @@ mod tests {
     #[test]
     #[ignore = "Invoked only by native_interrupted_operation_recovers_from_exact_installed_release"]
     fn child_exits_with_cleanup_obligation() -> Result<()> {
-        let Some(dir) = std::env::var_os("DEVBRIDGE_R06_PRIVATE_TEST_DIR") else {
+        let Some(dir) = std::env::var_os("AGENTLINK_R06_PRIVATE_TEST_DIR") else {
             return Ok(());
         };
         let dir = Path::new(&dir);
@@ -443,12 +443,12 @@ mod tests {
         use super::super::{artifacts::unpack_release, state::version_path};
         use crate::ipc::{DesktopAppCore, SameUserIpcGuard};
         let archive =
-            std::env::var_os("DEVBRIDGE_TEST_CUA_ARCHIVE").ok_or("missing fixture archive")?;
+            std::env::var_os("AGENTLINK_TEST_CUA_ARCHIVE").ok_or("missing fixture archive")?;
         let temp = tempfile::tempdir().map_err(error)?;
         let core = DesktopAppCore::with_store_and_dir(
             SameUserIpcGuard::with_owner("fixture"),
             temp.path().join("desktop"),
-            &devbridge_identity::MemoryCredentialStore::new(),
+            &agentlink_identity::MemoryCredentialStore::new(),
         )
         .map_err(error)?;
         let id = PluginId::CuaDriver;
@@ -475,7 +475,7 @@ mod tests {
                 "--exact",
                 "plugins::cua_recovery::tests::child_exits_with_cleanup_obligation",
             ])
-            .env("DEVBRIDGE_R06_PRIVATE_TEST_DIR", &dir)
+            .env("AGENTLINK_R06_PRIVATE_TEST_DIR", &dir)
             .output()
             .map_err(error)?;
         assert_eq!(crashed.status.code(), Some(86));

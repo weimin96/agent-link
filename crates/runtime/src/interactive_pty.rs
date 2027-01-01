@@ -1,6 +1,6 @@
 //! Bounded native Unix PTY / contained Windows ConPTY bridge. Raw terminal data is ephemeral and
 //! may contain credentials; it is never written to the task log or audit.
-use devbridge_domain::{DomainError, ErrorCode, TerminalState};
+use agentlink_domain::{DomainError, ErrorCode, TerminalState};
 use std::{
     collections::VecDeque,
     path::{Path, PathBuf},
@@ -622,7 +622,7 @@ impl InteractivePty {
                 let _ = child.kill();
                 // Reap asynchronously so the host RPC never waits indefinitely.
                 let _ = std::thread::Builder::new()
-                    .name("devbridge-pty-reaper".into())
+                    .name("agentlink-pty-reaper".into())
                     .spawn(move || {
                         let _ = child.wait();
                     });

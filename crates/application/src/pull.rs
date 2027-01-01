@@ -1,8 +1,8 @@
 //! A single bounded pull stream owned by the authenticated host session.
 use crate::REMOTE_FILE_CHUNK_BYTES;
-use devbridge_domain::{DomainError, ErrorCode};
-use devbridge_files::{FileDigest, FileScope};
-use devbridge_protocol::{
+use agentlink_domain::{DomainError, ErrorCode};
+use agentlink_files::{FileDigest, FileScope};
+use agentlink_protocol::{
     FilePullCheckpointBody, FilePullOpenBody, FilePullRequestBody, FilePullResponseBody,
 };
 #[cfg(test)]
@@ -101,7 +101,7 @@ impl PullReader {
             scope,
             request,
             revoke,
-            Some(devbridge_files::DEFAULT_MAX_TEMP_BYTES),
+            Some(agentlink_files::DEFAULT_MAX_TEMP_BYTES),
         )
         .await
     }
@@ -135,7 +135,7 @@ impl PullReader {
             if offset > size || checkpoint.as_ref().is_some_and(|c| c.total_size != size) {
                 return Err(changed());
             }
-            let digest = devbridge_files::read_file_digests(&mut source, size, offset, || {
+            let digest = agentlink_files::read_file_digests(&mut source, size, offset, || {
                 check_revoked(&worker_revoke)
             })?;
             if digest.bytes != size

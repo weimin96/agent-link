@@ -1,5 +1,5 @@
-use devbridge_domain::{DeviceId, RequestId};
-use devbridge_storage::{ChangeReceipt, ChangeState, TargetStore};
+use agentlink_domain::{DeviceId, RequestId};
+use agentlink_storage::{ChangeReceipt, ChangeState, TargetStore};
 use sha2::{Digest, Sha256};
 
 mod common;
@@ -54,9 +54,9 @@ fn interrupted_change_intents_are_unknown_not_replayed_and_receipts_are_bound(
 #[test]
 fn validation_evidence_is_bound_to_successful_approved_change_task_and_survives_restart(
 ) -> Result<(), Box<dyn std::error::Error>> {
+    use agentlink_domain::{SessionId, TaskId, TaskState};
+    use agentlink_storage::{compute_request_digest, TaskBinding};
     use chrono::Utc;
-    use devbridge_domain::{SessionId, TaskId, TaskState};
-    use devbridge_storage::{compute_request_digest, TaskBinding};
     let root = common::PrivateDir::new()?;
     let path = root.path().join("proof.sqlite");
     let receipt = ChangeReceipt {

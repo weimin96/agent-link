@@ -1,7 +1,7 @@
 //! Bounded, private controller receipt/event journal. Never stores raw code,
 //! task/terminal output, credentials, invites, or a remote authorization grant.
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState};
-use devbridge_protocol::ChangeStatusResponse;
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState};
+use agentlink_protocol::ChangeStatusResponse;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::{
@@ -46,7 +46,7 @@ pub enum HistoryPayload {
         exit_code: Option<i32>,
         history_read_only: bool,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        evidence: Option<devbridge_protocol::TaskExecutionEvidence>,
+        evidence: Option<agentlink_protocol::TaskExecutionEvidence>,
     },
     Change {
         status: ChangeStatusResponse,
@@ -536,7 +536,7 @@ mod tests {
         let request = RequestId::new();
         let key = [7; 32];
         let store = HistoryStore::open(&socket)?;
-        let digest = devbridge_storage::compute_request_digest("build", &[]);
+        let digest = agentlink_storage::compute_request_digest("build", &[]);
         let draft = ActionReceiptDraft {
             session,
             device,
@@ -597,7 +597,7 @@ mod tests {
             authenticated_key: [7; 32],
             request: RequestId::new(),
             action: "build".into(),
-            digest: devbridge_storage::compute_request_digest("build", &[]),
+            digest: agentlink_storage::compute_request_digest("build", &[]),
             retry_without_args: true,
         };
         assert!(store.prepare_action(&draft)?);

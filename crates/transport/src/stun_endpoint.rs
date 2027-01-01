@@ -1,6 +1,6 @@
 //! Owner-only custom STUN destination. Configuration stores the canonical input,
 //! never DNS output. The transport pins a bounded, validated answer set in memory.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use std::{
     fmt,

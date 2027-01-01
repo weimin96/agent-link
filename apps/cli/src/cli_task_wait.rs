@@ -1,8 +1,8 @@
 //! CLI receipt and observation contract: dispatch acceptance is not execution success.
 use crate::print_json_ok;
-use devbridge_cli::daemon::{send_daemon_request, DaemonRequest};
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskState};
-use devbridge_protocol::{TaskAcceptedBody, TaskStatusBody};
+use agentlink_cli::daemon::{send_daemon_request, DaemonRequest};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskState};
+use agentlink_protocol::{TaskAcceptedBody, TaskStatusBody};
 use std::{path::Path, process::ExitCode, time::Duration};
 
 pub(crate) fn print_action_receipt(

@@ -1,8 +1,8 @@
 //! Bounded, cursor-driven CLI log following. A disconnected observer never cancels a task.
-use devbridge_cli::daemon::{send_daemon_request, DaemonRequest};
-use devbridge_domain::{DomainError, ErrorCode, SessionId, TaskId, TaskState};
-use devbridge_protocol::{TaskLogsResponseBody, TaskStatusBody};
-use devbridge_storage::TaskEvent;
+use agentlink_cli::daemon::{send_daemon_request, DaemonRequest};
+use agentlink_domain::{DomainError, ErrorCode, SessionId, TaskId, TaskState};
+use agentlink_protocol::{TaskLogsResponseBody, TaskStatusBody};
+use agentlink_storage::TaskEvent;
 use std::{
     io::{self, Write},
     path::PathBuf,

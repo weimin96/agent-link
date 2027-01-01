@@ -3,7 +3,7 @@
 //! slot after syncing data. A torn or partial slot falls back to the previous
 //! checksum-valid receipt, never to unacknowledged bytes. The digest is an
 //! accidental-corruption check bound to metadata, not authentication.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use sha2::{Digest, Sha256};
 use std::{
     fs::File,
@@ -13,6 +13,7 @@ use std::{
 const SLOT_BYTES: usize = 80;
 const HEADER_BYTES: usize = 48;
 const FILE_BYTES: u64 = (2 * SLOT_BYTES) as u64;
+// Stable persisted checkpoint hash domain; do not invalidate resumable transfers.
 const DOMAIN: &[u8] = b"devbridge-transfer-progress-v3\0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]

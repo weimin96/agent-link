@@ -17,14 +17,14 @@ use crate::{
     workflow_runner::{case_workflow_history, CaseWorkflowHistory},
     ControllerSession,
 };
-use chrono::{DateTime, Utc};
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState,
 };
-use devbridge_protocol::{
+use agentlink_protocol::{
     ChangeRecoveryPreflight, ChangeReference, ChangeStatusResponse, ChangeStatusState,
     TaskStatusBody,
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize)]

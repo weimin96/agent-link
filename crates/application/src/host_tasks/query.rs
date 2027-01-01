@@ -642,7 +642,7 @@ pub(super) async fn dispatch(
 const MAX_LOG_WIRE_BYTES: usize = 60 * 1024;
 fn append_bounded_log_events(
     message: &mut InnerMessage,
-    events: &[devbridge_storage::TaskEvent],
+    events: &[agentlink_storage::TaskEvent],
 ) -> Result<(), DomainError> {
     let mut used = message.encode()?.len();
     let MessageBody::TaskLogsResponse(body) = &mut message.body else {

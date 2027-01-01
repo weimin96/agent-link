@@ -1,7 +1,7 @@
 //! 预定义诊断与构建动作注册表（B02）。
 //! 严禁隐式拼接 Shell；未知动作与非法参数在执行前直接拒绝。
 
-use devbridge_domain::{Capability, DomainError, ErrorCode};
+use agentlink_domain::{Capability, DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::PathBuf;

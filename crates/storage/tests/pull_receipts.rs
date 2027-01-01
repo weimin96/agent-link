@@ -1,5 +1,5 @@
-use devbridge_domain::{DeviceId, RequestId};
-use devbridge_storage::{PullReceipt, TargetStore};
+use agentlink_domain::{DeviceId, RequestId};
+use agentlink_storage::{PullReceipt, TargetStore};
 
 #[test]
 fn pull_receipts_are_immutable_bounded_and_unknown_never_resumes(

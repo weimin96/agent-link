@@ -1,9 +1,9 @@
 //! Runtime catalog and grant-bound task ledger adapters for the workflow policy.
 use super::*;
 use crate::TaskOrchestrator;
-use devbridge_domain::DeviceId;
-use devbridge_protocol::TaskSubmitBody;
-use devbridge_storage::TaskBinding;
+use agentlink_domain::DeviceId;
+use agentlink_protocol::TaskSubmitBody;
+use agentlink_storage::TaskBinding;
 use sha2::{Digest, Sha256};
 impl WorkflowCatalog for TaskOrchestrator {
     fn review(&self, step: &WorkflowStep) -> Result<ReviewedWorkflowStep, DomainError> {

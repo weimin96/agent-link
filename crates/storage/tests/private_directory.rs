@@ -1,4 +1,4 @@
-use devbridge_storage::TargetStore;
+use agentlink_storage::TargetStore;
 
 #[test]
 #[cfg(any(unix, windows))]
@@ -6,13 +6,13 @@ fn dedicated_owner_audit_directory_is_reusable_and_rejects_unsafe_existing_path(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let temp = tempfile::tempdir()?;
     let path = temp.path().join("owner-audit");
-    let private = devbridge_storage::ensure_private_directory(&path)?;
+    let private = agentlink_storage::ensure_private_directory(&path)?;
     let store = TargetStore::open_for_execution(&private.join("terminal.sqlite"))?;
     drop(store);
-    assert_eq!(devbridge_storage::ensure_private_directory(&path)?, private);
+    assert_eq!(agentlink_storage::ensure_private_directory(&path)?, private);
     let blocker = temp.path().join("occupied");
     std::fs::write(&blocker, b"preserve")?;
-    assert!(devbridge_storage::ensure_private_directory(&blocker).is_err());
+    assert!(agentlink_storage::ensure_private_directory(&blocker).is_err());
     assert_eq!(std::fs::read(&blocker)?, b"preserve");
     #[cfg(unix)]
     {
@@ -20,14 +20,14 @@ fn dedicated_owner_audit_directory_is_reusable_and_rejects_unsafe_existing_path(
         let broad = temp.path().join("broad");
         std::fs::create_dir(&broad)?;
         std::fs::set_permissions(&broad, std::fs::Permissions::from_mode(0o755))?;
-        assert!(devbridge_storage::ensure_private_directory(&broad).is_err());
+        assert!(agentlink_storage::ensure_private_directory(&broad).is_err());
         assert_eq!(
             std::fs::metadata(&broad)?.permissions().mode() & 0o777,
             0o755
         );
         let alias = temp.path().join("alias");
         symlink(&path, &alias)?;
-        assert!(devbridge_storage::ensure_private_directory(&alias).is_err());
+        assert!(agentlink_storage::ensure_private_directory(&alias).is_err());
     }
     #[cfg(windows)]
     {
@@ -57,8 +57,8 @@ fn dedicated_owner_audit_directory_is_reusable_and_rejects_unsafe_existing_path(
             None,
         )?;
         std::fs::write(broad.join("existing.txt"), b"preserve")?;
-        assert!(devbridge_storage::ensure_private_directory(&broad).is_err());
-        assert!(devbridge_storage::verify_private_directory(&broad).is_err());
+        assert!(agentlink_storage::ensure_private_directory(&broad).is_err());
+        assert!(agentlink_storage::verify_private_directory(&broad).is_err());
         assert_eq!(std::fs::read(broad.join("existing.txt"))?, b"preserve");
     }
     Ok(())

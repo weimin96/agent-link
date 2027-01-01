@@ -2,7 +2,7 @@
 //! Selection and browser/network confinement are separate gates. Accessibility
 //! roles alone do not prove a foreign textbox is safe to operate.
 use super::{unknown, DomainError};
-use devbridge_domain::RequestId;
+use agentlink_domain::RequestId;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},

@@ -1,8 +1,9 @@
 //! Optional, explicitly negotiated Noise XX handshake display metadata.
 //! Relay feature/address observations never authenticate identity or grant access.
-use devbridge_domain::{device_name, DeviceId, DomainError, ErrorCode};
+use agentlink_domain::{device_name, DeviceId, DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 
+// Stable v1 marker used by already released clients.
 const MARKER: &[u8] = b"devbridge-pairing-metadata-v1:";
 const MAX_PAYLOAD: usize = 512;
 

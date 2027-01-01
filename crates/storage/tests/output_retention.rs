@@ -1,8 +1,8 @@
 mod common;
 
+use agentlink_domain::{DeviceId, RequestId, SessionId};
+use agentlink_storage::{compute_request_digest, TargetStore};
 use chrono::{Duration, Utc};
-use devbridge_domain::{DeviceId, RequestId, SessionId};
-use devbridge_storage::{compute_request_digest, TargetStore};
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 
@@ -49,7 +49,7 @@ fn thirty_five_day_output_is_gone_after_restart_but_receipt_survives() -> TestRe
 
 #[test]
 fn failed_cleanup_retries_without_releasing_bytes_or_deleting_other_grants() -> TestResult {
-    use devbridge_storage::TaskBinding;
+    use agentlink_storage::TaskBinding;
     let dir = common::PrivateDir::new()?;
     let path = dir.path().join("target.sqlite");
     let store = TargetStore::open_for_execution(&path)?;
@@ -141,8 +141,8 @@ fn failed_cleanup_retries_without_releasing_bytes_or_deleting_other_grants() -> 
 
 #[test]
 fn restart_ends_existing_grant_and_audit_lifetime_is_independent() -> TestResult {
-    use devbridge_identity::{AuditEvent, AuditSink};
-    use devbridge_storage::TaskBinding;
+    use agentlink_identity::{AuditEvent, AuditSink};
+    use agentlink_storage::TaskBinding;
     let dir = common::PrivateDir::new()?;
     let path = dir.path().join("target.sqlite");
     let store = TargetStore::open_for_execution(&path)?;
@@ -194,7 +194,7 @@ fn restart_ends_existing_grant_and_audit_lifetime_is_independent() -> TestResult
 
 #[test]
 fn failing_even_the_durable_revoke_cannot_release_a_body_to_another_reader() -> TestResult {
-    use devbridge_storage::TaskBinding;
+    use agentlink_storage::TaskBinding;
     let dir = common::PrivateDir::new()?;
     let path = dir.path().join("target.sqlite");
     let store = TargetStore::open_for_execution(&path)?;

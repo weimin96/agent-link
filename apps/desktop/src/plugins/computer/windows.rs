@@ -1,15 +1,15 @@
 //! Exact HWND UI Automation adapter. Fixed signed-system helper, JSON data on
 //! stdin, no credentials/screenshot/input desktop APIs or remote script parser.
 use super::{vision, SelectedWindow};
-use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 #[cfg(windows)]
-use devbridge_application::computer::CuaFailure;
-use devbridge_application::computer::ScopedComputerProvider;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_protocol::{
+use agentlink_application::computer::CuaFailure;
+use agentlink_application::computer::ScopedComputerProvider;
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_protocol::{
     ComputerControl, ComputerControlRole, ComputerOperation, ComputerReceipt,
 };
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -285,8 +285,8 @@ pub(super) async fn native_scroll(
 }
 fn scroll_status(
     reply: Reply,
-) -> std::result::Result<ScrollStatus, devbridge_application::computer::CuaFailure> {
-    use devbridge_application::computer::CuaFailure;
+) -> std::result::Result<ScrollStatus, agentlink_application::computer::CuaFailure> {
+    use agentlink_application::computer::CuaFailure;
     if !reply.ok
         || reply.uncertain
         || !reply.windows.is_empty()
@@ -587,7 +587,7 @@ impl ScopedComputerProvider for Provider {
         s: SessionId,
         p: DeviceId,
         op: &ComputerOperation,
-    ) -> Result<devbridge_protocol::ComputerFrame> {
+    ) -> Result<agentlink_protocol::ComputerFrame> {
         self.authorized(s, p)?.visual.preview(op)
     }
     fn mark_frame_shared(&self, s: SessionId, p: DeviceId, id: RequestId) -> Result<()> {
@@ -887,8 +887,8 @@ mod tests {
     #[tokio::test]
     #[ignore = "real Windows: scripts/windows-generic-window-smoke.ps1, explicit owner approval"]
     async fn real_owned_generic_document() -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let pid = std::env::var("DEVBRIDGE_OWNED_DOCUMENT_PID")?.parse::<u32>()?;
-        let action = std::env::var("DEVBRIDGE_OWNED_DOCUMENT_ACTION")?;
+        let pid = std::env::var("AGENTLINK_OWNED_DOCUMENT_PID")?.parse::<u32>()?;
+        let action = std::env::var("AGENTLINK_OWNED_DOCUMENT_ACTION")?;
         let w = candidates()
             .await
             .map_err(std::io::Error::other)?
@@ -946,7 +946,7 @@ mod tests {
                     })
                     .ok_or("document cannot prove empty writable ValuePattern/TextPattern")?
                     .control_id,
-                text: "DevBridge fixture 你好".into(),
+                text: "AgentLink fixture 你好".into(),
             },
             name if super::document_buttons::named(name).is_some() => ComputerOperation::Press {
                 control_id: snapshot
@@ -980,7 +980,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "requires isolated interactive Windows desktop; scripts/windows-selected-window-smoke.ps1"]
     async fn real_owned_blank_note() -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let pid = std::env::var("DEVBRIDGE_FIXTURE_NOTEPAD_PID")?.parse::<u32>()?;
+        let pid = std::env::var("AGENTLINK_FIXTURE_NOTEPAD_PID")?.parse::<u32>()?;
         let w = candidates()
             .await
             .map_err(std::io::Error::other)?
@@ -988,9 +988,9 @@ mod tests {
             .find(|w| w.pid == pid && w.app == "win.notepad")
             .ok_or("exact signed fixture not available")?;
         let (tx, rx) = watch::channel(false);
-        let optional_official = std::env::var_os("DEVBRIDGE_CUA_WIN_PLUGIN_DIR").map(PathBuf::from);
+        let optional_official = std::env::var_os("AGENTLINK_CUA_WIN_PLUGIN_DIR").map(PathBuf::from);
         if let Some(dir) = &optional_official {
-            devbridge_storage::verify_private_directory(dir)?;
+            agentlink_storage::verify_private_directory(dir)?;
         }
         let provider = Provider::new(w, tx, rx, optional_official);
         let (_ct, cancel) = watch::channel(false);
@@ -1015,7 +1015,7 @@ mod tests {
             .control_id;
         let op = ComputerOperation::Fill {
             control_id: field,
-            text: "DevBridge native fixture 你好".into(),
+            text: "AgentLink native fixture 你好".into(),
         };
         assert!(provider.approval_subject(s, DeviceId::new(), &op).is_err());
         let receipt = provider

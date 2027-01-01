@@ -4,11 +4,11 @@ use super::{unavailable, unknown, ClosePhase, ManagedFormDriver, Run};
 use crate::browser::{
     origin_proxy::OriginProxy, reader::clean_text, LiveBrowserSurface, LiveSnapshot,
 };
-use async_trait::async_trait;
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::{
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::{
     BrowserControl, BrowserControlRole, BrowserNavigationRequest, BrowserOperation,
 };
+use async_trait::async_trait;
 use serde_json::Value;
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -460,7 +460,7 @@ impl LiveBrowserSurface for Surface {
                         if c.role == BrowserControlRole::Textbox =>
                     {
                         if sensitive(text)
-                            || devbridge_runtime::redact_sensitive_output(text) != *text
+                            || agentlink_runtime::redact_sensitive_output(text) != *text
                         {
                             return Err(denied());
                         }
@@ -491,7 +491,7 @@ impl LiveBrowserSurface for Surface {
         }
         s.view = None;
         self.proxy.lock().await.close().await.inspect_err(|_| {
-            eprintln!("DEVBRIDGE_BROWSER stage=ORIGIN_PROXY_CLOSE_UNCONFIRMED");
+            eprintln!("AGENTLINK_BROWSER stage=ORIGIN_PROXY_CLOSE_UNCONFIRMED");
         })?;
         self.run.close_owned(s.launched).await?;
         s.closed = true;

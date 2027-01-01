@@ -12,7 +12,7 @@ export type Tools={cli:string;mcp:string};
 export type ToolAccess={native:boolean;bundled:boolean;resolve:()=>Promise<Tools>;check:()=>Promise<{sessions:number;readable:number}>};
 const native:ToolAccess={
   get native(){return isTauri();},
-  get bundled(){return import.meta.env.VITE_DEVBRIDGE_BUNDLED_TOOLS==='1'&&isTauri();},
+  get bundled(){return import.meta.env.VITE_AGENTLINK_BUNDLED_TOOLS==='1'&&isTauri();},
   async resolve(){const [cli,mcp]=await Promise.all([resolveExternalBin('agentlink'),resolveExternalBin('agentlink-mcp')]);return {cli,mcp};},
   check:()=>invoke('ai_connection_check'),
 };

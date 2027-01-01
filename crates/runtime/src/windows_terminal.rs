@@ -1,9 +1,9 @@
 //! Safe Windows ConPTY host. A fixed trusted bootstrap is suspended and joined
 //! to a kill-on-drop Job Object before its code runs; only then can portable-pty
 //! create a shell, which inherits that job. No unsafe FFI or post-spawn race
-//! in DevBridge, and no arbitrary executable chosen by a remote requester.
+//! in AgentLink, and no arbitrary executable chosen by a remote requester.
 use crate::interactive_pty::TerminalConfig;
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 use serde::{Deserialize, Serialize};
@@ -19,7 +19,7 @@ use std::{
     thread,
     time::{Duration, Instant},
 };
-pub const HELPER_ARG: &str = "--devbridge-conpty-helper";
+pub const HELPER_ARG: &str = "--agentlink-conpty-helper";
 const OPEN: u8 = 1;
 const INPUT: u8 = 2;
 const RESIZE: u8 = 3;
@@ -229,7 +229,7 @@ impl WindowsTerminal {
         let (tx, rx) = mpsc::sync_channel(4);
         let writer_receive = receive.clone();
         thread::Builder::new()
-            .name("devbridge-conpty-input".into())
+            .name("agentlink-conpty-input".into())
             .spawn(move || {
                 let mut writer = stdin;
                 if write_frame(&mut writer, OPEN, &encoded).is_err() {
@@ -263,7 +263,7 @@ impl WindowsTerminal {
             .map_err(|_| unavailable("cannot start local terminal writer"))?;
         let reader_receive = receive.clone();
         thread::Builder::new()
-            .name("devbridge-conpty-output".into())
+            .name("agentlink-conpty-output".into())
             .spawn(move || {
                 let mut reader = stdout;
                 loop {

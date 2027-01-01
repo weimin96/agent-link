@@ -3,9 +3,9 @@
 //! normal workflow review. Unknown runtime/environment/recovery facts remain
 //! unknown: action descriptions cannot prove effects, bytes, or reversibility.
 use crate::{daemon::SessionSummary, shared_daemon::SharedDaemonClient};
-use devbridge_application::workflow_runner::WorkflowBudget;
-use devbridge_domain::{Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_protocol::{ActionSummary, WorkflowPlan};
+use agentlink_application::workflow_runner::WorkflowBudget;
+use agentlink_domain::{Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_protocol::{ActionSummary, WorkflowPlan};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
@@ -246,7 +246,7 @@ pub fn precheck_from_session_and_actions(
 /// The desktop's locally owned controller uses the same evaluator as the
 /// daemon-backed CLI/MCP. The desktop still verifies caller/active-session.
 pub async fn precheck_controller_session(
-    session: &devbridge_application::ControllerSession,
+    session: &agentlink_application::ControllerSession,
     plan: &WorkflowPlan,
     budget: WorkflowBudget,
 ) -> Result<PlanPrecheck, DomainError> {
@@ -331,7 +331,7 @@ impl SharedDaemonClient {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use devbridge_protocol::WorkflowStep;
+    use agentlink_protocol::WorkflowStep;
     fn session() -> SessionSummary {
         SessionSummary {
             readiness: None,

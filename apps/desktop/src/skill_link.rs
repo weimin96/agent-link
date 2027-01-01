@@ -456,7 +456,7 @@ mod platform {
                 Err(Errno::NOENT) => return Ok(None),
                 Err(_) => return Err(LinkStatus::Conflict),
             };
-            devbridge_storage::verify_private_file(&f).map_err(|_| LinkStatus::Conflict)?;
+            agentlink_storage::verify_private_file(&f).map_err(|_| LinkStatus::Conflict)?;
             let mut bytes = Vec::new();
             f.take(MAX_RECEIPT + 1)
                 .read_to_end(&mut bytes)
@@ -594,7 +594,7 @@ mod platform {
             if sd.owner() != Some(&*owner) {
                 return Err(LinkStatus::Conflict);
             }
-            devbridge_storage::verify_private_directory(home).map_err(|_| LinkStatus::Conflict)?;
+            agentlink_storage::verify_private_directory(home).map_err(|_| LinkStatus::Conflict)?;
             let mut path = home.canonicalize().map_err(|_| LinkStatus::Conflict)?;
             let mut anchors = vec![home_file];
             for component in [".agent", "skills"] {
@@ -603,13 +603,13 @@ mod platform {
                     Ok(_) => (),
                     Err(e) if e.kind() == ErrorKind::NotFound && !create => return Ok(None),
                     Err(e) if e.kind() == ErrorKind::NotFound => {
-                        devbridge_storage::ensure_private_directory(&path)
+                        agentlink_storage::ensure_private_directory(&path)
                             .map_err(|_| LinkStatus::Conflict)?;
                     }
                     Err(_) => return Err(LinkStatus::Conflict),
                 }
                 anchors.push(open_dir(&path)?);
-                devbridge_storage::verify_private_directory(&path)
+                agentlink_storage::verify_private_directory(&path)
                     .map_err(|_| LinkStatus::Conflict)?;
             }
             Ok(Some(Self {
@@ -662,7 +662,7 @@ mod platform {
                 Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
                 Err(_) => return Err(LinkStatus::Conflict),
             };
-            devbridge_storage::verify_private_file(&f).map_err(|_| LinkStatus::Conflict)?;
+            agentlink_storage::verify_private_file(&f).map_err(|_| LinkStatus::Conflict)?;
             let mut bytes = Vec::new();
             f.take(MAX_RECEIPT + 1)
                 .read_to_end(&mut bytes)
@@ -683,7 +683,7 @@ mod platform {
             }
             let mut file =
                 tempfile::NamedTempFile::new_in(&self.path).map_err(|_| LinkStatus::Unavailable)?;
-            devbridge_storage::verify_private_file(file.as_file())
+            agentlink_storage::verify_private_file(file.as_file())
                 .map_err(|_| LinkStatus::Conflict)?;
             file.write_all(&encode(target, spec)?)
                 .and_then(|_| file.as_file().sync_all())

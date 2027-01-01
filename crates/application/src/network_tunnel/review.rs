@@ -2,11 +2,11 @@
 //! the still-current, exact pinned scope can be consumed, once, at activation.
 use super::{approve_scope, checked_scope, scope::ApprovedScope, *};
 use crate::{ApprovalPrompt, ControllerSession, HostOperationGate, PendingReceipt};
-use chrono::{Duration as ChronoDuration, Utc};
-use devbridge_protocol::{
+use agentlink_protocol::{
     InnerMessage, MessageBody, NetworkOpenBody, NetworkReviewAction as Action,
     NetworkReviewReceipt as Receipt, NetworkReviewRequest, NetworkReviewState as State,
 };
+use chrono::{Duration as ChronoDuration, Utc};
 use std::{future::Future, pin::Pin, time::Duration};
 use tokio::time::Instant;
 
@@ -189,7 +189,7 @@ pub(crate) fn permitted_during_review(body: &MessageBody) -> bool {
             | MessageBody::TransferAbort(_)
             | MessageBody::TerminalRead(_)
             | MessageBody::TerminalClose(_)
-            | MessageBody::BrowserOperate(devbridge_protocol::BrowserOperation::Close {})
+            | MessageBody::BrowserOperate(agentlink_protocol::BrowserOperation::Close {})
             | MessageBody::ChangeStatusRequest(_)
     ) || matches!(body,MessageBody::FilePullRequest(r) if r.offset > 0)
         || matches!(body,MessageBody::InfoRequest(r) if r.diagnostics.is_none() && r.workflow.is_none() && !r.retain_environment_baseline)

@@ -4,8 +4,8 @@
 mod controller;
 pub(crate) mod host;
 mod manager;
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_files::FileScope;
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_files::FileScope;
 pub use manager::{
     discard_local_change, local_change_receipts, review_digest, ChangePeer, ChangeSnapshot,
     ChangeWorkspaceManager, LocalChangeReceipt,
@@ -19,7 +19,7 @@ use std::{
 };
 
 const MAX_TEXT_BYTES: usize = 24 * 1024;
-pub use devbridge_protocol::{ChangePlan, ProposedFileChange};
+pub use agentlink_protocol::{ChangePlan, ProposedFileChange};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ReviewedFile {
     pub path: String,
@@ -49,19 +49,19 @@ pub enum ChangeOperation {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingChangeApproval {
-    pub peer: devbridge_domain::DeviceId,
-    pub session: devbridge_domain::SessionId,
+    pub peer: agentlink_domain::DeviceId,
+    pub session: agentlink_domain::SessionId,
     pub operation: ChangeOperation,
     pub review_sha256: String,
     pub review: ChangeReview,
-    pub validation: Option<devbridge_runtime::ActionDefinition>,
+    pub validation: Option<agentlink_runtime::ActionDefinition>,
     pub workspace_path: PathBuf,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingChangeContext {
-    pub peer: devbridge_domain::DeviceId,
-    pub session: devbridge_domain::SessionId,
-    pub context: devbridge_protocol::ChangeContextResponse,
+    pub peer: agentlink_domain::DeviceId,
+    pub session: agentlink_domain::SessionId,
+    pub context: agentlink_protocol::ChangeContextResponse,
 }
 fn invalid(message: &str) -> DomainError {
     DomainError::new(ErrorCode::InvalidArgument, message)
@@ -216,8 +216,8 @@ fn committed_text(
 }
 pub fn inspect_change_context(
     project: &Path,
-    request: &devbridge_protocol::ChangeContextRequest,
-) -> Result<devbridge_protocol::ChangeContextResponse, DomainError> {
+    request: &agentlink_protocol::ChangeContextRequest,
+) -> Result<agentlink_protocol::ChangeContextResponse, DomainError> {
     request.validate()?;
     let root = repo_root(project)?;
     let scope = FileScope::new("PROJECT", &root, None)?;
@@ -231,14 +231,14 @@ pub fn inspect_change_context(
         if bytes > MAX_TEXT_BYTES {
             return Err(invalid("committed context exceeds text budget"));
         }
-        files.push(devbridge_protocol::ChangeContextFile {
+        files.push(agentlink_protocol::ChangeContextFile {
             path: path.clone(),
             sha256: text.as_ref().map(|s| digest(s.as_bytes())),
             utf8: text,
             mode,
         });
     }
-    let context = devbridge_protocol::ChangeContextResponse { base_commit, files };
+    let context = agentlink_protocol::ChangeContextResponse { base_commit, files };
     if serde_json::to_vec(&context)
         .map_err(|_| io_failure())?
         .len()

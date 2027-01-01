@@ -3,8 +3,8 @@
 use super::super::{DesktopAppCore, PluginManager};
 #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
 use super::super::{PluginId, Release};
-use devbridge_application::computer::ScopedComputerProvider;
-use devbridge_domain::RequestId;
+use agentlink_application::computer::ScopedComputerProvider;
+use agentlink_domain::RequestId;
 use serde::Serialize;
 #[cfg(any(
     test,

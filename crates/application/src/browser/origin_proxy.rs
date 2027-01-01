@@ -4,8 +4,8 @@
 //! proven before mounting a ScopedBrowserNavigator. No TLS MITM or trust
 //! override. DNS resolution is fixed at construction to the owner-reviewed
 //! canonical HTTPS authority.
-use devbridge_domain::{DomainError, ErrorCode};
-use devbridge_protocol::BrowserNavigationRequest;
+use agentlink_domain::{DomainError, ErrorCode};
+use agentlink_protocol::BrowserNavigationRequest;
 use std::{
     io,
     net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -739,7 +739,7 @@ threading.Event().wait()
         use std::process::Stdio;
         let dir = tempfile::tempdir()?;
         let conf = dir.path().join("req.cnf");
-        std::fs::write(&conf,"[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=v3\n[dn]\nCN=DevBridge ephemeral origin fixture\n[v3]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,digitalSignature,keyEncipherment,keyCertSign\n")?;
+        std::fs::write(&conf,"[req]\nprompt=no\ndistinguished_name=dn\nx509_extensions=v3\n[dn]\nCN=AgentLink ephemeral origin fixture\n[v3]\nsubjectAltName=IP:127.0.0.1\nbasicConstraints=critical,CA:TRUE\nkeyUsage=critical,digitalSignature,keyEncipherment,keyCertSign\n")?;
         let cert = dir.path().join("cert.pem");
         let key = dir.path().join("key.pem");
         let out = Command::new("openssl")
@@ -810,7 +810,7 @@ threading.Event().wait()
         assert!(!direct.status.success());
         assert!(!dir.path().join("other-hit").exists());
         #[cfg(all(target_os = "macos", target_arch = "aarch64"))]
-        if let Some(browser) = std::env::var_os("DEVBRIDGE_TEST_AGENT_BROWSER") {
+        if let Some(browser) = std::env::var_os("AGENTLINK_TEST_AGENT_BROWSER") {
             native_negative_probe(&proxy, std::path::Path::new(&browser), &request.url, other)
                 .await?;
         }

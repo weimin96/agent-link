@@ -14,7 +14,7 @@ impl FileWindow {
     pub(super) fn new(cap: u8) -> Self {
         Self {
             cap,
-            next: cap.min(devbridge_protocol::MAX_UPLOAD_WINDOW_PARTS),
+            next: cap.min(agentlink_protocol::MAX_UPLOAD_WINDOW_PARTS),
             good: 0,
             last_path: None,
         }
@@ -52,7 +52,7 @@ impl FileWindow {
             )
         );
         if !direct {
-            self.constrain(devbridge_protocol::MAX_UPLOAD_WINDOW_PARTS);
+            self.constrain(agentlink_protocol::MAX_UPLOAD_WINDOW_PARTS);
         }
         if control_waiting || disk_us > CONTROL_BUDGET_US || changed {
             let frames = bytes.saturating_mul(CONTROL_BUDGET_US)
@@ -72,7 +72,7 @@ impl FileWindow {
             // round-trip/queue cost is material, yet the disk and measured
             // end-to-end effective throughput can carry a bounded larger group.
             let rate = bytes.saturating_mul(1_000_000) / wire_us.max(1);
-            let fast_burst = self.cap > devbridge_protocol::LEGACY_DIRECT_FILE_WINDOW_PARTS
+            let fast_burst = self.cap > agentlink_protocol::LEGACY_DIRECT_FILE_WINDOW_PARTS
                 && rate >= 4 * 1024 * 1024;
             let eligible = self.next < 4
                 || (direct
@@ -84,7 +84,7 @@ impl FileWindow {
             if eligible {
                 self.good += 1;
                 if self.good >= 2 {
-                    let step = if self.cap > devbridge_protocol::LEGACY_DIRECT_FILE_WINDOW_PARTS
+                    let step = if self.cap > agentlink_protocol::LEGACY_DIRECT_FILE_WINDOW_PARTS
                         && self.next >= 4
                     {
                         self.next / 2

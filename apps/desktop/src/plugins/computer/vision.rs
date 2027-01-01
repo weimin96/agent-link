@@ -2,9 +2,9 @@
 //! cross into remote arguments. A new native capture must reproduce the exact
 //! admitted pixels + scope before any relative input.
 use super::SelectedWindow;
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::{ComputerDirection, ComputerFrame, ComputerKey, ComputerOperation};
 use base64::{engine::general_purpose::STANDARD, Engine};
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::{ComputerDirection, ComputerFrame, ComputerKey, ComputerOperation};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use std::{
@@ -374,7 +374,7 @@ fn ordinary_state_issue(w: &SelectedWindow, v: &Value, windows: bool) -> Option<
     None
 }
 fn capture_rejection(reason: &'static str) -> &'static str {
-    eprintln!("DEVBRIDGE_CUA capture_rejected={reason}");
+    eprintln!("AGENTLINK_CUA capture_rejected={reason}");
     BAD
 }
 fn png_pixels(data: &[u8], width: u16, height: u16) -> Result<Vec<u8>, &'static str> {
@@ -468,7 +468,7 @@ pub(in crate::plugins) fn capture(
         if reason == "tree_incomplete" {
             // Only fixed numerical/boolean completeness evidence; never
             // include the provider's arbitrary error text or tree rows.
-            eprintln!("DEVBRIDGE_CUA incomplete_tree elements={} pending={} visited={} elapsed_ms={} truncated={}", v["element_count"].as_u64().unwrap_or(0), v["nodes_pending"].as_u64().unwrap_or(0), v["nodes_visited"].as_u64().unwrap_or(0), v["walk_elapsed_ms"].as_u64().unwrap_or(0), v["truncated"] == true);
+            eprintln!("AGENTLINK_CUA incomplete_tree elements={} pending={} visited={} elapsed_ms={} truncated={}", v["element_count"].as_u64().unwrap_or(0), v["nodes_pending"].as_u64().unwrap_or(0), v["nodes_visited"].as_u64().unwrap_or(0), v["walk_elapsed_ms"].as_u64().unwrap_or(0), v["truncated"] == true);
         }
         return Err(capture_rejection(reason));
     }
@@ -771,7 +771,7 @@ pub(in crate::plugins) fn dispatched(out: &Value, expected_text_count: Option<u6
                 Some("accessibility" | "synthetic_events")
             );
             let allowed_effect = matches!(v["effect"].as_str(), Some("confirmed" | "unverifiable"));
-            eprintln!("DEVBRIDGE_CUA normalized_dispatch_rejected allowed_route={allowed_route} allowed_effect={allowed_effect} background={} delivery_count_matches={} evidence_present={} error_present={} escalation_present={}", v["delivery"]["mode"] == "background", exact_optional_delivery_count(v["delivery"].get("delivered_count"),expected_text_count),v.get("evidence").is_some(),v.get("error").is_some(),v.get("escalation").is_some());
+            eprintln!("AGENTLINK_CUA normalized_dispatch_rejected allowed_route={allowed_route} allowed_effect={allowed_effect} background={} delivery_count_matches={} evidence_present={} error_present={} escalation_present={}", v["delivery"]["mode"] == "background", exact_optional_delivery_count(v["delivery"].get("delivered_count"),expected_text_count),v.get("evidence").is_some(),v.get("error").is_some(),v.get("escalation").is_some());
         }
         return accepted;
     }

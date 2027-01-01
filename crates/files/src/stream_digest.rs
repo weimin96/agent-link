@@ -1,6 +1,6 @@
 //! A single ordered SHA state with one optional checkpoint. The reader retains
 //! ownership of the open file; bytes, not paths, cross the bounded worker queue.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use sha2::{Digest, Sha256};
 use std::io::{ErrorKind, Read};
 use std::sync::{

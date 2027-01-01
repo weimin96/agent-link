@@ -1,5 +1,5 @@
 //! Local, non-interactive metadata about the terminal in which the owner invoked
-//! DevBridge. Nothing here opens a device, looks up a PID, reads terminal input
+//! AgentLink. Nothing here opens a device, looks up a PID, reads terminal input
 //! or changes the lifetime of the owner's process. Never use this as a grant.
 
 use serde::Serialize;

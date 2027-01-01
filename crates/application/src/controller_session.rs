@@ -8,13 +8,13 @@ fn valid_live_until(until: chrono::DateTime<Utc>) -> bool {
     let now = Utc::now();
     until > now
         && until
-            <= now + Duration::seconds(devbridge_identity::authority::CONNECTED_LEASE_SECONDS + 5)
+            <= now + Duration::seconds(agentlink_identity::authority::CONNECTED_LEASE_SECONDS + 5)
 }
 fn matches_target_id(id: DeviceId, peer_id: &[u8]) -> bool {
     peer_id == id.to_string().as_bytes()
 }
 impl ControllerSession {
-    pub fn direct_file_kind(&self) -> Option<devbridge_transport::DirectFileKind> {
+    pub fn direct_file_kind(&self) -> Option<agentlink_transport::DirectFileKind> {
         self.transport.direct_file_kind()
     }
     pub fn has_direct_file_lane(&self) -> bool {
@@ -24,9 +24,9 @@ impl ControllerSession {
         self.transport.direct_file_lane_available()
     }
     /// Advisory only; a live target always retains the final gate.
-    pub fn target_admission(&self) -> devbridge_domain::readiness::Admission {
+    pub fn target_admission(&self) -> agentlink_domain::readiness::Admission {
         if self.is_closed() {
-            devbridge_domain::readiness::Admission::Unknown
+            agentlink_domain::readiness::Admission::Unknown
         } else {
             self.peer_admission.state()
         }
@@ -138,7 +138,7 @@ impl ControllerSession {
         requested_capabilities: BTreeSet<Capability>,
         peer_registry: &PeerRegistry,
         verifier: &dyn FingerprintVerifier,
-        stun_endpoint: Option<devbridge_transport::relay_client::StunEndpoint>,
+        stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
     ) -> Result<Self, DomainError> {
         Self::connect_with_invite_ice(
             relay_url,
@@ -169,8 +169,8 @@ impl ControllerSession {
         requested_capabilities: BTreeSet<Capability>,
         peer_registry: &PeerRegistry,
         verifier: &dyn FingerprintVerifier,
-        stun_endpoint: Option<devbridge_transport::relay_client::StunEndpoint>,
-        turn_config: Option<devbridge_transport::relay_client::TurnConfig>,
+        stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
+        turn_config: Option<agentlink_transport::relay_client::TurnConfig>,
     ) -> Result<Self, DomainError> {
         ensure_network_allowed(policy)?;
         let client = RelayHttpClient::new(relay_url)?
@@ -465,7 +465,7 @@ impl ControllerSession {
                             "unrequested LAN file lane",
                         ));
                     }
-                    direct_stages.push(devbridge_transport::DirectFileKind::Lan);
+                    direct_stages.push(agentlink_transport::DirectFileKind::Lan);
                     let stream = direct_budget
                         .attempt(
                             std::time::Duration::from_secs(4),
@@ -484,7 +484,7 @@ impl ControllerSession {
                         request_id: RequestId::new(),
                         seq: 2,
                         deadline: Utc::now() + Duration::seconds(20),
-                        body: MessageBody::FileLaneReady(devbridge_protocol::FileLaneReadyBody {
+                        body: MessageBody::FileLaneReady(agentlink_protocol::FileLaneReadyBody {
                             ready: stream.is_some(),
                         }),
                     };
@@ -507,10 +507,10 @@ impl ControllerSession {
                         ));
                     }
                     let stream = match result.body {
-                        MessageBody::FileLaneReady(devbridge_protocol::FileLaneReadyBody {
+                        MessageBody::FileLaneReady(agentlink_protocol::FileLaneReadyBody {
                             ready: true,
                         }) if stream.is_some() => stream,
-                        MessageBody::FileLaneReady(devbridge_protocol::FileLaneReadyBody {
+                        MessageBody::FileLaneReady(agentlink_protocol::FileLaneReadyBody {
                             ready: false,
                         }) => None,
                         _ => {
@@ -548,9 +548,9 @@ impl ControllerSession {
                     if public_file_lane {
                         if routed_private.is_some() {
                             direct_stages
-                                .push(devbridge_transport::DirectFileKind::RoutedPrivateTcp);
+                                .push(agentlink_transport::DirectFileKind::RoutedPrivateTcp);
                         }
-                        direct_stages.push(devbridge_transport::DirectFileKind::PublicTcp);
+                        direct_stages.push(agentlink_transport::DirectFileKind::PublicTcp);
                         direct_stream = Box::pin(public_file_lane::controller(
                             &ctx,
                             &mut next_seq,
@@ -559,7 +559,7 @@ impl ControllerSession {
                         .await?;
                     }
                     if direct_stream.is_none() && p2p_file_lane {
-                        direct_stages.push(devbridge_transport::DirectFileKind::P2p);
+                        direct_stages.push(agentlink_transport::DirectFileKind::P2p);
                         direct_stream = Box::pin(
                             ctx.controller_with_turn(
                                 direct_budget
@@ -600,7 +600,7 @@ impl ControllerSession {
                     target_fingerprint,
                     target_alias: target_alias
                         .as_deref()
-                        .and_then(|s| devbridge_domain::device_name(s).ok()),
+                        .and_then(|s| agentlink_domain::device_name(s).ok()),
                     connected_at: Utc::now(),
                     transport_mode,
                     fallback_reason,
@@ -928,24 +928,24 @@ impl ControllerSession {
         Ok(message)
     }
 
-    /// 执行已授权的只读设备信息查询（`devbridge info`）。
+    /// 执行已授权的只读设备信息查询（`agentlink info`）。
     pub async fn query_info(&self) -> Result<InfoResponseBody, DomainError> {
         self.query_info_extended(None, None, false).await
     }
     pub async fn query_environment(
         &self,
-        request: devbridge_protocol::EnvironmentRequest,
+        request: agentlink_protocol::EnvironmentRequest,
     ) -> Result<crate::diagnostics::DiagnosticBundle, DomainError> {
         Ok(self.query_bound_environment(request, false).await?.0)
     }
     pub(crate) async fn query_bound_environment(
         &self,
-        request: devbridge_protocol::EnvironmentRequest,
+        request: agentlink_protocol::EnvironmentRequest,
         retain: bool,
     ) -> Result<
         (
             crate::diagnostics::DiagnosticBundle,
-            Option<devbridge_protocol::BaselineApproval>,
+            Option<agentlink_protocol::BaselineApproval>,
         ),
         DomainError,
     > {
@@ -1004,8 +1004,8 @@ impl ControllerSession {
     }
     pub async fn review_workflow(
         &self,
-        plan: devbridge_protocol::WorkflowPlan,
-    ) -> Result<devbridge_protocol::WorkflowReviewReceipt, DomainError> {
+        plan: agentlink_protocol::WorkflowPlan,
+    ) -> Result<agentlink_protocol::WorkflowReviewReceipt, DomainError> {
         let digest = plan.digest()?;
         let response = self
             .query_info_extended(None, Some(plan.clone()), false)
@@ -1035,8 +1035,8 @@ impl ControllerSession {
     }
     async fn query_info_extended(
         &self,
-        diagnostics: Option<devbridge_protocol::EnvironmentRequest>,
-        workflow: Option<devbridge_protocol::WorkflowPlan>,
+        diagnostics: Option<agentlink_protocol::EnvironmentRequest>,
+        workflow: Option<agentlink_protocol::WorkflowPlan>,
         retain_environment_baseline: bool,
     ) -> Result<InfoResponseBody, DomainError> {
         let request = InfoRequestBody {
@@ -1226,7 +1226,7 @@ mod tests {
                 ..plain.clone()
             },
             InfoRequestBody {
-                diagnostics: Some(devbridge_protocol::EnvironmentRequest {
+                diagnostics: Some(agentlink_protocol::EnvironmentRequest {
                     probe_tools: false,
                     include_project: false,
                     loopback_ports: vec![],
@@ -1234,7 +1234,7 @@ mod tests {
                 ..plain.clone()
             },
             InfoRequestBody {
-                workflow: Some(devbridge_protocol::WorkflowPlan {
+                workflow: Some(agentlink_protocol::WorkflowPlan {
                     plan_id: RequestId::new(),
                     title: "review".into(),
                     steps: vec![],

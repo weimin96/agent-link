@@ -3,9 +3,9 @@
 
 use crate::relay_client::{map_mailbox_status, RelayHttpClient};
 use crate::{Transport, TransportCapabilities, TransportMode};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, MessageId, RouteId};
+use agentlink_protocol::{Envelope, MAX_RELAY_FRAME_BYTES, RELAY_BATCH_LIMIT};
 use async_trait::async_trait;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, MessageId, RouteId};
-use devbridge_protocol::{Envelope, MAX_RELAY_FRAME_BYTES, RELAY_BATCH_LIMIT};
 use serde::Deserialize;
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};

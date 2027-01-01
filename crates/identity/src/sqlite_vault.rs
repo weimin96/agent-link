@@ -2,7 +2,7 @@
 //! The 256-bit random master key is a separate private file; the database,
 //! journal and backups contain authenticated ciphertext only. A full profile
 //! copy including the key is intentionally NOT protected against its recipient.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use rand::{rngs::OsRng, RngCore};
 use ring::{aead, hmac};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
@@ -26,6 +26,7 @@ use std::os::windows::{
 const KEY_FILE: &str = "master.key";
 const DB_FILE: &str = "credentials.sqlite3";
 const LOCK_FILE: &str = "initialize.lock";
+// Existing encrypted-vault format and cryptographic domains are not branding.
 const MAGIC: &[u8] = b"DevBridge encrypted SQLite credential vault v1";
 const MAX_RECORD: usize = 64 * 1024;
 const NONCE_LEN: usize = 12;
@@ -99,16 +100,16 @@ pub(crate) fn safe_metadata(path: &Path, directory: bool) -> Result<(), DomainEr
 // directory/file is rejected rather than silently altering another ACL.
 #[cfg(windows)]
 pub(crate) fn windows_acl(path: &Path, restrict: bool) -> Result<(), DomainError> {
-    let script = r#"$ErrorActionPreference='Stop'; $p=$env:DEVBRIDGE_PRIVATE_ACL_PATH; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $allowed=@($sid.Value,'S-1-5-18','S-1-5-32-544'); $acl=Get-Acl -LiteralPath $p; if($acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){throw 'owner'}; if($env:DEVBRIDGE_PRIVATE_ACL_RESTRICT -eq '1'){ $acl.SetAccessRuleProtection($true,$false); foreach($r in @($acl.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier]))){$acl.RemoveAccessRuleAll($r)}; $rule=[System.Security.AccessControl.FileSystemAccessRule]::new($sid,[System.Security.AccessControl.FileSystemRights]::FullControl,([System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit),[System.Security.AccessControl.PropagationFlags]::None,[System.Security.AccessControl.AccessControlType]::Allow); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $p -AclObject $acl; $acl=Get-Acl -LiteralPath $p }; function Check-PrivateAcl($target){$a=Get-Acl -LiteralPath $target; if($a.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){throw 'owner'}; foreach($r in $a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])){if($r.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and $allowed -notcontains $r.IdentityReference.Value){throw 'unsafe rule'}}}; Check-PrivateAcl $p; foreach($name in @('initialize.lock','master.key','credentials.sqlite3')){$f=Join-Path $p $name;if(Test-Path -LiteralPath $f){Check-PrivateAcl $f}}"#;
+    let script = r#"$ErrorActionPreference='Stop'; $p=$env:AGENTLINK_PRIVATE_ACL_PATH; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $allowed=@($sid.Value,'S-1-5-18','S-1-5-32-544'); $acl=Get-Acl -LiteralPath $p; if($acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){throw 'owner'}; if($env:AGENTLINK_PRIVATE_ACL_RESTRICT -eq '1'){ $acl.SetAccessRuleProtection($true,$false); foreach($r in @($acl.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier]))){$acl.RemoveAccessRuleAll($r)}; $rule=[System.Security.AccessControl.FileSystemAccessRule]::new($sid,[System.Security.AccessControl.FileSystemRights]::FullControl,([System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit),[System.Security.AccessControl.PropagationFlags]::None,[System.Security.AccessControl.AccessControlType]::Allow); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $p -AclObject $acl; $acl=Get-Acl -LiteralPath $p }; function Check-PrivateAcl($target){$a=Get-Acl -LiteralPath $target; if($a.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){throw 'owner'}; foreach($r in $a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])){if($r.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and $allowed -notcontains $r.IdentityReference.Value){throw 'unsafe rule'}}}; Check-PrivateAcl $p; foreach($name in @('initialize.lock','master.key','credentials.sqlite3')){$f=Join-Path $p $name;if(Test-Path -LiteralPath $f){Check-PrivateAcl $f}}"#;
     let system = std::env::var_os("SystemRoot")
         .map(PathBuf::from)
         .ok_or_else(unsafe_path)?;
     let powershell = system.join("System32/WindowsPowerShell/v1.0/powershell.exe");
     let mut child = std::process::Command::new(powershell)
         .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("DEVBRIDGE_PRIVATE_ACL_PATH", path)
+        .env("AGENTLINK_PRIVATE_ACL_PATH", path)
         .env(
-            "DEVBRIDGE_PRIVATE_ACL_RESTRICT",
+            "AGENTLINK_PRIVATE_ACL_RESTRICT",
             if restrict { "1" } else { "0" },
         )
         .creation_flags(0x08000000)

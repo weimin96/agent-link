@@ -1,9 +1,9 @@
 //! Local connection bookmarks. A bookmark never creates an identity pin or a
 //! remote grant. All remembered codes remain in the existing encrypted vault.
 use super::*;
-use devbridge_domain::Redacted;
-use devbridge_protocol::rendezvous;
-use devbridge_session_core::DeviceDirectoryRow;
+use agentlink_domain::Redacted;
+use agentlink_protocol::rendezvous;
+use agentlink_session_core::DeviceDirectoryRow;
 
 const MAX_FAVORITES: usize = 128;
 
@@ -63,7 +63,7 @@ fn account(device: DeviceId, relay: &str) -> String {
 }
 fn normalized_address(input: &str) -> Result<(String, Option<DeviceId>), DomainError> {
     let input = input.trim();
-    if let Some(number) = devbridge_transport::relay_client::numeric_device_address(input) {
+    if let Some(number) = agentlink_transport::relay_client::numeric_device_address(input) {
         return Ok((number.to_string(), None));
     }
     let device = DeviceId::parse(input)?;
@@ -90,7 +90,7 @@ fn validated_code(value: Option<String>) -> Result<Option<String>, DomainError> 
 fn label(value: Option<String>) -> Result<Option<String>, DomainError> {
     value
         .filter(|s| !s.trim().is_empty())
-        .map(|s| devbridge_domain::device_name(&s))
+        .map(|s| agentlink_domain::device_name(&s))
         .transpose()
 }
 fn read(
@@ -114,7 +114,7 @@ fn read(
                 || row
                     .label
                     .as_ref()
-                    .is_some_and(|s| devbridge_domain::device_name(s).is_err())
+                    .is_some_and(|s| agentlink_domain::device_name(s).is_err())
                 || normalized_address(&row.address)
                     .is_ok_and(|(_, uuid)| uuid.is_some() && uuid != row.device_id)
         })
@@ -291,9 +291,9 @@ impl DesktopAppCore {
             if let Some(observed) = incoming {
                 let key = observed.host_peer_key.ok_or_else(unavailable)?;
                 if name.is_none() {
-                    name = devbridge_domain::device_name(&observed.peer_alias).ok();
+                    name = agentlink_domain::device_name(&observed.peer_alias).ok();
                 }
-                fingerprint = Some(devbridge_identity::public_key_fingerprint(&key));
+                fingerprint = Some(agentlink_identity::public_key_fingerprint(&key));
                 (
                     observed
                         .peer_public_address
@@ -305,7 +305,7 @@ impl DesktopAppCore {
                 let observed = self.shared_daemon.session(session).await?;
                 if observed.session_id != session
                     || !observed.readiness.as_ref().is_some_and(|r| {
-                        matches!(r.state, devbridge_domain::readiness::Availability::Active)
+                        matches!(r.state, agentlink_domain::readiness::Availability::Active)
                     })
                 {
                     return Err(DomainError::new(
@@ -329,7 +329,7 @@ impl DesktopAppCore {
                     name = observed
                         .target_alias
                         .as_deref()
-                        .and_then(|s| devbridge_domain::device_name(s).ok());
+                        .and_then(|s| agentlink_domain::device_name(s).ok());
                 }
                 fingerprint = Some(observed.target_fingerprint);
                 (
@@ -354,7 +354,7 @@ impl DesktopAppCore {
         {
             // A failed lookup leaves a clear unresolved bookmark: no identity
             // or authorization is inferred from the supplied numeric address.
-            if let Ok(client) = devbridge_transport::RelayHttpClient::new(&relay) {
+            if let Ok(client) = agentlink_transport::RelayHttpClient::new(&relay) {
                 if let Ok(Ok(id)) = tokio::time::timeout(
                     std::time::Duration::from_secs(3),
                     client.resolve_device_address(&address),
@@ -434,7 +434,7 @@ impl DesktopAppCore {
                 record.device_id = device_id;
             }
             // Prefer an actual numeric mapping but never replace a distinct short ID.
-            if devbridge_transport::relay_client::numeric_device_address(&address).is_some() {
+            if agentlink_transport::relay_client::numeric_device_address(&address).is_some() {
                 record.address = address;
             }
             if current {
@@ -575,7 +575,7 @@ impl DesktopAppCore {
                 ))
             })
             .await?;
-        let resolved = devbridge_transport::RelayHttpClient::new(&relay)?
+        let resolved = agentlink_transport::RelayHttpClient::new(&relay)?
             .resolve_device_address(&record.address)
             .await?;
         if record.device_id.is_some_and(|i| i != resolved) || resolved == local {
@@ -634,7 +634,7 @@ impl DesktopAppCore {
                 relay,
                 peer: expected,
                 require_bound: bound,
-                verified_address: devbridge_transport::relay_client::numeric_device_address(
+                verified_address: agentlink_transport::relay_client::numeric_device_address(
                     &record.address,
                 ),
             }),
@@ -653,7 +653,7 @@ mod tests {
     async fn encrypted_favorites_persist_across_core_restart(
     ) -> Result<(), Box<dyn std::error::Error>> {
         let home = std::env::var("HOME")?;
-        if std::env::var("DEVBRIDGE_TEST_FAVORITE_VAULT_HOME")
+        if std::env::var("AGENTLINK_TEST_FAVORITE_VAULT_HOME")
             .ok()
             .as_deref()
             != Some(home.as_str())
@@ -664,7 +664,7 @@ mod tests {
             return Err("set isolated test HOME only".into());
         }
         let dir = tempfile::tempdir()?;
-        let identity = devbridge_identity::MemoryCredentialStore::new();
+        let identity = agentlink_identity::MemoryCredentialStore::new();
         let create = || -> Result<DesktopAppCore, DomainError> {
             let mut core = DesktopAppCore::with_store_and_dir(
                 SameUserIpcGuard::with_owner("owner"),
@@ -672,7 +672,7 @@ mod tests {
                 &identity,
             )?;
             core.remembered_vault = Arc::new(SqliteCredentialStore::new(
-                "devbridge-favorite-isolated-test",
+                "agentlink-favorite-isolated-test",
             ));
             core.update_network_policy("owner", NetworkPolicy::Offline)?;
             Ok(core)

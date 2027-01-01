@@ -1,4 +1,4 @@
-use devbridge_domain::{RequestId, SessionId};
+use agentlink_domain::{RequestId, SessionId};
 use std::process::Command;
 
 #[path = "support/private_dir.rs"]
@@ -113,7 +113,7 @@ fn doctor_strict_requires_a_relay() -> Result<(), Box<dyn std::error::Error>> {
 fn local_unknown_task_logs_do_not_create_database() -> Result<(), Box<dyn std::error::Error>> {
     let dir = PrivateDir::new()?;
     let db = dir.path().join("missing.sqlite");
-    let task = devbridge_domain::TaskId::new().to_string();
+    let task = agentlink_domain::TaskId::new().to_string();
     for command in ["status", "logs"] {
         let out = Command::new(env!("CARGO_BIN_EXE_agentlink"))
             .args(["--json", "task", command, &task, "--db"])
@@ -122,7 +122,7 @@ fn local_unknown_task_logs_do_not_create_database() -> Result<(), Box<dyn std::e
         assert!(!out.status.success());
         assert!(!db.exists());
     }
-    let store = devbridge_storage::TargetStore::open_for_execution(&db)?;
+    let store = agentlink_storage::TargetStore::open_for_execution(&db)?;
     drop(store);
     for args in [vec![], vec!["--jsonl"]] {
         let out = Command::new(env!("CARGO_BIN_EXE_agentlink"))
@@ -138,8 +138,8 @@ fn local_unknown_task_logs_do_not_create_database() -> Result<(), Box<dyn std::e
 #[test]
 fn local_follow_drains_terminal_utf8_and_jsonl_by_cursor() -> Result<(), Box<dyn std::error::Error>>
 {
-    use devbridge_domain::{DeviceId, TaskState};
-    use devbridge_storage::{compute_request_digest, TargetStore};
+    use agentlink_domain::{DeviceId, TaskState};
+    use agentlink_storage::{compute_request_digest, TargetStore};
     let dir = PrivateDir::new()?;
     let db = dir.path().join("target.sqlite");
     let store = TargetStore::open_for_execution(&db)?;
@@ -188,7 +188,7 @@ fn local_follow_drains_terminal_utf8_and_jsonl_by_cursor() -> Result<(), Box<dyn
     );
     let rows = String::from_utf8(out.stdout)?
         .lines()
-        .map(serde_json::from_str::<devbridge_storage::TaskEvent>)
+        .map(serde_json::from_str::<agentlink_storage::TaskEvent>)
         .collect::<Result<Vec<_>, _>>()?;
     assert!(rows.windows(2).all(|p| p[0].seq < p[1].seq));
     assert!(rows.iter().any(|e| e.payload == "中文"));
@@ -198,8 +198,8 @@ fn local_follow_drains_terminal_utf8_and_jsonl_by_cursor() -> Result<(), Box<dyn
 #[test]
 fn actual_cli_expired_body_is_hidden_before_cleanup_in_plain_jsonl_and_follow_modes(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use devbridge_domain::{DeviceId, TaskState};
-    use devbridge_storage::{compute_request_digest, TargetStore};
+    use agentlink_domain::{DeviceId, TaskState};
+    use agentlink_storage::{compute_request_digest, TargetStore};
     let dir = PrivateDir::new()?;
     let db = dir.path().join("target.sqlite");
     let store = TargetStore::open_for_execution(&db)?;
@@ -257,8 +257,8 @@ fn actual_cli_expired_body_is_hidden_before_cleanup_in_plain_jsonl_and_follow_mo
 #[test]
 fn actual_cli_revoke_hides_output_even_with_sqlite_writer_held(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use devbridge_domain::DeviceId;
-    use devbridge_storage::{TargetStore, TaskBinding};
+    use agentlink_domain::DeviceId;
+    use agentlink_storage::{TargetStore, TaskBinding};
     use std::{
         sync::Arc,
         time::{Duration, Instant},
@@ -368,5 +368,27 @@ fn canonical_binary_and_version_receipt_use_agentlink_name(
         .output()?;
     assert!(out.status.success());
     assert!(String::from_utf8(out.stdout)?.contains("--socket"));
+    Ok(())
+}
+
+#[test]
+fn local_task_database_default_preserves_prior_history() -> Result<(), Box<dyn std::error::Error>> {
+    let work = tempfile::tempdir()?;
+    let help = || -> Result<String, Box<dyn std::error::Error>> {
+        let output = std::process::Command::new(env!("CARGO_BIN_EXE_agentlink"))
+            .current_dir(work.path())
+            .args(["task", "status", "--help"])
+            .output()?;
+        assert!(output.status.success());
+        Ok(String::from_utf8(output.stdout)?)
+    };
+    assert!(help()?.contains(".agentlink-local/target.sqlite"));
+    let legacy = work.path().join(".devbridge-local");
+    std::fs::create_dir(&legacy)?;
+    let file = legacy.join("target.sqlite");
+    std::fs::write(&file, b"legacy history sentinel")?;
+    assert!(help()?.contains(".devbridge-local/target.sqlite"));
+    assert_eq!(std::fs::read(&file)?, b"legacy history sentinel");
+    assert!(!work.path().join(".agentlink-local").exists());
     Ok(())
 }

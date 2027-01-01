@@ -969,7 +969,7 @@ pub(super) async fn dispatch(
                         body: MessageBody::TransferChunkAck(TransferChunkAckBody {
                             transfer_id: chunk.transfer_id,
                             confirmed_offset,
-                            timing: Some(devbridge_protocol::TransferChunkTiming {
+                            timing: Some(agentlink_protocol::TransferChunkTiming {
                                 decode_us,
                                 validation_us: timing.validation_us,
                                 data_write_sync_us: timing.data_write_sync_us,

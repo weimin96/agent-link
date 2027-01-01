@@ -1,7 +1,7 @@
 //! Optional reliable ordered, data-only RTC adapter for the existing direct lane.
 //! No TURN unless both peers explicitly opt in; no arbitrary media. Production scope is restricted
 //! to public addresses; loopback scopes are opt-in test fixtures only. This
-//! returns bounded frames, not an authenticated DevBridge file/network grant.
+//! returns bounded frames, not an authenticated AgentLink file/network grant.
 #[cfg(feature = "rtc-local-fixtures")]
 #[doc(hidden)]
 pub mod loopback_switch;
@@ -11,9 +11,9 @@ use crate::direct_frames::{
     balanced_candidates, invalid, network, public_ip, public_ipv4, public_ipv6, FrameIo,
     MAX_CANDIDATES, MAX_FRAME,
 };
+use agentlink_domain::DomainError;
 use async_trait::async_trait;
 use bytes::Bytes;
-use devbridge_domain::DomainError;
 use std::{
     net::IpAddr,
     sync::{

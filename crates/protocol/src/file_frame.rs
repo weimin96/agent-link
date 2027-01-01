@@ -2,7 +2,7 @@
 //! compressed output is bounded by the original chunk budget before allocation.
 //! This is an inner Noise plaintext format, never a relay-visible file protocol.
 use super::{InnerMessage, MessageBody, MAX_UPLOAD_WINDOW_PART_BYTES};
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use flate2::{write::DeflateEncoder, Compression, Decompress, FlushDecompress, Status};
 use std::io::Write;
 

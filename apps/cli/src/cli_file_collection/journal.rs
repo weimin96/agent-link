@@ -1,6 +1,6 @@
 use super::{conflict, invalid, unavailable, State};
-use devbridge_domain::{DomainError, RequestId, SessionId};
-use devbridge_files::{private_staging, FileScope};
+use agentlink_domain::{DomainError, RequestId, SessionId};
+use agentlink_files::{private_staging, FileScope};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension, TransactionBehavior};
 use serde_json::{json, Value};
 use std::path::Path;

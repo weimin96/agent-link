@@ -1,6 +1,6 @@
 //! Default exclusions for scoped file operations. Match whole path components
 //! (and only final extensions), not arbitrary substrings in ordinary projects.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use std::path::{Component, Path};
 
 const NAMES: &[&str] = &[

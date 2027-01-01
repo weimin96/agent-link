@@ -1,6 +1,6 @@
 //! Synthetic metadata, private temporary files; not a claim of physical cross-device validation.
 use super::*;
-use devbridge_identity::public_key_fingerprint;
+use agentlink_identity::public_key_fingerprint;
 use std::error::Error;
 type T = Result<(), Box<dyn Error>>;
 
@@ -102,10 +102,10 @@ fn opaque_project_alias_binds_peer_directory_and_permission_scope() -> T {
     let private = private_root()?;
     let project = private_root()?;
     let sibling = private_root()?;
-    let make = |root: &Path| devbridge_files::FileScope::new("PROJECT", root, None);
+    let make = |root: &Path| agentlink_files::FileScope::new("PROJECT", root, None);
     let k = make(project.path())?.local_baseline_scope_key()?;
     let sibling_k = make(sibling.path())?.local_baseline_scope_key()?;
-    let restricted = devbridge_files::FileScope::new(
+    let restricted = agentlink_files::FileScope::new(
         "PROJECT",
         project.path(),
         Some(["txt".to_owned()].into()),
@@ -114,10 +114,10 @@ fn opaque_project_alias_binds_peer_directory_and_permission_scope() -> T {
     let db = private.path().join("target.sqlite");
     let peer = "12".repeat(32);
     let alias = {
-        let s = devbridge_storage::TargetStore::open_for_execution(&db)?;
+        let s = agentlink_storage::TargetStore::open_for_execution(&db)?;
         s.baseline_project_alias(&peer, &k)?
     };
-    let s = devbridge_storage::TargetStore::open_for_execution(&db)?;
+    let s = agentlink_storage::TargetStore::open_for_execution(&db)?;
     assert_eq!(alias, s.baseline_project_alias(&peer, &k)?);
     assert_ne!(alias, s.baseline_project_alias(&"34".repeat(32), &k)?);
     assert_ne!(alias, s.baseline_project_alias(&peer, &sibling_k)?);

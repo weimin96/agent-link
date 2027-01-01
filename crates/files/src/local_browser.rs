@@ -4,7 +4,7 @@ use crate::{
     sensitive_path::is_sensitive_name,
     transfer_fs::{RootDir, SafeDir},
 };
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::Serialize;
 use std::{
     path::{Path, PathBuf},

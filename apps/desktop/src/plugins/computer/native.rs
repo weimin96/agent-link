@@ -336,7 +336,7 @@ pub(in crate::plugins) fn visual_focus(w: &SelectedWindow, text: bool) -> bool {
     probe(w, text) == Some(true)
 }
 pub(in crate::plugins) fn check_host_signer() -> Result<(), String> {
-    let requirement=match (option_env!("APPLE_TEAM_ID"), option_env!("DEVBRIDGE_LOCAL_HOST_CERT_SHA1")) {
+    let requirement=match (option_env!("APPLE_TEAM_ID"), option_env!("AGENTLINK_LOCAL_HOST_CERT_SHA1")) {
        (Some(team),None) if team.len()==10 && team.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit())=>
           format!("identifier \"dev.devbridge.desktop\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"{team}\""),
        // Only an explicitly pinned local build. Bind both ends: a different

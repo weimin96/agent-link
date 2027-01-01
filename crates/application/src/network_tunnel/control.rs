@@ -10,14 +10,14 @@ use crate::{
     public_file_lane, recv_encrypted_cancellable, send_encrypted, wait_for_revoke, ApprovalPrompt,
     ControllerSession, HostOperationGate, PendingReceipt,
 };
-use chrono::{Duration as ChronoDuration, Utc};
-use devbridge_domain::{Capability, MessageId};
-use devbridge_identity::{AuditEvent, AuditSink, LocalSessionAuthority, NoiseChannel};
-use devbridge_protocol::{
+use agentlink_domain::{Capability, MessageId};
+use agentlink_identity::{AuditEvent, AuditSink, LocalSessionAuthority, NoiseChannel};
+use agentlink_protocol::{
     InnerMessage, MessageBody, NetworkOpenBody, NetworkOpenedBody, NetworkReadyBody,
     NetworkReviewAction, NetworkReviewRequest,
 };
-use devbridge_transport::{network_lane::NetworkLane, Transport};
+use agentlink_transport::{network_lane::NetworkLane, Transport};
+use chrono::{Duration as ChronoDuration, Utc};
 use std::{
     net::{Ipv4Addr, SocketAddrV4},
     time::Duration,
@@ -52,11 +52,11 @@ fn wire_targets(scope: &Scope) -> Vec<NetworkRule> {
 }
 fn path_name(stream: &Option<DirectStream>) -> String {
     match stream.as_ref().map(|s| s.kind) {
-        Some(devbridge_transport::DirectFileKind::Lan) => "lan",
-        Some(devbridge_transport::DirectFileKind::PublicTcp) => "public_tcp",
-        Some(devbridge_transport::DirectFileKind::RoutedPrivateTcp) => "routed_private_tcp",
-        Some(devbridge_transport::DirectFileKind::P2p) => "p2p",
-        Some(devbridge_transport::DirectFileKind::TurnRelay) => "turn",
+        Some(agentlink_transport::DirectFileKind::Lan) => "lan",
+        Some(agentlink_transport::DirectFileKind::PublicTcp) => "public_tcp",
+        Some(agentlink_transport::DirectFileKind::RoutedPrivateTcp) => "routed_private_tcp",
+        Some(agentlink_transport::DirectFileKind::P2p) => "p2p",
+        Some(agentlink_transport::DirectFileKind::TurnRelay) => "turn",
         None => "relay",
     }
     .into()
@@ -552,7 +552,7 @@ impl HostNetwork<'_> {
         let history = crate::incoming_history::capture(
             self.session,
             request_id,
-            devbridge_identity::IncomingAction::NetworkForward,
+            agentlink_identity::IncomingAction::NetworkForward,
         );
         send_encrypted(self.transport, self.noise, self.route, &reply).await?;
         let budget = DirectBudget::new();
@@ -666,7 +666,7 @@ impl HostNetwork<'_> {
             let state = if let Some((io, noise)) = pair {
                 if live() {
                     if let Some(history) = history {
-                        history.finish(devbridge_identity::IncomingOutcome::Confirmed);
+                        history.finish(agentlink_identity::IncomingOutcome::Confirmed);
                     }
                     let metrics = Arc::new(Metrics::default());
                     let result = mux::target(io, noise, approved, stop, live, metrics).await;
@@ -677,13 +677,13 @@ impl HostNetwork<'_> {
                     }
                 } else {
                     if let Some(history) = history {
-                        history.finish(devbridge_identity::IncomingOutcome::Unconfirmed);
+                        history.finish(agentlink_identity::IncomingOutcome::Unconfirmed);
                     }
                     "cancelled"
                 }
             } else {
                 if let Some(history) = history {
-                    history.finish(devbridge_identity::IncomingOutcome::Unconfirmed);
+                    history.finish(agentlink_identity::IncomingOutcome::Unconfirmed);
                 }
                 "setup_cancelled_or_unavailable"
             };

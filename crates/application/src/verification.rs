@@ -1,5 +1,5 @@
 //! Selection and outcome policy; no file, network, process or database access.
-use devbridge_domain::{
+use agentlink_domain::{
     evidence::{EvidenceTime, TaskStatusBody, ValidationConclusion},
     Capability, DomainError, ErrorCode, RequestId, TaskId, TaskState,
 };
@@ -69,7 +69,7 @@ pub fn verify_action_outcome(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use devbridge_domain::evidence::TaskExecutionEvidence;
+    use agentlink_domain::evidence::TaskExecutionEvidence;
     #[test]
     fn zero_exit_is_not_verification_without_matching_independent_evidence(
     ) -> Result<(), DomainError> {

@@ -2,9 +2,9 @@
 //! service future. Do not observe controller replies or infer work from requests.
 //! Record at the typed reply boundary, after local work, without copying payloads.
 use super::*;
-use devbridge_domain::{TaskState, TerminalState};
-use devbridge_identity::{IncomingAction as Action, IncomingOperation, IncomingOutcome as Outcome};
-use devbridge_protocol::{
+use agentlink_domain::{TaskState, TerminalState};
+use agentlink_identity::{IncomingAction as Action, IncomingOperation, IncomingOutcome as Outcome};
+use agentlink_protocol::{
     BrowserOperation, ChangeStatusState, ComputerOperation, NetworkReviewAction,
 };
 use std::{cell::RefCell, future::Future};
@@ -333,7 +333,7 @@ mod tests {
             session,
             request,
             MessageBody::TaskAccepted(TaskAcceptedBody {
-                task_id: devbridge_domain::TaskId::new(),
+                task_id: agentlink_domain::TaskId::new(),
                 state: TaskState::Accepted,
             }),
         );

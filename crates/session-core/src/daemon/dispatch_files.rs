@@ -34,7 +34,7 @@ pub(super) async fn transfer_list(state: &DaemonState, session_id: SessionId) ->
 pub(super) async fn local_pull_receipts(state: &DaemonState) -> DaemonMessage {
     let journal = state.pull_journal.clone();
     local_receipt_result(
-        tokio::task::spawn_blocking(move || devbridge_application::local_pull_receipts(&journal))
+        tokio::task::spawn_blocking(move || agentlink_application::local_pull_receipts(&journal))
             .await,
     )
 }
@@ -46,7 +46,7 @@ pub(super) async fn discard_local_pull(
     let journal = state.pull_journal.clone();
     local_receipt_result(
         tokio::task::spawn_blocking(move || {
-            devbridge_application::discard_local_pull(&journal, transfer_id)
+            agentlink_application::discard_local_pull(&journal, transfer_id)
         })
         .await,
     )
@@ -58,7 +58,7 @@ pub(super) async fn file_push_resumable(
     local_file: PathBuf,
     root_id: String,
     to: String,
-    options: devbridge_application::ResumablePush,
+    options: agentlink_application::ResumablePush,
 ) -> DaemonMessage {
     match state.get_session(session_id).await {
         Ok(s) => {
@@ -137,7 +137,7 @@ pub(super) async fn file_pull_resumable(
     root_id: String,
     from: String,
     to: PathBuf,
-    options: devbridge_application::ResumablePull,
+    options: agentlink_application::ResumablePull,
 ) -> DaemonMessage {
     match state.get_session(session_id).await {
         Ok(s) => {
@@ -215,7 +215,7 @@ pub(super) async fn file_push_auto(
         Ok(s) => s,
         Err(e) => return err_msg(e),
     };
-    let journal = devbridge_application::auto_push_journal(&state.pull_journal);
+    let journal = agentlink_application::auto_push_journal(&state.pull_journal);
     let prepared = match s.prepare_auto_push(&local, &root, &remote, &journal).await {
         Ok(p) => p,
         Err(e) => return err_msg(e),

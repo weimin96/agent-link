@@ -2,8 +2,8 @@
 //! business envelope is created by doctor; a legacy relay remains unverified.
 pub mod connectivity;
 use crate::relay_client::{NetworkPolicy, RelayClockOffset, RelayHttpClient};
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::{RelayProbeResponse, RelayProbeTransport};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::{RelayProbeResponse, RelayProbeTransport};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use tokio_tungstenite::tungstenite::{protocol::WebSocketConfig, Message};

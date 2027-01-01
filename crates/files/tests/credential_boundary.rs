@@ -1,5 +1,5 @@
-use devbridge_domain::{ErrorCode, RequestId};
-use devbridge_files::{
+use agentlink_domain::{ErrorCode, RequestId};
+use agentlink_files::{
     batch::Batch,
     local_browser::TransferFolder,
     local_io::{open_upload, DownloadStage},

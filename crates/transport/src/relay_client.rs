@@ -1,10 +1,10 @@
 //! 中继 HTTP 控制面客户端与网络策略定义。
 
-use chrono::{DateTime, Utc};
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, RouteId};
-use devbridge_protocol::{
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, RouteId};
+use agentlink_protocol::{
     RelayProbeResponse, RelayProbeTransport, PROTOCOL_VERSION_V1, RELAY_SERVICE_ID,
 };
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 use uuid::Uuid;
@@ -752,7 +752,7 @@ impl RelayHttpClient {
         target_device_id: DeviceId,
         code_hash: &str,
     ) -> Result<ClaimedInviteResponse, DomainError> {
-        if code_hash.starts_with(devbridge_protocol::rendezvous::PREFIX)
+        if code_hash.starts_with(agentlink_protocol::rendezvous::PREFIX)
             || code_hash.starts_with("r2:")
         {
             self.ensure_remembered_transport()?;
@@ -807,7 +807,7 @@ impl RelayHttpClient {
         &self,
         route_id: RouteId,
         device_id: DeviceId,
-        message_id: devbridge_domain::MessageId,
+        message_id: agentlink_domain::MessageId,
     ) -> Result<(), DomainError> {
         let resp = self
             .http

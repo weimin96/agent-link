@@ -4,12 +4,12 @@
 //! isolated encrypted SQLite credential entry; never a production profile or plaintext fallback.
 #[cfg(all(debug_assertions, target_os = "macos"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use devbridge_desktop::{
+    use agentlink_desktop::{
         ipc::{DesktopAppCore, DesktopConfig, SameUserIpcGuard},
         ui::run_desktop,
     };
-    use devbridge_identity::{CredentialStore, SqliteCredentialStore};
-    use devbridge_session_core::shared_daemon::SharedDaemonClient;
+    use agentlink_identity::{CredentialStore, SqliteCredentialStore};
+    use agentlink_session_core::shared_daemon::SharedDaemonClient;
     use std::{fs, io::Write, path::PathBuf, sync::Arc};
     let mut args = std::env::args_os().skip(1);
     let root = PathBuf::from(
@@ -20,10 +20,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if args.next().is_some() || !root.starts_with(std::env::temp_dir().canonicalize()?) {
         return Err("test directory must be under the current temporary directory".into());
     }
-    devbridge_storage::verify_private_directory(&root)?;
+    agentlink_storage::verify_private_directory(&root)?;
     let caller = SameUserIpcGuard::for_current_user();
     let mut config = DesktopConfig::default_for_user(caller.owner_user());
-    config.alias = "DevBridge Native Acceptance (test)".into();
+    config.alias = "AgentLink Native Acceptance (test)".into();
     config.profile = format!("acceptance-{}", uuid::Uuid::new_v4());
     let config_path = root.join("desktop-config.json");
     // Never overwrite any pre-existing configuration or credential.
@@ -33,7 +33,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .open(config_path)?;
     f.write_all(&serde_json::to_vec(&config)?)?;
     f.sync_all()?;
-    let store = SqliteCredentialStore::new("devbridge-native-acceptance");
+    let store = SqliteCredentialStore::new("agentlink-native-acceptance");
     struct Cleanup<'a>(&'a SqliteCredentialStore, &'a str);
     impl Drop for Cleanup<'_> {
         fn drop(&mut self) {

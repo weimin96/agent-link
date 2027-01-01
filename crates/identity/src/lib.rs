@@ -1,4 +1,4 @@
-//! DevBridge 身份、加密 SQLite 凭据存储、Noise XX 端到端加密通道、一次性邀请与本地撤销。
+//! AgentLink 身份、加密 SQLite 凭据存储、Noise XX 端到端加密通道、一次性邀请与本地撤销。
 
 pub mod authority;
 pub mod credentials;
@@ -6,8 +6,8 @@ pub mod local_paths;
 pub mod noise;
 mod sqlite_vault;
 
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, Redacted};
 use chrono::{DateTime, Utc};
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, Redacted};
 use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 
@@ -130,3 +130,5 @@ impl Clock for FakeClock {
             .unwrap_or_else(|poisoned| *poisoned.into_inner())
     }
 }
+
+pub use credentials::{CLI_VAULT_SERVICE_ID, DESKTOP_VAULT_SERVICE_ID};

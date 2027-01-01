@@ -1,9 +1,9 @@
-use chrono::{Duration, Utc};
-use devbridge_domain::{Capability, ErrorCode, SessionId};
-use devbridge_identity::{
+use agentlink_domain::{Capability, ErrorCode, SessionId};
+use agentlink_identity::{
     CredentialStore, DeviceIdentity, FakeClock, InMemoryAuditSink, InviteManager,
     LocalSessionAuthority, MemoryCredentialStore, NoiseInitiator, NoiseResponder, PeerRegistry,
 };
+use chrono::{Duration, Utc};
 use std::collections::BTreeSet;
 use std::sync::{Arc, Barrier};
 use std::thread;
@@ -236,7 +236,7 @@ fn session_authority_enforces_capabilities_expiry_and_local_revocation() -> Test
 
 #[test]
 fn live_lease_does_not_reopen_a_terminated_or_finite_grant() -> TestResult {
-    use devbridge_domain::DeviceId;
+    use agentlink_domain::DeviceId;
     let clock = Arc::new(FakeClock::new(Utc::now()));
     let authority = LocalSessionAuthority::new(clock.clone(), Arc::new(InMemoryAuditSink::new()));
     let peer = DeviceId::new();

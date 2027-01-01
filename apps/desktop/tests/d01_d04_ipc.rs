@@ -1,6 +1,6 @@
-use devbridge_desktop::ipc::{DesktopAppCore, SameUserIpcGuard};
-use devbridge_domain::{Capability, ErrorCode};
-use devbridge_identity::MemoryCredentialStore;
+use agentlink_desktop::ipc::{DesktopAppCore, SameUserIpcGuard};
+use agentlink_domain::{Capability, ErrorCode};
+use agentlink_identity::MemoryCredentialStore;
 use std::collections::BTreeSet;
 use tempfile::TempDir;
 
@@ -28,7 +28,7 @@ async fn d01_wrong_user_cannot_reuse_session_and_d04_temp_close_revokes_session(
         let err = core
             .approve_incoming_session(
                 "alice",
-                devbridge_domain::SessionId::new(),
+                agentlink_domain::SessionId::new(),
                 verified,
                 BTreeSet::from([Capability::Diagnostics]),
             )
@@ -52,11 +52,11 @@ async fn d01_wrong_user_cannot_reuse_session_and_d04_temp_close_revokes_session(
 
 #[test]
 fn desktop_audit_defaults_are_private_and_legacy_journal_location_is_preserved() -> TestResult {
-    use devbridge_application::LocalHostResources;
+    use agentlink_application::LocalHostResources;
     let temp = TempDir::new()?;
     let project = temp.path().join("project");
     std::fs::create_dir(&project)?;
-    let data = devbridge_storage::ensure_private_directory(&temp.path().join("desktop"))?;
+    let data = agentlink_storage::ensure_private_directory(&temp.path().join("desktop"))?;
     let store = MemoryCredentialStore::new();
     let core = DesktopAppCore::with_store_and_dir(
         SameUserIpcGuard::with_owner("alice"),
@@ -78,7 +78,7 @@ fn desktop_audit_defaults_are_private_and_legacy_journal_location_is_preserved()
         !expected.exists(),
         "configuration must not initialize a database"
     );
-    devbridge_storage::verify_private_directory(expected.parent().ok_or("audit parent missing")?)?;
+    agentlink_storage::verify_private_directory(expected.parent().ok_or("audit parent missing")?)?;
 
     let old = data.join("terminals.sqlite");
     std::fs::write(&old, b"legacy journal marker")?;
@@ -96,7 +96,7 @@ fn desktop_audit_defaults_are_private_and_legacy_journal_location_is_preserved()
 fn production_default_workspace_isolated_home_and_explicit_root() -> TestResult {
     // Execute the production constructor in a fresh process; never mutate
     // this test suite's real HOME or the user's actual credential directory.
-    const MARKER: &str = "DEVBRIDGE_ISOLATED_SHARING_HOME_TEST";
+    const MARKER: &str = "AGENTLINK_ISOLATED_SHARING_HOME_TEST";
     if std::env::var_os(MARKER).is_none() {
         let temp = TempDir::new()?;
         let appdata = temp.path().join("appdata");
@@ -124,7 +124,7 @@ fn production_default_workspace_isolated_home_and_explicit_root() -> TestResult 
         );
         return Ok(());
     }
-    use devbridge_application::LocalHostResources;
+    use agentlink_application::LocalHostResources;
     let home = std::path::PathBuf::from(std::env::var_os(MARKER).ok_or("missing isolated home")?)
         .canonicalize()?;
     let expected = home.join(".agentlink").join("workspace");
@@ -133,7 +133,7 @@ fn production_default_workspace_isolated_home_and_explicit_root() -> TestResult 
     assert_eq!(resources.project_root.as_ref(), Some(&expected));
     assert!(resources.allow_file_write && resources.allow_full_terminal);
     assert!(expected.is_dir());
-    devbridge_storage::verify_private_directory(&expected)?;
+    agentlink_storage::verify_private_directory(&expected)?;
     assert!(resources.actions_file.is_none() && resources.task_db.is_none());
     assert!(resources
         .transfer_db
@@ -200,16 +200,16 @@ fn production_default_workspace_isolated_home_and_explicit_root() -> TestResult 
 #[tokio::test]
 async fn legacy_action_configuration_is_ignored_but_existing_receipts_remain_visible() -> TestResult
 {
-    use devbridge_application::LocalHostResources;
-    use devbridge_desktop::ipc::DesktopConfig;
-    use devbridge_domain::{DeviceId, RequestId, SessionId};
-    use devbridge_storage::{TargetStore, TaskBinding, TransferGrant, TransferGrantState};
+    use agentlink_application::LocalHostResources;
+    use agentlink_desktop::ipc::DesktopConfig;
+    use agentlink_domain::{DeviceId, RequestId, SessionId};
+    use agentlink_storage::{TargetStore, TaskBinding, TransferGrant, TransferGrantState};
     use sha2::{Digest, Sha256};
     let dir = TempDir::new()?;
     let root = dir.path().join("project");
     std::fs::create_dir(&root)?;
-    let data = devbridge_storage::ensure_private_directory(&dir.path().join("desktop"))?;
-    let audit = devbridge_storage::ensure_private_directory(&data.join("owner-audit"))?;
+    let data = agentlink_storage::ensure_private_directory(&dir.path().join("desktop"))?;
+    let audit = agentlink_storage::ensure_private_directory(&data.join("owner-audit"))?;
     let db = audit.join("tasks.sqlite");
     let root = root.canonicalize()?;
     let transfer_id = RequestId::new();

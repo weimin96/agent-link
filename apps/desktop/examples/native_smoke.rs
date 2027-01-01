@@ -1,13 +1,13 @@
-//! Isolated developer-only native window smoke test; never packaged as DevBridge.
+//! Isolated developer-only native window smoke test; never packaged as AgentLink.
 //! Uses synthetic in-memory identity and a newly created temp directory; no production credentials.
 #[cfg(debug_assertions)]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
-    use devbridge_desktop::{
+    use agentlink_desktop::{
         ipc::{DesktopAppCore, SameUserIpcGuard},
         ui::run_desktop,
     };
-    use devbridge_identity::MemoryCredentialStore;
-    use devbridge_transport::NetworkPolicy;
+    use agentlink_identity::MemoryCredentialStore;
+    use agentlink_transport::NetworkPolicy;
     use std::sync::Arc;
     let dir = tempfile::tempdir()?;
     // Report the temporary path to let the test assert the native IPC readiness event.

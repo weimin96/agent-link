@@ -11,7 +11,7 @@ pub(super) enum FileWriteConsent {
 
 pub(super) struct SessionTransfers {
     manager: Option<Arc<TransferManager>>,
-    journal: Option<Arc<devbridge_storage::TargetStore>>,
+    journal: Option<Arc<agentlink_storage::TargetStore>>,
     /// Only supplied after this target's explicit local decision. Never persisted
     /// or inherited by a later session, including a resumed upload.
     write_consent: FileWriteConsent,
@@ -27,7 +27,7 @@ pub(super) struct SessionTransfers {
 impl SessionTransfers {
     pub(super) fn new(
         manager: Option<Arc<TransferManager>>,
-        journal: Option<Arc<devbridge_storage::TargetStore>>,
+        journal: Option<Arc<agentlink_storage::TargetStore>>,
         write_consent: FileWriteConsent,
         read_consent: bool,
         audit: Arc<dyn AuditSink>,

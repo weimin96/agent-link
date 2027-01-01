@@ -1,7 +1,7 @@
 //! Remembered codes locate a fresh invitation. They never grant a session.
 //! A reader cannot replace the target's route: publishing requires another
 //! random capability, held by the target and presented only to its relay.
-use devbridge_domain::{DeviceId, DomainError, Redacted};
+use agentlink_domain::{DeviceId, DomainError, Redacted};
 use sha2::{Digest, Sha256};
 pub const PREFIX: &str = "r1:";
 pub fn reader_code(device: DeviceId, publisher: &str) -> Result<Redacted<String>, DomainError> {
@@ -9,6 +9,7 @@ pub fn reader_code(device: DeviceId, publisher: &str) -> Result<Redacted<String>
     hex::decode_to_slice(publisher, &mut bytes)
         .map_err(|_| DomainError::invalid_argument("invalid rendezvous publisher"))?;
     let mut hash = Sha256::new();
+    // Stable v1 rendezvous derivation shared with published peers.
     hash.update(b"devbridge/remembered-reader/v1\0");
     hash.update(device.to_string().as_bytes());
     hash.update(bytes);

@@ -60,9 +60,9 @@ pub(super) fn private_dir(path: &Path, create: bool) -> Result<()> {
 #[cfg(windows)]
 pub(super) fn private_dir(path: &Path, create: bool) -> Result<()> {
     if create {
-        devbridge_storage::ensure_private_directory(path).map_err(error)?;
+        agentlink_storage::ensure_private_directory(path).map_err(error)?;
     }
-    devbridge_storage::verify_private_directory(path).map_err(error)
+    agentlink_storage::verify_private_directory(path).map_err(error)
 }
 #[cfg(not(any(unix, windows)))]
 pub(super) fn private_dir(_path: &Path, _create: bool) -> Result<()> {
@@ -98,7 +98,7 @@ pub(super) fn require_parent(root: &Path) -> Result<()> {
         }
     }
     #[cfg(windows)]
-    devbridge_storage::verify_private_directory(parent).map_err(error)?;
+    agentlink_storage::verify_private_directory(parent).map_err(error)?;
     Ok(())
 }
 
@@ -116,7 +116,7 @@ pub(super) fn open_regular_file(path: &Path) -> Result<File> {
     }
     let file = opts.open(path).map_err(error)?;
     #[cfg(windows)]
-    devbridge_storage::verify_private_file(&file).map_err(error)?;
+    agentlink_storage::verify_private_file(&file).map_err(error)?;
     Ok(file)
 }
 
@@ -127,7 +127,7 @@ pub(super) fn sync_directory(dir: &Path) -> Result<()> {
     // flushed before the atomic same-volume publication, and the private
     // directory is verified again; any missing file is rejected on reopen.
     #[cfg(windows)]
-    devbridge_storage::verify_private_directory(dir).map_err(error)?;
+    agentlink_storage::verify_private_directory(dir).map_err(error)?;
     Ok(())
 }
 pub(super) fn read_state(dir: &Path, id: PluginId) -> Result<Installed> {
@@ -179,7 +179,7 @@ pub(super) fn read_state(dir: &Path, id: PluginId) -> Result<Installed> {
 pub(super) fn save_state(dir: &Path, state: &Installed) -> Result<()> {
     let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(error)?;
     #[cfg(windows)]
-    devbridge_storage::verify_private_file(tmp.as_file()).map_err(error)?;
+    agentlink_storage::verify_private_file(tmp.as_file()).map_err(error)?;
     serde_json::to_writer(tmp.as_file_mut(), state).map_err(error)?;
     tmp.as_file().sync_all().map_err(error)?;
     tmp.persist(dir.join("state.json")).map_err(error)?;
@@ -229,7 +229,7 @@ pub(super) fn lock_dir(dir: &Path) -> Result<File> {
     }
     let file = options.open(lock).map_err(error)?;
     #[cfg(windows)]
-    devbridge_storage::verify_private_file(&file).map_err(error)?;
+    agentlink_storage::verify_private_file(&file).map_err(error)?;
     file.try_lock()
         .map_err(|_| "另一桌面实例正在管理插件".to_owned())?;
     Ok(file)

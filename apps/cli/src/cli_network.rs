@@ -1,10 +1,10 @@
 //! Owner-facing scoped service access. No listener address, wildcard targets,
 //! external listeners or automatic reconnect. Browser mode is explicit and local.
 use super::{default_socket_path, print_json_ok, send_daemon_request, DaemonRequest};
+use agentlink_application::network_tunnel::{NetworkMode, NetworkRequest, NetworkRule};
+use agentlink_domain::{DomainError, RequestId, SessionId};
+use agentlink_session_core::network::NetworkOperation;
 use clap::Subcommand;
-use devbridge_application::network_tunnel::{NetworkMode, NetworkRequest, NetworkRule};
-use devbridge_domain::{DomainError, RequestId, SessionId};
-use devbridge_session_core::network::NetworkOperation;
 use std::{
     io::{self, IsTerminal},
     path::PathBuf,

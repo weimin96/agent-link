@@ -1,7 +1,7 @@
 //! Controller-local immutable upload bindings. A target ACK authorizes a
 //! checkpoint, never future permissions or an inferred commit.
 use super::TargetStore;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 

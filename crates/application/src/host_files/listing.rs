@@ -1,7 +1,7 @@
 //! Directory cursors are scoped to this session and immutable snapshot.
 //! A request without a cursor is a fresh scan; TTL/eviction requires refresh.
 use super::*;
-use devbridge_files::FileEntry;
+use agentlink_files::FileEntry;
 use std::{
     collections::VecDeque,
     time::{Duration as StdDuration, Instant},
@@ -11,7 +11,7 @@ const MAX_SNAPSHOTS: usize = 4;
 const TTL: StdDuration = StdDuration::from_secs(120);
 // The narrower payload budget leaves room for the bounded cursor, envelope
 // fields and Noise overhead; account for actual JSON escaping, not path.len().
-const ENTRY_BUDGET: usize = devbridge_protocol::MAX_CONTROL_MESSAGE_BYTES - 2048;
+const ENTRY_BUDGET: usize = agentlink_protocol::MAX_CONTROL_MESSAGE_BYTES - 2048;
 const MAX_LIMIT: u16 = 256;
 
 #[derive(Default)]

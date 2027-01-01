@@ -2,7 +2,7 @@
 //! operations with no symlink following. Windows uses regular-file/reparse
 //! checks and handle-anchored directory operations. Windows process-restart
 //! identity is restricted to verified local NTFS volumes.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use std::{
     ffi::OsStr,

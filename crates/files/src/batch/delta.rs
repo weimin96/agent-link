@@ -6,7 +6,7 @@ use crate::{
     transfer_fs::{persistent_token, same_file, FileToken},
     FileScope, TransferManager, TransferOffer, DEFAULT_MAX_TEMP_BYTES,
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{

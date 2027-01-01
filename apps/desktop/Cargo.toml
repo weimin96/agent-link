@@ -1,11 +1,12 @@
 [package]
-name = "devbridge-desktop"
+name = "agentlink-desktop"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
 [[bin]]
+# Legacy installed executable path; changing it would break in-place updates.
 name = "devbridge-desktop"
 path = "src/main.rs"
 
@@ -16,14 +17,14 @@ custom-protocol = ["tauri/custom-protocol"]
 [dependencies]
 async-trait.workspace = true
 chrono.workspace = true
-devbridge-application.workspace = true
-devbridge-files.workspace = true
-devbridge-storage.workspace = true
-devbridge-session-core.workspace = true
-devbridge-domain.workspace = true
-devbridge-identity.workspace = true
-devbridge-protocol.workspace = true
-devbridge-transport.workspace = true
+agentlink-application.workspace = true
+agentlink-files.workspace = true
+agentlink-storage.workspace = true
+agentlink-session-core.workspace = true
+agentlink-domain.workspace = true
+agentlink-identity.workspace = true
+agentlink-protocol.workspace = true
+agentlink-transport.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tauri = { version = "2", features = [] }

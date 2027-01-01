@@ -2,7 +2,7 @@
 //! 严禁暴露任意命令执行 IPC；不同操作系统用户严禁复用同一本地会话。
 //! 生产强制使用独立密钥加密的 SQLite 凭据库，绝不降级为明文私钥文件。
 
-use devbridge_application::workspace_explore::ReadDecision;
+use agentlink_application::workspace_explore::ReadDecision;
 mod audit;
 mod changes;
 mod device_profile;
@@ -25,24 +25,24 @@ mod transfers;
 pub use tasks::{CachedTaskLogDelta, DesktopTaskDto, TaskRefreshDto};
 pub use transfers::DesktopTransferDto;
 
-use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
-use devbridge_application::{
+use agentlink_application::{
     ensure_network_allowed, load_local_host_resources, prepare_host_invite,
     serve_host_session_with_services, ActionRegistry, ApprovalPrompt, ControllerRegistry,
     ControllerSession, FingerprintVerifier, HostSessionConfig, LocalHostResources,
     OverwritePreview, OwnerDecision, PairingPeerMetadata, PendingApproval, PendingPairing,
     PendingResumableRead, PendingResumableWrite, PendingTaskHistory, TaskApprover,
 };
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId, SessionState, TaskId,
     TaskState,
 };
-use devbridge_identity::{
+use agentlink_identity::{
     AuditEvent, AuditSink, CredentialStore, DeviceIdentity, PeerRegistry, SqliteCredentialStore,
     SystemClock,
 };
-use devbridge_transport::{run_doctor, NetworkPolicy, TransportPreference};
+use agentlink_transport::{run_doctor, NetworkPolicy, TransportPreference};
+use async_trait::async_trait;
+use chrono::{DateTime, Duration, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs::OpenOptions;
@@ -60,8 +60,8 @@ const CONFIG_FILE_NAME: &str = "desktop-config.json";
 
 /// Initial owner-editable desktop preference. An explicit null remains a choice
 /// to use the current relay's STUN service, rather than this default.
-fn default_desktop_stun_endpoint() -> Option<devbridge_transport::relay_client::StunEndpoint> {
-    devbridge_transport::relay_client::parse_stun_endpoint("stun.wiblog.cn:3478")
+fn default_desktop_stun_endpoint() -> Option<agentlink_transport::relay_client::StunEndpoint> {
+    agentlink_transport::relay_client::parse_stun_endpoint("stun.wiblog.cn:3478")
         .ok()
         .flatten()
 }
@@ -111,7 +111,7 @@ impl SameUserIpcGuard {
 pub struct DesktopConfig {
     pub relay_url: String,
     #[serde(default = "default_desktop_stun_endpoint")]
-    pub stun_endpoint: Option<devbridge_transport::relay_client::StunEndpoint>,
+    pub stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
     #[serde(default)]
     pub turn_endpoint: Option<std::net::SocketAddr>,
     pub network_policy: NetworkPolicy,
@@ -160,7 +160,7 @@ impl std::fmt::Debug for DesktopInviteDto {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopSessionDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub readiness: Option<devbridge_domain::readiness::SessionReadiness>,
+    pub readiness: Option<agentlink_domain::readiness::SessionReadiness>,
     #[serde(skip)]
     host_peer_key: Option<[u8; 32]>,
     #[serde(default)]
@@ -181,7 +181,7 @@ pub struct DesktopSessionDto {
     #[serde(default)]
     pub command_preauthorized: bool,
     pub command_policy_expires_at: Option<DateTime<Utc>>,
-    pub rpc_queue: Option<devbridge_application::RpcQueueSnapshot>,
+    pub rpc_queue: Option<agentlink_application::RpcQueueSnapshot>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -226,7 +226,7 @@ pub struct PendingFingerprintDto {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingPairingDto {
-    pub route_id: devbridge_domain::RouteId,
+    pub route_id: agentlink_domain::RouteId,
     pub peer_device_id: DeviceId,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer_name: Option<String>,
@@ -248,7 +248,7 @@ pub struct AppStateDto {
     pub network_policy: NetworkPolicy,
     pub relay_url: String,
     #[serde(default)]
-    pub stun_endpoint: Option<devbridge_transport::relay_client::StunEndpoint>,
+    pub stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
     #[serde(default)]
     pub turn_endpoint: Option<std::net::SocketAddr>,
     pub relay_status: String,
@@ -297,9 +297,9 @@ struct OperationSlot {
 
 struct DesktopApprovalPrompt {
     config: Arc<Mutex<DesktopConfig>>,
-    incoming_peers: Arc<devbridge_session_core::IncomingPeerBook>,
+    incoming_peers: Arc<agentlink_session_core::IncomingPeerBook>,
     connection_error: Arc<Mutex<Option<String>>>,
-    admission: Arc<devbridge_application::HostOperationGate>,
+    admission: Arc<agentlink_application::HostOperationGate>,
     slot: Arc<Mutex<Option<PendingApprovalSlot>>>,
     pairing: Arc<Mutex<Option<PendingPairingDto>>>,
     operation: Arc<Mutex<Option<OperationSlot>>>,
@@ -362,7 +362,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
     fn current_device_alias(&self) -> Option<String> {
         self.config.lock().ok().map(|cfg| cfg.alias.clone())
     }
-    fn operation_gate(&self) -> Option<&devbridge_application::HostOperationGate> {
+    fn operation_gate(&self) -> Option<&agentlink_application::HostOperationGate> {
         Some(self.admission.as_ref())
     }
     fn pairing_started(&self, pending: &PendingPairing) -> Result<(), DomainError> {
@@ -392,7 +392,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
         });
         Ok(())
     }
-    fn pairing_finished(&self, route_id: devbridge_domain::RouteId) {
+    fn pairing_finished(&self, route_id: agentlink_domain::RouteId) {
         if let Ok(mut slot) = self.pairing.lock() {
             if slot
                 .as_ref()
@@ -509,7 +509,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
     }
     async fn approve_browser_read(
         &self,
-        p: &devbridge_application::browser::PendingBrowserNavigation,
+        p: &agentlink_application::browser::PendingBrowserNavigation,
         preview: Option<&str>,
     ) -> bool {
         let operation = if preview.is_some() {
@@ -533,7 +533,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
     }
     async fn approve_live_browser(
         &self,
-        p: &devbridge_application::browser::PendingLiveBrowser,
+        p: &agentlink_application::browser::PendingLiveBrowser,
     ) -> bool {
         let phase = if p.preview.is_some() {
             "disclose"
@@ -545,7 +545,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
     }
     async fn approve_network(
         &self,
-        pending: &devbridge_application::network_tunnel::PendingNetworkApproval,
+        pending: &agentlink_application::network_tunnel::PendingNetworkApproval,
     ) -> bool {
         let eligible = || {
             !*self.revoke.borrow()
@@ -569,20 +569,20 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
     }
     async fn approve_browser_check(
         &self,
-        p: &devbridge_application::browser::PendingBrowserCheck,
+        p: &agentlink_application::browser::PendingBrowserCheck,
     ) -> bool {
         self.confirm_operation("browser", serde_json::json!({"peer":p.peer,"session":p.session,"request_id":p.request_id,"operation":"浏览器工具自检","scope":"仅在本机临时测试页读取控件、填写随机测试值、点击并核对结果。不会打开外部网站或读取个人浏览器。"})).await
     }
     async fn approve_workflow(
         &self,
-        pending: &devbridge_application::workflow::PendingWorkflowApproval,
+        pending: &agentlink_application::workflow::PendingWorkflowApproval,
     ) -> bool {
         self.confirm_operation("workflow", serde_json::json!(pending))
             .await
     }
     async fn approve_environment(
         &self,
-        pending: &devbridge_application::diagnostics::PendingEnvironmentApproval,
+        pending: &agentlink_application::diagnostics::PendingEnvironmentApproval,
     ) -> bool {
         self.confirm_operation("environment", serde_json::json!(pending))
             .await
@@ -593,7 +593,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
 
     async fn approve_computer_operation(
         &self,
-        pending: &devbridge_application::computer::PendingComputerOperation,
+        pending: &agentlink_application::computer::PendingComputerOperation,
     ) -> bool {
         if !self
             .active
@@ -608,28 +608,28 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
 
     async fn approve_terminal(
         &self,
-        pending: &devbridge_application::terminal::PendingTerminalApproval,
+        pending: &agentlink_application::terminal::PendingTerminalApproval,
     ) -> bool {
         self.confirm_operation("terminal_open", serde_json::json!(pending))
             .await
     }
     async fn workspace_decision(
         &self,
-        pending: &devbridge_application::workspace_explore::PendingWorkspaceRead<'_>,
+        pending: &agentlink_application::workspace_explore::PendingWorkspaceRead<'_>,
     ) -> ReadDecision {
         self.ask_operation("workspace_read", serde_json::json!(pending))
             .await
     }
     async fn approve_change_context(
         &self,
-        pending: &devbridge_application::change_workspace::PendingChangeContext,
+        pending: &agentlink_application::change_workspace::PendingChangeContext,
     ) -> bool {
         self.confirm_operation("change_context", serde_json::json!(pending))
             .await
     }
     async fn approve_reviewed_change(
         &self,
-        pending: &devbridge_application::change_workspace::PendingChangeApproval,
+        pending: &agentlink_application::change_workspace::PendingChangeApproval,
     ) -> bool {
         self.confirm_operation("change_review", serde_json::json!(pending))
             .await
@@ -914,7 +914,7 @@ pub struct DesktopAppCore {
     pub(crate) plugins: crate::plugins::PluginManager,
     identity: DeviceIdentity,
     config: Arc<Mutex<DesktopConfig>>,
-    incoming_peers: Arc<devbridge_session_core::IncomingPeerBook>,
+    incoming_peers: Arc<agentlink_session_core::IncomingPeerBook>,
     favorite_cache: Mutex<device_profile::FavoriteCache>,
     favorite_session_code: Arc<Mutex<Option<favorites::FavoriteSessionCode>>>,
     relay_status: Arc<Mutex<String>>,
@@ -922,7 +922,7 @@ pub struct DesktopAppCore {
     peer_registry: Arc<PeerRegistry>,
     active_session: Arc<Mutex<Option<DesktopSessionDto>>>,
     active_controller: Arc<ControllerRegistry>,
-    shared_daemon: devbridge_session_core::shared_daemon::SharedDaemonClient,
+    shared_daemon: agentlink_session_core::shared_daemon::SharedDaemonClient,
     shared_connect_attempt: Arc<Mutex<Option<RequestId>>>,
     host_invite_epoch: std::sync::atomic::AtomicU64,
     remembered_change: tokio::sync::Mutex<()>,
@@ -936,7 +936,7 @@ pub struct DesktopAppCore {
     shared_fixture_identity: bool,
     host_revoke_tx: Arc<Mutex<Option<watch::Sender<bool>>>>,
     updating: AtomicBool,
-    host_admission: Arc<devbridge_application::HostOperationGate>,
+    host_admission: Arc<agentlink_application::HostOperationGate>,
     pending_approval: Arc<Mutex<Option<PendingApprovalSlot>>>,
     pending_fingerprint: Arc<Mutex<Option<PendingFingerprintSlot>>>,
     pending_pairing: Arc<Mutex<Option<PendingPairingDto>>>,
@@ -947,7 +947,7 @@ pub struct DesktopAppCore {
     connection_error: Arc<Mutex<Option<String>>>,
 }
 
-pub use devbridge_session_core::daemon::{
+pub use agentlink_session_core::daemon::{
     ChangeDaemonOperation as DesktopChangeOperation,
     TerminalDaemonOperation as DesktopTerminalOperation,
 };
@@ -1027,7 +1027,7 @@ impl DesktopAppCore {
 
     /// 生产入口：普通配置仍在桌面目录，私密凭据统一加密 SQLite 自动解锁。
     pub fn new(guard: SameUserIpcGuard) -> Result<Self, DomainError> {
-        let paths = devbridge_identity::local_paths::discover()?.prepare()?;
+        let paths = agentlink_identity::local_paths::discover()?.prepare()?;
         let data_dir = paths.desktop_dir.clone();
         let data_root = data_dir
             .parent()
@@ -1035,18 +1035,18 @@ impl DesktopAppCore {
         // Private new root/child. Keep old owner-controlled directories in place;
         // never silently chmod a legacy installation.
         if !data_root.exists() {
-            devbridge_storage::ensure_private_directory(data_root)?;
+            agentlink_storage::ensure_private_directory(data_root)?;
         }
         if paths.legacy {
             if std::fs::symlink_metadata(&data_dir).is_ok() {
-                devbridge_identity::local_paths::verify_owner_directory(&data_dir)?;
+                agentlink_identity::local_paths::verify_owner_directory(&data_dir)?;
             } else {
-                devbridge_storage::ensure_private_directory(&data_dir)?;
+                agentlink_storage::ensure_private_directory(&data_dir)?;
             }
         } else {
-            devbridge_storage::ensure_private_directory(&data_dir)?;
+            agentlink_storage::ensure_private_directory(&data_dir)?;
         }
-        let store = SqliteCredentialStore::new("devbridge-desktop");
+        let store = SqliteCredentialStore::new(agentlink_identity::DESKTOP_VAULT_SERVICE_ID);
         let sharing = resources::SharingPaths::production(&data_dir, &paths);
         Self::with_store_and_sharing(guard, data_dir, &store, sharing, true)
             .map(|core| Self::production_resources(core, paths))
@@ -1054,11 +1054,11 @@ impl DesktopAppCore {
 
     fn production_resources(
         mut core: Self,
-        paths: devbridge_identity::local_paths::LocalPaths,
+        paths: agentlink_identity::local_paths::LocalPaths,
     ) -> Self {
         core.shared_daemon_spawn_allowed = true;
         core.shared_daemon =
-            devbridge_session_core::shared_daemon::SharedDaemonClient::at(paths.socket_path);
+            agentlink_session_core::shared_daemon::SharedDaemonClient::at(paths.socket_path);
         #[cfg(any(target_os = "macos", target_os = "windows"))]
         {
             core.plugins = crate::plugins::PluginManager::new(Some(paths.plugin_dir));
@@ -1120,10 +1120,10 @@ impl DesktopAppCore {
         identity: DeviceIdentity,
         sharing_paths: resources::SharingPaths,
     ) -> Result<Self, DomainError> {
-        let fixture_daemon = devbridge_session_core::shared_daemon::SharedDaemonClient::at(
+        let fixture_daemon = agentlink_session_core::shared_daemon::SharedDaemonClient::at(
             data_dir.join("isolated-ipc/core.sock"),
         );
-        let incoming_peers = Arc::new(devbridge_session_core::IncomingPeerBook::open(
+        let incoming_peers = Arc::new(agentlink_session_core::IncomingPeerBook::open(
             &data_dir,
             identity.device_id,
         )?);
@@ -1176,7 +1176,7 @@ impl DesktopAppCore {
             shared_fixture_identity: false,
             host_revoke_tx: Arc::new(Mutex::new(None)),
             updating: AtomicBool::new(false),
-            host_admission: Arc::new(devbridge_application::HostOperationGate::default()),
+            host_admission: Arc::new(agentlink_application::HostOperationGate::default()),
             pending_approval: Arc::new(Mutex::new(None)),
             pending_fingerprint: Arc::new(Mutex::new(None)),
             pending_pairing: Arc::new(Mutex::new(None)),
@@ -1191,7 +1191,7 @@ impl DesktopAppCore {
     #[cfg(debug_assertions)]
     pub fn with_shared_daemon_fixture(
         mut self,
-        client: devbridge_session_core::shared_daemon::SharedDaemonClient,
+        client: agentlink_session_core::shared_daemon::SharedDaemonClient,
     ) -> Self {
         self.shared_daemon = client;
         self.shared_fixture_identity = true;
@@ -1200,7 +1200,7 @@ impl DesktopAppCore {
     pub fn shared_daemon(
         &self,
         caller_user: &str,
-    ) -> Result<&devbridge_session_core::shared_daemon::SharedDaemonClient, DomainError> {
+    ) -> Result<&agentlink_session_core::shared_daemon::SharedDaemonClient, DomainError> {
         self.guard.verify_caller(caller_user)?;
         Ok(&self.shared_daemon)
     }
@@ -1208,7 +1208,7 @@ impl DesktopAppCore {
     pub fn shared_network_daemon(
         &self,
         caller: &str,
-    ) -> Result<&devbridge_session_core::shared_daemon::SharedDaemonClient, DomainError> {
+    ) -> Result<&agentlink_session_core::shared_daemon::SharedDaemonClient, DomainError> {
         self.guard.verify_caller(caller)?;
         ensure_network_allowed(self.current_config()?.network_policy)?;
         Ok(&self.shared_daemon)
@@ -1232,7 +1232,7 @@ impl DesktopAppCore {
         self.guard.verify_caller(caller)?;
         let cfg = self.current_config()?;
         ensure_network_allowed(cfg.network_policy)?;
-        let result = devbridge_transport::RelayHttpClient::new(&cfg.relay_url)?
+        let result = agentlink_transport::RelayHttpClient::new(&cfg.relay_url)?
             .public_device_address(self.identity.device_id)
             .await?;
         let latest = self.current_config()?;
@@ -1252,7 +1252,7 @@ impl DesktopAppCore {
         self.guard.verify_caller(caller)?;
         let cfg = self.current_config()?;
         ensure_network_allowed(cfg.network_policy)?;
-        let result = devbridge_transport::RelayHttpClient::new(&cfg.relay_url)?
+        let result = agentlink_transport::RelayHttpClient::new(&cfg.relay_url)?
             .resolve_device_address(address)
             .await?;
         let latest = self.current_config()?;
@@ -1301,7 +1301,7 @@ impl DesktopAppCore {
     pub(crate) async fn load_turn_config(
         &self,
         cfg: &DesktopConfig,
-    ) -> Result<Option<devbridge_transport::relay_client::TurnConfig>, DomainError> {
+    ) -> Result<Option<agentlink_transport::relay_client::TurnConfig>, DomainError> {
         let Some(endpoint) = cfg
             .turn_endpoint
             .filter(|_| cfg.network_policy.allows_p2p_direct())
@@ -1313,7 +1313,7 @@ impl DesktopAppCore {
             .vault(move |store| store.load_secret(&account))
             .await?
             .ok_or_else(|| DomainError::new(ErrorCode::Unauthenticated, "请重新设置 TURN 凭据"))?;
-        let config: devbridge_transport::relay_client::TurnConfig =
+        let config: agentlink_transport::relay_client::TurnConfig =
             serde_json::from_str(raw.expose())
                 .map_err(|_| DomainError::new(ErrorCode::Unauthenticated, "TURN 凭据无效"))?;
         config.validate()?;
@@ -1341,7 +1341,7 @@ impl DesktopAppCore {
             None
         } else {
             let value =
-                devbridge_transport::relay_client::TurnConfig::new(&endpoint, username, password)?;
+                agentlink_transport::relay_client::TurnConfig::new(&endpoint, username, password)?;
             let address = value.endpoint();
             let account = self.turn_account(address);
             let raw = serde_json::to_string(&value)
@@ -1374,7 +1374,7 @@ impl DesktopAppCore {
         value: String,
     ) -> Result<String, DomainError> {
         self.guard.verify_caller(caller_user)?;
-        let endpoint = devbridge_transport::relay_client::parse_stun_endpoint(&value)?;
+        let endpoint = agentlink_transport::relay_client::parse_stun_endpoint(&value)?;
         let mut guard = self
             .config
             .lock()
@@ -1473,7 +1473,7 @@ mod online_update_gate_tests {
         let core = DesktopAppCore::with_store_and_dir(
             SameUserIpcGuard::with_owner("fixture"),
             dir.path().join("desktop"),
-            &devbridge_identity::MemoryCredentialStore::new(),
+            &agentlink_identity::MemoryCredentialStore::new(),
         )?;
         let id = Uuid::new_v4();
         let (tx, rx) = oneshot::channel();
@@ -1514,9 +1514,9 @@ mod online_update_gate_tests {
         let mut core = DesktopAppCore::with_store_and_dir(
             SameUserIpcGuard::with_owner("fixture"),
             dir.path().join("desktop"),
-            &devbridge_identity::MemoryCredentialStore::new(),
+            &agentlink_identity::MemoryCredentialStore::new(),
         )?;
-        core.shared_daemon = devbridge_session_core::shared_daemon::SharedDaemonClient::at(
+        core.shared_daemon = agentlink_session_core::shared_daemon::SharedDaemonClient::at(
             dir.path().join("private.sock"),
         );
         core.update_network_policy("fixture", NetworkPolicy::Offline)?;

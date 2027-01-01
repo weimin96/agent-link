@@ -1,6 +1,6 @@
 //! Target-reviewed browser contracts. Static documents and isolated live DOM
 //! operations are distinct; no arbitrary script, selector, or user profile.
-use devbridge_domain::{DomainError, RequestId};
+use agentlink_domain::{DomainError, RequestId};
 use serde::{Deserialize, Serialize};
 
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]

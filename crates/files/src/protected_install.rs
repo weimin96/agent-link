@@ -6,13 +6,14 @@ use crate::{
     scope::sha256_reader,
     transfer_fs::{same_file, unsafe_artifact, SafeDir},
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
 use std::{
     ffi::{OsStr, OsString},
     fs::File,
     sync::Mutex,
 };
 
+// Existing transfer sidecar schema namespace, retained for recovery and cleanup.
 const PREFIX: &str = ".devbridge-meta-";
 const SUFFIX: &str = ".original";
 const MAX_ORIGINALS: usize = 256;

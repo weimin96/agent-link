@@ -40,6 +40,7 @@ impl StopIntent {
         h.update([0]);
         h.update(name.as_encoded_bytes());
         let key = hex::encode(h.finalize());
+        // Stable persisted stop fence name; must survive an upgrade.
         let path = parent.join(format!(".devbridge-stop-{key}"));
         Ok(Self { path, key })
     }

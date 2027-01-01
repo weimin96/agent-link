@@ -1,9 +1,9 @@
 //! AgentLink tools update with the desktop; historical standalone releases
 //! may still be downloaded as a verified version-matched signed set.
 //! No executable or running daemon is overwritten automatically.
+use agentlink_domain::{DomainError, ErrorCode};
+use agentlink_transport::{update, NetworkPolicy};
 use clap::Subcommand;
-use devbridge_domain::{DomainError, ErrorCode};
-use devbridge_transport::{update, NetworkPolicy};
 use serde_json::{json, Value};
 use std::{collections::BTreeSet, io::Write, path::PathBuf};
 
@@ -31,7 +31,7 @@ fn denied(message: &str) -> DomainError {
     DomainError::new(ErrorCode::PermissionDenied, message)
 }
 pub async fn run(command: UpdateCommand, policy: NetworkPolicy) -> Result<Value, DomainError> {
-    let key = option_env!("DEVBRIDGE_UPDATE_PUBLIC_KEY")
+    let key = option_env!("AGENTLINK_UPDATE_PUBLIC_KEY")
         .filter(|key| !key.trim().is_empty())
         .ok_or_else(|| denied("this build has no configured signed update channel"))?;
     let current = env!("CARGO_PKG_VERSION");
@@ -55,7 +55,7 @@ pub async fn run(command: UpdateCommand, policy: NetworkPolicy) -> Result<Value,
         return Ok(json!({"verified": true, "version": version}));
     }
     let endpoint = update::endpoint_url(
-        option_env!("DEVBRIDGE_UPDATE_ENDPOINT")
+        option_env!("AGENTLINK_UPDATE_ENDPOINT")
             .ok_or_else(|| denied("this build has no configured signed update channel"))?,
     )?;
     let platform = match (std::env::consts::OS, std::env::consts::ARCH) {

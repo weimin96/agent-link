@@ -1,5 +1,5 @@
 [package]
-name = "devbridge-application"
+name = "agentlink-application"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,12 +12,12 @@ native-adapters = [
     "dep:async-trait",
     "dep:base64",
     "dep:chrono",
-    "dep:devbridge-files",
-    "dep:devbridge-identity",
-    "dep:devbridge-protocol",
-    "dep:devbridge-runtime",
-    "dep:devbridge-storage",
-    "dep:devbridge-transport",
+    "dep:agentlink-files",
+    "dep:agentlink-identity",
+    "dep:agentlink-protocol",
+    "dep:agentlink-runtime",
+    "dep:agentlink-storage",
+    "dep:agentlink-transport",
     "dep:hex",
     "dep:rand",
     "dep:serde",
@@ -34,13 +34,13 @@ native-adapters = [
 async-trait = { workspace = true, optional = true }
 base64 = { workspace = true, optional = true }
 chrono = { workspace = true, optional = true }
-devbridge-domain.workspace = true
-devbridge-files = { workspace = true, optional = true }
-devbridge-identity = { workspace = true, optional = true }
-devbridge-protocol = { workspace = true, optional = true }
-devbridge-runtime = { workspace = true, optional = true }
-devbridge-storage = { workspace = true, optional = true }
-devbridge-transport = { workspace = true, features = ["local-interfaces", "rtc"], optional = true }
+agentlink-domain.workspace = true
+agentlink-files = { workspace = true, optional = true }
+agentlink-identity = { workspace = true, optional = true }
+agentlink-protocol = { workspace = true, optional = true }
+agentlink-runtime = { workspace = true, optional = true }
+agentlink-storage = { workspace = true, optional = true }
+agentlink-transport = { workspace = true, features = ["local-interfaces", "rtc"], optional = true }
 hex = { workspace = true, optional = true }
 rand = { workspace = true, optional = true }
 serde = { workspace = true, optional = true }
@@ -53,7 +53,7 @@ tokio = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 
 [dev-dependencies]
-devbridge-transport = { workspace = true, features = ["rtc-local-fixtures"] }
+agentlink-transport = { workspace = true, features = ["rtc-local-fixtures"] }
 axum.workspace = true
 
 [lints]

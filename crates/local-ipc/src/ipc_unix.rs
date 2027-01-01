@@ -1,7 +1,7 @@
 //! Local Unix IPC boundary. Only dedicated, owner-private directories may host
 //! the socket. Never chmod existing directories or replace nonsocket entries.
 use crate::ipc::REQUEST_TIMEOUT;
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use nix::unistd::geteuid;
 use std::fs::{self, File, OpenOptions};
 use std::io;
@@ -279,7 +279,7 @@ pub async fn connect(path: &Path) -> Result<UnixStream, DomainError> {
     let meta = check_socket(&path)?.ok_or_else(|| {
         err(
             ErrorCode::NetworkFailure,
-            "local daemon socket not present; start devbridge daemon --background",
+            "local daemon socket not present; start agentlink daemon --background",
         )
     })?;
     if !owner_private(&meta) {
@@ -294,7 +294,7 @@ pub async fn connect(path: &Path) -> Result<UnixStream, DomainError> {
         .map_err(|_| {
             err(
                 ErrorCode::NetworkFailure,
-                "local session daemon not running; start devbridge daemon --background",
+                "local session daemon not running; start agentlink daemon --background",
             )
         })?;
     verify_peer(&stream)?;

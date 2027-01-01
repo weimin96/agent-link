@@ -1,8 +1,8 @@
 //! Immutable local workflow templates. Neither the template nor its local digest
 //! carries any remote capability. Every instantiation is a NEW unreviewed plan.
 use super::{denied, private_subdir, safe_file};
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::{ActionSummary, WorkflowPlan, WorkflowStep};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::{ActionSummary, WorkflowPlan, WorkflowStep};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -234,7 +234,7 @@ fn read_regular(path: &Path, directory: &fs::Metadata, write: bool) -> Result<Fi
             return Err(denied());
         }
     }
-    devbridge_storage::verify_private_file(&file)?;
+    agentlink_storage::verify_private_file(&file)?;
     Ok(file)
 }
 
@@ -254,7 +254,7 @@ impl Drop for Registry {
 impl Registry {
     fn open(parent: &Path) -> Result<Self, DomainError> {
         let directory = private_subdir(parent, "workflow-templates")?;
-        devbridge_storage::verify_private_directory(&directory)?;
+        agentlink_storage::verify_private_directory(&directory)?;
         let meta = fs::symlink_metadata(&directory).map_err(|_| denied())?;
         let path = directory.join(LOCK);
         // Atomic initialization avoids following links or partially initialized lockfiles.
@@ -263,7 +263,7 @@ impl Registry {
                 .prefix(".tmp-")
                 .tempfile_in(&directory)
                 .map_err(|_| unknown())?;
-            devbridge_storage::verify_private_file(tmp.as_file())?;
+            agentlink_storage::verify_private_file(tmp.as_file())?;
             match tmp.persist_noclobber(&path) {
                 Ok(_) => {}
                 Err(error) if error.error.kind() == std::io::ErrorKind::AlreadyExists => {}
@@ -376,7 +376,7 @@ impl Registry {
             .prefix(".tmp-")
             .tempfile_in(&self.directory)
             .map_err(|_| unknown())?;
-        devbridge_storage::verify_private_file(tmp.as_file())?;
+        agentlink_storage::verify_private_file(tmp.as_file())?;
         tmp.write_all(&bytes)
             .and_then(|_| tmp.as_file().sync_all())
             .map_err(|_| unknown())?;
@@ -385,7 +385,7 @@ impl Registry {
             .join(file_name(record.template_id, record.revision));
         match tmp.persist_noclobber(path) {
             Ok(file) => {
-                devbridge_storage::verify_private_file(&file)?;
+                agentlink_storage::verify_private_file(&file)?;
                 #[cfg(unix)]
                 File::open(&self.directory)
                     .and_then(|dir| dir.sync_all())
@@ -486,9 +486,9 @@ pub async fn instantiate_template(
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
-    use devbridge_domain::{Capability, SessionId};
-    use devbridge_runtime::{ActionDefinition, ActionRegistry};
-    use devbridge_storage::TargetStore;
+    use agentlink_domain::{Capability, SessionId};
+    use agentlink_runtime::{ActionDefinition, ActionRegistry};
+    use agentlink_storage::TargetStore;
     use std::sync::Arc;
 
     fn draft() -> WorkflowTemplateDraft {

@@ -1,6 +1,6 @@
 //! Shared, bounded local IPC framing. Unix relies on kernel peer credentials;
 //! Windows uses an owner-private encrypted SQLite credential and Noise authentication/encryption.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::Serialize;
 use std::{
     sync::{Arc, Mutex},
@@ -22,6 +22,7 @@ const HANDSHAKE_MAX: usize = 128;
 #[cfg(any(windows, test))]
 const HANDSHAKE_SUITE: &str = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
 #[cfg(any(windows, test))]
+// Stable local IPC v1 Noise binding for already installed aliases and daemons.
 const HANDSHAKE_PROLOGUE: &[u8] = b"devbridge/local-ipc/v1/";
 
 pub(crate) trait IpcIo: AsyncRead + AsyncWrite + Unpin + Send {}

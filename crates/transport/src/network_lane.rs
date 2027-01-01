@@ -2,7 +2,7 @@
 //! authentication, encryption and immediate teardown. This module has no API to
 //! resolve destinations, open services, or issue local permissions.
 use crate::{NetworkPolicy, RelayHttpClient};
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, RouteId, SessionId};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, RouteId, SessionId};
 use futures_util::{
     stream::{SplitSink, SplitStream},
     SinkExt, StreamExt,
@@ -59,6 +59,7 @@ impl NetworkLaneCredential {
         let mut h = HeaderMap::new();
         let mut v = HeaderValue::from_str(&self.value.to_string()).map_err(|_| invalid())?;
         v.set_sensitive(true);
+        // Stable v1 header understood by deployed relays.
         h.insert("x-devbridge-network-control", v);
         Ok(h)
     }

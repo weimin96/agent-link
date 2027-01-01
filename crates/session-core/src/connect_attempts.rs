@@ -1,7 +1,7 @@
 //! Exact same-user connection attempts. Cancellation and publication share
 //! one lock, so a delayed owner approval cannot resurrect a stopped attempt.
-use devbridge_application::{ControllerRegistry, ControllerSession};
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_application::{ControllerRegistry, ControllerSession};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,

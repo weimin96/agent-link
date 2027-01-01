@@ -1,5 +1,5 @@
 use super::*;
-use devbridge_protocol::{
+use agentlink_protocol::{
     ReviewedWorkflowStep, TaskExecutionEvidence, TaskHistoryGrantBody, WorkflowStep,
 };
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -82,7 +82,7 @@ impl WorkflowExecutor for Fixture {
                     action_name: s.action_name.clone(),
                     definition_sha256: "d".repeat(64),
                     runtime_timeout_seconds: 5,
-                    required_capability: devbridge_domain::Capability::PredefinedAction,
+                    required_capability: agentlink_domain::Capability::PredefinedAction,
                 })
                 .collect(),
         })

@@ -1,10 +1,10 @@
 //! Locally authenticated, session-bound network management. Credentials are
 //! returned only by the one-time interactive start response, never a snapshot.
-use devbridge_application::{
+use agentlink_application::{
     network_tunnel::{NetworkMode, NetworkRequest, NetworkStatus},
     ControllerSession,
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 

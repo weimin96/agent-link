@@ -1,5 +1,5 @@
 use super::tools::Context;
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -74,7 +74,7 @@ fn tool_reply(out: Result<Value, DomainError>) -> Value {
     let mut images = Vec::new();
     if !failed && body["data"]["frame"].is_object() {
         // Only validated native frame receipts become MCP image content.
-        if let Ok(frame) = serde_json::from_value::<devbridge_protocol::ComputerFrame>(
+        if let Ok(frame) = serde_json::from_value::<agentlink_protocol::ComputerFrame>(
             body["data"]["frame"].clone(),
         ) {
             if frame.validate().is_err() {
@@ -213,7 +213,7 @@ pub async fn serve(mut context: Context, server_name: &'static str) -> io::Resul
                         if !valid{
                             send(&mut out,error(id,-32602,"Invalid initialize parameters")).await?;
                         }else{
-                            use devbridge_session_core::daemon::McpClient;
+                            use agentlink_session_core::daemon::McpClient;
                             let client=msg["params"]["clientInfo"]["name"].as_str().unwrap_or_default().to_ascii_lowercase();
                             context.client=if client.contains("codex"){McpClient::Codex}
                                 else if client.contains("claude"){McpClient::ClaudeCode}
@@ -264,7 +264,7 @@ mod tests {
     #[test]
     fn screenshot_uses_real_mcp_image_not_base64_text() {
         let data="iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+X4ioAAAAASUVORK5CYII=";
-        let id = devbridge_domain::RequestId::new();
+        let id = agentlink_domain::RequestId::new();
         let frame = json!({"request_id":id,"performed":true,"controls":[],"frame":{"frame_id":id,"width":1,"height":1,"mime_type":"image/png","data_base64":data}});
         let result = tool_reply(Ok(frame));
         assert_eq!(result["content"][1]["type"], "image");

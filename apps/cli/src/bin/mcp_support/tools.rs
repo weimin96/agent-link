@@ -1,16 +1,16 @@
 #[path = "browser_plan.rs"]
 mod browser_plan;
-use devbridge_application::{
+use agentlink_application::{
     diagnostics::history::assistance_case::{CaseEvidenceSelection, CaseSelection, CaseSymptom},
     workflow_runner::WorkflowBudget,
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskId};
-use devbridge_protocol::{
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskId};
+use agentlink_protocol::{
     ChangeContextRequest, ChangePlan, ChangeReference, ChangeValidationRequest, ComputerOperation,
     EnvironmentRequest, ProposedFileChange, WorkflowPlan,
 };
-use devbridge_session_core::daemon::EnvironmentBaselineOperation as BaselineOp;
-use devbridge_session_core::{
+use agentlink_session_core::daemon::EnvironmentBaselineOperation as BaselineOp;
+use agentlink_session_core::{
     daemon::{send_daemon_request, ChangeDaemonOperation, DaemonRequest},
     shared_daemon::{SharedDaemonClient, SharedWorkspaceOperation},
 };
@@ -189,7 +189,7 @@ struct Precheck {
 struct DocumentInput {
     session_id: SessionId,
     request_id: RequestId,
-    request: devbridge_protocol::BrowserReadRequest,
+    request: agentlink_protocol::BrowserReadRequest,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -227,7 +227,7 @@ struct Journal {
 
 #[derive(Clone)]
 pub struct Context {
-    pub client: devbridge_session_core::daemon::McpClient,
+    pub client: agentlink_session_core::daemon::McpClient,
     endpoint: PathBuf,
     core: SharedDaemonClient,
     workflow_dir: Option<PathBuf>,
@@ -243,7 +243,7 @@ impl Context {
     ) -> Self {
         let core = SharedDaemonClient::at(endpoint.clone());
         Self {
-            client: devbridge_session_core::daemon::McpClient::Other,
+            client: agentlink_session_core::daemon::McpClient::Other,
             endpoint,
             core,
             workflow_dir,
@@ -318,7 +318,7 @@ impl Context {
                     .workspace(
                         session_id,
                         SharedWorkspaceOperation::Network(
-                            devbridge_session_core::network::NetworkOperation::List,
+                            agentlink_session_core::network::NetworkOperation::List,
                         ),
                     )
                     .await
@@ -335,7 +335,7 @@ impl Context {
                     .workspace(
                         session_id,
                         SharedWorkspaceOperation::Network(
-                            devbridge_session_core::network::NetworkOperation::Stop { id },
+                            agentlink_session_core::network::NetworkOperation::Stop { id },
                         ),
                     )
                     .await
@@ -351,7 +351,7 @@ impl Context {
             "browser.check_page" => browser_plan::run(&self.core, args).await,
             "browser.inspect" | "browser.close" | "browser.click" | "browser.fill"
             | "browser.navigate" => {
-                use devbridge_protocol::BrowserOperation as Op;
+                use agentlink_protocol::BrowserOperation as Op;
                 let (session_id, request_id, operation) = match name {
                     "browser.inspect" | "browser.close" => {
                         let SessionRequest {
@@ -415,9 +415,9 @@ impl Context {
                         session_id,
                         SharedWorkspaceOperation::BrowserRead {
                             request_id,
-                            request: devbridge_protocol::BrowserReadRequest {
+                            request: agentlink_protocol::BrowserReadRequest {
                                 url: String::new(),
-                                action: Some(devbridge_protocol::DocumentAction::Current),
+                                action: Some(agentlink_protocol::DocumentAction::Current),
                             },
                         },
                     )
@@ -501,7 +501,7 @@ impl Context {
                 encode(self.core.cancel(session_id, task_id).await?)
             }
             "case.compare" => {
-                let selection:devbridge_application::diagnostics::history::device_comparison::DeviceSelections=typed(args)?;
+                let selection:agentlink_application::diagnostics::history::device_comparison::DeviceSelections=typed(args)?;
                 selection.checked()?;
                 self.core
                     .environment_baseline(
@@ -623,7 +623,7 @@ impl Context {
                     ));
                 }
                 fields.insert("operation".into(), json!(&name["workspace.".len()..]));
-                let request = devbridge_protocol::WorkspaceRequest {
+                let request = agentlink_protocol::WorkspaceRequest {
                     scan_from,
                     revision,
                     query: typed(Value::Object(fields))?,
@@ -763,7 +763,7 @@ impl Context {
                     DomainError::new(ErrorCode::StateUnknown, "cannot inspect workflow storage")
                 })??;
                 let mut files =
-                    devbridge_application::workflow_store::list_journals(parent).await?;
+                    agentlink_application::workflow_store::list_journals(parent).await?;
                 let locator = files
                     .entries
                     .drain(..)
@@ -775,7 +775,7 @@ impl Context {
                         )
                     })?;
                 let report =
-                    devbridge_application::workflow_runner::inspect_journal_async(&locator.journal)
+                    agentlink_application::workflow_runner::inspect_journal_async(&locator.journal)
                         .await?;
                 if report["plan_id"] != json!(plan_id) {
                     return Err(DomainError::new(

@@ -1,9 +1,9 @@
 //! Local target administration. These APIs are used by owner-facing CLI/IPC,
 //! never by any authenticated remote message.
 use crate::root_digest;
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_files::{FileScope, TransferManager, TransferOffer};
-use devbridge_storage::{TargetStore, TransferGrant, TransferGrantState};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_files::{FileScope, TransferManager, TransferOffer};
+use agentlink_storage::{TargetStore, TransferGrant, TransferGrantState};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
@@ -45,7 +45,7 @@ pub fn discard_local_transfer(root: &Path, db: &Path, id: RequestId) -> Result<(
         return Err(DomainError::invalid_argument("no local transfer journal"));
     }
     let store = TargetStore::open_for_execution(&db)?;
-    let mgr = TransferManager::new(scope.clone(), devbridge_files::DEFAULT_MAX_TEMP_BYTES);
+    let mgr = TransferManager::new(scope.clone(), agentlink_files::DEFAULT_MAX_TEMP_BYTES);
     let grant = store
         .local_transfer_grant(id, &root_digest(&scope))?
         .ok_or_else(|| {

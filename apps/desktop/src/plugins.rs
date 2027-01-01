@@ -20,6 +20,7 @@ mod windows_browser_package;
 mod windows_cua;
 
 use crate::ipc::DesktopAppCore;
+use agentlink_transport::NetworkPolicy;
 use artifacts::verify_platform;
 #[cfg(target_os = "macos")]
 use catalog::CUA_ENTRY;
@@ -27,7 +28,6 @@ use catalog::CUA_ENTRY;
 use catalog::CUA_RELEASES;
 pub(crate) use catalog::{PluginId, Source};
 use catalog::{Release, MAX_BYTES};
-use devbridge_transport::NetworkPolicy;
 use installation::apply;
 use runtime_checks::{managed_browser_available, probe_version};
 use serde::{Deserialize, Serialize};
@@ -121,7 +121,7 @@ pub(crate) struct PluginManager {
     root: Option<PathBuf>,
     active: Arc<Mutex<Option<Active>>>,
     browser_epoch: watch::Sender<u64>,
-    pub(crate) browser_page: watch::Sender<Option<devbridge_protocol::BrowserNavigationRequest>>,
+    pub(crate) browser_page: watch::Sender<Option<agentlink_protocol::BrowserNavigationRequest>>,
 }
 struct Admission<'a> {
     manager: &'a PluginManager,
@@ -435,12 +435,12 @@ impl PluginManager {
     async fn browser_owner_driver(
         &self,
     ) -> std::result::Result<
-        Option<std::sync::Arc<dyn devbridge_application::browser::ScopedBrowserNavigator>>,
-        devbridge_domain::DomainError,
+        Option<std::sync::Arc<dyn agentlink_application::browser::ScopedBrowserNavigator>>,
+        agentlink_domain::DomainError,
     > {
         let unavailable = || {
-            devbridge_domain::DomainError::new(
-                devbridge_domain::ErrorCode::CapabilityUnavailable,
+            agentlink_domain::DomainError::new(
+                agentlink_domain::ErrorCode::CapabilityUnavailable,
                 "target managed browser validation failed",
             )
         };
@@ -464,7 +464,7 @@ impl PluginManager {
             return Ok(None);
         };
         let driver =
-            devbridge_application::browser::managed::ManagedFormDriver::new(path, lease).await?;
+            agentlink_application::browser::managed::ManagedFormDriver::new(path, lease).await?;
         Ok(Some(std::sync::Arc::new(driver)))
     }
     fn cancel(&self, id: PluginId) -> Result<()> {
@@ -479,12 +479,12 @@ impl PluginManager {
 /// Desktop-only factory: current installed/enable state and the epoch lease
 /// must both be valid before the application may auto-authorize its scope.
 #[async_trait::async_trait]
-impl devbridge_application::browser::OwnerBrowserDriverFactory for PluginManager {
+impl agentlink_application::browser::OwnerBrowserDriverFactory for PluginManager {
     async fn acquire(
         &self,
     ) -> std::result::Result<
-        Option<std::sync::Arc<dyn devbridge_application::browser::ScopedBrowserNavigator>>,
-        devbridge_domain::DomainError,
+        Option<std::sync::Arc<dyn agentlink_application::browser::ScopedBrowserNavigator>>,
+        agentlink_domain::DomainError,
     > {
         #[cfg(any(
             all(target_os = "macos", target_arch = "aarch64"),
@@ -504,16 +504,16 @@ impl devbridge_application::browser::OwnerBrowserDriverFactory for PluginManager
 }
 
 #[async_trait::async_trait]
-impl devbridge_application::computer::OwnerComputerDriverFactory for PluginManager {
+impl agentlink_application::computer::OwnerComputerDriverFactory for PluginManager {
     async fn acquire(
         &self,
     ) -> std::result::Result<
-        Option<std::sync::Arc<dyn devbridge_application::computer::ScopedComputerProvider>>,
-        devbridge_domain::DomainError,
+        Option<std::sync::Arc<dyn agentlink_application::computer::ScopedComputerProvider>>,
+        agentlink_domain::DomainError,
     > {
         self.take_computer_provider().await.map_err(|_| {
-            devbridge_domain::DomainError::new(
-                devbridge_domain::ErrorCode::CapabilityUnavailable,
+            agentlink_domain::DomainError::new(
+                agentlink_domain::ErrorCode::CapabilityUnavailable,
                 "target selected window validation failed",
             )
         })
@@ -562,7 +562,7 @@ pub(crate) async fn plugin_change(
     if id.unsigned_windows_browser() && unsigned_package_confirmed == Some(true) {
         decision.push_str(";unsigned-package-confirmed");
     }
-    let _ = core.audit_sink().record(devbridge_identity::AuditEvent {
+    let _ = core.audit_sink().record(agentlink_identity::AuditEvent {
         event_id: uuid::Uuid::new_v4(),
         actor: "local-owner".into(),
         action,
@@ -641,7 +641,7 @@ pub(crate) async fn plugin_preflight(
     if result.cleanup_confirmed {
         cua_recovery::finish(&dir, &mut state, isolated)?;
     }
-    let _ = core.audit_sink().record(devbridge_identity::AuditEvent {
+    let _ = core.audit_sink().record(agentlink_identity::AuditEvent {
         event_id: uuid::Uuid::new_v4(),
         actor: "local-owner".into(),
         action: "plugin.cua-driver.preflight".into(),

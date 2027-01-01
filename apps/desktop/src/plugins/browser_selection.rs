@@ -1,6 +1,6 @@
 //! Transient target-local document selection. Never authorizes network access.
 use super::DesktopAppCore;
-use devbridge_protocol::BrowserNavigationRequest;
+use agentlink_protocol::BrowserNavigationRequest;
 use serde::Serialize;
 use std::sync::Arc;
 use tauri::{State, WebviewWindow};

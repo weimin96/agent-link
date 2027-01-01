@@ -1,4 +1,4 @@
-use devbridge_files::{
+use agentlink_files::{
     batch::{Batch, MemberState},
     FileScope,
 };
@@ -27,7 +27,7 @@ fn manifest_approval_is_exact_and_never_replaces_changed_files(
         assert_eq!(preview.members.len(), 3);
         assert_eq!(preview.members[2].state, MemberState::Identical);
         std::fs::write(dst.path().join("b.txt"), "concurrent edit")
-            .map_err(|_| devbridge_domain::DomainError::invalid_argument("fixture"))?;
+            .map_err(|_| agentlink_domain::DomainError::invalid_argument("fixture"))?;
         Ok(true)
     })?;
     assert!(!receipt.complete);
@@ -50,12 +50,12 @@ fn manifest_approval_is_exact_and_never_replaces_changed_files(
 #[test]
 fn rejects_ambiguous_names_hidden_members_and_invalid_payloads_before_writes(
 ) -> Result<(), Box<dyn std::error::Error>> {
-    use devbridge_files::batch::{MAX_MEMBERS, MAX_MEMBER_BYTES};
+    use agentlink_files::batch::{MAX_MEMBERS, MAX_MEMBER_BYTES};
     let src = tempdir()?;
     let scope = FileScope::new("scope", src.path(), None)?;
     std::fs::write(src.path().join("safe.txt"), b"x")?;
     let forged = |names: &[&str], data: &[u8]| {
-        let header=serde_json::to_vec(&names.iter().map(|p| serde_json::json!({"path":p,"size":1,"sha256":devbridge_files::sha256_hex(b"x")})).collect::<Vec<_>>())?;
+        let header=serde_json::to_vec(&names.iter().map(|p| serde_json::json!({"path":p,"size":1,"sha256":agentlink_files::sha256_hex(b"x")})).collect::<Vec<_>>())?;
         let mut result = b"DBBATCH1".to_vec();
         result.extend_from_slice(&(header.len() as u32).to_be_bytes());
         result.extend_from_slice(&header);

@@ -1,7 +1,7 @@
 use super::{invalid, journal, local_name, unavailable};
-use devbridge_cli::batch_send::output_private_file;
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_files::{
+use agentlink_cli::batch_send::output_private_file;
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_files::{
     batch::{validate_paths, Batch, MAX_MEMBERS},
     FileScope,
 };
@@ -106,9 +106,9 @@ pub(super) fn build(source: &Path, manifest: &Path, work: &Path) -> Result<Value
     let scope = FileScope::new("SOURCE", source, None)?;
     let original = scope.local_baseline_scope_key()?;
     let work = fs::canonicalize(work).map_err(|_| unavailable())?;
-    let temp = devbridge_files::private_staging::create_dir(&work, "devbridge-queue-")?;
+    let temp = agentlink_files::private_staging::create_dir(&work, "agentlink-queue-")?;
     let dir = temp.path();
-    let guard = devbridge_files::private_staging::verify_dir(dir)?;
+    let guard = agentlink_files::private_staging::verify_dir(dir)?;
     let id = RequestId::new();
     let mut conn = journal::create(dir, id)?;
     let tx = conn.transaction().map_err(|_| unavailable())?;

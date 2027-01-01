@@ -1,7 +1,7 @@
 //! Owner-initiated connection into the same authenticated CLI daemon. The
 //! explicit attempt ID fences cancellation before/after target approval.
 use super::*;
-use devbridge_session_core::shared_daemon::{SharedConnectOptions, SharedDaemonClient};
+use agentlink_session_core::shared_daemon::{SharedConnectOptions, SharedDaemonClient};
 
 type Busy = Arc<Mutex<Option<watch::Sender<bool>>>>;
 type Attempt = Arc<Mutex<Option<RequestId>>>;
@@ -45,7 +45,7 @@ async fn cancel_confirmed(
     }
 }
 async fn ensure_daemon(client: &SharedDaemonClient, allow_spawn: bool) -> Result<(), DomainError> {
-    devbridge_session_core::daemon_start::ensure_local_daemon(
+    agentlink_session_core::daemon_start::ensure_local_daemon(
         client,
         allow_spawn,
         ["--shared-core-daemon".into()],
@@ -179,8 +179,8 @@ impl DesktopAppCore {
         let audit = self.audit.clone();
         let device_id = self.identity.device_id;
         let favorite_slot = self.favorite_session_code.clone();
-        let favorite_code = devbridge_protocol::rendezvous::normalize(&trimmed)
-            .map(devbridge_domain::Redacted::new);
+        let favorite_code = agentlink_protocol::rendezvous::normalize(&trimmed)
+            .map(agentlink_domain::Redacted::new);
         let favorite_relay = cfg.relay_url.clone();
         let verified_address = expectation.as_ref().and_then(|e| e.verified_address);
         let require_bound = expectation.as_ref().is_some_and(|e| e.require_bound);
@@ -190,7 +190,7 @@ impl DesktopAppCore {
             // during a slow relay lookup must never launch a later connection.
             let target_device_id = tokio::select! {biased;
                 _=revoke.changed()=>{finish(&busy,&attempt,id,&error,None);return;}
-                result=async {devbridge_transport::RelayHttpClient::new(&cfg.relay_url)?.resolve_device_address(&target_address).await} => match result {Ok(id)=>id,Err(e)=>{finish(&busy,&attempt,id,&error,Some(e.to_string()));return;}}
+                result=async {agentlink_transport::RelayHttpClient::new(&cfg.relay_url)?.resolve_device_address(&target_address).await} => match result {Ok(id)=>id,Err(e)=>{finish(&busy,&attempt,id,&error,Some(e.to_string()));return;}}
             };
             let readiness = tokio::select! {biased;
                 _=revoke.changed()=>{finish(&busy,&attempt,id,&error,None);return;}
@@ -203,7 +203,7 @@ impl DesktopAppCore {
             let remember = Arc::new(AtomicBool::new(false));
             let verifier = super::remembered::VerifiedContact {
                 ordinary: DesktopFingerprintVerifier {
-                    resolved_address: devbridge_transport::relay_client::numeric_device_address(
+                    resolved_address: agentlink_transport::relay_client::numeric_device_address(
                         &target_address,
                     )
                     .or(verified_address)
@@ -247,7 +247,7 @@ impl DesktopAppCore {
                                     device: summary.target_device_id,
                                     relay: favorite_relay,
                                     address:
-                                        devbridge_transport::relay_client::numeric_device_address(
+                                        agentlink_transport::relay_client::numeric_device_address(
                                             &target_address,
                                         )
                                         .or(verified_address),

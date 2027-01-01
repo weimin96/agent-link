@@ -1,12 +1,12 @@
 // This module is compiled inside macOS preflight's private service adapter.
 // Every call is a fresh, bounded service; it cannot be used as a driver proxy.
 use super::computer::{controls, native, provider::Key, vision, SelectedWindow};
-use devbridge_application::computer::CuaFailure;
-use devbridge_domain::ErrorCode;
+use agentlink_application::computer::CuaFailure;
+use agentlink_domain::ErrorCode;
 
 fn visual_failure(stage: CuaFailure) -> (ErrorCode, &'static str) {
     // Same fixed allowlist as the Windows provider; do not log native text.
-    eprintln!("DEVBRIDGE_CUA stage={}", stage.tag());
+    eprintln!("AGENTLINK_CUA stage={}", stage.tag());
     (stage.code(), stage.message())
 }
 

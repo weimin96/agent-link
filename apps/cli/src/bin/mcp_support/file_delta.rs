@@ -1,7 +1,7 @@
 //! One owner-selected immutable package, never a source directory or remote import grant.
-use devbridge_cli::batch_send::send_checked_file;
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_files::{batch::delta, FileScope};
+use agentlink_cli::batch_send::send_checked_file;
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_files::{batch::delta, FileScope};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
@@ -62,7 +62,7 @@ impl FileDeltaTools {
             return Err(bad());
         }
         output.sync_all().map_err(|_| bad())?;
-        let (size, digest) = devbridge_files::sha256_file(&dest)?;
+        let (size, digest) = agentlink_files::sha256_file(&dest)?;
         let (_, original) = scope.open_read(name)?;
         if !delta::matches_package(original, size, &digest)? {
             return Err(bad());

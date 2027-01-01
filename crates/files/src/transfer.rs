@@ -5,7 +5,7 @@ use crate::progress_slots::ProgressSlots;
 use crate::protected_install::{self, RecoveryUsage};
 use crate::scope::{sha256_reader, FileScope};
 use crate::transfer_fs::{persistent_token, unsafe_artifact, FileToken, RootDir, SafeDir};
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -270,6 +270,7 @@ impl TransferManager {
     ) -> Result<(PathBuf, PathBuf, PathBuf), DomainError> {
         let target = self.target(relative)?;
         let parent = target.parent().ok_or_else(unsafe_artifact)?;
+        // Stable transfer namespace: recovery/cleanup must find prior sidecars.
         let part = parent.join(format!(".devbridge-part-{id}"));
         let meta = parent.join(format!(".devbridge-meta-{id}.json"));
         Ok((target, part, meta))

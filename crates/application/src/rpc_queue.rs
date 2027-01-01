@@ -1,7 +1,7 @@
 //! Bounded scheduling on one ordered Noise response stream. A bulk transfer
 //! holds the normal operation scope while yielding the wire between verified
 //! chunks; urgent cancellation can use that wire without authorizing any new work.
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use std::{
     sync::atomic::{AtomicU64, AtomicUsize, Ordering},

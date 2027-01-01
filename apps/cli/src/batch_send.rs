@@ -1,7 +1,7 @@
 //! Common CLI/MCP package delivery: exact bytes, ordinary target file authorization,
 //! and a verified package-only receipt. This module has no remote import operation.
-use devbridge_domain::{DomainError, ErrorCode, SessionId};
-use devbridge_files::{batch::Batch, private_staging, FileScope};
+use agentlink_domain::{DomainError, ErrorCode, SessionId};
+use agentlink_files::{batch::Batch, private_staging, FileScope};
 use serde_json::{json, Value};
 use std::{
     io,
@@ -125,11 +125,11 @@ impl PreparedBatch {
                 "expected .dbbatch destination",
             ));
         }
-        let private = private_staging::create_dir(&std::env::temp_dir(), "devbridge-batch-")?;
+        let private = private_staging::create_dir(&std::env::temp_dir(), "agentlink-batch-")?;
         let guard = private_staging::verify_dir(private.path())?;
         let path = private.path().join("batch.dbbatch");
         output_private_file(&batch, &path)?;
-        let (size, digest) = devbridge_files::sha256_file(&path)?;
+        let (size, digest) = agentlink_files::sha256_file(&path)?;
         Ok(Self {
             _guard: guard,
             private,
@@ -175,9 +175,9 @@ pub async fn send_checked_file(
     size: u64,
     digest: &str,
 ) -> Result<Value, DomainError> {
-    let receipt = devbridge_session_core::daemon::send_daemon_request(
+    let receipt = agentlink_session_core::daemon::send_daemon_request(
         socket,
-        &devbridge_session_core::daemon::DaemonRequest::FilePush {
+        &agentlink_session_core::daemon::DaemonRequest::FilePush {
             session_id,
             local_file,
             root_id,

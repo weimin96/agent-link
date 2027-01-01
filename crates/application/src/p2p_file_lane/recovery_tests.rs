@@ -1,8 +1,8 @@
 use super::*;
 use crate::direct_file_lane::{authenticate_controller, authenticate_target, binding};
-use devbridge_domain::{RouteId, SessionId};
-use devbridge_identity::DeviceIdentity;
-use devbridge_transport::{direct_frames::FrameIo, rtc::loopback_switch};
+use agentlink_domain::{RouteId, SessionId};
+use agentlink_identity::DeviceIdentity;
+use agentlink_transport::{direct_frames::FrameIo, rtc::loopback_switch};
 use std::sync::Arc;
 
 fn stream(io: Arc<dyn FrameIo>) -> DirectStream {
@@ -75,7 +75,7 @@ async fn same_authorized_lane_recovers_but_new_lane_requires_current_binding(
     })
     .await?;
     assert!(
-        matches!(rejected, Err(err) if err.code() == devbridge_domain::ErrorCode::Unauthenticated)
+        matches!(rejected, Err(err) if err.code() == agentlink_domain::ErrorCode::Unauthenticated)
     );
     a2.close().await;
     b.close().await;

@@ -1,6 +1,6 @@
 //! Same-user daemon task receipts shared by all local clients. These are the
 //! last observed target receipts, not a new authority or remote enumeration.
-use devbridge_domain::{RequestId, SessionId, TaskId, TaskState};
+use agentlink_domain::{RequestId, SessionId, TaskId, TaskState};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::HashMap,
@@ -30,7 +30,7 @@ pub struct DaemonTaskReceipt {
     pub state: TaskState,
     pub exit_code: Option<i32>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub evidence: Option<devbridge_protocol::TaskExecutionEvidence>,
+    pub evidence: Option<agentlink_protocol::TaskExecutionEvidence>,
     pub last_observed_ms: u64,
 }
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -98,7 +98,7 @@ impl TaskIndex {
     pub(crate) fn observe(
         &mut self,
         session: SessionId,
-        status: &devbridge_protocol::TaskStatusBody,
+        status: &agentlink_protocol::TaskStatusBody,
     ) {
         if let Some(row) = self.sessions.get_mut(&session).and_then(|list| {
             list.tasks

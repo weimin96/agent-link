@@ -1,7 +1,7 @@
 //! 受限目录作用域（C01）：逐段校验相对路径、拦截符号链接逃逸、Windows 保留名、ADS 与敏感文件。
 
 use crate::sensitive_path::{ensure_shareable_path, is_sensitive_name};
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::BTreeSet;

@@ -1,7 +1,7 @@
 //! Explicit, owner-approved network services. No subnet/wildcard or reverse
 //! listeners. The stream protocol is separate from the durable control queue.
 use crate::LanFileOffer;
-use devbridge_domain::{DomainError, RequestId};
+use agentlink_domain::{DomainError, RequestId};
 use serde::{Deserialize, Serialize};
 use std::{collections::BTreeSet, io, net::IpAddr};
 

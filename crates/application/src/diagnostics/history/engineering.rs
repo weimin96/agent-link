@@ -14,8 +14,8 @@ use crate::{
     diagnostics::{DiagnosticDifference, ProjectFact, ToolProbe},
     ControllerSession,
 };
-use devbridge_domain::{Capability, DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_protocol::{
+use agentlink_domain::{Capability, DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_protocol::{
     ChangeReference, ChangeStatusResponse, ChangeValidationEvidence, TaskStatusBody,
 };
 use serde::{Deserialize, Serialize};
@@ -545,10 +545,10 @@ mod tests {
             version: 1,
             summary: BaselineSummary {
                 id: RequestId::new(),
-                target_device_id: devbridge_domain::DeviceId::new(),
-                target_fingerprint: devbridge_identity::public_key_fingerprint(&key),
+                target_device_id: agentlink_domain::DeviceId::new(),
+                target_fingerprint: agentlink_identity::public_key_fingerprint(&key),
                 session_id: SessionId::new(),
-                request: devbridge_protocol::EnvironmentRequest {
+                request: agentlink_protocol::EnvironmentRequest {
                     probe_tools: false,
                     include_project: true,
                     loopback_ports: vec![],

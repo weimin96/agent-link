@@ -2,10 +2,10 @@
 mod journal;
 mod prepare;
 use super::{default_socket_path, print_json_ok};
+use agentlink_cli::batch_send::{blocking, PreparedBatch};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_files::{batch::Batch, FileScope};
 use clap::{Subcommand, ValueEnum};
-use devbridge_cli::batch_send::{blocking, PreparedBatch};
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
-use devbridge_files::{batch::Batch, FileScope};
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::ExitCode};
 
@@ -132,7 +132,7 @@ async fn send(
             };
             let scope = FileScope::new("COLLECTION", &root, None)?;
             let (_, file) = scope.open_read(&local_name(page))?;
-            devbridge_files::private_staging::verify_file(&file)?;
+            agentlink_files::private_staging::verify_file(&file)?;
             let batch = Batch::read(file)?;
             if batch.manifest_sha256() != manifest || batch.members().len() != count as usize {
                 return Err(invalid());

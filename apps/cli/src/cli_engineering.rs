@@ -1,10 +1,10 @@
 //! Explicit operator selection, local preview and exclusive package export.
-use devbridge_application::diagnostics::history::engineering::support::{
+use agentlink_application::diagnostics::history::engineering::support::{
     export_support_package, inspect_support_package, SupportPreview,
 };
-use devbridge_cli::daemon::{default_socket_path, EnvironmentBaselineOperation as Op};
-use devbridge_cli::shared_daemon::SharedDaemonClient;
-use devbridge_domain::{DomainError, ErrorCode, SessionId};
+use agentlink_cli::daemon::{default_socket_path, EnvironmentBaselineOperation as Op};
+use agentlink_cli::shared_daemon::SharedDaemonClient;
+use agentlink_domain::{DomainError, ErrorCode, SessionId};
 use serde::de::DeserializeOwned;
 use std::{io::Read, path::PathBuf};
 

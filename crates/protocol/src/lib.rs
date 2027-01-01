@@ -1,4 +1,4 @@
-//! DevBridge v1 线协议契约：外层密文信封、内层业务消息、大小与过期校验。
+//! AgentLink v1 线协议契约：外层密文信封、内层业务消息、大小与过期校验。
 
 mod browser;
 pub use browser::*;
@@ -14,6 +14,10 @@ pub mod rendezvous;
 mod terminal;
 pub use network::*;
 mod workflow;
+use agentlink_domain::{
+    Capability, DeviceId, DomainError, ErrorCode, MessageId, RequestId, RouteId, SessionId, TaskId,
+    TaskState,
+};
 use base64::Engine;
 pub use change::{
     ChangeContextFile, ChangeContextRequest, ChangeContextResponse, ChangePlan,
@@ -21,10 +25,6 @@ pub use change::{
     ChangeStatusState, ChangeValidationEvidence, ChangeValidationRequest, ProposedFileChange,
 };
 use chrono::{DateTime, Utc};
-use devbridge_domain::{
-    Capability, DeviceId, DomainError, ErrorCode, MessageId, RequestId, RouteId, SessionId, TaskId,
-    TaskState,
-};
 pub use explore::{
     workspace_path, WorkspaceCoverage, WorkspaceEntry, WorkspaceOmission, WorkspacePage,
     WorkspaceQuery, WorkspaceRequest,
@@ -38,6 +38,7 @@ pub use workflow::*;
 pub const PROTOCOL_VERSION_V1: u16 = 1;
 /// Public service identity and stateless diagnostic challenge response. No
 /// device, route, invitation, authorization, or business payload is created.
+// Protocol v1 health/ready service ID; retained for already deployed relays.
 pub const RELAY_SERVICE_ID: &str = "devbridge-relay";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -880,7 +881,7 @@ pub struct TaskStatusRequestBody {
     pub task_id: TaskId,
 }
 
-pub use devbridge_domain::evidence::{TaskExecutionEvidence, TaskStatusBody};
+pub use agentlink_domain::evidence::{TaskExecutionEvidence, TaskStatusBody};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TaskLogsRequestBody {

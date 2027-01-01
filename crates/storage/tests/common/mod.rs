@@ -14,7 +14,7 @@ pub struct PrivateDir {
 impl PrivateDir {
     pub fn new() -> Result<Self, Box<dyn std::error::Error>> {
         let root = tempfile::tempdir()?;
-        let path = devbridge_storage::ensure_private_directory(&root.path().join("private"))?;
+        let path = agentlink_storage::ensure_private_directory(&root.path().join("private"))?;
         Ok(Self { _root: root, path })
     }
 

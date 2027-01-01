@@ -15,16 +15,16 @@ pub mod origin_proxy;
 mod reader;
 
 use crate::{ApprovalPrompt, ControllerSession, PendingReceipt};
-use async_trait::async_trait;
-use chrono::{DateTime, Utc};
-use devbridge_domain::{
+use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, MessageId, RequestId, SessionId,
 };
-use devbridge_identity::{AuditEvent, AuditSink, LocalSessionAuthority};
-use devbridge_protocol::{
+use agentlink_identity::{AuditEvent, AuditSink, LocalSessionAuthority};
+use agentlink_protocol::{
     BrowserNavigationReceipt, BrowserNavigationRequest, BrowserReadRequest, InnerMessage,
     MessageBody,
 };
+use async_trait::async_trait;
+use chrono::{DateTime, Utc};
 use std::{
     collections::BTreeSet,
     sync::{atomic::Ordering, Arc},
@@ -53,7 +53,7 @@ pub(crate) enum Operation {
     Navigate(BrowserNavigationRequest),
     FormCheck,
     Read(BrowserReadRequest),
-    Live(devbridge_protocol::BrowserOperation),
+    Live(agentlink_protocol::BrowserOperation),
 }
 
 /// Target-supplied, explicitly admitted driver. Implementations MUST establish
@@ -174,7 +174,7 @@ type LocalSelection = watch::Receiver<Option<BrowserNavigationRequest>>;
 pub(crate) struct SessionBrowser {
     selection: Option<LocalSelection>,
     live: Option<Arc<dyn LiveBrowserSurface>>,
-    live_controls: Vec<devbridge_protocol::BrowserControl>,
+    live_controls: Vec<agentlink_protocol::BrowserControl>,
     live_source: Option<String>,
     live_seen: BTreeSet<RequestId>,
     driver: Option<Arc<dyn ScopedBrowserNavigator>>,
@@ -286,7 +286,7 @@ impl SessionBrowser {
         // Close is always available for this exact session's resources.
         if !matches!(
             &operation,
-            Operation::Live(devbridge_protocol::BrowserOperation::Close {})
+            Operation::Live(agentlink_protocol::BrowserOperation::Close {})
         ) {
             if *revoke.borrow()
                 || revoke.has_changed().is_err()
@@ -421,7 +421,7 @@ impl SessionBrowser {
         let view = self.page.take();
         let address = match &operation {
             Operation::Read(r)
-                if matches!(r.action, Some(devbridge_protocol::DocumentAction::Current)) =>
+                if matches!(r.action, Some(agentlink_protocol::DocumentAction::Current)) =>
             {
                 let current = view
                     .as_ref()
@@ -437,7 +437,7 @@ impl SessionBrowser {
                 Some(ApprovedDocumentAddress::from_control(
                     &BrowserReadRequest {
                         url: current.to_string(),
-                        action: Some(devbridge_protocol::DocumentAction::Inspect),
+                        action: Some(agentlink_protocol::DocumentAction::Inspect),
                     },
                     None,
                 )?)
@@ -586,7 +586,7 @@ impl SessionBrowser {
         if let Operation::Read(_) = &operation {
             let dest = address.ok_or_else(denied)?;
             let doc = preview.ok_or_else(denied)?;
-            let review = devbridge_protocol::BrowserExcerpt {
+            let review = agentlink_protocol::BrowserExcerpt {
                 request_id,
                 untrusted_document_text: doc.text,
                 controls: doc.controls,
@@ -616,7 +616,7 @@ impl SessionBrowser {
                 disclosure.push_str(c.label());
                 disclosure.push_str(" → ");
                 disclosure.push_str(c.target());
-                if let devbridge_protocol::DocumentControl::Search { field, .. } = c {
+                if let agentlink_protocol::DocumentControl::Search { field, .. } = c {
                     disclosure.push_str("（GET 参数：");
                     disclosure.push_str(field);
                     disclosure.push('）');
@@ -662,7 +662,7 @@ impl SessionBrowser {
                 resources_closed: true,
             }),
             Operation::FormCheck => {
-                MessageBody::BrowserFormChecked(devbridge_protocol::BrowserFormReceipt {
+                MessageBody::BrowserFormChecked(agentlink_protocol::BrowserFormReceipt {
                     request_id,
                     controls_observed: true,
                     fill_confirmed: true,
@@ -678,9 +678,9 @@ impl ControllerSession {
     pub async fn browser_operate(
         &self,
         request_id: RequestId,
-        operation: devbridge_protocol::BrowserOperation,
-    ) -> Result<devbridge_protocol::BrowserOperationReceipt, DomainError> {
-        use devbridge_protocol::BrowserOperation;
+        operation: agentlink_protocol::BrowserOperation,
+    ) -> Result<agentlink_protocol::BrowserOperationReceipt, DomainError> {
+        use agentlink_protocol::BrowserOperation;
         operation.validate()?;
         let inspect = matches!(operation, BrowserOperation::Inspect {});
         let close = matches!(operation, BrowserOperation::Close {});
@@ -730,16 +730,16 @@ impl ControllerSession {
         &self,
         request_id: RequestId,
         request: impl Into<BrowserReadRequest>,
-    ) -> Result<devbridge_protocol::BrowserExcerpt, DomainError> {
+    ) -> Result<agentlink_protocol::BrowserExcerpt, DomainError> {
         let request = request.into();
         request.validate()?;
         let target_selected = matches!(
             request.action,
-            Some(devbridge_protocol::DocumentAction::Current)
+            Some(agentlink_protocol::DocumentAction::Current)
         );
         let expected_source = match &request.action {
-            Some(devbridge_protocol::DocumentAction::Inspect) => Some(request.url.clone()),
-            Some(devbridge_protocol::DocumentAction::Follow { target }) => Some(target.clone()),
+            Some(agentlink_protocol::DocumentAction::Inspect) => Some(request.url.clone()),
+            Some(agentlink_protocol::DocumentAction::Follow { target }) => Some(target.clone()),
             _ => None,
         };
         self.browser_call(
@@ -765,10 +765,10 @@ impl ControllerSession {
     pub async fn browser_check_tools(
         &self,
         request_id: RequestId,
-    ) -> Result<devbridge_protocol::BrowserFormReceipt, DomainError> {
+    ) -> Result<agentlink_protocol::BrowserFormReceipt, DomainError> {
         self.browser_call(
             request_id,
-            MessageBody::BrowserFormCheck(devbridge_protocol::BrowserFormCheck {}),
+            MessageBody::BrowserFormCheck(agentlink_protocol::BrowserFormCheck {}),
             |body| match body {
                 MessageBody::BrowserFormChecked(r)
                     if r.request_id == request_id
@@ -852,7 +852,7 @@ fn invalid_receipt() -> DomainError {
 mod owner_scope_tests {
     use super::*;
     use crate::{OwnerDecision, PendingApproval};
-    use devbridge_identity::{InMemoryAuditSink, SystemClock};
+    use agentlink_identity::{InMemoryAuditSink, SystemClock};
     use std::sync::atomic::{AtomicBool, AtomicUsize};
 
     struct Deny;

@@ -1,5 +1,5 @@
 [package]
-name = "devbridge-runtime"
+name = "agentlink-runtime"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -7,9 +7,9 @@ license.workspace = true
 
 [dependencies]
 chrono.workspace = true
-devbridge-domain.workspace = true
-devbridge-storage.workspace = true
-devbridge-transport.workspace = true
+agentlink-domain.workspace = true
+agentlink-storage.workspace = true
+agentlink-transport.workspace = true
 portable-pty.workspace = true
 serde.workspace = true
 serde_json.workspace = true

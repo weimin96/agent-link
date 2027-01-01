@@ -1,7 +1,7 @@
 //! Receiver-side bounded unacknowledged prefix. No file writes until every
 //! frame in the negotiated window has been received and validated.
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::{
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::{
     UploadWindowPart, MAX_DIRECT_FILE_WINDOW_PARTS, MAX_UPLOAD_WINDOW_PART_BYTES,
 };
 
@@ -107,7 +107,7 @@ mod tests {
     #[test]
     fn wide_window_has_one_durable_receipt_and_relay_cannot_start_another(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        use devbridge_files::{FileScope, TransferManager, TransferOffer};
+        use agentlink_files::{FileScope, TransferManager, TransferOffer};
         use sha2::{Digest, Sha256};
         let dir = tempfile::tempdir()?;
         let scope = FileScope::new("PROJECT", dir.path(), None)?;

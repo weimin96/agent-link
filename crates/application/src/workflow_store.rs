@@ -1,7 +1,7 @@
 //! Local, owner-private journal discovery. A filename or header is a locator,
 //! never evidence of an executed operation or authority over a remote session.
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::WorkflowPlan;
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::WorkflowPlan;
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, File},
@@ -61,7 +61,7 @@ fn private_subdir(parent: &Path, name: &str) -> Result<PathBuf, DomainError> {
         }
     }
     #[cfg(windows)]
-    devbridge_storage::verify_private_directory(&parent)?;
+    agentlink_storage::verify_private_directory(&parent)?;
     #[cfg(not(any(unix, windows)))]
     return Err(DomainError::new(
         ErrorCode::CapabilityUnavailable,
@@ -95,7 +95,7 @@ fn private_subdir(parent: &Path, name: &str) -> Result<PathBuf, DomainError> {
         }
     }
     #[cfg(any(unix, windows))]
-    devbridge_storage::verify_private_directory(&path)?;
+    agentlink_storage::verify_private_directory(&path)?;
     if path.canonicalize().map_err(|_| denied())? != path {
         return Err(denied());
     }
@@ -141,7 +141,7 @@ fn open_managed(path: &Path, directory: &fs::Metadata) -> Option<File> {
     let file = File::open(path).ok()?;
     let actual = file.metadata().ok()?;
     #[cfg(any(unix, windows))]
-    devbridge_storage::verify_private_file(&file).ok()?;
+    agentlink_storage::verify_private_file(&file).ok()?;
     if !safe_file(&actual, directory) {
         return None;
     }
@@ -244,7 +244,7 @@ pub(crate) fn read_case_journal(
         if !fs::symlink_metadata(p).is_ok_and(|m| m.is_dir() && !m.file_type().is_symlink()) {
             return Err(unavailable());
         }
-        devbridge_storage::verify_private_directory(p)?;
+        agentlink_storage::verify_private_directory(p)?;
     }
     let path = dir.join(format!("{plan}.jsonl"));
     let f =
@@ -296,7 +296,7 @@ mod tests {
         let plan = WorkflowPlan {
             plan_id,
             title: "test".into(),
-            steps: vec![devbridge_protocol::WorkflowStep {
+            steps: vec![agentlink_protocol::WorkflowStep {
                 request_id: RequestId::new(),
                 action_name: "build".into(),
                 wait_seconds: 1,

@@ -61,7 +61,7 @@ pub async fn prepare_remembered_invite(
 ) -> Result<PreparedHostInvite, DomainError> {
     ensure_network_allowed(config.policy)?;
     let invite_code =
-        devbridge_protocol::rendezvous::reader_code(target_identity.device_id, publisher)?;
+        agentlink_protocol::rendezvous::reader_code(target_identity.device_id, publisher)?;
     let client = RelayHttpClient::new(&config.relay_url)?
         .with_stun_endpoint(config.stun_endpoint.clone())?
         .with_turn(config.turn_config.clone())?
@@ -89,7 +89,7 @@ pub async fn prepare_remembered_invite(
 pub async fn serve_host_session(
     config: &HostSessionConfig,
     target_identity: &DeviceIdentity,
-    route: (RouteId, devbridge_transport::MailboxCredential),
+    route: (RouteId, agentlink_transport::MailboxCredential),
     prompt: &dyn ApprovalPrompt,
     clock: Arc<dyn Clock>,
     audit: Arc<dyn AuditSink>,
@@ -113,7 +113,7 @@ pub async fn serve_host_session(
 pub async fn serve_host_session_with_services(
     config: &HostSessionConfig,
     target_identity: &DeviceIdentity,
-    route: (RouteId, devbridge_transport::MailboxCredential),
+    route: (RouteId, agentlink_transport::MailboxCredential),
     prompt: &dyn ApprovalPrompt,
     clock: Arc<dyn Clock>,
     audit: Arc<dyn AuditSink>,
@@ -201,7 +201,7 @@ pub async fn serve_host_session_with_services(
         // Persistent invitation listeners must use the owner's current name.
         let alias = prompt
             .current_device_alias()
-            .and_then(|alias| devbridge_domain::device_name(&alias).ok())
+            .and_then(|alias| agentlink_domain::device_name(&alias).ok())
             .unwrap_or_else(|| config.device_alias.clone());
         pairing_metadata::encode(target_identity.device_id, &alias, None)?
     } else {
@@ -296,7 +296,7 @@ pub async fn serve_host_session_with_services(
             "requester device ID changed after handshake",
         ));
     }
-    let requester_alias = devbridge_domain::device_name(&req_body.requester_alias)
+    let requester_alias = agentlink_domain::device_name(&req_body.requester_alias)
         .unwrap_or_else(|_| "未命名设备".to_owned());
     if peer_metadata
         .alias
@@ -398,7 +398,7 @@ pub async fn serve_host_session_with_services(
     // display name. Snapshot it for this grant only, not for earlier grants.
     let grant_alias = prompt
         .current_device_alias()
-        .and_then(|alias| devbridge_domain::device_name(&alias).ok())
+        .and_then(|alias| agentlink_domain::device_name(&alias).ok())
         .unwrap_or_else(|| config.device_alias.clone());
     let local_options = owner_decision.local_options();
     let until_disconnect = local_options.until_disconnect;
@@ -614,7 +614,7 @@ pub async fn serve_host_session_with_services(
                             .operation_gate()
                             .is_some_and(HostOperationGate::is_paused),
                     ),
-                    target_alias: devbridge_domain::device_name(&grant_alias).ok(),
+                    target_alias: agentlink_domain::device_name(&grant_alias).ok(),
                     first_challenge: challenge,
                     confirmation_challenge,
                     lan_file_offer: offered_lane.as_ref().map(|lane| lane.offer.clone()),
@@ -636,7 +636,7 @@ pub async fn serve_host_session_with_services(
             let direct_budget = direct_file_lane::DirectBudget::new();
             let mut direct_stages = Vec::new();
             if let Some(lane) = offered_lane {
-                direct_stages.push(devbridge_transport::DirectFileKind::Lan);
+                direct_stages.push(agentlink_transport::DirectFileKind::Lan);
                 // Both peers explicitly configured LAN-direct, and the local
                 // owner has approved file capabilities. No file data is sent
                 // until independent identity/session authentication and a
@@ -680,7 +680,7 @@ pub async fn serve_host_session_with_services(
                     request_id: ready.request_id,
                     seq,
                     deadline: Utc::now() + Duration::seconds(20),
-                    body: MessageBody::FileLaneReady(devbridge_protocol::FileLaneReadyBody {
+                    body: MessageBody::FileLaneReady(agentlink_protocol::FileLaneReadyBody {
                         ready: direct_stream.is_some(),
                     }),
                 };
@@ -706,15 +706,15 @@ pub async fn serve_host_session_with_services(
                     }
                     result = Box::pin(async {
                         if public_file_allowed {
-                            if routed_private.is_some() { direct_stages.push(devbridge_transport::DirectFileKind::RoutedPrivateTcp); }
-                            direct_stages.push(devbridge_transport::DirectFileKind::PublicTcp);
+                            if routed_private.is_some() { direct_stages.push(agentlink_transport::DirectFileKind::RoutedPrivateTcp); }
+                            direct_stages.push(agentlink_transport::DirectFileKind::PublicTcp);
                             if let Some(stream) = public_file_lane::host(&ctx, &mut seq, routed_private.as_ref()).await? {
                                 return Ok(Some(stream));
                             }
                         }
                         // IPv6 host candidates do not need STUN; legacy
                         // IPv4-only peers retain the prior STUN condition.
-                        direct_stages.push(devbridge_transport::DirectFileKind::P2p);
+                        direct_stages.push(agentlink_transport::DirectFileKind::P2p);
                         let stun=if public_file_allowed {direct_budget.attempt(std::time::Duration::from_secs(3),client.stun_uri()).await.flatten()}else{p2p_stun};
                         ctx.host_with_turn(stun.as_deref(), public_file_allowed, &mut seq,client.turn_config().filter(|_|turn_relay)).await
                     }) => result,
@@ -858,10 +858,10 @@ pub async fn serve_host_session_with_services(
     let mut approved_history = BTreeSet::new();
     let mut baseline_alias = crate::diagnostics::history::SessionProjectAlias::default();
     let mut workflow_grants: HashMap<RequestId, crate::workflow::WorkflowGrant> = HashMap::new();
-    let mut active_task_cancels: HashMap<devbridge_domain::TaskId, watch::Sender<bool>> =
+    let mut active_task_cancels: HashMap<agentlink_domain::TaskId, watch::Sender<bool>> =
         HashMap::new();
 
-    let mut task_workers: HashMap<devbridge_domain::TaskId, tokio::task::JoinHandle<()>> =
+    let mut task_workers: HashMap<agentlink_domain::TaskId, tokio::task::JoinHandle<()>> =
         HashMap::new();
     let mut active_pull = None;
     let mut active_resumable_pull: Option<pull::PullReader> = None;
@@ -1009,9 +1009,9 @@ pub async fn serve_host_session_with_services(
                 // task status/logs/cancel and revoke remain usable while paused.
                 let new_operation=matches!(&msg.body,MessageBody::NetworkOpen(_)|MessageBody::InfoRequest(_)|MessageBody::ActionListRequest(_)|MessageBody::TaskSubmit(_)|MessageBody::TaskHistoryRequest(_)|MessageBody::TaskHistoryByRequest(_)|MessageBody::FileListRequest(_)|MessageBody::WorkspaceRequest(_)|MessageBody::TransferOffer(_)|MessageBody::TransferResumableOffer(_)|MessageBody::TransferResume(_)|MessageBody::FilePullOpen(_)|MessageBody::ChangeContextRequest(_)|MessageBody::BrowserNavigate(_)|MessageBody::BrowserFormCheck(_)|MessageBody::BrowserRead(_)|MessageBody::ComputerOperate(_)|MessageBody::TerminalOpen(_)|MessageBody::TerminalInput(_)|MessageBody::TerminalInputEnd(_)|MessageBody::ChangePropose(_)|MessageBody::ChangeRecover(_)|MessageBody::ChangeApply(_)|MessageBody::ChangeRestore(_)|MessageBody::ChangeDiscard(_)|MessageBody::ChangeValidate(_))
                     || matches!(&msg.body,MessageBody::FilePullRequest(request) if request.offset==0)
-                    || matches!(&msg.body,MessageBody::BrowserOperate(op) if !matches!(op,devbridge_protocol::BrowserOperation::Close {}));
+                    || matches!(&msg.body,MessageBody::BrowserOperate(op) if !matches!(op,agentlink_protocol::BrowserOperation::Close {}));
                 let review_admission=matches!(&msg.body, MessageBody::NetworkReview(r) if matches!(&r.operation,
-                    devbridge_protocol::NetworkReviewAction::Submit{..}|devbridge_protocol::NetworkReviewAction::Activate));
+                    agentlink_protocol::NetworkReviewAction::Submit{..}|agentlink_protocol::NetworkReviewAction::Activate));
                 incoming_history::begin(&msg);
                 let admission=if new_operation || review_admission {
                     if let Some(gate)=prompt.operation_gate(){
@@ -1102,7 +1102,7 @@ pub async fn serve_host_session_with_services(
                         let live_until=authority.confirm_connected_peer(msg.session_id,controller_device_id,noise.remote_public_key())?;
                         let next=RequestId::new();
                         let acknowledgement=InnerMessage{session_id:msg.session_id,request_id:msg.request_id,seq,deadline:msg.deadline,
-                          body:MessageBody::SessionPresenceAck(devbridge_protocol::PresenceAck { target_paused:Some(prompt.operation_gate().is_some_and(HostOperationGate::is_paused)),next_challenge:next,live_until })};
+                          body:MessageBody::SessionPresenceAck(agentlink_protocol::PresenceAck { target_paused:Some(prompt.operation_gate().is_some_and(HostOperationGate::is_paused)),next_challenge:next,live_until })};
                         send_encrypted(&*transport,&noise,route_id,&acknowledgement).await?;
                         challenge=Some(next);
                         if let Some(watcher)=&watcher{ watcher.proved(live_until); }
@@ -1443,8 +1443,8 @@ pub async fn serve_host_session_with_services(
 // Leave room for Noise AEAD overhead, metadata, and encoding changes. Keep a
 // contiguous event prefix so after_seq can resume at the last delivered event.
 async fn reap_task_workers(
-    workers: &mut HashMap<devbridge_domain::TaskId, tokio::task::JoinHandle<()>>,
-    cancels: &mut HashMap<devbridge_domain::TaskId, watch::Sender<bool>>,
+    workers: &mut HashMap<agentlink_domain::TaskId, tokio::task::JoinHandle<()>>,
+    cancels: &mut HashMap<agentlink_domain::TaskId, watch::Sender<bool>>,
     orchestrator: Option<&Arc<TaskOrchestrator>>,
 ) -> Result<(), DomainError> {
     let finished = workers

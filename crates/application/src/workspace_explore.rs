@@ -1,13 +1,13 @@
 //! Read-only observations of the *host's* selected project. No shell or user-selected root.
 mod git;
 mod grant;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, SessionId};
-use devbridge_files::FileScope;
-use devbridge_protocol::{
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, SessionId};
+use agentlink_files::FileScope;
+use agentlink_protocol::{
     workspace_path, WorkspaceEntry, WorkspaceOmission as Omit, WorkspacePage, WorkspaceQuery,
     WorkspaceRequest,
 };
-use devbridge_runtime::redact_sensitive_output;
+use agentlink_runtime::redact_sensitive_output;
 pub use grant::ReadDecision;
 pub(crate) use grant::{Grant, ReadOperation};
 use sha2::{Digest, Sha256};

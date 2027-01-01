@@ -4,7 +4,7 @@
 //! The pipe rejects network clients and Tokio opens with identification-only
 //! QoS (the server cannot impersonate the client). No plaintext fallback.
 use crate::ipc::{authenticated_connection, IpcReader, IpcWriter, REQUEST_TIMEOUT};
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use rand::{rngs::OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use std::{
@@ -17,6 +17,7 @@ use std::{
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOptions};
 use zeroize::Zeroizing;
 
+// Stable authenticated IPC credential namespace and SID-derived pipe layout.
 const SERVICE: &str = "devbridge-local-ipc-v1";
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
@@ -34,7 +35,7 @@ fn auth() -> DomainError {
 }
 
 pub fn default_socket_path() -> PathBuf {
-    devbridge_identity::local_paths::discover()
+    agentlink_identity::local_paths::discover()
         .map(|p| p.socket_path)
         .unwrap_or_default()
 }
@@ -64,7 +65,7 @@ struct Endpoint {
 }
 fn endpoint(path: &Path, create: bool) -> Result<Endpoint, DomainError> {
     // Avoid leaking controller-pull metadata outside the OS user profile.
-    let paths = devbridge_identity::local_paths::discover()?;
+    let paths = agentlink_identity::local_paths::discover()?;
     let paths = if create { paths.prepare()? } else { paths };
     let ipc_dir = paths
         .socket_path
@@ -119,8 +120,8 @@ pub fn prepare_metadata_parent(path: &Path) -> Result<PathBuf, DomainError> {
         .map_err(|_| denied("cannot resolve IPC metadata directory"))
 }
 
-fn credential_store() -> devbridge_identity::SqliteCredentialStore {
-    devbridge_identity::SqliteCredentialStore::new(SERVICE)
+fn credential_store() -> agentlink_identity::SqliteCredentialStore {
+    agentlink_identity::SqliteCredentialStore::new(SERVICE)
 }
 fn read_key(profile: &str) -> Result<Zeroizing<[u8; 32]>, DomainError> {
     let secret = credential_store().load_secret(profile)?.ok_or_else(auth)?;
@@ -269,7 +270,7 @@ pub async fn connect(path: &Path) -> Result<(IpcReader, IpcWriter), DomainError>
                 Err(_) => {
                     break Err(err(
                         ErrorCode::NetworkFailure,
-                        "local session daemon unavailable; check devbridge daemon --background",
+                        "local session daemon unavailable; check agentlink daemon --background",
                     ))
                 }
             }

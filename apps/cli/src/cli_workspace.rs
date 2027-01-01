@@ -2,8 +2,8 @@
 //! workspace outside an assistance terminal. Remote attachments cannot invoke
 //! owner commands or inherit approval on the next connection.
 use super::SafeTerminalText;
+use agentlink_domain::{DomainError, ErrorCode, RequestId, TerminalState};
 use clap::Subcommand;
-use devbridge_domain::{DomainError, ErrorCode, RequestId, TerminalState};
 use std::{
     io::{self, BufRead, IsTerminal, Write},
     path::PathBuf,
@@ -58,7 +58,7 @@ pub async fn execute(
     request_id: RequestId,
 ) -> Result<(), DomainError> {
     if matches!(command, WorkspaceCommand::InspectLocalTerminal) {
-        let report = devbridge_runtime::local_terminal_probe::inspect_current_terminal();
+        let report = agentlink_runtime::local_terminal_probe::inspect_current_terminal();
         let value = serde_json::to_value(report).map_err(|_| {
             DomainError::new(ErrorCode::InternalError, "cannot encode terminal readiness")
         })?;
@@ -137,14 +137,14 @@ fn owner_lines() -> Result<tokio::sync::mpsc::Receiver<io::Result<OwnerInput>>, 
 fn input_line(line: &str) -> Vec<u8> {
     format!(
         "{line}{}",
-        devbridge_protocol::TerminalLineEnding::for_current_platform().as_str()
+        agentlink_protocol::TerminalLineEnding::for_current_platform().as_str()
     )
     .into_bytes()
 }
 
 #[cfg(any(unix, windows))]
 async fn run(name: String, directory: PathBuf) -> Result<(), DomainError> {
-    use devbridge_session_core::terminal_workspace::{self, OwnerCommand, OwnerEvent};
+    use agentlink_session_core::terminal_workspace::{self, OwnerCommand, OwnerEvent};
     // No hidden start, daemon mode, or backend auto-restart: the foreground
     // owner console is the only source of attachment confirmation and stop.
     if !io::stdin().is_terminal() || !io::stdout().is_terminal() {
@@ -154,7 +154,7 @@ async fn run(name: String, directory: PathBuf) -> Result<(), DomainError> {
         ));
     }
     let endpoint = terminal_workspace::endpoint(&name)?;
-    let config = devbridge_runtime::TerminalConfig::for_project(&directory)?;
+    let config = agentlink_runtime::TerminalConfig::for_project(&directory)?;
     let mut input = owner_lines()?;
     let (tx, rx) = tokio::sync::mpsc::channel(8);
     let (events, mut output) = tokio::sync::mpsc::channel(16);
@@ -203,7 +203,7 @@ async fn run(name: String, directory: PathBuf) -> Result<(), DomainError> {
 
 #[cfg(any(unix, windows))]
 async fn attach(name: String) -> Result<(), DomainError> {
-    use devbridge_session_core::terminal_workspace::{self, Client};
+    use agentlink_session_core::terminal_workspace::{self, Client};
     eprintln!(
         "等待本机工作台拥有者批准接入；输入 :detach 或关闭当前连接只解除接入，不会关闭本机 shell。"
     );

@@ -1,12 +1,12 @@
 //! Owner-local foreground terminal workspace. Its PTY is never owned by a
-//! DevBridge assistance session. Only an independently confirmed attachment
+//! AgentLink assistance session. Only an independently confirmed attachment
 //! receives future output; losing that attachment never closes the owner's PTY.
 use crate::{
     daemon::{default_socket_path, open_local_connection, LocalListener, PendingConnection},
     ipc::{read_frame, write_frame, IpcReader, IpcWriter, REQUEST_TIMEOUT},
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId, TerminalState};
-use devbridge_runtime::{InteractivePty, TerminalConfig, TerminalRead};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, TerminalState};
+use agentlink_runtime::{InteractivePty, TerminalConfig, TerminalRead};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -273,7 +273,7 @@ async fn connection(pending: PendingConnection, tx: mpsc::Sender<ClientRequest>)
 }
 
 /// Hosts exactly one user-owned PTY in the foreground process. Control and
-/// output stay local; the only network-facing path is a separate DevBridge
+/// output stay local; the only network-facing path is a separate AgentLink
 /// terminal executing the attach client after the local owner approves.
 pub async fn run(
     path: &Path,

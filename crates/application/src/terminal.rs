@@ -2,15 +2,15 @@
 mod actor;
 pub(crate) mod host;
 use crate::{ControllerSession, PendingReceipt};
-use base64::Engine;
-use chrono::{Duration, Utc};
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TerminalState};
-use devbridge_protocol::{
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TerminalState};
+use agentlink_protocol::{
     InnerMessage, MessageBody, TerminalClosedBody, TerminalInputAckBody, TerminalInputBody,
     TerminalOpenBody, TerminalOpenedBody, TerminalOutputBody, TerminalReadBody, TerminalRefBody,
     TerminalResizeBody,
 };
-use devbridge_runtime::TerminalConfig;
+use agentlink_runtime::TerminalConfig;
+use base64::Engine;
+use chrono::{Duration, Utc};
 use std::sync::atomic::Ordering;
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct PendingTerminalApproval {
@@ -27,7 +27,7 @@ fn invalid() -> DomainError {
 }
 impl ControllerSession {
     async fn terminal_rpc(&self, body: MessageBody) -> Result<MessageBody, DomainError> {
-        devbridge_runtime::ensure_pty_allowed(
+        agentlink_runtime::ensure_pty_allowed(
             self.transport.capabilities(),
             &self.granted_capabilities,
         )?;

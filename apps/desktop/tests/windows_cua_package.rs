@@ -6,7 +6,7 @@ mod package;
 use std::{fs, path::Path};
 type TestResult = Result<(), Box<dyn std::error::Error>>;
 fn private_dir(path: &Path) -> TestResult {
-    devbridge_storage::ensure_private_directory(path)?;
+    agentlink_storage::ensure_private_directory(path)?;
     Ok(())
 }
 #[test]
@@ -36,7 +36,7 @@ fn rejects_missing_wrong_or_extra_files_before_execution() -> TestResult {
 #[test]
 #[ignore = "requires official immutable Windows x64 ZIP in a current-user private directory"]
 fn original_asset_and_extra_side_loading_rejected() -> TestResult {
-    let p = std::env::var_os("DEVBRIDGE_CUA_WIN_RELEASE_ARCHIVE").ok_or("absolute original ZIP")?;
+    let p = std::env::var_os("AGENTLINK_CUA_WIN_RELEASE_ARCHIVE").ok_or("absolute original ZIP")?;
     let root = tempfile::tempdir()?;
     let out = root.path().canonicalize()?.join("content");
     private_dir(&out)?;
@@ -72,13 +72,13 @@ async fn foreign_os_cannot_report_windows_trust_or_probe() {
 #[tokio::test]
 #[ignore = "requires a private copy of the official release on an interactive Windows test device"]
 async fn native_windows_authenticode_and_version_only() -> TestResult {
-    let p = std::env::var_os("DEVBRIDGE_CUA_WIN_RELEASE_ARCHIVE").ok_or("absolute original ZIP")?;
+    let p = std::env::var_os("AGENTLINK_CUA_WIN_RELEASE_ARCHIVE").ok_or("absolute original ZIP")?;
     let home = tempfile::tempdir()?;
     // Plain tempdir() inherits the user Temp DACL (sandbox/capability SIDs on some hosts);
     // create a protected private root so the trust scratch directory inherits private ACEs.
-    let private_root = devbridge_storage::ensure_private_directory(&home.path().join("root"))?;
-    let dir = devbridge_storage::ensure_private_directory(&private_root.join("content"))?;
-    let scratch = devbridge_storage::ensure_private_directory(&private_root.join("probe"))?;
+    let private_root = agentlink_storage::ensure_private_directory(&home.path().join("root"))?;
+    let dir = agentlink_storage::ensure_private_directory(&private_root.join("content"))?;
+    let scratch = agentlink_storage::ensure_private_directory(&private_root.join("probe"))?;
     package::extract(Path::new(&p), &dir)?;
     package::probe(&dir.join(package::ENTRY), &scratch).await?;
     Ok(())

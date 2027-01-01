@@ -1,5 +1,5 @@
 [package]
-name = "devbridge-identity"
+name = "agentlink-identity"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -8,8 +8,8 @@ license.workspace = true
 [dependencies]
 base64.workspace = true
 chrono.workspace = true
-devbridge-domain.workspace = true
-devbridge-protocol.workspace = true
+agentlink-domain.workspace = true
+agentlink-protocol.workspace = true
 hex.workspace = true
 rand.workspace = true
 serde.workspace = true

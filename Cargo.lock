@@ -1155,20 +1155,20 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-application"
+name = "agentlink-application"
 version = "0.2.0"
 dependencies = [
  "async-trait",
  "axum",
  "base64 0.22.1",
  "chrono",
- "devbridge-domain",
- "devbridge-files",
- "devbridge-identity",
- "devbridge-protocol",
- "devbridge-runtime",
- "devbridge-storage",
- "devbridge-transport",
+ "agentlink-domain",
+ "agentlink-files",
+ "agentlink-identity",
+ "agentlink-protocol",
+ "agentlink-runtime",
+ "agentlink-storage",
+ "agentlink-transport",
  "dom_query",
  "hex",
  "rand 0.8.8",
@@ -1182,7 +1182,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-cli"
+name = "agentlink-cli"
 version = "0.2.0"
 dependencies = [
  "async-trait",
@@ -1190,16 +1190,16 @@ dependencies = [
  "base64 0.22.1",
  "chrono",
  "clap",
- "devbridge-application",
- "devbridge-domain",
- "devbridge-files",
- "devbridge-identity",
- "devbridge-local-ipc",
- "devbridge-protocol",
- "devbridge-runtime",
- "devbridge-session-core",
- "devbridge-storage",
- "devbridge-transport",
+ "agentlink-application",
+ "agentlink-domain",
+ "agentlink-files",
+ "agentlink-identity",
+ "agentlink-local-ipc",
+ "agentlink-protocol",
+ "agentlink-runtime",
+ "agentlink-session-core",
+ "agentlink-storage",
+ "agentlink-transport",
  "nix 0.29.0",
  "process-wrap",
  "reqwest 0.12.28",
@@ -1212,7 +1212,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-desktop"
+name = "agentlink-desktop"
 version = "0.2.0"
 dependencies = [
  "accessibility",
@@ -1222,14 +1222,14 @@ dependencies = [
  "chrono",
  "core-foundation",
  "core-graphics 0.25.0",
- "devbridge-application",
- "devbridge-domain",
- "devbridge-files",
- "devbridge-identity",
- "devbridge-protocol",
- "devbridge-session-core",
- "devbridge-storage",
- "devbridge-transport",
+ "agentlink-application",
+ "agentlink-domain",
+ "agentlink-files",
+ "agentlink-identity",
+ "agentlink-protocol",
+ "agentlink-session-core",
+ "agentlink-storage",
+ "agentlink-transport",
  "dirs 6.0.0",
  "flate2",
  "jpeg-encoder",
@@ -1257,7 +1257,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-domain"
+name = "agentlink-domain"
 version = "0.2.0"
 dependencies = [
  "chrono",
@@ -1270,13 +1270,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-files"
+name = "agentlink-files"
 version = "0.2.0"
 dependencies = [
  "cap-fs-ext",
  "cap-primitives",
  "chrono",
- "devbridge-domain",
+ "agentlink-domain",
  "hex",
  "renamest",
  "rustix",
@@ -1293,13 +1293,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-identity"
+name = "agentlink-identity"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
- "devbridge-domain",
- "devbridge-protocol",
+ "agentlink-domain",
+ "agentlink-protocol",
  "hex",
  "nix 0.29.0",
  "rand 0.8.8",
@@ -1315,11 +1315,11 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-local-ipc"
+name = "agentlink-local-ipc"
 version = "0.2.0"
 dependencies = [
- "devbridge-domain",
- "devbridge-identity",
+ "agentlink-domain",
+ "agentlink-identity",
  "hex",
  "nix 0.29.0",
  "rand 0.8.8",
@@ -1333,12 +1333,12 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-protocol"
+name = "agentlink-protocol"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
  "chrono",
- "devbridge-domain",
+ "agentlink-domain",
  "flate2",
  "hex",
  "serde",
@@ -1347,13 +1347,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-runtime"
+name = "agentlink-runtime"
 version = "0.2.0"
 dependencies = [
  "chrono",
- "devbridge-domain",
- "devbridge-storage",
- "devbridge-transport",
+ "agentlink-domain",
+ "agentlink-storage",
+ "agentlink-transport",
  "nix 0.29.0",
  "portable-pty",
  "process-wrap",
@@ -1366,18 +1366,18 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-session-core"
+name = "agentlink-session-core"
 version = "0.2.0"
 dependencies = [
  "async-trait",
- "devbridge-application",
- "devbridge-domain",
- "devbridge-identity",
- "devbridge-local-ipc",
- "devbridge-protocol",
- "devbridge-runtime",
- "devbridge-storage",
- "devbridge-transport",
+ "agentlink-application",
+ "agentlink-domain",
+ "agentlink-identity",
+ "agentlink-local-ipc",
+ "agentlink-protocol",
+ "agentlink-runtime",
+ "agentlink-storage",
+ "agentlink-transport",
  "nix 0.29.0",
  "rusqlite",
  "serde",
@@ -1387,13 +1387,13 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-storage"
+name = "agentlink-storage"
 version = "0.2.0"
 dependencies = [
  "cap-primitives",
  "chrono",
- "devbridge-domain",
- "devbridge-identity",
+ "agentlink-domain",
+ "agentlink-identity",
  "hex",
  "nix 0.29.0",
  "rusqlite",
@@ -1407,7 +1407,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "devbridge-transport"
+name = "agentlink-transport"
 version = "0.2.0"
 dependencies = [
  "async-trait",
@@ -1415,9 +1415,9 @@ dependencies = [
  "base64 0.22.1",
  "bytes",
  "chrono",
- "devbridge-domain",
- "devbridge-identity",
- "devbridge-protocol",
+ "agentlink-domain",
+ "agentlink-identity",
+ "agentlink-protocol",
  "futures-util",
  "if-addrs",
  "minisign-verify",

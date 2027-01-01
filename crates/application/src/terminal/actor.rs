@@ -1,13 +1,13 @@
 //! A terminal is an independent target-local actor: no stalled approval,
 //! unrelated file request or controller-only relay disconnection can retain an
 //! unattended shell beyond the explicit short terminal lease.
-use chrono::{DateTime, Utc};
-use devbridge_domain::{
+use agentlink_domain::{
     DeviceId, DomainError, ErrorCode, MessageId, RequestId, SessionId, TerminalState,
 };
-use devbridge_identity::{AuditEvent, AuditSink};
-use devbridge_protocol::{TerminalCloseReason, TerminalClosedBody};
-use devbridge_runtime::{InteractivePty, TerminalRead};
+use agentlink_identity::{AuditEvent, AuditSink};
+use agentlink_protocol::{TerminalCloseReason, TerminalClosedBody};
+use agentlink_runtime::{InteractivePty, TerminalRead};
+use chrono::{DateTime, Utc};
 use std::{sync::Arc, time::Duration};
 use tokio::sync::{mpsc, oneshot, watch};
 

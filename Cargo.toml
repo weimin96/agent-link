@@ -47,16 +47,16 @@ tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter", "json"] }
 uuid = { version = "1.16", features = ["v4", "serde"] }
 
-devbridge-application = { path = "crates/application" }
-devbridge-domain = { path = "crates/domain" }
-devbridge-files = { path = "crates/files" }
-devbridge-identity = { path = "crates/identity" }
-devbridge-local-ipc = { path = "crates/local-ipc" }
-devbridge-session-core = { path = "crates/session-core" }
-devbridge-protocol = { path = "crates/protocol" }
-devbridge-runtime = { path = "crates/runtime" }
-devbridge-storage = { path = "crates/storage" }
-devbridge-transport = { path = "crates/transport" }
+agentlink-application = { path = "crates/application" }
+agentlink-domain = { path = "crates/domain" }
+agentlink-files = { path = "crates/files" }
+agentlink-identity = { path = "crates/identity" }
+agentlink-local-ipc = { path = "crates/local-ipc" }
+agentlink-session-core = { path = "crates/session-core" }
+agentlink-protocol = { path = "crates/protocol" }
+agentlink-runtime = { path = "crates/runtime" }
+agentlink-storage = { path = "crates/storage" }
+agentlink-transport = { path = "crates/transport" }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

@@ -1,8 +1,8 @@
 //! Read-only observation on one explicitly selected, already authenticated session.
 //! No new connection, reconnect, approval override, or device metadata export.
-use devbridge_application::ControllerSession;
-use devbridge_domain::{DomainError, ErrorCode};
-use devbridge_transport::{DirectFileKind, TransportMode};
+use agentlink_application::ControllerSession;
+use agentlink_domain::{DomainError, ErrorCode};
+use agentlink_transport::{DirectFileKind, TransportMode};
 use serde::{Deserialize, Serialize};
 use std::time::Instant;
 

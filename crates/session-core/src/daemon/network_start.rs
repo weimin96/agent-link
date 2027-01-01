@@ -6,7 +6,7 @@ pub(super) async fn serve(
     reader: &mut IpcReader,
     writer: &mut IpcWriter,
     session: &ControllerSession,
-    request: devbridge_application::network_tunnel::NetworkRequest,
+    request: agentlink_application::network_tunnel::NetworkRequest,
     show_credentials: bool,
 ) -> Result<(), DomainError> {
     let started = tokio::select! {

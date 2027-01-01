@@ -9,13 +9,13 @@ use crate::{
     },
     DaemonTaskList,
 };
-use devbridge_application::workflow_runner::{WorkflowActiveTask, WorkflowBudget};
-use devbridge_application::FingerprintVerifier;
-use devbridge_domain::{
+use agentlink_application::workflow_runner::{WorkflowActiveTask, WorkflowBudget};
+use agentlink_application::FingerprintVerifier;
+use agentlink_domain::{
     Capability, DomainError, ErrorCode, RequestId, SessionId, TaskId, TaskState,
 };
-use devbridge_protocol::{ActionSummary, TaskAcceptedBody, TaskLogsResponseBody, TaskStatusBody};
-use devbridge_transport::{NetworkPolicy, TransportPreference};
+use agentlink_protocol::{ActionSummary, TaskAcceptedBody, TaskLogsResponseBody, TaskStatusBody};
+use agentlink_transport::{NetworkPolicy, TransportPreference};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::path::PathBuf;
@@ -23,13 +23,13 @@ use std::path::PathBuf;
 pub struct SharedConnectOptions {
     pub request_id: RequestId,
     pub relay_url: String,
-    pub stun_endpoint: Option<devbridge_transport::relay_client::StunEndpoint>,
-    pub turn_config: Option<devbridge_transport::relay_client::TurnConfig>,
+    pub stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
+    pub turn_config: Option<agentlink_transport::relay_client::TurnConfig>,
     pub policy: NetworkPolicy,
     pub alias: String,
     pub profile: String,
-    pub device_id: devbridge_domain::DeviceId,
-    pub target_device_id: devbridge_domain::DeviceId,
+    pub device_id: agentlink_domain::DeviceId,
+    pub target_device_id: agentlink_domain::DeviceId,
     pub invite_code: String,
     pub capabilities: BTreeSet<Capability>,
     pub ephemeral_test: bool,
@@ -44,22 +44,22 @@ pub enum SharedWorkspaceOperation {
     Info,
     ComputerOperate {
         request_id: RequestId,
-        operation: devbridge_protocol::ComputerOperation,
+        operation: agentlink_protocol::ComputerOperation,
     },
     BrowserCheckTools {
         request_id: RequestId,
     },
     BrowserOperate {
         request_id: RequestId,
-        operation: devbridge_protocol::BrowserOperation,
+        operation: agentlink_protocol::BrowserOperation,
     },
     BrowserRead {
         request_id: RequestId,
-        request: devbridge_protocol::BrowserReadRequest,
+        request: agentlink_protocol::BrowserReadRequest,
     },
     EnvironmentBaseline(EnvironmentBaselineOperation),
     PrecheckWorkflow {
-        plan: devbridge_protocol::WorkflowPlan,
+        plan: agentlink_protocol::WorkflowPlan,
         #[serde(default)]
         budget: Option<WorkflowBudget>,
     },
@@ -78,11 +78,11 @@ pub enum SharedWorkspaceOperation {
         remaining_plan: Option<PathBuf>,
     },
     RunWorkflow {
-        plan: devbridge_protocol::WorkflowPlan,
+        plan: agentlink_protocol::WorkflowPlan,
         journal: PathBuf,
     },
     RunBudgetedWorkflow {
-        plan: devbridge_protocol::WorkflowPlan,
+        plan: agentlink_protocol::WorkflowPlan,
         journal: PathBuf,
         budget: WorkflowBudget,
     },
@@ -99,7 +99,7 @@ pub enum SharedWorkspaceOperation {
         journal: PathBuf,
     },
     CompareEnvironment {
-        request: devbridge_protocol::EnvironmentRequest,
+        request: agentlink_protocol::EnvironmentRequest,
         local_project: Option<PathBuf>,
     },
     Actions,
@@ -157,13 +157,13 @@ pub enum SharedWorkspaceOperation {
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum WorkflowTemplateOperation {
     Create {
-        draft: devbridge_application::workflow_store::templates::WorkflowTemplateDraft,
+        draft: agentlink_application::workflow_store::templates::WorkflowTemplateDraft,
     },
     Revise {
         template_id: RequestId,
         expected_revision: u32,
         expected_sha256: String,
-        draft: devbridge_application::workflow_store::templates::WorkflowTemplateDraft,
+        draft: agentlink_application::workflow_store::templates::WorkflowTemplateDraft,
     },
     List,
     Read {
@@ -175,7 +175,7 @@ pub enum WorkflowTemplateOperation {
         revision: u32,
         expected_sha256: String,
         selections:
-            Vec<devbridge_application::workflow_store::templates::WorkflowTemplateSelection>,
+            Vec<agentlink_application::workflow_store::templates::WorkflowTemplateSelection>,
     },
 }
 impl WorkflowTemplateOperation {
@@ -269,21 +269,21 @@ impl Default for SharedDaemonClient {
 struct SharedWorkflowExecutor<'a> {
     client: &'a SharedDaemonClient,
     session_id: SessionId,
-    target_device_id: devbridge_domain::DeviceId,
+    target_device_id: agentlink_domain::DeviceId,
     target_fingerprint: String,
 }
 #[async_trait::async_trait]
-impl devbridge_application::workflow_runner::WorkflowExecutor for SharedWorkflowExecutor<'_> {
+impl agentlink_application::workflow_runner::WorkflowExecutor for SharedWorkflowExecutor<'_> {
     fn session_id(&self) -> SessionId {
         self.session_id
     }
-    fn target_identity(&self) -> (devbridge_domain::DeviceId, String) {
+    fn target_identity(&self) -> (agentlink_domain::DeviceId, String) {
         (self.target_device_id, self.target_fingerprint.clone())
     }
     async fn review(
         &self,
-        plan: devbridge_protocol::WorkflowPlan,
-    ) -> Result<devbridge_protocol::WorkflowReviewReceipt, DomainError> {
+        plan: agentlink_protocol::WorkflowPlan,
+    ) -> Result<agentlink_protocol::WorkflowReviewReceipt, DomainError> {
         self.client
             .request(DaemonRequest::ReviewWorkflow {
                 session_id: self.session_id,
@@ -295,9 +295,9 @@ impl devbridge_application::workflow_runner::WorkflowExecutor for SharedWorkflow
         &self,
         id: RequestId,
         action: &str,
-        ctx: devbridge_protocol::WorkflowStepContext,
-    ) -> Result<devbridge_application::workflow_runner::WorkflowDispatch, DomainError> {
-        use devbridge_application::workflow_runner::WorkflowDispatch as D;
+        ctx: agentlink_protocol::WorkflowStepContext,
+    ) -> Result<agentlink_application::workflow_runner::WorkflowDispatch, DomainError> {
+        use agentlink_application::workflow_runner::WorkflowDispatch as D;
         let result: Result<TaskAcceptedBody, DomainError> = self
             .client
             .request(DaemonRequest::ActionRun {
@@ -335,7 +335,7 @@ impl devbridge_application::workflow_runner::WorkflowExecutor for SharedWorkflow
     async fn recover_read_only(
         &self,
         request_id: RequestId,
-    ) -> Result<devbridge_protocol::TaskHistoryGrantBody, DomainError> {
+    ) -> Result<agentlink_protocol::TaskHistoryGrantBody, DomainError> {
         self.client
             .request(DaemonRequest::TaskHistoryByRequest {
                 session_id: self.session_id,
@@ -412,17 +412,17 @@ impl SharedDaemonClient {
         }
         let value = if let Some(id) = request_id {
             serde_json::to_value(
-                devbridge_application::workflow_runner::recover_handoff_step(&exec, journal, id)
+                agentlink_application::workflow_runner::recover_handoff_step(&exec, journal, id)
                     .await?,
             )
         } else if let Some(out) = remaining_plan {
             serde_json::to_value(
-                devbridge_application::workflow_runner::prepare_remaining_plan(&exec, journal, out)
+                agentlink_application::workflow_runner::prepare_remaining_plan(&exec, journal, out)
                     .await?,
             )
         } else {
             serde_json::to_value(
-                devbridge_application::workflow_runner::preview_handoff_async(&exec, journal)
+                agentlink_application::workflow_runner::preview_handoff_async(&exec, journal)
                     .await?,
             )
         };
@@ -431,7 +431,7 @@ impl SharedDaemonClient {
     pub async fn run_workflow(
         &self,
         session_id: SessionId,
-        plan: devbridge_protocol::WorkflowPlan,
+        plan: agentlink_protocol::WorkflowPlan,
         journal: &std::path::Path,
     ) -> Result<serde_json::Value, DomainError> {
         self.run_workflow_with_budget(session_id, plan, journal, WorkflowBudget::default())
@@ -440,12 +440,12 @@ impl SharedDaemonClient {
     pub async fn run_workflow_with_budget(
         &self,
         session_id: SessionId,
-        plan: devbridge_protocol::WorkflowPlan,
+        plan: agentlink_protocol::WorkflowPlan,
         journal: &std::path::Path,
         budget: WorkflowBudget,
     ) -> Result<serde_json::Value, DomainError> {
         let actual = self.session(session_id).await?;
-        devbridge_application::workflow_runner::run_workflow_with_budget(
+        agentlink_application::workflow_runner::run_workflow_with_budget(
             &SharedWorkflowExecutor {
                 client: self,
                 session_id,
@@ -465,7 +465,7 @@ impl SharedDaemonClient {
         plan_id: RequestId,
         task_id: TaskId,
     ) -> Result<serde_json::Value, DomainError> {
-        let active = devbridge_application::workflow_runner::current_workflow_task(
+        let active = agentlink_application::workflow_runner::current_workflow_task(
             journal, session_id, plan_id, task_id,
         )
         .await?;
@@ -487,16 +487,16 @@ impl SharedDaemonClient {
     }
     pub async fn baseline_store(
         &self,
-    ) -> Result<devbridge_application::diagnostics::history::BaselineStore, DomainError> {
+    ) -> Result<agentlink_application::diagnostics::history::BaselineStore, DomainError> {
         let endpoint = self.endpoint.clone();
         let root = tokio::task::spawn_blocking(move || {
             #[cfg(unix)]
-            let root = devbridge_local_ipc::ipc_unix::prepare_metadata_parent(&endpoint)?;
+            let root = agentlink_local_ipc::ipc_unix::prepare_metadata_parent(&endpoint)?;
             #[cfg(windows)]
-            let root = devbridge_local_ipc::ipc_windows::prepare_metadata_parent(&endpoint)?;
+            let root = agentlink_local_ipc::ipc_windows::prepare_metadata_parent(&endpoint)?;
             #[cfg(any(unix, windows))]
             {
-                devbridge_storage::verify_private_directory(&root)?;
+                agentlink_storage::verify_private_directory(&root)?;
                 Ok::<PathBuf, DomainError>(root)
             }
             #[cfg(not(any(unix, windows)))]
@@ -512,7 +512,7 @@ impl SharedDaemonClient {
                 "baseline local directory unavailable",
             )
         })??;
-        Ok(devbridge_application::diagnostics::history::BaselineStore::new(root))
+        Ok(agentlink_application::diagnostics::history::BaselineStore::new(root))
     }
     pub async fn environment_baseline(
         &self,
@@ -748,7 +748,7 @@ impl SharedDaemonClient {
     }
     pub async fn unbind_device(
         &self,
-        device_id: devbridge_domain::DeviceId,
+        device_id: agentlink_domain::DeviceId,
     ) -> Result<(), DomainError> {
         self.request(DaemonRequest::UnbindDevice { device_id })
             .await
@@ -756,7 +756,7 @@ impl SharedDaemonClient {
     #[cfg(any(unix, windows))]
     pub async fn history(
         &self,
-        device_id: Option<devbridge_domain::DeviceId>,
+        device_id: Option<agentlink_domain::DeviceId>,
         session_id: Option<SessionId>,
     ) -> Result<crate::HistoryView, DomainError> {
         if self.endpoint_present()? {
@@ -831,8 +831,8 @@ impl SharedDaemonClient {
         &self,
         session_id: SessionId,
         task_id: TaskId,
-        request: devbridge_protocol::LogSearchRequest,
-    ) -> Result<devbridge_protocol::LogSearchPage, DomainError> {
+        request: agentlink_protocol::LogSearchRequest,
+    ) -> Result<agentlink_protocol::LogSearchPage, DomainError> {
         if !self
             .tasks(session_id)
             .await?
@@ -1036,7 +1036,7 @@ impl SharedDaemonClient {
                     .await;
             }
             StopWorkflowAfterCurrent { journal, plan_id } => {
-                return devbridge_application::workflow_runner::request_stop_after_current(
+                return agentlink_application::workflow_runner::request_stop_after_current(
                     &journal, session_id, plan_id,
                 )
                 .await;
@@ -1051,7 +1051,7 @@ impl SharedDaemonClient {
                     .await;
             }
             InspectWorkflow { journal } => {
-                return devbridge_application::workflow_runner::inspect_journal_async(&journal)
+                return agentlink_application::workflow_runner::inspect_journal_async(&journal)
                     .await
             }
             CompareEnvironment {
@@ -1168,7 +1168,7 @@ impl SharedDaemonClient {
     }
     pub async fn local_pull_receipts(
         &self,
-    ) -> Result<Vec<devbridge_storage::LocalPullReceipt>, DomainError> {
+    ) -> Result<Vec<agentlink_storage::LocalPullReceipt>, DomainError> {
         self.request(DaemonRequest::LocalPullReceipts).await
     }
     pub async fn discard_local_pull(&self, transfer_id: RequestId) -> Result<(), DomainError> {
@@ -1203,7 +1203,7 @@ impl SharedDaemonClient {
 #[cfg(test)]
 mod engineering_scope_tests {
     use super::*;
-    use devbridge_application::diagnostics::history::engineering::{
+    use agentlink_application::diagnostics::history::engineering::{
         support::SupportSelection, CandidateSelection, HealthProfile, HealthSelection,
     };
     #[test]

@@ -1,6 +1,6 @@
 //! Private target-side immutable change review and state transitions.
 use super::TargetStore;
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, TaskId};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, TaskId};
 use rusqlite::{params, Connection, OptionalExtension, TransactionBehavior};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};

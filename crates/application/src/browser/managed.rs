@@ -5,10 +5,10 @@
 mod controls;
 mod live_surface;
 use super::ScopedBrowserNavigator;
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::BrowserNavigationRequest;
 use async_trait::async_trait;
 use controls::{Observed, Role, View};
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::BrowserNavigationRequest;
 use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
@@ -73,10 +73,10 @@ fn browser_candidate() -> Option<PathBuf> {
         candidates.into_iter().find(|path| path.is_file())
     }
 }
-const ORIGIN: &str = "http://devbridge-check.invalid";
+const ORIGIN: &str = "http://agentlink-check.invalid";
 // The page changes its actionable control after a real input event. Names
 // vary per run; neither selectors nor provider refs are accepted from callers.
-const PAGE: &str = r#"<!doctype html><meta charset=utf-8><title>DevBridge</title><label>Query __NONCE__<input type=text maxlength=48 autocomplete=off></label><button type=button>Preview __NONCE__</button><output id="result"></output><script nonce="__NONCE__">const box=document.querySelector('input'),button=document.querySelector('button'); box.addEventListener('input',()=>{button.textContent='Apply __NONCE__'});button.addEventListener('click',()=>{document.querySelector('output').textContent='checked:'+box.value});</script>"#;
+const PAGE: &str = r#"<!doctype html><meta charset=utf-8><title>AgentLink</title><label>Query __NONCE__<input type=text maxlength=48 autocomplete=off></label><button type=button>Preview __NONCE__</button><output id="result"></output><script nonce="__NONCE__">const box=document.querySelector('input'),button=document.querySelector('button'); box.addEventListener('input',()=>{button.textContent='Apply __NONCE__'});button.addEventListener('click',()=>{document.querySelector('output').textContent='checked:'+box.value});</script>"#;
 fn unknown() -> DomainError {
     DomainError::new(
         ErrorCode::StateUnknown,
@@ -129,7 +129,7 @@ fn verified_driver_bytes(bin: &Path) -> Result<Vec<u8>, DomainError> {
         }
     }
     #[cfg(windows)]
-    devbridge_storage::verify_private_file(&file).map_err(|_| unavailable())?;
+    agentlink_storage::verify_private_file(&file).map_err(|_| unavailable())?;
     let mut raw = Vec::with_capacity(usize::try_from(DRIVER_SIZE).map_err(|_| unavailable())?);
     file.take(DRIVER_SIZE + 1)
         .read_to_end(&mut raw)
@@ -184,7 +184,7 @@ impl ManagedFormDriver {
                 opts.mode(0o700);
             }
             let mut exe = opts.open(&dest).map_err(|_| unavailable())?;
-            devbridge_storage::verify_private_file(&exe).map_err(|_| unavailable())?;
+            agentlink_storage::verify_private_file(&exe).map_err(|_| unavailable())?;
             exe.write_all(&raw).map_err(|_| unavailable())?;
             exe.sync_all().map_err(|_| unavailable())?;
             drop(exe);
@@ -239,7 +239,7 @@ impl ManagedFormDriver {
             proxy,
             server: Some(srv),
             cleanup: Mutex::new(ClosePhase::Open),
-            allowed_host: "devbridge-check.invalid".into(),
+            allowed_host: "agentlink-check.invalid".into(),
             idle: "12000",
         });
         *slot = Some(run.clone());
@@ -256,7 +256,7 @@ fn private_work() -> std::io::Result<(tempfile::TempDir, PathBuf)> {
     #[cfg(unix)]
     let work = root.path().to_path_buf();
     #[cfg(windows)]
-    let work = devbridge_storage::ensure_private_directory(&root.path().join("surface"))
+    let work = agentlink_storage::ensure_private_directory(&root.path().join("surface"))
         .map_err(|_| std::io::Error::other("private browser directory unavailable"))?;
     for sub in [
         "home", "tmp", "cache", "data", "state", "run", "socket", "local",
@@ -311,10 +311,10 @@ impl Run {
             }
             if launched {
                 let result = self.cmd(&["close"]).await.inspect_err(|_| {
-                    eprintln!("DEVBRIDGE_BROWSER stage=PROVIDER_CLOSE_UNCONFIRMED");
+                    eprintln!("AGENTLINK_BROWSER stage=PROVIDER_CLOSE_UNCONFIRMED");
                 })?;
                 if result["closed"] != true {
-                    eprintln!("DEVBRIDGE_BROWSER stage=PROVIDER_CLOSE_UNCONFIRMED");
+                    eprintln!("AGENTLINK_BROWSER stage=PROVIDER_CLOSE_UNCONFIRMED");
                     return Err(unknown());
                 }
             }
@@ -329,7 +329,7 @@ impl Run {
                     tokio::time::sleep(Duration::from_millis(50)).await;
                 }
                 _ => {
-                    eprintln!("DEVBRIDGE_BROWSER stage=OWNED_PID_FILE_UNCONFIRMED");
+                    eprintln!("AGENTLINK_BROWSER stage=OWNED_PID_FILE_UNCONFIRMED");
                     return Err(unknown());
                 }
             }
@@ -360,7 +360,7 @@ impl Run {
                             && matches!(e.raw_os_error(), Some(32 | 33 | 145))) => {}
                 Err(e) => {
                     eprintln!(
-                        "DEVBRIDGE_BROWSER stage=OWNED_PROFILE_CLEANUP_UNCONFIRMED os_code={:?}",
+                        "AGENTLINK_BROWSER stage=OWNED_PROFILE_CLEANUP_UNCONFIRMED os_code={:?}",
                         e.raw_os_error()
                     );
                     return Err(unknown());
@@ -369,7 +369,7 @@ impl Run {
             tokio::time::sleep(Duration::from_millis(50)).await;
         }
         *phase = ClosePhase::Released;
-        eprintln!("DEVBRIDGE_BROWSER stage=PRIVATE_RUNTIME_RELEASED");
+        eprintln!("AGENTLINK_BROWSER stage=PRIVATE_RUNTIME_RELEASED");
         Ok(())
     }
     async fn cmd(&self, args: &[&str]) -> Result<Value, DomainError> {
@@ -471,7 +471,7 @@ impl Run {
     async fn check(&self) -> Result<(), DomainError> {
         let page = self.cmd(&["open", &self.url]).await?;
         if page["url"] != self.url
-            || page["title"] != "DevBridge"
+            || page["title"] != "AgentLink"
             || page["lifecycle"]["effectiveLaunch"]["browserLaunched"] != true
             || page["lifecycle"]["reused"] != false
         {

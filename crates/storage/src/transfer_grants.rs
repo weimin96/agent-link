@@ -2,7 +2,7 @@
 //! is not proof of authorization. A previous binding is only evidence for a
 //! fresh local approval; callers must never expose it as a granted capability.
 use super::{TargetStore, TaskBinding};
-use devbridge_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId};
 use rusqlite::{params, Connection, OptionalExtension};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

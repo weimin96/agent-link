@@ -1,12 +1,12 @@
 //! Controller operations retain the authenticated ordered RPC gate; a lost
 //! receipt can only be recovered by exact original plan and target approval.
 use crate::{ControllerSession, PendingReceipt};
-use chrono::{Duration, Utc};
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::{
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::{
     ChangePlan, ChangePlanReference, ChangeReference, ChangeStatusResponse,
     ChangeValidationRequest, InnerMessage, MessageBody, TaskAcceptedBody,
 };
+use chrono::{Duration, Utc};
 use std::sync::atomic::Ordering;
 fn invalid() -> DomainError {
     DomainError::new(
@@ -84,8 +84,8 @@ impl ControllerSession {
     }
     pub async fn explore_workspace(
         &self,
-        request: devbridge_protocol::WorkspaceRequest,
-    ) -> Result<devbridge_protocol::WorkspacePage, DomainError> {
+        request: agentlink_protocol::WorkspaceRequest,
+    ) -> Result<agentlink_protocol::WorkspacePage, DomainError> {
         request.validate()?;
         let offset = request.offset;
         let limit = request.limit;
@@ -106,8 +106,8 @@ impl ControllerSession {
     }
     pub async fn change_context(
         &self,
-        request: devbridge_protocol::ChangeContextRequest,
-    ) -> Result<devbridge_protocol::ChangeContextResponse, DomainError> {
+        request: agentlink_protocol::ChangeContextRequest,
+    ) -> Result<agentlink_protocol::ChangeContextResponse, DomainError> {
         request.validate()?;
         let paths = request.paths.clone();
         match self

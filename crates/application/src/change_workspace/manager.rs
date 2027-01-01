@@ -1,10 +1,10 @@
 //! Real Git worktree construction and reviewed install/restore. All paths are
 //! target-local; the remote plan cannot select the repository or workspace root.
 use super::*;
-use devbridge_domain::DeviceId;
-use devbridge_files::{TransferManager, TransferOffer};
-use devbridge_runtime::{ActionDefinition, ActionRegistry};
-use devbridge_storage::{ChangeReceipt, ChangeState, StoredChange, TargetStore};
+use agentlink_domain::DeviceId;
+use agentlink_files::{TransferManager, TransferOffer};
+use agentlink_runtime::{ActionDefinition, ActionRegistry};
+use agentlink_storage::{ChangeReceipt, ChangeState, StoredChange, TargetStore};
 use std::{
     fs,
     io::{Read, Write},
@@ -28,11 +28,11 @@ pub struct ChangeSnapshot {
     pub validation_actions: Vec<String>,
     pub completed_validations: Vec<String>,
     #[serde(default)]
-    pub validation_evidence: Vec<devbridge_protocol::ChangeValidationEvidence>,
+    pub validation_evidence: Vec<agentlink_protocol::ChangeValidationEvidence>,
     #[serde(default)]
     pub original_matches_review: Option<bool>,
     #[serde(default)]
-    pub recovery_preflight: Option<devbridge_protocol::ChangeRecoveryPreflight>,
+    pub recovery_preflight: Option<agentlink_protocol::ChangeRecoveryPreflight>,
     #[serde(default)]
     pub application_recorded_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -82,7 +82,7 @@ pub fn discard_local_change(
     db: &Path,
     id: RequestId,
 ) -> Result<ChangeSnapshot, DomainError> {
-    use devbridge_identity::{AuditEvent, AuditSink};
+    use agentlink_identity::{AuditEvent, AuditSink};
     let scope = FileScope::new("PROJECT", project, None)?;
     let db = crate::local_resources::private_db_path(&scope, db)?;
     if !db.exists() {
@@ -100,7 +100,7 @@ pub fn discard_local_change(
         return Err(denied());
     }
     store.record(AuditEvent {
-        event_id: devbridge_domain::MessageId::new().as_uuid(),
+        event_id: agentlink_domain::MessageId::new().as_uuid(),
         actor: "local-owner".to_owned(),
         action: "change.local_discard".to_owned(),
         decision: "approved".to_owned(),
@@ -117,9 +117,9 @@ pub fn discard_local_change(
         || Ok(()),
     )
 }
-impl From<ChangeSnapshot> for devbridge_protocol::ChangeStatusResponse {
+impl From<ChangeSnapshot> for agentlink_protocol::ChangeStatusResponse {
     fn from(s: ChangeSnapshot) -> Self {
-        use devbridge_protocol::ChangeStatusState as W;
+        use agentlink_protocol::ChangeStatusState as W;
         let state = match s.state {
             ChangeState::Preparing => W::Preparing,
             ChangeState::Prepared => W::Prepared,
@@ -181,7 +181,7 @@ fn private_directory(parent: &Path, name: &str) -> Result<PathBuf, DomainError> 
     }
     let parent = parent.canonicalize().map_err(|_| io_failure())?;
     #[cfg(windows)]
-    devbridge_storage::verify_private_directory(&parent)?;
+    agentlink_storage::verify_private_directory(&parent)?;
     let path = parent.join(name);
     #[cfg(unix)]
     let mut builder = fs::DirBuilder::new();
@@ -213,7 +213,7 @@ fn private_directory(parent: &Path, name: &str) -> Result<PathBuf, DomainError> 
         }
     }
     #[cfg(windows)]
-    devbridge_storage::verify_private_directory(&path)?;
+    agentlink_storage::verify_private_directory(&path)?;
     if path.canonicalize().map_err(|_| io_failure())? != path {
         return Err(denied());
     }
@@ -448,7 +448,7 @@ impl ChangeWorkspaceManager {
         }
         #[cfg(windows)]
         {
-            devbridge_storage::verify_private_directory(&parent)?;
+            agentlink_storage::verify_private_directory(&parent)?;
             for path in [&project, &parent] {
                 if !FileScope::new("CHANGE", path, None)?.supports_durable_file_identity() {
                     return Err(DomainError::new(ErrorCode::CapabilityUnavailable, "Windows reviewed changes require verified local NTFS identity for project and private workspace"));
@@ -466,8 +466,8 @@ impl ChangeWorkspaceManager {
     }
     pub fn inspect_context(
         &self,
-        request: &devbridge_protocol::ChangeContextRequest,
-    ) -> Result<devbridge_protocol::ChangeContextResponse, DomainError> {
+        request: &agentlink_protocol::ChangeContextRequest,
+    ) -> Result<agentlink_protocol::ChangeContextResponse, DomainError> {
         inspect_change_context(&self.project, request)
     }
     pub fn audit_context(
@@ -475,9 +475,9 @@ impl ChangeWorkspaceManager {
         pending: &super::PendingChangeContext,
         approved: bool,
     ) -> Result<(), DomainError> {
-        use devbridge_identity::{AuditEvent, AuditSink};
+        use agentlink_identity::{AuditEvent, AuditSink};
         self.store.record(AuditEvent {
-            event_id: devbridge_domain::MessageId::new().as_uuid(),
+            event_id: agentlink_domain::MessageId::new().as_uuid(),
             actor: "local-owner".to_owned(),
             action: "change.context.read".to_owned(),
             decision: if approved {
@@ -526,7 +526,7 @@ impl ChangeWorkspaceManager {
     fn workspace(&self, id: RequestId, base: &str) -> Result<PathBuf, DomainError> {
         let path = self.root()?.join(id.to_string());
         #[cfg(windows)]
-        devbridge_storage::verify_private_directory(&path)?;
+        agentlink_storage::verify_private_directory(&path)?;
         if fs::symlink_metadata(&path)
             .map_err(|_| io_failure())?
             .file_type()
@@ -572,7 +572,7 @@ impl ChangeWorkspaceManager {
         pending: &super::PendingChangeApproval,
         approved: bool,
     ) -> Result<(), DomainError> {
-        use devbridge_identity::{AuditEvent, AuditSink};
+        use agentlink_identity::{AuditEvent, AuditSink};
         let action_sha = pending
             .validation
             .as_ref()
@@ -583,7 +583,7 @@ impl ChangeWorkspaceManager {
             })
             .transpose()?;
         self.store.record(AuditEvent {
-            event_id: devbridge_domain::MessageId::new().as_uuid(),
+            event_id: agentlink_domain::MessageId::new().as_uuid(),
             actor: "local-owner".to_owned(),
             action: format!("change.{:?}", pending.operation).to_lowercase(),
             decision: if approved {
@@ -669,8 +669,8 @@ impl ChangeWorkspaceManager {
         &self,
         saved: &StoredChange,
         review: &ChangeReview,
-    ) -> (Option<bool>, devbridge_protocol::ChangeRecoveryPreflight) {
-        use devbridge_protocol::ChangeRecoveryPreflight as P;
+    ) -> (Option<bool>, agentlink_protocol::ChangeRecoveryPreflight) {
+        use agentlink_protocol::ChangeRecoveryPreflight as P;
         let after = match saved.state {
             ChangeState::Applied => true,
             ChangeState::Prepared | ChangeState::Restored => false,
@@ -729,7 +729,7 @@ impl ChangeWorkspaceManager {
         peer: &ChangePeer,
         saved: &StoredChange,
         review: &ChangeReview,
-    ) -> Result<Vec<devbridge_protocol::ChangeValidationEvidence>, DomainError> {
+    ) -> Result<Vec<agentlink_protocol::ChangeValidationEvidence>, DomainError> {
         self.store
             .change_validation_evidence(&saved.receipt)?
             .into_iter()
@@ -764,7 +764,7 @@ impl ChangeWorkspaceManager {
                 } else {
                     None
                 };
-                Ok(devbridge_protocol::ChangeValidationEvidence {
+                Ok(agentlink_protocol::ChangeValidationEvidence {
                     action_name: proof.action_name,
                     task_id: proof.task_id,
                     definition_sha256: proof.definition_sha256,
@@ -831,7 +831,7 @@ impl ChangeWorkspaceManager {
             let scope = FileScope::new("CHANGE", &workspace, None)?;
             check_working(&scope, &review, false)?;
             let manager =
-                TransferManager::new(scope.clone(), devbridge_files::DEFAULT_MAX_TEMP_BYTES);
+                TransferManager::new(scope.clone(), agentlink_files::DEFAULT_MAX_TEMP_BYTES);
             for file in &review.files {
                 authorize()?;
                 if let Some(content) = &file.after_utf8 {
@@ -1036,7 +1036,7 @@ impl ChangeWorkspaceManager {
         &self,
         saved: &StoredChange,
         action: &str,
-        evidence: Option<(devbridge_domain::TaskId, &str, &str)>,
+        evidence: Option<(agentlink_domain::TaskId, &str, &str)>,
     ) -> Result<(), DomainError> {
         let review: ChangeReview = serde_json::from_str(&saved.receipt.review_json)
             .map_err(|_| unknown("private review corrupt"))?;
@@ -1105,7 +1105,7 @@ impl ChangeWorkspaceManager {
         reverse: bool,
         authorize: &impl Fn() -> Result<(), DomainError>,
     ) -> Result<(), DomainError> {
-        let manager = TransferManager::new(scope.clone(), devbridge_files::DEFAULT_MAX_TEMP_BYTES);
+        let manager = TransferManager::new(scope.clone(), agentlink_files::DEFAULT_MAX_TEMP_BYTES);
         if !manager.supports_durable_resume() {
             return Err(conflict("Windows project transfer identity unavailable"));
         }
@@ -1265,9 +1265,9 @@ mod tests {
     type TestResult = Result<(), Box<dyn std::error::Error>>;
     #[test]
     fn successful_validation_proof_cannot_authorize_changed_action_definition() -> TestResult {
+        use agentlink_domain::{Capability, SessionId, TaskState};
+        use agentlink_storage::{compute_request_digest, TaskBinding};
         use chrono::Utc;
-        use devbridge_domain::{Capability, SessionId, TaskState};
-        use devbridge_storage::{compute_request_digest, TaskBinding};
         let project = tempfile::tempdir()?;
         let private = crate::test_support::PrivateTempDir::new()?;
         let root = project.path().canonicalize()?;
@@ -1670,11 +1670,11 @@ previous=
 for arg do
     if [ "$previous" = "rev-parse" ] && [ "$arg" = "--path-format=absolute" ]; then
         printf '%s\n' '--path-format=absolute'
-        exec "$DEVBRIDGE_TEST_REAL_GIT" rev-parse --git-common-dir
+        exec "$AGENTLINK_TEST_REAL_GIT" rev-parse --git-common-dir
     fi
     previous="$arg"
 done
-exec "$DEVBRIDGE_TEST_REAL_GIT" "$@"
+exec "$AGENTLINK_TEST_REAL_GIT" "$@"
 "#,
         )?;
         fs::set_permissions(&shim, fs::Permissions::from_mode(0o700))?;
@@ -1683,7 +1683,7 @@ exec "$DEVBRIDGE_TEST_REAL_GIT" "$@"
         )?;
         let output = Command::new(env::current_exe()?)
             .env("PATH", path)
-            .env("DEVBRIDGE_TEST_REAL_GIT", real_git)
+            .env("AGENTLINK_TEST_REAL_GIT", real_git)
             .args([
                 "--exact",
                 "change_workspace::manager::tests::independent_worktree_survives_restart_and_apply_restore_never_touch_unrelated_work",

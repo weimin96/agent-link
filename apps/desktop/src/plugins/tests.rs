@@ -67,7 +67,7 @@ fn automatic_source_prefers_the_verified_domestic_mirror() {
 #[test]
 #[ignore = "explicit local fixture: archived npm mirror files previously retrieved and independently hashed; never executes binaries"]
 fn verified_agent_browser_mirror_archives_are_the_exact_upstream_entries() -> Result<()> {
-    let root = std::env::var_os("DEVBRIDGE_AGENT_BROWSER_MIRROR_FIXTURES")
+    let root = std::env::var_os("AGENTLINK_AGENT_BROWSER_MIRROR_FIXTURES")
         .ok_or("缺少已核验镜像包目录")?;
     let root = PathBuf::from(root);
     let temp = tempfile::tempdir().map_err(error)?;
@@ -119,7 +119,7 @@ fn static_cua_mirror_only_accepts_its_own_origin_and_official_hash() -> Result<(
 #[ignore = "independently downloaded actual website CUA archives; isolated signature/version probe on Mac only"]
 async fn verified_cua_original_mirror_archives_match_and_unpack() -> Result<()> {
     let root =
-        PathBuf::from(std::env::var_os("DEVBRIDGE_CUA_MIRROR_FIXTURES").ok_or("缺少独立回读原包")?);
+        PathBuf::from(std::env::var_os("AGENTLINK_CUA_MIRROR_FIXTURES").ok_or("缺少独立回读原包")?);
     // Use the supplied owner-private fixture root for the extraction as
     // well; Windows package validation rejects shared writable ancestors
     // even on a Mac fixture (e.g. the POSIX /tmp tree).
@@ -255,11 +255,11 @@ fn windows_browser_catalog_records_only_the_known_unsigned_package() {
 async fn native_windows_browser_private_install_and_probe() -> Result<()> {
     let temp = tempfile::tempdir().map_err(error)?;
     let data =
-        devbridge_storage::ensure_private_directory(&temp.path().join("desktop")).map_err(error)?;
+        agentlink_storage::ensure_private_directory(&temp.path().join("desktop")).map_err(error)?;
     let core = DesktopAppCore::with_store_and_dir(
         crate::ipc::SameUserIpcGuard::with_owner("plugin-fixture"),
         data,
-        &devbridge_identity::MemoryCredentialStore::new(),
+        &agentlink_identity::MemoryCredentialStore::new(),
     )
     .map_err(error)?;
     let id = PluginId::AgentBrowser;
@@ -301,7 +301,7 @@ async fn cancelled_install_preserves_uninstalled_state() -> Result<()> {
     let core = DesktopAppCore::with_store_and_dir(
         crate::ipc::SameUserIpcGuard::with_owner("fixture"),
         temp.path().join("desktop"),
-        &devbridge_identity::MemoryCredentialStore::new(),
+        &agentlink_identity::MemoryCredentialStore::new(),
     )
     .map_err(error)?;
     let id = PluginId::AgentBrowser;
@@ -334,7 +334,7 @@ async fn interrupted_cua_preflight_blocks_replacement_and_uninstall() -> Result<
     let core = DesktopAppCore::with_store_and_dir(
         crate::ipc::SameUserIpcGuard::with_owner("fixture"),
         temp.path().join("desktop"),
-        &devbridge_identity::MemoryCredentialStore::new(),
+        &agentlink_identity::MemoryCredentialStore::new(),
     )
     .map_err(error)?;
     let id = PluginId::CuaDriver;
@@ -364,7 +364,7 @@ async fn native_private_install_both_sources_and_cua() -> Result<()> {
     let core = DesktopAppCore::with_store_and_dir(
         crate::ipc::SameUserIpcGuard::with_owner("plugin-fixture"),
         temp.path().join("desktop"),
-        &devbridge_identity::MemoryCredentialStore::new(),
+        &agentlink_identity::MemoryCredentialStore::new(),
     )
     .map_err(error)?;
     let id = PluginId::AgentBrowser;

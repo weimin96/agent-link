@@ -1,7 +1,7 @@
 #![cfg(unix)]
 // Each test invokes a separate process with isolated HOME. No path on the
 // actual developer host is consulted, changed or migrated.
-use devbridge_identity::{local_paths::discover, CredentialStore, SqliteCredentialStore};
+use agentlink_identity::{local_paths::discover, CredentialStore, SqliteCredentialStore};
 use std::{
     fs,
     os::unix::fs::PermissionsExt,
@@ -9,7 +9,7 @@ use std::{
     process::{Command, Stdio},
 };
 type TestResult = Result<(), Box<dyn std::error::Error>>;
-const MARKER: &str = "DEVBRIDGE_PROFILE_PATHS_FIXTURE_MODE";
+const MARKER: &str = "AGENTLINK_PROFILE_PATHS_FIXTURE_MODE";
 
 #[test]
 fn profile_child() -> TestResult {
@@ -18,7 +18,7 @@ fn profile_child() -> TestResult {
     };
     let home =
         PathBuf::from(std::env::var_os("HOME").ok_or("isolated home missing")?).canonicalize()?;
-    let store = SqliteCredentialStore::new("devbridge-desktop");
+    let store = SqliteCredentialStore::new(agentlink_identity::DESKTOP_VAULT_SERVICE_ID);
     if mode == "blocked" {
         assert!(discover().is_err());
         assert!(
@@ -29,9 +29,9 @@ fn profile_child() -> TestResult {
     }
     if mode == "confirmed-fresh" {
         let error = discover().err().ok_or("owner decision required")?;
-        assert!(devbridge_identity::local_paths::needs_independent_profile_confirmation(&error));
+        assert!(agentlink_identity::local_paths::needs_independent_profile_confirmation(&error));
         assert!(!home.join(".agentlink").exists());
-        devbridge_identity::local_paths::prepare_independent_profile_after_confirmation()?;
+        agentlink_identity::local_paths::prepare_independent_profile_after_confirmation()?;
     }
     let paths = discover()?;
     let brand = if mode == "legacy" {
@@ -57,7 +57,7 @@ fn profile_child() -> TestResult {
         fs::metadata(&actual.credential_root)?.permissions().mode() & 0o777,
         0o700
     );
-    let output = std::env::var("DEVBRIDGE_PROFILE_PATHS_FIXTURE_ID")
+    let output = std::env::var("AGENTLINK_PROFILE_PATHS_FIXTURE_ID")
         .unwrap_or_else(|_| "test-id".to_string());
     fs::write(home.join(output), id.device_id.to_string())?;
     Ok(())
@@ -185,7 +185,7 @@ fn concurrent_first_start_initializes_one_profile_and_identity() -> TestResult {
                     .args(["--exact", "profile_child", "--nocapture"])
                     .env("HOME", tmp.path())
                     .env(MARKER, "fresh")
-                    .env("DEVBRIDGE_PROFILE_PATHS_FIXTURE_ID", format!("test-id-{n}"))
+                    .env("AGENTLINK_PROFILE_PATHS_FIXTURE_ID", format!("test-id-{n}"))
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .spawn()?,

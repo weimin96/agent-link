@@ -63,7 +63,7 @@ fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
 fn private(path: &Path) -> Result<()> {
-    devbridge_storage::verify_private_directory(path).map_err(err)
+    agentlink_storage::verify_private_directory(path).map_err(err)
 }
 fn anchor(path: &Path) -> Result<&Path> {
     path.parent()
@@ -82,7 +82,7 @@ fn open(path: &Path) -> Result<File> {
         opts.custom_flags(0x0020_0000).share_mode(1);
     }
     let f = opts.open(path).map_err(err)?;
-    devbridge_storage::verify_private_file(&f).map_err(err)?;
+    agentlink_storage::verify_private_file(&f).map_err(err)?;
     Ok(f)
 }
 fn exact(f: &mut File, size: u64, sha: &str) -> Result<()> {
@@ -144,7 +144,7 @@ pub(super) fn extract(archive: &Path, dest: &Path) -> Result<()> {
             opts.mode(0o600);
         }
         let mut output = opts.open(dest.join(m.name)).map_err(err)?;
-        devbridge_storage::verify_private_file(&output).map_err(err)?;
+        agentlink_storage::verify_private_file(&output).map_err(err)?;
         let n = std::io::copy(&mut stream.take(m.size + 1), &mut output).map_err(err)?;
         if n != m.size {
             return Err("Windows Cua 成员解压大小不正确".into());

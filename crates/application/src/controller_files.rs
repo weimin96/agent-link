@@ -39,7 +39,7 @@ fn micros(start: std::time::Instant) -> u64 {
     u64::try_from(start.elapsed().as_micros()).unwrap_or(u64::MAX)
 }
 impl UploadProfile {
-    fn ack(&mut self, bytes: u64, target: Option<devbridge_protocol::TransferChunkTiming>) {
+    fn ack(&mut self, bytes: u64, target: Option<agentlink_protocol::TransferChunkTiming>) {
         self.payload_bytes = self.payload_bytes.saturating_add(bytes);
         self.ack_count = self.ack_count.saturating_add(1);
         if let Some(t) = target {
@@ -109,7 +109,7 @@ impl ControllerSession {
         let count = body
             .pull_window_chunks
             .unwrap_or(1)
-            .clamp(1, devbridge_protocol::MAX_DIRECT_FILE_WINDOW_PARTS);
+            .clamp(1, agentlink_protocol::MAX_DIRECT_FILE_WINDOW_PARTS);
         let mut next = body.offset;
         let mut total = expected_total;
         let mut remaining = None;
@@ -222,7 +222,7 @@ struct UploadRequest {
     auto: Option<PreparedAutoPush>,
 }
 impl ControllerSession {
-    /// 列出目标端授权目录中的允许文件（`devbridge file list --session`）。
+    /// 列出目标端授权目录中的允许文件（`agentlink file list --session`）。
     pub async fn file_list_page(
         &self,
         root_id: &str,
@@ -340,7 +340,7 @@ impl ControllerSession {
         window_chunks: u8,
         observe: &(dyn Fn(TransferProgress) + Send + Sync),
     ) -> Result<serde_json::Value, DomainError> {
-        if window_chunks == 0 || window_chunks > devbridge_protocol::MAX_DIRECT_FILE_WINDOW_PARTS {
+        if window_chunks == 0 || window_chunks > agentlink_protocol::MAX_DIRECT_FILE_WINDOW_PARTS {
             return Err(DomainError::invalid_argument("invalid upload window size"));
         }
         self.push_file_impl(
@@ -449,7 +449,7 @@ impl ControllerSession {
         } else {
             let owned_path = local_path.to_owned();
             let (source, total_size, sha256) = tokio::task::spawn_blocking(move || {
-                devbridge_files::local_io::open_upload(&owned_path)
+                agentlink_files::local_io::open_upload(&owned_path)
             })
             .await
             .map_err(|_| {
@@ -558,7 +558,7 @@ impl ControllerSession {
             Some(n)
                 if n >= 2
                     && n <= requested_window
-                    && n <= devbridge_protocol::MAX_DIRECT_FILE_WINDOW_PARTS =>
+                    && n <= agentlink_protocol::MAX_DIRECT_FILE_WINDOW_PARTS =>
             {
                 n
             }
@@ -707,7 +707,7 @@ impl ControllerSession {
                         offset: sent_offset,
                         data: buf,
                         window: (count > 1)
-                            .then_some(devbridge_protocol::UploadWindowPart { index, count }),
+                            .then_some(agentlink_protocol::UploadWindowPart { index, count }),
                     }),
                 };
                 let sent = self
@@ -975,7 +975,7 @@ impl ControllerSession {
         window_chunks: u8,
         observe: &(dyn Fn(TransferProgress) + Send + Sync),
     ) -> Result<(u64, String, serde_json::Value), DomainError> {
-        if window_chunks == 0 || window_chunks > devbridge_protocol::MAX_DIRECT_FILE_WINDOW_PARTS {
+        if window_chunks == 0 || window_chunks > agentlink_protocol::MAX_DIRECT_FILE_WINDOW_PARTS {
             return Err(DomainError::invalid_argument(
                 "invalid download window size",
             ));
@@ -994,7 +994,7 @@ impl ControllerSession {
         // removed automatically on error, cancellation or dropped future.
         let destination = local_dest.to_owned();
         let (file, stage) = crate::file_io::run(move || {
-            devbridge_files::local_io::DownloadStage::create(&destination)
+            agentlink_files::local_io::DownloadStage::create(&destination)
         })
         .await?;
         let mut staged = tokio::fs::File::from_std(file);

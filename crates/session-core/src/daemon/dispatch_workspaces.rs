@@ -4,7 +4,7 @@ pub(super) async fn browser_operate(
     state: &DaemonState,
     session_id: SessionId,
     request_id: RequestId,
-    operation: devbridge_protocol::BrowserOperation,
+    operation: agentlink_protocol::BrowserOperation,
 ) -> DaemonMessage {
     state
         .remote_reply(session_id, async move |s| {
@@ -17,7 +17,7 @@ pub(super) async fn browser_read(
     state: &DaemonState,
     session_id: SessionId,
     request_id: RequestId,
-    request: devbridge_protocol::BrowserReadRequest,
+    request: agentlink_protocol::BrowserReadRequest,
 ) -> DaemonMessage {
     state
         .remote_reply(session_id, async move |s| {
@@ -42,7 +42,7 @@ pub(super) async fn browser_navigate(
     state: &DaemonState,
     session_id: SessionId,
     request_id: RequestId,
-    request: devbridge_protocol::BrowserNavigationRequest,
+    request: agentlink_protocol::BrowserNavigationRequest,
 ) -> DaemonMessage {
     state
         .remote_reply(session_id, async move |s| {
@@ -55,7 +55,7 @@ pub(super) async fn computer_operate(
     state: &DaemonState,
     session_id: SessionId,
     request_id: RequestId,
-    operation: devbridge_protocol::ComputerOperation,
+    operation: agentlink_protocol::ComputerOperation,
 ) -> DaemonMessage {
     state
         .remote_reply(session_id, async move |s| {
@@ -112,7 +112,7 @@ pub(super) async fn terminal(
 pub(super) async fn explore(
     state: &DaemonState,
     session_id: SessionId,
-    request: devbridge_protocol::WorkspaceRequest,
+    request: agentlink_protocol::WorkspaceRequest,
 ) -> DaemonMessage {
     state
         .remote_reply(session_id, async move |s| {
@@ -183,7 +183,7 @@ pub(super) async fn change(
             match result {
                 Ok(data) => {
                     if let Ok(status) = serde_json::from_value::<
-                        devbridge_protocol::ChangeStatusResponse,
+                        agentlink_protocol::ChangeStatusResponse,
                     >(data.clone())
                     {
                         state

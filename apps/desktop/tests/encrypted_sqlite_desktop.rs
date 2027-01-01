@@ -1,13 +1,13 @@
 //! Production DesktopAppCore startup in two isolated profiles, without GUI
 //! prompts or platform credential access. Only test identities/files are used.
-use devbridge_desktop::ipc::{DesktopAppCore, SameUserIpcGuard};
-use devbridge_identity::SqliteCredentialStore;
+use agentlink_desktop::ipc::{DesktopAppCore, SameUserIpcGuard};
+use agentlink_identity::SqliteCredentialStore;
 use serde_json::{json, Value};
 use std::{fs, path::Path, process::Command};
 
 #[test]
 fn encrypted_desktop_child() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(home) = std::env::var_os("DEVBRIDGE_SQLITE_DESKTOP_FIXTURE_HOME") else {
+    let Some(home) = std::env::var_os("AGENTLINK_SQLITE_DESKTOP_FIXTURE_HOME") else {
         return Ok(());
     };
     let home = std::path::PathBuf::from(home);
@@ -17,16 +17,16 @@ fn encrypted_desktop_child() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var_os("LOCALAPPDATA").as_deref(),
         Some(home.as_os_str())
     );
-    if std::env::var_os("DEVBRIDGE_FIXTURE_CONFIRM_INDEPENDENT").is_some() {
+    if std::env::var_os("AGENTLINK_FIXTURE_CONFIRM_INDEPENDENT").is_some() {
         let error = DesktopAppCore::new(SameUserIpcGuard::for_current_user())
             .err()
             .ok_or("expected owner confirmation")?;
-        assert!(devbridge_identity::local_paths::needs_independent_profile_confirmation(&error));
-        devbridge_identity::local_paths::prepare_independent_profile_after_confirmation()?;
+        assert!(agentlink_identity::local_paths::needs_independent_profile_confirmation(&error));
+        agentlink_identity::local_paths::prepare_independent_profile_after_confirmation()?;
     }
     let core = DesktopAppCore::new(SameUserIpcGuard::for_current_user())?;
     let state = core.get_app_state(core.owner_user())?;
-    let paths = devbridge_identity::local_paths::discover()?;
+    let paths = agentlink_identity::local_paths::discover()?;
     assert_eq!(
         state.resources.project_root.as_ref(),
         Some(&paths.workspace)
@@ -45,7 +45,7 @@ fn encrypted_desktop_child() -> Result<(), Box<dyn std::error::Error>> {
     assert!(vault.load_secret("synthetic-credential")?.is_none());
     #[cfg(unix)]
     {
-        use devbridge_session_core::{
+        use agentlink_session_core::{
             daemon::{run_daemon, send_daemon_request, DaemonRequest},
             shared_daemon::SharedDaemonClient,
         };
@@ -85,7 +85,7 @@ fn run(home: &Path) -> Result<Value, Box<dyn std::error::Error>> {
 fn run_with_confirmation(home: &Path, confirm: bool) -> Result<Value, Box<dyn std::error::Error>> {
     let mut command = Command::new(std::env::current_exe()?);
     if confirm {
-        command.env("DEVBRIDGE_FIXTURE_CONFIRM_INDEPENDENT", "1");
+        command.env("AGENTLINK_FIXTURE_CONFIRM_INDEPENDENT", "1");
     }
     let output = command
         .args(["--exact", "encrypted_desktop_child"])
@@ -93,7 +93,7 @@ fn run_with_confirmation(home: &Path, confirm: bool) -> Result<Value, Box<dyn st
         .env("LOCALAPPDATA", home)
         .env("APPDATA", home)
         .env("USERPROFILE", home)
-        .env("DEVBRIDGE_SQLITE_DESKTOP_FIXTURE_HOME", home)
+        .env("AGENTLINK_SQLITE_DESKTOP_FIXTURE_HOME", home)
         .output()?;
     assert!(
         output.status.success(),

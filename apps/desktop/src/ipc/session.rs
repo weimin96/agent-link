@@ -42,7 +42,7 @@ impl DesktopAppCore {
         ensure_network_allowed(cfg.network_policy)?;
         let turn_config = self.load_turn_config(&cfg).await?;
 
-        let client = devbridge_transport::RelayHttpClient::new(&cfg.relay_url)?;
+        let client = agentlink_transport::RelayHttpClient::new(&cfg.relay_url)?;
         let secure = client.ensure_remembered_transport().is_ok();
         if !secure && (remembered.is_some() || short.is_some()) {
             client.ensure_remembered_transport()?;
@@ -95,7 +95,7 @@ impl DesktopAppCore {
             // are checked for the admitted operation. Static reads keep their review.
             services.browser_selection = Some(self.plugins.browser_page.clone());
             services.browser = Some(Arc::new(
-                devbridge_application::browser::StaticDocumentReader,
+                agentlink_application::browser::StaticDocumentReader,
             ));
             allowed_capabilities.insert(Capability::Browser);
             allowed_capabilities.insert(Capability::NetworkForward);
@@ -394,7 +394,7 @@ impl DesktopAppCore {
             session_id,
             fingerprint_verified,
             capabilities,
-            devbridge_application::LocalApprovalOptions {
+            agentlink_application::LocalApprovalOptions {
                 command_preauthorized,
                 until_disconnect,
                 ..Default::default()
@@ -408,10 +408,10 @@ impl DesktopAppCore {
         session_id: SessionId,
         fingerprint_verified: bool,
         capabilities: BTreeSet<Capability>,
-        options: devbridge_application::LocalApprovalOptions,
+        options: agentlink_application::LocalApprovalOptions,
     ) -> Result<(), DomainError> {
         self.guard.verify_caller(caller_user)?;
-        let devbridge_application::LocalApprovalOptions {
+        let agentlink_application::LocalApprovalOptions {
             command_preauthorized,
             until_disconnect,
             new_files_preauthorized,
@@ -730,9 +730,9 @@ impl DesktopAppCore {
             let res = tokio::select! {biased;
                 _ = revoke_rx.changed() => Err(DomainError::new(ErrorCode::SessionRevoked,"connection cancelled")),
                 result = async {
-                    let target_device_id=devbridge_transport::RelayHttpClient::new(&cfg.relay_url)?.resolve_device_address(&target_address).await?;
+                    let target_device_id=agentlink_transport::RelayHttpClient::new(&cfg.relay_url)?.resolve_device_address(&target_address).await?;
                     let verifier = DesktopFingerprintVerifier {
-                        resolved_address: devbridge_transport::relay_client::numeric_device_address(&target_address).map(|address|(target_device_id,address)),
+                        resolved_address: agentlink_transport::relay_client::numeric_device_address(&target_address).map(|address|(target_device_id,address)),
                         slot: Arc::clone(&fp_slot),
                         remember: None,
                         revoke: verifier_revoke,
@@ -769,7 +769,7 @@ impl DesktopAppCore {
                 Ok(session) => {
                     let dto = DesktopSessionDto {
                         readiness: Some(
-                            devbridge_session_core::daemon::SessionSummary::controller_readiness(
+                            agentlink_session_core::daemon::SessionSummary::controller_readiness(
                                 &session,
                             ),
                         ),
@@ -780,7 +780,7 @@ impl DesktopAppCore {
                         // The typed address was resolved to this exact target before the
                         // identity-authenticated connection succeeded. UUID entries remain unknown.
                         peer_public_address:
-                            devbridge_transport::relay_client::numeric_device_address(
+                            agentlink_transport::relay_client::numeric_device_address(
                                 &target_address,
                             ),
                         peer_alias: session.target_alias.clone().unwrap_or_else(|| {

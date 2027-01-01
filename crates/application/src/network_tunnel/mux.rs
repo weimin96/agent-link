@@ -6,7 +6,7 @@ use super::{
     *,
 };
 use crate::direct_file_lane::FrameIo;
-use devbridge_identity::NoiseChannel;
+use agentlink_identity::NoiseChannel;
 use std::{
     collections::{HashMap, HashSet},
     io,

@@ -2,7 +2,7 @@
 use super::catalog::{Release, Source, MAX_BYTES};
 use super::{error, Result};
 use crate::ipc::DesktopAppCore;
-use devbridge_transport::update::release_client;
+use agentlink_transport::update::release_client;
 use std::path::Path;
 use tokio::sync::watch;
 

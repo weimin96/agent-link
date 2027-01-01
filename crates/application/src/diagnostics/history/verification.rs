@@ -1,8 +1,8 @@
 //! A difference can motivate a target-approved test; it cannot establish a cause.
 use super::{BaselineComparison, BaselineStore, DiagnosticDifference};
 use crate::ControllerSession;
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskId};
-use devbridge_protocol::{ActionSummary, TaskStatusBody};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskId};
+use agentlink_protocol::{ActionSummary, TaskStatusBody};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -57,7 +57,7 @@ pub struct ObservedValidation {
     /// A successful build cannot by itself prove a hypothesized root cause.
     pub conclusion: ValidationConclusion,
 }
-pub use devbridge_domain::evidence::ValidationConclusion;
+pub use agentlink_domain::evidence::ValidationConclusion;
 fn ineligible() -> DomainError {
     DomainError::new(
         ErrorCode::PermissionDenied,

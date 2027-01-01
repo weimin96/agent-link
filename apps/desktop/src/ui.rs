@@ -1,7 +1,7 @@
 //! Native Tauri entry point shared by production and isolated native smoke validation.
 use crate::ipc::{AppStateDto, DesktopAppCore, DesktopInviteDto, RedactedAuditDto};
-use devbridge_domain::{Capability, RequestId, SessionId, TaskId};
-use devbridge_transport::NetworkPolicy;
+use agentlink_domain::{Capability, RequestId, SessionId, TaskId};
+use agentlink_transport::NetworkPolicy;
 use std::collections::BTreeSet;
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -16,7 +16,7 @@ fn mark_webview_ready(core: &DesktopAppCore) -> Result<(), String> {
     if !WEBVIEW_READY.swap(true, Ordering::AcqRel) {
         // Positive evidence of the real WebView invoking native IPC; no identity or content is logged.
         core.audit_sink()
-            .record(devbridge_identity::AuditEvent {
+            .record(agentlink_identity::AuditEvent {
                 event_id: uuid::Uuid::new_v4(),
                 actor: "local-webview".to_owned(),
                 action: "desktop.webview_ready".to_owned(),
@@ -81,7 +81,7 @@ async fn public_device_address(core: State<'_, SharedCore>) -> Result<Option<u32
 async fn resolve_device_address(
     core: State<'_, SharedCore>,
     device_id: String,
-) -> Result<devbridge_domain::DeviceId, String> {
+) -> Result<agentlink_domain::DeviceId, String> {
     core.resolve_device_address(core.owner_user(), &device_id)
         .await
         .map_err(|e| e.to_string())
@@ -92,7 +92,7 @@ async fn start_connect(
     device_id: String,
     invite_code: String,
     request_full_terminal: Option<bool>,
-    requested_tools: Option<std::collections::BTreeSet<devbridge_domain::Capability>>,
+    requested_tools: Option<std::collections::BTreeSet<agentlink_domain::Capability>>,
 ) -> Result<(), String> {
     core.start_connect_with_tools(
         core.owner_user(),
@@ -144,7 +144,7 @@ fn approve_incoming_session(
         id,
         request.fingerprint_verified,
         request.capabilities,
-        devbridge_application::LocalApprovalOptions {
+        agentlink_application::LocalApprovalOptions {
             command_preauthorized: request.command_preauthorized,
             until_disconnect: request.until_disconnect,
             new_files_preauthorized: request.new_files_preauthorized.unwrap_or(false),
@@ -166,7 +166,7 @@ fn configure_resources(
 ) -> Result<(), String> {
     core.configure_resources(
         core.owner_user(),
-        devbridge_application::LocalHostResources {
+        agentlink_application::LocalHostResources {
             project_root: resources.project_root,
             ..Default::default()
         },
@@ -178,7 +178,7 @@ fn confirm_operation(
     core: State<'_, SharedCore>,
     id: uuid::Uuid,
     confirm: bool,
-    read_mode: Option<devbridge_application::workspace_explore::ReadDecision>,
+    read_mode: Option<agentlink_application::workspace_explore::ReadDecision>,
 ) -> Result<(), String> {
     if let Some(mode) = read_mode.filter(|_| confirm) {
         return core
@@ -211,7 +211,7 @@ async fn remote_read_task_log_before(
     task_id: String,
     session_id: String,
     before: u64,
-) -> Result<devbridge_protocol::TaskLogsResponseBody, String> {
+) -> Result<agentlink_protocol::TaskLogsResponseBody, String> {
     core.remote_read_task_log_before(
         core.owner_user(),
         TaskId::parse(&task_id).map_err(|e| e.to_string())?,
@@ -227,7 +227,7 @@ async fn remote_read_task_log_at(
     task_id: String,
     session_id: String,
     offset: u64,
-) -> Result<devbridge_protocol::TaskLogsResponseBody, String> {
+) -> Result<agentlink_protocol::TaskLogsResponseBody, String> {
     core.remote_read_task_log_at(
         core.owner_user(),
         TaskId::parse(&task_id).map_err(|e| e.to_string())?,
@@ -242,8 +242,8 @@ async fn remote_search_task_logs(
     core: State<'_, SharedCore>,
     task_id: String,
     session_id: String,
-    request: devbridge_protocol::LogSearchRequest,
-) -> Result<devbridge_protocol::LogSearchPage, String> {
+    request: agentlink_protocol::LogSearchRequest,
+) -> Result<agentlink_protocol::LogSearchPage, String> {
     core.remote_search_task_logs(
         core.owner_user(),
         TaskId::parse(&task_id).map_err(|e| e.to_string())?,
@@ -258,8 +258,8 @@ async fn shared_search_task_logs(
     core: State<'_, SharedCore>,
     task_id: String,
     session_id: String,
-    request: devbridge_protocol::LogSearchRequest,
-) -> Result<devbridge_protocol::LogSearchPage, String> {
+    request: agentlink_protocol::LogSearchRequest,
+) -> Result<agentlink_protocol::LogSearchPage, String> {
     core.shared_network_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .search_task_logs(
@@ -282,7 +282,7 @@ fn set_host_new_operations_paused(
     session_id: String,
     paused: bool,
 ) -> Result<bool, String> {
-    let id = devbridge_domain::SessionId::parse(&session_id).map_err(|e| e.to_string())?;
+    let id = agentlink_domain::SessionId::parse(&session_id).map_err(|e| e.to_string())?;
     core.set_host_new_operations_paused(core.owner_user(), id, paused)
         .map_err(|e| e.to_string())
 }
@@ -317,7 +317,7 @@ fn remember_controller(core: State<'_, SharedCore>, session_id: String) -> Resul
 fn forget_controller(core: State<'_, SharedCore>, device_id: String) -> Result<(), String> {
     core.forget_controller(
         core.owner_user(),
-        devbridge_domain::DeviceId::parse(&device_id).map_err(|e| e.to_string())?,
+        agentlink_domain::DeviceId::parse(&device_id).map_err(|e| e.to_string())?,
     )
     .map_err(|e| e.to_string())
 }
@@ -368,10 +368,10 @@ async fn update_network_policy(
                     || matches!(
                         s.direct_file_kind,
                         Some(
-                            devbridge_transport::DirectFileKind::P2p
-                                | devbridge_transport::DirectFileKind::TurnRelay
-                                | devbridge_transport::DirectFileKind::PublicTcp
-                                | devbridge_transport::DirectFileKind::RoutedPrivateTcp
+                            agentlink_transport::DirectFileKind::P2p
+                                | agentlink_transport::DirectFileKind::TurnRelay
+                                | agentlink_transport::DirectFileKind::PublicTcp
+                                | agentlink_transport::DirectFileKind::RoutedPrivateTcp
                         )
                     )
             }) {
@@ -404,7 +404,7 @@ async fn remote_cancel_task(
 #[tauri::command]
 fn list_incoming_operations(
     core: State<'_, SharedCore>,
-) -> Result<Vec<devbridge_identity::IncomingOperation>, String> {
+) -> Result<Vec<agentlink_identity::IncomingOperation>, String> {
     core.list_incoming_operations(core.owner_user())
         .map_err(|e| e.to_string())
 }
@@ -421,7 +421,7 @@ async fn start_shared_connect(
     device_id: String,
     invite_code: String,
     request_full_terminal: Option<bool>,
-    requested_tools: Option<std::collections::BTreeSet<devbridge_domain::Capability>>,
+    requested_tools: Option<std::collections::BTreeSet<agentlink_domain::Capability>>,
 ) -> Result<(), String> {
     core.start_shared_connect_with_tools(
         core.owner_user(),
@@ -436,9 +436,9 @@ async fn start_shared_connect(
 #[tauri::command]
 async fn shared_watch_changes(
     core: State<'_, SharedCore>,
-    cursor: Option<devbridge_session_core::events::EventCursor>,
+    cursor: Option<agentlink_session_core::events::EventCursor>,
     wait_ms: u64,
-) -> Result<devbridge_session_core::events::ChangeBatch, String> {
+) -> Result<agentlink_session_core::events::ChangeBatch, String> {
     core.shared_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .changes(cursor, wait_ms)
@@ -469,7 +469,7 @@ async fn ai_connection_check(core: State<'_, SharedCore>) -> Result<serde_json::
 #[tauri::command]
 async fn shared_sessions(
     core: State<'_, SharedCore>,
-) -> Result<devbridge_session_core::shared_daemon::SharedSessionList, String> {
+) -> Result<agentlink_session_core::shared_daemon::SharedSessionList, String> {
     core.shared_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .sessions()
@@ -481,10 +481,10 @@ async fn shared_history(
     core: State<'_, SharedCore>,
     device_id: Option<String>,
     session_id: Option<String>,
-) -> Result<devbridge_session_core::HistoryView, String> {
+) -> Result<agentlink_session_core::HistoryView, String> {
     let device = device_id
         .as_deref()
-        .map(devbridge_domain::DeviceId::parse)
+        .map(agentlink_domain::DeviceId::parse)
         .transpose()
         .map_err(|e| e.to_string())?;
     let session = session_id
@@ -560,7 +560,7 @@ async fn connect_favorite(
     id: String,
     code: Option<String>,
     request_full_terminal: bool,
-    requested_tools: BTreeSet<devbridge_domain::Capability>,
+    requested_tools: BTreeSet<agentlink_domain::Capability>,
 ) -> Result<(), String> {
     core.connect_favorite(
         core.owner_user(),
@@ -579,9 +579,9 @@ async fn remembered_contact(
     action: crate::ipc::ContactAction,
     code: Option<String>,
     request_full_terminal: Option<bool>,
-    requested_tools: Option<std::collections::BTreeSet<devbridge_domain::Capability>>,
+    requested_tools: Option<std::collections::BTreeSet<agentlink_domain::Capability>>,
 ) -> Result<(), String> {
-    let id = devbridge_domain::DeviceId::parse(&device_id).map_err(|e| e.to_string())?;
+    let id = agentlink_domain::DeviceId::parse(&device_id).map_err(|e| e.to_string())?;
     core.contact_code_with_options(
         core.owner_user(),
         id,
@@ -598,7 +598,7 @@ async fn shared_unbind_device(
     core: State<'_, SharedCore>,
     device_id: String,
 ) -> Result<(), String> {
-    let id = devbridge_domain::DeviceId::parse(&device_id).map_err(|e| e.to_string())?;
+    let id = agentlink_domain::DeviceId::parse(&device_id).map_err(|e| e.to_string())?;
     core.start_device_management(core.owner_user())
         .await
         .map_err(|e| e.to_string())?;
@@ -620,7 +620,7 @@ async fn shared_unbind_device(
 async fn shared_tasks(
     core: State<'_, SharedCore>,
     session_id: String,
-) -> Result<devbridge_session_core::DaemonTaskList, String> {
+) -> Result<agentlink_session_core::DaemonTaskList, String> {
     core.shared_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .tasks(SessionId::parse(&session_id).map_err(|e| e.to_string())?)
@@ -635,7 +635,7 @@ async fn shared_actions(
     shared_workspace(
         core,
         session_id,
-        devbridge_session_core::shared_daemon::SharedWorkspaceOperation::Actions,
+        agentlink_session_core::shared_daemon::SharedWorkspaceOperation::Actions,
     )
     .await
 }
@@ -650,7 +650,7 @@ async fn shared_run_action(
     shared_workspace(
         core,
         session_id,
-        devbridge_session_core::shared_daemon::SharedWorkspaceOperation::Run {
+        agentlink_session_core::shared_daemon::SharedWorkspaceOperation::Run {
             request_id,
             action_name,
         },
@@ -662,7 +662,7 @@ async fn shared_observe_task(
     core: State<'_, SharedCore>,
     session_id: String,
     task_id: String,
-) -> Result<devbridge_session_core::shared_daemon::ObservedTask, String> {
+) -> Result<agentlink_session_core::shared_daemon::ObservedTask, String> {
     core.shared_network_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .observe_task(
@@ -679,7 +679,7 @@ async fn shared_observe_task_page(
     task_id: String,
     offset: u64,
     limit: usize,
-) -> Result<devbridge_session_core::shared_daemon::ObservedTask, String> {
+) -> Result<agentlink_session_core::shared_daemon::ObservedTask, String> {
     core.shared_network_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .observe_task_page(
@@ -696,7 +696,7 @@ async fn shared_cancel_task(
     core: State<'_, SharedCore>,
     session_id: String,
     task_id: String,
-) -> Result<devbridge_protocol::TaskStatusBody, String> {
+) -> Result<agentlink_protocol::TaskStatusBody, String> {
     core.shared_network_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .cancel(
@@ -710,7 +710,7 @@ async fn shared_cancel_task(
 async fn controller_workspace(
     core: State<'_, SharedCore>,
     target: crate::ipc::WorkspaceTarget,
-    operation: devbridge_session_core::shared_daemon::SharedWorkspaceOperation,
+    operation: agentlink_session_core::shared_daemon::SharedWorkspaceOperation,
 ) -> Result<serde_json::Value, String> {
     core.workspace(core.owner_user(), target, operation)
         .await
@@ -720,7 +720,7 @@ async fn controller_workspace(
 async fn shared_workspace(
     core: State<'_, SharedCore>,
     session_id: String,
-    operation: devbridge_session_core::shared_daemon::SharedWorkspaceOperation,
+    operation: agentlink_session_core::shared_daemon::SharedWorkspaceOperation,
 ) -> Result<serde_json::Value, String> {
     let session_id = SessionId::parse(&session_id).map_err(|e| e.to_string())?;
     core.workspace(
@@ -758,7 +758,7 @@ async fn shared_discard_local_pull(
 async fn shared_stop_session(
     core: State<'_, SharedCore>,
     session_id: String,
-) -> Result<devbridge_session_core::shared_daemon::SharedStopConfirmation, String> {
+) -> Result<agentlink_session_core::shared_daemon::SharedStopConfirmation, String> {
     let id = SessionId::parse(&session_id).map_err(|e| e.to_string())?;
     let receipt = core
         .shared_daemon(core.owner_user())
@@ -786,7 +786,7 @@ fn plugin_ui_fixture(app: &tauri::AppHandle, core: Arc<DesktopAppCore>) {
         if event.payload() == "\"pass\"" {
             let _ = observer
                 .audit_sink()
-                .record(devbridge_identity::AuditEvent {
+                .record(agentlink_identity::AuditEvent {
                     event_id: uuid::Uuid::new_v4(),
                     actor: "native-smoke-fixture".into(),
                     action: "desktop.plugin_ui_fixture".into(),

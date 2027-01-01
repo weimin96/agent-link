@@ -1,6 +1,6 @@
-use devbridge_domain::{ErrorCode, RequestId};
-use devbridge_files::scope::sha256_hex;
-use devbridge_files::{FileScope, TransferManager, TransferOffer};
+use agentlink_domain::{ErrorCode, RequestId};
+use agentlink_files::scope::sha256_hex;
+use agentlink_files::{FileScope, TransferManager, TransferOffer};
 use std::fs;
 use tempfile::TempDir;
 
@@ -213,7 +213,7 @@ fn phase3_transfer_resumes_after_manager_restart() -> TestResult {
             .write_chunk_checked(tx_id, off, &data[mid..], || {
                 calls.set(calls.get() + 1);
                 if calls.get() == 3 {
-                    Err(devbridge_domain::DomainError::new(
+                    Err(agentlink_domain::DomainError::new(
                         ErrorCode::SessionRevoked,
                         "synthetic revoke before checkpoint",
                     ))
@@ -548,7 +548,7 @@ fn revocation_at_install_boundary_never_replaces_destination() -> TestResult {
     mgr.write_chunk(id, 0, b"new")?;
     let error = mgr
         .commit_checked(id, || {
-            Err(devbridge_domain::DomainError::new(
+            Err(agentlink_domain::DomainError::new(
                 ErrorCode::SessionRevoked,
                 "fixture late revoke",
             ))
@@ -660,7 +660,7 @@ fn destination_appearing_at_install_boundary_is_never_overwritten() -> TestResul
     mgr.write_chunk(id, 0, b"new")?;
     let result = mgr.commit_checked(id, || {
         std::fs::write(&destination, b"other editor").map_err(|_| {
-            devbridge_domain::DomainError::new(ErrorCode::InternalError, "fixture write failed")
+            agentlink_domain::DomainError::new(ErrorCode::InternalError, "fixture write failed")
         })?;
         Ok(())
     });
@@ -688,7 +688,7 @@ fn bounded_listing_reports_io_omissions_but_not_policy_filters(
         let (entries, partial) = scope.list_snapshot(".", || {
             if !removed.replace(true) {
                 std::fs::remove_file(temp.path().join("visible.txt")).map_err(|_| {
-                    devbridge_domain::DomainError::invalid_argument("fixture removal failed")
+                    agentlink_domain::DomainError::invalid_argument("fixture removal failed")
                 })?;
             }
             Ok(())
@@ -712,7 +712,7 @@ fn bounded_listing_reports_io_omissions_but_not_policy_filters(
 fn stage_replacement(
     mgr: &TransferManager,
     path: &str,
-) -> Result<RequestId, devbridge_domain::DomainError> {
+) -> Result<RequestId, agentlink_domain::DomainError> {
     let id = RequestId::new();
     mgr.offer(TransferOffer {
         transfer_id: id,
@@ -735,7 +735,7 @@ fn overwrite_preserves_edits_at_final_authorization() -> TestResult {
     let err = mgr
         .commit_checked(id, || {
             fs::write(&target, b"other editor").map_err(|_| {
-                devbridge_domain::DomainError::new(ErrorCode::InternalError, "fixture save failed")
+                agentlink_domain::DomainError::new(ErrorCode::InternalError, "fixture save failed")
             })?;
             Ok(())
         })
@@ -800,7 +800,7 @@ fn conflicting_third_writer_keeps_name_and_displaced_original_survives_restart()
             fence += 1;
             if fence == 2 {
                 fs::write(&target, b"published by another editor").map_err(|_| {
-                    devbridge_domain::DomainError::new(
+                    agentlink_domain::DomainError::new(
                         ErrorCode::InternalError,
                         "fixture editor failed",
                     )
@@ -875,7 +875,7 @@ fn disk_denies_publish_and_rollback_owner_can_recover_original_without_replay() 
         fence += 1;
         if fence == 2 {
             fs::set_permissions(d.path(), fs::Permissions::from_mode(0o500)).map_err(|_| {
-                devbridge_domain::DomainError::new(ErrorCode::InternalError, "fixture chmod failed")
+                agentlink_domain::DomainError::new(ErrorCode::InternalError, "fixture chmod failed")
             })?;
         }
         Ok(())

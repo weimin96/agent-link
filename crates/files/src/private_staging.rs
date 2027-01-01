@@ -1,7 +1,7 @@
 //! Owner-private plaintext staging. Never change the ACL of an existing user
 //! directory; only protect a freshly allocated empty staging directory.
 use crate::transfer_fs::RootDir;
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use std::{
     fs::{self, File, OpenOptions},
     path::Path,
@@ -263,7 +263,7 @@ mod windows {
         fn new_directory_inherits_private_files_without_changing_parent(
         ) -> Result<(), Box<dyn std::error::Error>> {
             use windows_permissions::wrappers::ConvertSecurityDescriptorToStringSecurityDescriptor;
-            let parent = super::super::create_dir(&std::env::temp_dir(), "devbridge-acl-test-")?;
+            let parent = super::super::create_dir(&std::env::temp_dir(), "agentlink-acl-test-")?;
             let root = RootDir::open(parent.path())?;
             let snapshot = |file: &File| -> Result<_, std::io::Error> {
                 let info = SecurityInformation::Owner | SecurityInformation::Dacl;

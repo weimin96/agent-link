@@ -1,7 +1,7 @@
 //! HTTP/1.1 WebSocket upgrade over the exact relay HTTP client's proxy and TLS
 //! configuration. Never fall back to a separate TCP/TLS connector.
 use crate::{NetworkPolicy, RelayHttpClient};
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use reqwest::header::{
     HeaderMap, CONNECTION, SEC_WEBSOCKET_ACCEPT, SEC_WEBSOCKET_EXTENSIONS, SEC_WEBSOCKET_KEY,
     SEC_WEBSOCKET_PROTOCOL, SEC_WEBSOCKET_VERSION, UPGRADE,
@@ -203,8 +203,8 @@ mod tests {
     async fn explicit_upgrade_denial_is_not_business_transport_fallback(
     ) -> Result<(), Box<dyn std::error::Error>> {
         use crate::{connect_with_policy, TransportMode, TransportPreference};
+        use agentlink_domain::{DeviceId, RouteId};
         use axum::{routing::get, Json, Router};
-        use devbridge_domain::{DeviceId, RouteId};
         use std::sync::{
             atomic::{AtomicUsize, Ordering},
             Arc,

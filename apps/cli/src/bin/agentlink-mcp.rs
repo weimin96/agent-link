@@ -59,7 +59,7 @@ async fn main() -> io::Result<()> {
     let args = Options::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     let delta = if let Some(p) = args.delta_package {
         Some(
-            devbridge_cli::batch_send::blocking(move || file_delta::FileDeltaTools::new(&p))
+            agentlink_cli::batch_send::blocking(move || file_delta::FileDeltaTools::new(&p))
                 .await
                 .map_err(|_| io::Error::other("invalid owner-selected delta package"))?,
         )
@@ -68,7 +68,7 @@ async fn main() -> io::Result<()> {
     };
     let context = tools::Context::new(
         args.socket
-            .unwrap_or_else(devbridge_session_core::daemon::default_socket_path),
+            .unwrap_or_else(agentlink_session_core::daemon::default_socket_path),
         args.workflow_dir,
         args.batch_source_dir
             .as_deref()

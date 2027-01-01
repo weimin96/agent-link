@@ -4,11 +4,11 @@ mod adapters;
 #[cfg(feature = "native-adapters")]
 pub(crate) use adapters::BoundEvidence;
 
-pub use devbridge_domain::workflow::{submission_digest, PendingWorkflowApproval};
-use devbridge_domain::workflow::{
+pub use agentlink_domain::workflow::{submission_digest, PendingWorkflowApproval};
+use agentlink_domain::workflow::{
     ReviewedWorkflowStep, WorkflowPlan, WorkflowReviewReceipt, WorkflowStep, WorkflowStepContext,
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskState};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId, TaskState};
 
 /// A target-local snapshot of the action definition used for owner review.
 pub trait WorkflowCatalog {
@@ -106,12 +106,12 @@ impl WorkflowGrant {
 mod tests {
     use super::*;
     use crate::TaskOrchestrator;
-    use devbridge_domain::Capability;
-    use devbridge_domain::DeviceId;
-    use devbridge_protocol::TaskSubmitBody;
-    use devbridge_runtime::{ActionDefinition, ActionRegistry};
-    use devbridge_storage::TargetStore;
-    use devbridge_storage::TaskBinding;
+    use agentlink_domain::Capability;
+    use agentlink_domain::DeviceId;
+    use agentlink_protocol::TaskSubmitBody;
+    use agentlink_runtime::{ActionDefinition, ActionRegistry};
+    use agentlink_storage::TargetStore;
+    use agentlink_storage::TaskBinding;
     use std::sync::Arc;
     #[test]
     fn step_guard_requires_exact_plan_context_and_prior_target_success(
@@ -145,12 +145,12 @@ mod tests {
             plan_id: RequestId::new(),
             title: "fixture".into(),
             steps: vec![
-                devbridge_protocol::WorkflowStep {
+                agentlink_protocol::WorkflowStep {
                     request_id: first,
                     action_name: "build".into(),
                     wait_seconds: 30,
                 },
-                devbridge_protocol::WorkflowStep {
+                agentlink_protocol::WorkflowStep {
                     request_id: second,
                     action_name: "build".into(),
                     wait_seconds: 30,
@@ -188,7 +188,7 @@ mod tests {
 #[cfg(test)]
 mod policy_tests {
     use super::*;
-    use devbridge_domain::Capability;
+    use agentlink_domain::Capability;
     struct Fixture {
         session: SessionId,
         previous: RequestId,

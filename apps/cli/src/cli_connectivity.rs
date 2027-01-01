@@ -1,6 +1,6 @@
 //! One-shot owner diagnostics. No implicit session selection or arbitrary probe destination.
 use super::{default_socket_path, DomainError, PolicyArg, SessionId};
-use devbridge_session_core::shared_daemon::SharedDaemonClient;
+use agentlink_session_core::shared_daemon::SharedDaemonClient;
 use std::path::PathBuf;
 #[derive(Debug, clap::Args)]
 pub struct Args {
@@ -22,12 +22,12 @@ pub struct Args {
     socket: Option<PathBuf>,
 }
 pub async fn run(args: Args) -> Result<serde_json::Value, DomainError> {
-    let policy: devbridge_transport::NetworkPolicy = args.policy.into();
+    let policy: agentlink_transport::NetworkPolicy = args.policy.into();
     let session = args.session.as_deref().map(SessionId::parse).transpose()?;
     let stun_endpoint =
-        devbridge_transport::relay_client::parse_stun_endpoint(args.stun.as_deref().unwrap_or(""))?;
+        agentlink_transport::relay_client::parse_stun_endpoint(args.stun.as_deref().unwrap_or(""))?;
     let turn = super::prompt_turn_config(args.turn, policy).await?;
-    let local = devbridge_transport::doctor::connectivity::check_local_with_ice(
+    let local = agentlink_transport::doctor::connectivity::check_local_with_ice(
         args.relay.as_deref(),
         policy,
         stun_endpoint,
@@ -35,9 +35,9 @@ pub async fn run(args: Args) -> Result<serde_json::Value, DomainError> {
     )
     .await;
     let peer = if let Some(id) = session {
-        if policy == devbridge_transport::NetworkPolicy::Offline {
+        if policy == agentlink_transport::NetworkPolicy::Offline {
             return Err(DomainError::new(
-                devbridge_domain::ErrorCode::PermissionDenied,
+                agentlink_domain::ErrorCode::PermissionDenied,
                 "offline policy prevents peer request",
             ));
         }

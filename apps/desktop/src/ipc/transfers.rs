@@ -13,7 +13,7 @@ pub struct DesktopTransferDto {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_bytes: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub data_path: Option<devbridge_application::TransferDataPath>,
+    pub data_path: Option<agentlink_application::TransferDataPath>,
     pub total_bytes: Option<u64>,
     pub error: Option<String>,
 }
@@ -22,8 +22,8 @@ struct TransferObservation {
     id: Uuid,
 }
 impl TransferObservation {
-    fn observe(&self, progress: devbridge_application::TransferProgress) {
-        use devbridge_application::TransferPhase::*;
+    fn observe(&self, progress: agentlink_application::TransferProgress) {
+        use agentlink_application::TransferPhase::*;
         if let Ok(mut rows) = self.rows.lock() {
             if let Some(row) = rows.iter_mut().find(|r| r.id == self.id) {
                 if matches!(row.state.as_str(), "failed" | "completed" | "suspended")
@@ -207,7 +207,7 @@ impl DesktopAppCore {
         remote: &str,
     ) -> Result<serde_json::Value, DomainError> {
         let controller = self.controller_for(caller, expected)?;
-        let journal = devbridge_application::auto_push_journal(
+        let journal = agentlink_application::auto_push_journal(
             &self.data_dir.join("controller-pulls.sqlite"),
         );
         let prepared = controller
@@ -284,7 +284,7 @@ impl DesktopAppCore {
         caller: &str,
         local: PathBuf,
         remote: &str,
-        options: devbridge_application::ResumablePush,
+        options: agentlink_application::ResumablePush,
     ) -> Result<serde_json::Value, DomainError> {
         self.remote_push_resumable_for(caller, None, local, remote, options)
             .await
@@ -295,7 +295,7 @@ impl DesktopAppCore {
         expected: Option<SessionId>,
         local: PathBuf,
         remote: &str,
-        options: devbridge_application::ResumablePush,
+        options: agentlink_application::ResumablePush,
     ) -> Result<serde_json::Value, DomainError> {
         if !local.is_absolute() {
             return Err(DomainError::invalid_argument(
@@ -338,7 +338,7 @@ impl DesktopAppCore {
         caller: &str,
         remote: &str,
         local: PathBuf,
-        options: devbridge_application::ResumablePull,
+        options: agentlink_application::ResumablePull,
     ) -> Result<serde_json::Value, DomainError> {
         self.remote_pull_resumable_for(caller, None, remote, local, options)
             .await
@@ -349,7 +349,7 @@ impl DesktopAppCore {
         expected: Option<SessionId>,
         remote: &str,
         local: PathBuf,
-        options: devbridge_application::ResumablePull,
+        options: agentlink_application::ResumablePull,
     ) -> Result<serde_json::Value, DomainError> {
         if !local.is_absolute() {
             return Err(DomainError::invalid_argument(
@@ -396,7 +396,7 @@ impl DesktopAppCore {
         self.guard.verify_caller(caller)?;
         let journal = self.data_dir.join("controller-pulls.sqlite");
         tokio::task::spawn_blocking(move || {
-            let rows = devbridge_application::local_pull_receipts(&journal)?;
+            let rows = agentlink_application::local_pull_receipts(&journal)?;
             serde_json::to_value(rows).map_err(|_| {
                 DomainError::new(
                     ErrorCode::InternalError,
@@ -412,7 +412,7 @@ impl DesktopAppCore {
     pub async fn discard_local_pull(&self, caller: &str, id: RequestId) -> Result<(), DomainError> {
         self.guard.verify_caller(caller)?;
         let journal = self.data_dir.join("controller-pulls.sqlite");
-        tokio::task::spawn_blocking(move || devbridge_application::discard_local_pull(&journal, id))
+        tokio::task::spawn_blocking(move || agentlink_application::discard_local_pull(&journal, id))
             .await
             .map_err(|_| {
                 DomainError::new(ErrorCode::StateUnknown, "local pull discard unavailable")
@@ -456,12 +456,12 @@ impl DesktopAppCore {
     pub async fn local_transfer_receipts(
         &self,
         caller: &str,
-    ) -> Result<Vec<devbridge_application::LocalTransferReceipt>, DomainError> {
+    ) -> Result<Vec<agentlink_application::LocalTransferReceipt>, DomainError> {
         let Some((root, db)) = self.local_receipt_paths(caller)? else {
             return Ok(Vec::new());
         };
         tokio::task::spawn_blocking(move || {
-            devbridge_application::local_transfer_receipts(&root, &db)
+            agentlink_application::local_transfer_receipts(&root, &db)
         })
         .await
         .map_err(|_| {
@@ -480,7 +480,7 @@ impl DesktopAppCore {
             .local_receipt_paths(caller)?
             .ok_or_else(|| DomainError::invalid_argument("no local retained transfer journal"))?;
         tokio::task::spawn_blocking(move || {
-            devbridge_application::discard_local_transfer(&root, &db, id)
+            agentlink_application::discard_local_transfer(&root, &db, id)
         })
         .await
         .map_err(|_| {

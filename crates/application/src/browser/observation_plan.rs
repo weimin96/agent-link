@@ -1,7 +1,7 @@
 //! Single owner-approved browser observation, bounded local predicates only.
 //! No caller script, navigation, selector, control handle, input or retries.
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
-use devbridge_protocol::{BrowserControlRole, BrowserNavigationRequest, BrowserOperationReceipt};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_protocol::{BrowserControlRole, BrowserNavigationRequest, BrowserOperationReceipt};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::time::Duration;
@@ -194,7 +194,7 @@ pub struct ObservationReport {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use devbridge_protocol::BrowserControl;
+    use agentlink_protocol::BrowserControl;
     fn fixture() -> (ObservationPlan, BrowserOperationReceipt) {
         let url = "https://example.com/demo";
         let ctrl = || ControlExpectation {

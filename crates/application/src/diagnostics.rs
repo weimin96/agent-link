@@ -2,7 +2,7 @@
 //! file contents, logs or arbitrary commands enter the export format.
 pub mod history;
 
-use devbridge_domain::{DomainError, ErrorCode};
+use agentlink_domain::{DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
@@ -54,9 +54,9 @@ const PROJECT_MARKERS: &[(&str, &str)] = &[
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PendingEnvironmentApproval {
     pub retain_baseline: bool,
-    pub peer: devbridge_domain::DeviceId,
-    pub session: devbridge_domain::SessionId,
-    pub request: devbridge_protocol::EnvironmentRequest,
+    pub peer: agentlink_domain::DeviceId,
+    pub session: agentlink_domain::SessionId,
+    pub request: agentlink_protocol::EnvironmentRequest,
     pub local_project: Option<std::path::PathBuf>,
 }
 
@@ -274,7 +274,7 @@ pub async fn collect_environment_snapshot(
         let root = root.to_path_buf();
         let facts = tokio::task::spawn_blocking(
             move || -> Result<BTreeMap<String, ProjectFact>, DomainError> {
-                let scope = devbridge_files::FileScope::new("DIAGNOSTICS", &root, None)?;
+                let scope = agentlink_files::FileScope::new("DIAGNOSTICS", &root, None)?;
                 let mut facts = BTreeMap::new();
                 let presence =
                     |name: &str| match std::fs::symlink_metadata(scope.canonical_root().join(name))
@@ -376,7 +376,7 @@ pub async fn collect_live_snapshot(
     probe_tools: bool,
     ports: &[u16],
 ) -> Result<DiagnosticBundle, DomainError> {
-    devbridge_protocol::EnvironmentRequest {
+    agentlink_protocol::EnvironmentRequest {
         probe_tools,
         include_project: project.is_some(),
         loopback_ports: ports.to_vec(),
@@ -735,8 +735,8 @@ mod tests {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LiveEnvironmentComparison {
-    pub session_id: devbridge_domain::SessionId,
-    pub target_device_id: devbridge_domain::DeviceId,
+    pub session_id: agentlink_domain::SessionId,
+    pub target_device_id: agentlink_domain::DeviceId,
     pub local: DiagnosticBundle,
     pub target: DiagnosticBundle,
     pub differences: Vec<DiagnosticDifference>,
@@ -745,7 +745,7 @@ pub struct LiveEnvironmentComparison {
 /// its own configured file scope and explicitly approves the snapshot.
 pub async fn compare_live_environment(
     session: &crate::ControllerSession,
-    request: devbridge_protocol::EnvironmentRequest,
+    request: agentlink_protocol::EnvironmentRequest,
     local_project: Option<&Path>,
 ) -> Result<LiveEnvironmentComparison, DomainError> {
     let (local, target) = tokio::join!(

@@ -41,8 +41,8 @@ pub mod terminal;
 pub use local_transfers::{discard_local_transfer, local_transfer_receipts, LocalTransferReceipt};
 mod pull;
 mod resumable_pull;
-pub use devbridge_files::OverwritePreview;
-pub use devbridge_runtime::ActionRegistry;
+pub use agentlink_files::OverwritePreview;
+pub use agentlink_runtime::ActionRegistry;
 pub use local_resources::{
     load_local_host_resources, validate_local_host_resources, LocalHostResources,
 };
@@ -58,19 +58,16 @@ pub mod workflow_store;
 
 pub use task_service::TaskOrchestrator;
 
-use async_trait::async_trait;
-use base64::Engine;
-use chrono::{Duration, Utc};
-use devbridge_domain::{
+use agentlink_domain::{
     intersect_capabilities, Capability, DeviceId, DomainError, ErrorCode, MessageId, Redacted,
     RequestId, RouteId, SessionId,
 };
-use devbridge_files::{FileScope, TransferManager, TransferOffer};
-use devbridge_identity::{
+use agentlink_files::{FileScope, TransferManager, TransferOffer};
+use agentlink_identity::{
     AuditEvent, AuditSink, Clock, DeviceIdentity, LocalSessionAuthority, NoiseChannel,
     NoiseInitiator, NoiseResponder, PeerRegistry,
 };
-use devbridge_protocol::{
+use agentlink_protocol::{
     ActionListRequestBody, ActionListResponseBody, ActionSummary, ApprovalDecision, Envelope,
     ErrorBody, FileEntryDto, FileListRequestBody, FileListResponseBody, FilePullOpenedBody,
     FilePullRequestBody, InfoRequestBody, InfoResponseBody, InnerMessage, MessageBody,
@@ -81,6 +78,9 @@ use devbridge_protocol::{
     TransferOfferAckBody, TransferOfferBody, TransferResumeAckBody, TransferSuspendAckBody,
     TransferSuspendBody, PROTOCOL_VERSION_V1,
 };
+use async_trait::async_trait;
+use base64::Engine;
+use chrono::{Duration, Utc};
 use sha2::{Digest, Sha256};
 use std::path::Path;
 
@@ -90,9 +90,9 @@ pub const REMOTE_FILE_CHUNK_BYTES: usize = 32 * 1024;
 /// 44 KiB raw -> 60,076 Base64 bytes plus bounded fixed fields; existing
 /// receivers support up to 256 KiB and Noise still enforces its frame ceiling.
 const REMOTE_PUSH_CHUNK_BYTES: usize = 44 * 1024;
-use devbridge_runtime::ExecutionConfig;
-use devbridge_storage::{RegistrationOutcome, TaskBinding, TransferGrant, TransferGrantState};
-use devbridge_transport::{
+use agentlink_runtime::ExecutionConfig;
+use agentlink_storage::{RegistrationOutcome, TaskBinding, TransferGrant, TransferGrantState};
+use agentlink_transport::{
     connect_with_policy, NetworkPolicy, RelayHttpClient, Transport, TransportMode,
     TransportPreference,
 };
@@ -115,7 +115,7 @@ pub fn generate_invite_code_and_hash() -> (Redacted<String>, String) {
 
 #[must_use]
 pub fn hash_invite_code(code: &str) -> String {
-    if let Some(index) = devbridge_protocol::rendezvous::lookup(code) {
+    if let Some(index) = agentlink_protocol::rendezvous::lookup(code) {
         return index;
     }
     let normalized = code.trim().to_ascii_uppercase();
@@ -215,10 +215,10 @@ impl OwnerDecision {
 
 #[derive(Debug, Clone)]
 pub struct PendingTaskHistory {
-    pub task_id: devbridge_domain::TaskId,
+    pub task_id: agentlink_domain::TaskId,
     pub original_session_id: SessionId,
     pub action_name: String,
-    pub state: devbridge_domain::TaskState,
+    pub state: agentlink_domain::TaskState,
     pub peer_device_id: DeviceId,
     pub peer_fingerprint: String,
 }
@@ -241,7 +241,7 @@ pub struct PendingResumableRead {
     pub session: SessionId,
     pub root_id: String,
     pub path: String,
-    pub checkpoint: devbridge_protocol::FilePullCheckpointBody,
+    pub checkpoint: agentlink_protocol::FilePullCheckpointBody,
     pub resuming: bool,
 }
 
@@ -465,28 +465,28 @@ pub trait TaskApprover: Send + Sync {
 #[derive(Default, Clone)]
 pub struct HostServices {
     /// Ephemeral relay-issued role credential, carried from this exact invitation.
-    pub network_lane_credential: Option<devbridge_transport::network_lane::NetworkLaneCredential>,
+    pub network_lane_credential: Option<agentlink_transport::network_lane::NetworkLaneCredential>,
     /// Optional target-local signal only; an incoming handshake spends both invite aliases.
     pub invitation_used: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub task_orchestrator: Option<Arc<TaskOrchestrator>>,
     pub task_approver: Option<Arc<dyn TaskApprover>>,
     pub file_scope: Option<Arc<FileScope>>,
     pub transfer_manager: Option<Arc<TransferManager>>,
-    pub transfer_journal: Option<Arc<devbridge_storage::TargetStore>>,
+    pub transfer_journal: Option<Arc<agentlink_storage::TargetStore>>,
     pub change_workspaces: Option<Arc<change_workspace::ChangeWorkspaceManager>>,
     /// Only a target-local exact-window provider may be mounted.
     pub computer: Option<Arc<dyn computer::ScopedComputerProvider>>,
     /// Dynamically validates the local owner selection; never acquired before session authorization.
     pub computer_owner_factory: Option<Arc<dyn computer::OwnerComputerDriverFactory>>,
-    pub terminal_config: Option<devbridge_runtime::TerminalConfig>,
-    pub terminal_audit: Option<Arc<devbridge_storage::TargetStore>>,
+    pub terminal_config: Option<agentlink_runtime::TerminalConfig>,
+    pub terminal_audit: Option<Arc<agentlink_storage::TargetStore>>,
     /// Local adapter with verified, pre-network exact-origin containment only.
     pub browser: Option<Arc<dyn browser::ScopedBrowserNavigator>>,
     /// Current enabled, owner-selected managed browser driver; None keeps legacy explicit reviews.
     pub browser_owner_factory: Option<Arc<dyn browser::OwnerBrowserDriverFactory>>,
     /// Target-local transient selection for this host; never profile/history discovery.
     pub browser_selection:
-        Option<tokio::sync::watch::Sender<Option<devbridge_protocol::BrowserNavigationRequest>>>,
+        Option<tokio::sync::watch::Sender<Option<agentlink_protocol::BrowserNavigationRequest>>>,
 }
 
 /// 检查并拦截离线策略（P0-05）：必须在任何中继 HTTP 请求或连接建立之前调用。
@@ -523,14 +523,14 @@ pub enum TransferDataPath {
     Mixed,
 }
 impl TransferDataPath {
-    fn record(current: &mut Option<Self>, direct: Option<devbridge_transport::DirectFileKind>) {
+    fn record(current: &mut Option<Self>, direct: Option<agentlink_transport::DirectFileKind>) {
         let path = match direct {
             None => Self::Relay,
-            Some(devbridge_transport::DirectFileKind::Lan) => Self::LanDirect,
-            Some(devbridge_transport::DirectFileKind::P2p) => Self::P2pDirect,
-            Some(devbridge_transport::DirectFileKind::TurnRelay) => Self::TurnRelay,
-            Some(devbridge_transport::DirectFileKind::PublicTcp) => Self::PublicTcpDirect,
-            Some(devbridge_transport::DirectFileKind::RoutedPrivateTcp) => {
+            Some(agentlink_transport::DirectFileKind::Lan) => Self::LanDirect,
+            Some(agentlink_transport::DirectFileKind::P2p) => Self::P2pDirect,
+            Some(agentlink_transport::DirectFileKind::TurnRelay) => Self::TurnRelay,
+            Some(agentlink_transport::DirectFileKind::PublicTcp) => Self::PublicTcpDirect,
+            Some(agentlink_transport::DirectFileKind::RoutedPrivateTcp) => {
                 Self::RoutedPrivateTcpDirect
             }
         };
@@ -616,8 +616,8 @@ pub struct ControllerConnection {
 /// uses a direct lane. Live transfer receipts report the actual current path.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DirectNegotiationSummary {
-    pub stages: Vec<devbridge_transport::DirectFileKind>,
-    pub initial_path: Option<devbridge_transport::DirectFileKind>,
+    pub stages: Vec<agentlink_transport::DirectFileKind>,
+    pub initial_path: Option<agentlink_transport::DirectFileKind>,
     pub budget_exhausted: bool,
     pub elapsed_ms: u64,
 }
@@ -658,8 +658,8 @@ fn root_digest(scope: &FileScope) -> String {
 #[derive(Clone)]
 pub struct HostSessionConfig {
     pub relay_url: String,
-    pub stun_endpoint: Option<devbridge_transport::relay_client::StunEndpoint>,
-    pub turn_config: Option<devbridge_transport::relay_client::TurnConfig>,
+    pub stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
+    pub turn_config: Option<agentlink_transport::relay_client::TurnConfig>,
     pub policy: NetworkPolicy,
     pub preference: TransportPreference,
     pub device_alias: String,
@@ -669,8 +669,8 @@ pub struct HostSessionConfig {
 
 /// 目标端已发布的邀请上下文。
 pub struct PreparedHostInvite {
-    pub mailbox: devbridge_transport::MailboxCredential,
-    pub network_lane_credential: Option<devbridge_transport::network_lane::NetworkLaneCredential>,
+    pub mailbox: agentlink_transport::MailboxCredential,
+    pub network_lane_credential: Option<agentlink_transport::network_lane::NetworkLaneCredential>,
     pub target_device_id: DeviceId,
     pub route_id: RouteId,
     pub invite_code: Redacted<String>,
@@ -843,7 +843,7 @@ async fn send_rpc_reply(
     transport.send(wrap_envelope(route_id, &cipher)).await
 }
 
-fn file_part(msg: &InnerMessage) -> Option<devbridge_transport::FileBurstPart> {
+fn file_part(msg: &InnerMessage) -> Option<agentlink_transport::FileBurstPart> {
     let (remaining, upload) = match &msg.body {
         MessageBody::TransferChunk(chunk) => {
             let window = chunk.window.as_ref()?;
@@ -855,7 +855,7 @@ fn file_part(msg: &InnerMessage) -> Option<devbridge_transport::FileBurstPart> {
         MessageBody::FilePullResponse(chunk) => (chunk.window_remaining?, None),
         _ => return None,
     };
-    Some(devbridge_transport::FileBurstPart {
+    Some(agentlink_transport::FileBurstPart {
         session: msg.session_id,
         request: msg.request_id,
         seq: msg.seq,
@@ -872,7 +872,7 @@ async fn send_encrypted_file(
     route_id: RouteId,
     msg: InnerMessage,
     compact: bool,
-) -> Result<devbridge_transport::FileSendReport, DomainError> {
+) -> Result<agentlink_transport::FileSendReport, DomainError> {
     let part = file_part(&msg);
     incoming_history::reply(&msg);
     let plaintext = if compact {

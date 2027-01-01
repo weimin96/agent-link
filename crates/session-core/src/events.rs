@@ -1,7 +1,7 @@
 //! Owner-local invalidations, not an authority or remote event stream.
 //! No sensitive content is carried. A bounded journal and daemon epoch
 //! tell clients when a fresh authoritative snapshot is required.
-use devbridge_domain::{DomainError, ErrorCode, RequestId, SessionId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeSet, VecDeque},

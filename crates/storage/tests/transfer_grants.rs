@@ -1,5 +1,5 @@
-use devbridge_domain::{DeviceId, RequestId, SessionId};
-use devbridge_storage::{TargetStore, TaskBinding, TransferGrant, TransferGrantState};
+use agentlink_domain::{DeviceId, RequestId, SessionId};
+use agentlink_storage::{TargetStore, TaskBinding, TransferGrant, TransferGrantState};
 
 mod common;
 
@@ -82,7 +82,7 @@ fn v2_inspection_never_migrates_and_v3_upgrade_keeps_task_records(
     let db = dir.path().join("private.sqlite");
     let task = {
         let store = TargetStore::open_for_execution(&db)?;
-        let digest = devbridge_storage::compute_request_digest("fixture", &[]);
+        let digest = agentlink_storage::compute_request_digest("fixture", &[]);
         store
             .register_task(
                 DeviceId::new(),

@@ -26,11 +26,11 @@ pub mod terminal_workspace;
 pub use daemon_task_index::{DaemonTaskList, DaemonTaskReceipt};
 
 #[cfg(any(unix, windows))]
-use devbridge_local_ipc::ipc;
+use agentlink_local_ipc::ipc;
 #[cfg(unix)]
-use devbridge_local_ipc::ipc_unix;
+use agentlink_local_ipc::ipc_unix;
 #[cfg(windows)]
-use devbridge_local_ipc::ipc_windows;
+use agentlink_local_ipc::ipc_windows;
 
 #[cfg(windows)]
-pub use devbridge_runtime::run_windows_conpty_helper;
+pub use agentlink_runtime::run_windows_conpty_helper;

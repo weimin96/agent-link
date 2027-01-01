@@ -15,8 +15,8 @@ use update_http::{redirect::Policy, Url};
 use uuid::Uuid;
 
 const MAX_UPDATE_BYTES: usize = 128 * 1024 * 1024;
-const ENDPOINT: Option<&str> = option_env!("DEVBRIDGE_UPDATE_ENDPOINT");
-const PUBLIC_KEY: Option<&str> = option_env!("DEVBRIDGE_UPDATE_PUBLIC_KEY");
+const ENDPOINT: Option<&str> = option_env!("AGENTLINK_UPDATE_ENDPOINT");
+const PUBLIC_KEY: Option<&str> = option_env!("AGENTLINK_UPDATE_PUBLIC_KEY");
 
 #[derive(Default)]
 pub struct UpdateState(Mutex<Option<CheckedUpdate>>);
@@ -76,7 +76,7 @@ pub async fn check_update(
     let mut result = UpdateCheck {
         status: "not_configured",
         current_version: app.package_info().version.to_string(),
-        channel: devbridge_transport::update::expected_channel(),
+        channel: agentlink_transport::update::expected_channel(),
         latest_version: None,
         notes: None,
         token: None,
@@ -120,7 +120,7 @@ pub async fn check_update(
     core.update_network_allowed().map_err(|e| e.to_string())?;
     if let Some(update) = update {
         trusted_release(endpoint, update.download_url.as_str())?;
-        devbridge_transport::update::validate_channel(
+        agentlink_transport::update::validate_channel(
             update.raw_json["channel"].as_str().unwrap_or_default(),
         )
         .map_err(|e| e.to_string())?;
@@ -159,7 +159,7 @@ fn stage_verified(
     if bytes.len() > MAX_UPDATE_BYTES {
         return Err("升级包超过安全上限".into());
     }
-    devbridge_transport::update::verify_signed_version(key, signature, version, &bytes)
+    agentlink_transport::update::verify_signed_version(key, signature, version, &bytes)
         .map_err(|e| e.to_string())?;
     // Anonymous, owner-private, removed by the OS on close (also on crash).
     let mut file = tempfile::tempfile().map_err(|_| "无法暂存升级包")?;
@@ -182,7 +182,7 @@ fn read_verified(
         return Err("升级包超过安全上限".into());
     }
     // Reverify the exact bytes immediately before handing them to the installer.
-    devbridge_transport::update::verify_signed_version(key, signature, version, &bytes)
+    agentlink_transport::update::verify_signed_version(key, signature, version, &bytes)
         .map_err(|e| e.to_string())?;
     Ok(bytes)
 }
@@ -299,7 +299,7 @@ mod tests {
     use super::*;
     #[test]
     fn verified_stage_roundtrip_rejects_wrong_version_and_modified_bytes() -> Result<(), String> {
-        // Public sample only; unchanged fixture from devbridge-transport.
+        // Public sample only; unchanged signed fixture from agentlink-transport.
         const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGQTQ1MUUwRDFBRDk4MUIKUldRYm1LM1I0RkdrUDNIUmtoQkpiMnB3UzVBWjU0eG9qNmFkcUxBVHpNUm5KRytJaFc5YjdaSUIK";
         const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYm1LM1I0RkdrUHphWDczU1hzRlhnQ3FIWE1Pd01OR3NKWnYzMkozOC9FQjJwZDVhZjJPVk42QmY3U2EwUXJOUE1XejhPQVY1bS9WMitNVnRpMmw2UGtJc2hBUHNadndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1NzQyCWZpbGU6Zml4dHVyZS5iaW4JdmVyc2lvbjowLjIuMApzYkdLQkxscDJVNkV4THFXc2k2dW5WSm51bGpVY3p6dUVaQVN1YUNTVFdwNVU4RG1GT1MwaitnU05tSXRId2M4bDV1eEE3bFpMWXVEOXQzcTYrcmhBQT09Cg==";
         const PAYLOAD: &[u8] = b"devbridge synthetic release payload v0.2.0";

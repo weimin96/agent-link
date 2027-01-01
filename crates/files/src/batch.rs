@@ -7,7 +7,7 @@ use crate::{
     scope::validate_segment, sensitive_path::is_sensitive_name, sha256_hex, FileScope,
     TransferManager, TransferOffer,
 };
-use devbridge_domain::{DomainError, ErrorCode, RequestId};
+use agentlink_domain::{DomainError, ErrorCode, RequestId};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeSet,
