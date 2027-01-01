@@ -2,9 +2,11 @@ import {AlertDialog,Card,Progress,Spinner} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle,Pause,Play,Square,Trash2,RotateCcw} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
+import {AppTooltip} from '../../components/AppTooltip';
 import {Button,IconButton} from '../../components/ui';
 import {desktopMessage,describeDesktopError} from '../../lib/desktopFeedback';
 import {TRANSFER_STATUS_LABELS,type TransferAction,type TransferItem,type TransferState} from '../../lib/types';
+import {formatTransferRate,useTransferRates} from './transferRate';
 import '../remote/file-workspace.css';
 
 const statusIcon={
@@ -62,6 +64,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
     return [];
   }
 
+  const transferRate=useTransferRates(transfers);
   const [requestedPage,setPage]=useState(0);
   const pageSize=25;
   const pageCount=Math.max(1,Math.ceil(transfers.length/pageSize));
@@ -86,8 +89,9 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
           <div className="transfer-measure">
             {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<Progress label={row.targetPath+' 传输进度'} value={percentage??undefined} tone={row.status==='completed'?'success':'primary'} className="transfer-progress"/>}
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
+            <span className="transfer-rate" role="group" aria-label={row.targetPath+' 传输速度（已确认字节）'}>{formatTransferRate(transferRate(row))}</span>
           </div>
-          <span className="transfer-state" data-state={row.status}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={TRANSFER_STATUS_LABELS[row.status]}/></span>:<Status size={15} aria-hidden="true"/>}{TRANSFER_STATUS_LABELS[row.status]}</span>
+          <AppTooltip content={TRANSFER_STATUS_LABELS[row.status]}><span className="transfer-state" data-state={row.status} role="img" aria-label={TRANSFER_STATUS_LABELS[row.status]} tabIndex={0}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={TRANSFER_STATUS_LABELS[row.status]}/></span>:<Status size={16} aria-hidden="true"/>}</span></AppTooltip>
           {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{
             const Icon=actionIcon[action];const busy=!!pending[row.id];
             return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="sm" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;

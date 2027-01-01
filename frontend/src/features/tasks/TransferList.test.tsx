@@ -1,7 +1,7 @@
 import {fireEvent,render,screen,waitFor} from '@testing-library/react';
 import {describe,it,expect,vi} from 'vitest';
 import {TransferList} from './TransferList';
-import type {TransferItem} from '../../lib/types';
+import {TRANSFER_STATUS_LABELS,type TransferItem} from '../../lib/types';
 
 describe('verified transfer progress',()=>{
   const item:TransferItem={id:'id',sessionId:'s',direction:'push',targetPath:'a.txt',transferredBytes:100,totalBytes:100,status:'verifying',error:null};
@@ -17,12 +17,12 @@ describe('verified transfer progress',()=>{
   it('never displays 100 percent before verified commit',()=>{
     const {rerender}=render(<TransferList transfers={[item]}/>);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
-    expect(screen.getByText('完整性校验')).toBeInTheDocument();
-    expect(screen.getByText('完整性校验').closest('.transfer-state')!.querySelector('[data-wii-spinner-standalone]')).not.toBeNull();
+    expect(screen.getByRole('img',{name:'完整性校验'})).toBeInTheDocument();
+    expect(screen.getByRole('img',{name:'完整性校验'}).closest('.transfer-state')!.querySelector('[data-wii-spinner-standalone]')).not.toBeNull();
     rerender(<TransferList transfers={[{...item,status:'completed'}]}/>);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
-    expect(screen.getByText('已核验并提交')).toBeInTheDocument();
-    expect(screen.getByText('已核验并提交').closest('.transfer-state')!.querySelector('[data-wii-spinner-standalone]')).toBeNull();
+    expect(screen.getByRole('img',{name:'已核验并提交'})).toBeInTheDocument();
+    expect(screen.getByRole('img',{name:'已核验并提交'}).closest('.transfer-state')!.querySelector('[data-wii-spinner-standalone]')).toBeNull();
     rerender(<TransferList transfers={[{...item,status:'unknown',error:'NetworkFailure'}]}/>);
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
     expect(screen.getByText(/不能确认是否已提交/)).toBeInTheDocument();
@@ -48,7 +48,7 @@ it('explains recognized breakpoints without offering manual IDs or unsafe unknow
 
 it('does not animate indeterminate progress on a terminal failure without a known total',()=>{
   render(<TransferList transfers={[{id:'r',sessionId:'s',direction:'pull',targetPath:'f',transferredBytes:0,totalBytes:null,status:'failed',error:'NotFound'}]}/>);
-  expect(screen.getByText('失败（未确认提交）')).toBeVisible();
+  expect(screen.getByRole('img',{name:'失败（未确认提交）'})).toBeVisible();
   expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
 });
 
@@ -102,10 +102,10 @@ it('only exposes confirmed owner task actions; pause waits for durable receipt',
  const {rerender}=render(<TransferList transfers={[row]} control={control}/>);
  fireEvent.click(screen.getByRole('button',{name:'暂停 report'}));
  await waitFor(()=>expect(control).toHaveBeenCalledWith('pause','row'));
- expect(screen.getByText('传输中')).toBeVisible();
+ expect(screen.getByRole('img',{name:'传输中'})).toBeVisible();
  expect(screen.getByRole('button',{name:'取消传输 report'})).toBeDisabled();
  rerender(<TransferList transfers={[{...row,status:'paused',canContinue:true}]} control={control}/>);
- expect(screen.getByText('已暂停')).toBeVisible();
+ expect(screen.getByRole('img',{name:'已暂停'})).toBeVisible();
  expect(screen.getByRole('button',{name:'继续 report'})).toBeEnabled();
  rerender(<TransferList transfers={[{...row,status:'paused',canContinue:false}]} control={control}/>);
  expect(screen.queryByRole('button',{name:'继续 report'})).toBeNull();
@@ -127,12 +127,30 @@ it('confirms destructive actions, deletes only terminal receipt rows, and retain
  fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
  fireEvent.click(screen.getByRole('button',{name:'确认删除'}));
  expect(await screen.findByRole('alert')).toHaveTextContent('文件操作未确认');
- expect(screen.getByText('已核验并提交')).toBeVisible();
+ expect(screen.getByRole('img',{name:'已核验并提交'})).toBeVisible();
  fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
  fireEvent.click(screen.getByRole('button',{name:'确认删除'}));
  await waitFor(()=>expect(control).toHaveBeenLastCalledWith('delete','row'));
  // Do not remove the displayed row on an accepted request alone.
- expect(screen.getByText('已核验并提交')).toBeVisible();
+ expect(screen.getByRole('img',{name:'已核验并提交'})).toBeVisible();
  rerender(<TransferList transfers={[]} control={control}/>);
- expect(screen.queryByText('已核验并提交')).toBeNull();
+ expect(screen.queryByRole('img',{name:'已核验并提交'})).toBeNull();
+});
+
+it('uses one accessible and keyboard-focusable WiUI tooltip trigger per real status, not visible status text',async()=>{
+ const base:TransferItem={id:'row',sessionId:'s',direction:'push',targetPath:'report',status:'streaming',transferredBytes:10,totalBytes:100,error:null};
+ const rows=Object.keys(TRANSFER_STATUS_LABELS).map((status,i)=>({...base,id:'row'+i,targetPath:'report'+i,status:status as TransferItem['status']}));
+ render(<TransferList transfers={rows}/>);
+ for(const label of Object.values(TRANSFER_STATUS_LABELS)){
+   const indicator=screen.getByRole('img',{name:label});
+   expect(indicator).toHaveAttribute('tabindex','0');
+   expect(indicator).not.toHaveAttribute('title');
+   expect(screen.queryByText(label,{exact:true})).not.toBeInTheDocument();
+ }
+ const trigger=screen.getByRole('img',{name:TRANSFER_STATUS_LABELS.unknown});
+ fireEvent.focus(trigger);
+ expect(await screen.findByRole('tooltip')).toHaveTextContent(TRANSFER_STATUS_LABELS.unknown);
+ expect(screen.getByText(/勿盲目重试覆盖/)).toBeVisible();
+ fireEvent.keyDown(trigger,{key:'Escape'});
+ await waitFor(()=>expect(screen.queryByRole('tooltip')).not.toBeInTheDocument());
 });

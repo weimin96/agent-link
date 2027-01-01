@@ -53,10 +53,12 @@
 .transfer-head>svg{color:var(--accent-primary)}
 .transfer-row{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:10px 14px;font-size:var(--wii-type-label);min-width:0}
 .transfer-row+.transfer-row{border-top:1px solid var(--border-default)}
-.transfer-direction,.transfer-state{display:flex;gap:5px;align-items:center}
+.transfer-direction,.transfer-state{display:flex;align-items:center}
 .transfer-direction{color:var(--text-secondary)}
 .transfer-path{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}.transfer-state[data-state=completed]{color:var(--success-text)}
-.transfer-state:is([data-state=failed],[data-state=unknown],[data-state=suspended]),.transfer-message[data-caution]{color:var(--warning-text)}
+.transfer-state:is([data-state=unknown],[data-state=suspended]),.transfer-message[data-caution]{color:var(--warning-text)}
+.transfer-state[data-state=failed]{color:var(--danger-ink)}
+.transfer-state:is([data-state=preparing],[data-state=streaming],[data-state=verifying]){color:var(--accent-primary)}
 .transfer-measure{grid-column:2/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;font-variant-numeric:tabular-nums}
 
 .transfer-message,.transfer-detail{grid-column:2/-1}
@@ -81,35 +83,37 @@
 .transfer-workspace[data-wii-card]{display:flex;flex-direction:column;gap:0;padding:0;box-shadow:none}
 .transfer-head[data-wii-card-header]{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface-well);padding:9px 16px;border-bottom:1px solid var(--border-default)}
 .transfer-head>span{font-size:var(--wii-type-caption);color:var(--accent-primary)}
-.transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(90px,200px) 11.2em;gap:4px 12px;padding:10px 16px}
+.transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(155px,250px) 28px;gap:4px 12px;padding:10px 16px}
 .transfer-direction{width:28px;height:28px;justify-content:center;border-radius:6px;background:var(--surface-well);color:var(--accent-primary)}
 .transfer-main{display:grid;gap:4px;min-width:0}.transfer-main .transfer-path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.transfer-main .transfer-path>span{font-weight:var(--al-weight-regular);font-size:var(--wii-type-caption);color:var(--text-secondary)}
 .transfer-main .transfer-bytes{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow-wrap:anywhere}
-.transfer-measure{grid-column:3;display:grid;grid-template-columns:minmax(0,1fr) 4ch;align-items:center;gap:8px;min-width:0;color:var(--text-secondary);font-size:var(--wii-type-caption)}
+.transfer-measure{grid-column:3;display:grid;grid-template-columns:minmax(0,1fr) 4ch 9ch;align-items:center;gap:8px;min-width:0;color:var(--text-secondary);font-size:var(--wii-type-caption)}
 .transfer-progress[data-wii-progress]{grid-column:1;min-width:0;width:100%}
 .transfer-progress .wii-progress-track{height:6px;border-radius:999px;background:var(--surface-well)}
 .transfer-progress .wii-progress-fill{border-radius:999px}
 .transfer-percent{grid-column:2;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
-.transfer-state{grid-column:4;min-width:0;justify-self:start;line-height:var(--wii-leading-label);white-space:normal}
+.transfer-rate{grid-column:3;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
+.transfer-state{grid-column:4;display:inline-flex;width:28px;height:28px;min-width:0;justify-self:center;justify-content:center;align-items:center;line-height:1;color:var(--text-secondary);border-radius:4px;cursor:default}
+.transfer-state:focus-visible{outline:2px solid var(--wii-focus-outline);outline-offset:1px}
 .transfer-state svg{flex:none}
 .transfer-message,.transfer-detail{grid-column:2/-1;font-size:var(--wii-type-caption)}
 .transfer-detail summary{min-height:22px;color:var(--text-secondary)}
-@container (max-width:650px){.transfer-row{grid-template-columns:28px minmax(0,1fr) 11.2em;gap:5px 8px}.transfer-main{grid-column:2/-1}.transfer-measure{grid-column:2;grid-row:2}.transfer-state{grid-column:3;grid-row:2}.transfer-message,.transfer-detail{grid-column:2/-1}}
+@container (max-width:530px){.transfer-row{grid-template-columns:28px minmax(0,1fr) 28px;gap:5px 8px}.transfer-main{grid-column:2/-1}.transfer-measure{grid-column:2;grid-row:2}.transfer-state{grid-column:3;grid-row:2}.transfer-message,.transfer-detail{grid-column:2/-1}}
 
 /* Stable, shared-width action column; compact windows keep the progress and
    state aligned and move the actions below the file name, not into the track. */
-.transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(70px,180px) 10.2em 64px}
+.transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(155px,240px) 28px 64px}
 .transfer-actions{display:flex;justify-content:flex-end;align-items:center;gap:4px;grid-column:5;min-width:0}
 .transfer-actions .wii-button{padding:0;min-width:28px;width:28px;height:28px;min-height:28px}
 .transfer-action-error{padding:8px 16px;font-size:var(--wii-type-caption);color:var(--warning-text)}
-@container (max-width:720px){
- .transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) 10.2em 64px;gap:5px 8px}
+@container (max-width:570px){
+ .transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) 28px 64px;gap:5px 8px}
  .transfer-workspace[data-controls=true] .transfer-main{grid-column:2/-1}
  .transfer-workspace[data-controls=true] .transfer-measure{grid-column:2;grid-row:2}
  .transfer-workspace[data-controls=true] .transfer-state{grid-column:3;grid-row:2}
  .transfer-actions{grid-column:4;grid-row:2}
 }
-@container (max-width:430px){
+@container (max-width:330px){
  .transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) 64px;gap:5px 8px}
  .transfer-workspace[data-controls=true] .transfer-measure{grid-column:2/-1;grid-row:2}
  .transfer-workspace[data-controls=true] .transfer-state{grid-column:2;grid-row:3}
