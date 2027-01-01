@@ -40,7 +40,7 @@ done
 codesign --force --sign - --preserve-metadata=identifier,entitlements,flags --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
 for binary in devbridge-desktop agentlink agentlink-mcp devbridge devbridge-mcp; do
-  [[ "$(lipo -archs "$app/Contents/MacOS/$binary")" = arm64 ]]
+  [[ "$(/usr/bin/lipo "$app/Contents/MacOS/$binary" -archs)" = arm64 ]]
 done
 python3 - "$app" <<'PY'
 import os,sys,plistlib

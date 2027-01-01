@@ -50,7 +50,7 @@ def check_pair(directory, version, names=NAMES):
 def check_arch(binary, triple):
     if triple.endswith("-apple-darwin"):
         arch = "arm64" if triple.startswith("aarch64-") else "x86_64"
-        subprocess.run(["/usr/bin/lipo", "-verify_arch", arch, str(binary)], check=True)
+        subprocess.run(["/usr/bin/lipo", str(binary), "-verify_arch", arch], check=True)
         return
     with binary.open("rb") as f:
         if f.read(2) != b"MZ":
