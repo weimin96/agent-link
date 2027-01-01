@@ -1,9 +1,9 @@
 import {Disclosure} from '../../components/Disclosure';
-import {AlertDialog,Card,Progress,Spinner} from '@weimin96/wiui';
+import {AlertDialog,Card,Progress,SegmentedControl,Spinner} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle,Pause,Play,Square,Trash2,RotateCcw} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
-import {AppTooltip} from '../../components/AppTooltip';
+import {TransferFeedback,TransferStatusIndicator} from '../remote/TransferFeedback';
 import {Button,IconButton} from '../../components/ui';
 import {desktopMessage,describeDesktopError} from '../../lib/desktopFeedback';
 import {TRANSFER_STATUS_LABELS,type TransferAction,type TransferItem,type TransferState} from '../../lib/types';
@@ -66,22 +66,30 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
   }
 
   const transferRate=useTransferRates(transfers);
+  const [direction,setDirection]=useState<'all'|TransferItem['direction']>('all');
   const [requestedPage,setPage]=useState(0);
+  const filtered=direction==='all'?transfers:transfers.filter(row=>row.direction===direction);
   const pageSize=25;
-  const pageCount=Math.max(1,Math.ceil(transfers.length/pageSize));
+  const pageCount=Math.max(1,Math.ceil(filtered.length/pageSize));
   const page=Math.min(requestedPage,pageCount-1);
-  const end=Math.max(0,transfers.length-page*pageSize);
-  const rows=transfers.slice(Math.max(0,end-pageSize),end).reverse();
-  const completed=transfers.reduce((count,row)=>count+Number(row.status==='completed'),0);
+  const end=Math.max(0,filtered.length-page*pageSize);
+  const rows=filtered.slice(Math.max(0,end-pageSize),end).reverse();
+  const completed=filtered.reduce((count,row)=>count+Number(row.status==='completed'),0);
   return <Card.Root variant="outline" role="region" className="transfer-workspace" padding="none" gap="none" data-controls={!!control} aria-label="文件传输进度">
-    <Card.Header appearance="subtle" divider className="transfer-head"><h2>{title}</h2>{transfers.length>0&&<span>{transfers.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}</Card.Header>
-    {error&&<p role="alert" className="transfer-action-error">{error}</p>}
-    {!transfers.length?<EmptyState icon={ArrowLeftRight} title="暂无本机桌面传输记录。"/>:
+    <Card.Header appearance="subtle" divider className="transfer-head">
+      <h2>{title}</h2>
+      <SegmentedControl aria-label="传输方向筛选" className="transfer-direction-filter" size="sm" value={direction} options={[{value:'all',label:'全部'},{value:'push',label:'上传'},{value:'pull',label:'下载'}]} onValueChange={value=>{if(value==='all'||value==='push'||value==='pull'){setDirection(value);setPage(0);}}}/>
+      {filtered.length>0&&<span aria-live="polite" className="transfer-count">{filtered.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}
+    </Card.Header>
+    {error&&<TransferFeedback summary="传输操作未确认" reason={error}/>}
+    {!filtered.length?<EmptyState icon={ArrowLeftRight} title={direction==='all'?'暂无本机桌面传输记录。':direction==='push'?'暂无上传记录。':'暂无下载记录。'}/>:
       <ul aria-label="传输列表">{rows.map(row=>{
         const send=row.direction==='push',directory=row.entryKind==='directory';
         const Direction=send?ArrowUpFromLine:ArrowDownToLine;
         const Status=statusIcon[row.status];
         const statusLabel=directory&&row.status==='preparing'?'准备文件夹':TRANSFER_STATUS_LABELS[row.status];
+        const guidance=row.status==='suspended'?`${send?'目标端已持久确认部分内容，重新选择同一':'本机已保留下载断点，重新选择同一'}${directory?'文件夹':'文件'}和目录可核对${send?'断点':'继续'}。`:row.status==='unknown'?`连接中断后不能确认是否已提交；请核实${send?'目标':'本机'}${directory?'目录':'文件'}，勿盲目重试覆盖。`:'';
+        const reason=[row.error?desktopMessage(describeDesktopError(row.error,'file')):'',guidance].filter(Boolean).join(' ')||undefined;
         const percentage=row.status==='completed'?100:row.totalBytes===null||row.totalBytes===0?null:Math.min(99,Math.floor(row.transferredBytes/row.totalBytes*100));
         return <li key={row.id} className="transfer-row">
           <span className="transfer-direction"><Direction size={18} aria-hidden="true"/></span>
@@ -93,17 +101,14 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
             <span className="transfer-rate" role="group" aria-label={row.targetPath+' 传输速度（已确认字节）'}>{formatTransferRate(transferRate(row))}</span>
           </div>
-          <AppTooltip content={statusLabel}><span className="transfer-state" data-state={row.status} role="img" aria-label={statusLabel} tabIndex={0}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={statusLabel}/></span>:<Status size={16} aria-hidden="true"/>}</span></AppTooltip>
+          <TransferStatusIndicator label={statusLabel} reason={reason} state={row.status}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={statusLabel}/></span>:<Status size={16} aria-hidden="true"/>}</TransferStatusIndicator>
           {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{
             const Icon=actionIcon[action];const busy=!!pending[row.id];
             return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="xs" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
           })}</div>}
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待{directory?'文件夹完整校验及最终提交确认':'校验及最终提交确认'}。</p>}
-          {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一':'本机已保留下载断点，重新选择同一'}{directory?'文件夹':'文件'}和目录可核对{send?'断点':'继续'}。</p>}
-          {row.status==='unknown'&&<p className="transfer-message" data-caution>连接中断后不能确认是否已提交；请核实{send?'目标':'本机'}{directory?'目录':'文件'}，勿盲目重试覆盖。</p>}
-          {row.error&&<p className="transfer-message" data-caution>错误：{directory?desktopMessage(describeDesktopError(row.error,'file')):row.error}</p>}
-          <Disclosure className="transfer-detail" label="传输详情"><dl><dt>{directory?'完整目录路径':'完整项目路径'}</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></Disclosure>
+          <Disclosure inline className="transfer-detail" label="传输详情"><dl><dt>{directory?'完整目录路径':'完整项目路径'}</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></Disclosure>
         </li>;
       })}</ul>}
     {confirmation&&<AlertDialog.Root open onOpenChange={open=>{if(!open)setConfirmation(null);}}>
@@ -115,7 +120,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
     </AlertDialog.Root>}
     {pageCount>1&&<nav aria-label="传输记录分页">
       <Button size="sm" variant="secondary" disabled={page===0} onClick={()=>setPage(page-1)}>上一页</Button>
-      <span aria-live="polite">第 {page+1} / {pageCount} 页 · 已完成 {completed} / {transfers.length}</span>
+      <span aria-live="polite">第 {page+1} / {pageCount} 页 · 已完成 {completed} / {filtered.length}</span>
       <Button size="sm" variant="secondary" disabled={page+1>=pageCount} onClick={()=>setPage(page+1)}>下一页</Button>
     </nav>}
   </Card.Root>;

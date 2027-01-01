@@ -7,12 +7,14 @@ type Props=Omit<ComponentProps<typeof Collapsible.Root>,'children'> & {
   children:ReactNode;
   /** Closing a disclosure must not reset forms, requests or observed receipts. */
   keepMounted?:boolean;
+  /** Keep the compact chevron beside a short label without narrowing content. */
+  inline?:boolean;
 };
 
 /** Shared presentation for the workbench's independent expandable evidence panels. */
-export function Disclosure({label, children, keepMounted=true, className, ...root}:Props){
+export function Disclosure({label, children, keepMounted=true, inline=false, className, ...root}:Props){
   return <Collapsible.Root {...root} density="compact" className={['agentlink-disclosure',className].filter(Boolean).join(' ')}>
-    <Collapsible.Trigger indicator className="agentlink-disclosure-trigger" style={{width:'100%',textAlign:'start',justifyContent:'space-between'}}>{label}</Collapsible.Trigger>
+    <Collapsible.Trigger indicator className="agentlink-disclosure-trigger" style={{width:inline?'fit-content':'100%',maxWidth:'100%',textAlign:'start',justifyContent:inline?'flex-start':'space-between'}}>{label}</Collapsible.Trigger>
     <Collapsible.Content keepMounted={keepMounted} className="agentlink-disclosure-content">{children}</Collapsible.Content>
   </Collapsible.Root>;
 }

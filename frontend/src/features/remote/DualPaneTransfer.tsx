@@ -6,10 +6,14 @@ import {ArrowLeft,ArrowRight,ArrowUp,FolderOpen,RefreshCw,Monitor,HardDriveDownl
 import type {LocalBrowser,FolderGrant,LocalEntry} from '../../lib/localBrowser';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import {displayPath} from '../../lib/displayPath';
+import {TransferFeedback} from './TransferFeedback';
+import {desktopMessage,describeDesktopError} from '../../lib/desktopFeedback';
 import {TransferFileIcon} from './TransferFileIcon';
 import './transfer-panes.css';
 
 type Side='local'|'remote';
+type TransferNotice={summary:string;reason?:string};
+const desktopUnavailable={summary:'本机桌面不可用',reason:'本机桌面不可用，请选择文件夹'};
 type Pane={dir:string;entries:LocalEntry[];hasPage:boolean;partial:boolean;next:string|null;page:number};
 type SelectedEntry=Pick<LocalEntry,'name'|'is_dir'>;
 const blank:Pane={dir:'',entries:[],hasPage:false,partial:false,next:null,page:1};
@@ -39,9 +43,9 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
   const [panes,setPanes]=useState<Record<Side,Pane>>({local:blank,remote:blank});
   const [selected,setSelected]=useState<Record<Side,SelectedEntry[]>>({local:[],remote:[]});
   const [loading,setLoading]=useState<Record<Side,boolean>>({local:false,remote:false});
-  const [sendingSide,setSendingSide]=useState<Side|null>(null),[notice,setNotice]=useState('');
+  const [sendingSide,setSendingSide]=useState<Side|null>(null),[notice,setNotice]=useState<TransferNotice|null>(null);
   const sending=sendingSide!==null;
-  const [errors,setErrors]=useState<Record<Side,string>>({local:'',remote:''});
+  const [errors,setErrors]=useState<Record<Side,{summary:string;reason:string}|null>>({local:null,remote:null});
   const alive=useRef(false),grantRef=useRef<FolderGrant|null>(null),pending=useRef(false);
   const generations=useRef({local:0,remote:0}),loadingRef=useRef({local:false,remote:false});
   const autoLocal=useRef(false),autoRemote=useRef(false);
@@ -49,11 +53,11 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
   const auth=useRef({read,pullable,pushable,pushDirectory,pullDirectory});
   useEffect(()=>{
     auth.current={read,pullable,pushable,pushDirectory,pullDirectory};
-    if(!read){generations.current.remote++;loadingRef.current.remote=false;autoRemote.current=false;setPanes(v=>({...v,remote:blank}));setSelected(v=>({...v,remote:[]}));setLoading(v=>({...v,remote:false}));setErrors(v=>({...v,remote:''}));}
+    if(!read){generations.current.remote++;loadingRef.current.remote=false;autoRemote.current=false;setPanes(v=>({...v,remote:blank}));setSelected(v=>({...v,remote:[]}));setLoading(v=>({...v,remote:false}));setErrors(v=>({...v,remote:null}));}
   },[read,pullable,pushable,pushDirectory,pullDirectory]);
   useEffect(()=>{
     alive.current=true;autoLocal.current=false;autoRemote.current=false;pendingRefresh.current=null;
-    setGrant(null);setPanes({local:blank,remote:blank});setSelected({local:[],remote:[]});setLoading({local:false,remote:false});setErrors({local:'',remote:''});
+    setGrant(null);setPanes({local:blank,remote:blank});setSelected({local:[],remote:[]});setLoading({local:false,remote:false});setErrors({local:null,remote:null});
     const gens=generations.current,loads=loadingRef.current;
     return ()=>{alive.current=false;gens.local++;gens.remote++;loads.local=false;loads.remote=false;const g=grantRef.current;grantRef.current=null;if(g)void local.close(g.id).catch(()=>{});};
   },[local]);
@@ -65,14 +69,14 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
   async function browse(side:Side,dir:string,next?:string,choose:false|'default'|'picker'=false,preserveSelection=false){
     if(pending.current||busy||loadingRef.current[side]||side==='remote'&&!read)return;
     const gen=++generations.current[side];const current=()=>alive.current&&gen===generations.current[side];const previous=panes[side];let changingRoot=false;
-    loadingRef.current[side]=true;setLoading(v=>({...v,[side]:true}));setErrors(v=>({...v,[side]:''}));
+    loadingRef.current[side]=true;setLoading(v=>({...v,[side]:true}));setErrors(v=>({...v,[side]:null}));
     try{
       let page:Pane;
       if(side==='local'){
         let g=grantRef.current;
         if(choose){
           g=choose==='default'?await local.defaultFolder?.()??null:await local.choose();
-          if(!g){if(current()&&choose==='default')setErrors(v=>({...v,local:'本机桌面不可用，请选择文件夹'}));return;}
+          if(!g){if(current()&&choose==='default')setErrors(v=>({...v,local:desktopUnavailable}));return;}
           if(!current()){await local.close(g.id);return;}
           changingRoot=true;const old=grantRef.current;grantRef.current=g;setGrant(g);reset(side);
           if(old&&old.id!==g.id)void local.close(old.id).catch(()=>{});
@@ -99,7 +103,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
         else reset(side);
         setPanes(v=>({...v,[side]:page}));
       }
-    }catch(e){if(current()){if(changingRoot){setPanes(v=>({...v,local:blank}));if(choose==='default'){const failed=grantRef.current;grantRef.current=null;setGrant(null);if(failed)void local.close(failed.id).catch(()=>{});}}setErrors(v=>({...v,[side]:choose==='default'?'本机桌面不可用，请选择文件夹':String(e)}));}}
+    }catch(e){if(current()){if(changingRoot){setPanes(v=>({...v,local:blank}));if(choose==='default'){const failed=grantRef.current;grantRef.current=null;setGrant(null);if(failed)void local.close(failed.id).catch(()=>{});}}setErrors(v=>({...v,[side]:choose==='default'?desktopUnavailable:{summary:'目录读取未确认',reason:desktopMessage(describeDesktopError(e,'file'))}}));}}
     finally{if(current()){loadingRef.current[side]=false;setLoading(v=>({...v,[side]:false}));}}
   }
   const latestBrowse=useRef(browse);latestBrowse.current=browse;
@@ -121,7 +125,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
     const g=grantRef.current;const items=selected[side].slice();const upload=side==='local';
     if(blocked||pending.current||!g||!items.length||items.length>LIMIT||!items.every(entry=>canSelect(side,entry)))return;
     const release=acquire();if(!release)return;
-    pending.current=true;setSendingSide(side);setNotice('');
+    pending.current=true;setSendingSide(side);setNotice(null);
     let confirmed=0,paused=0,cancelled=0;
     let directoryCommitted=false;
     const destination:Side=upload?'remote':'local';
@@ -142,7 +146,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
             case 'paused':paused++;break;
             case 'cancelled':cancelled++;break;
             case 'suspended':
-              if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}${stopCounts()}；已保留断点，选择相同文件夹和目录可重试`);
+              if(alive.current)setNotice({summary:`已确认 ${confirmed} / ${items.length}${stopCounts()}；已保留断点，选择相同文件夹和目录可重试`});
               return;
           }
           forget(side,entry);
@@ -164,7 +168,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
           continue;
         }
         if(data&&typeof data.transfer_id==='string'&&data.transfer_id&&data.suspended===true&&typeof data.confirmed_offset==='number'&&Number.isSafeInteger(data.confirmed_offset)&&data.confirmed_offset>=0&&typeof data.size_bytes==='number'&&Number.isSafeInteger(data.size_bytes)&&data.size_bytes>=data.confirmed_offset){
-          if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}${stopCounts()}；已保留断点，选择相同文件和目录可重试`);
+          if(alive.current)setNotice({summary:`已确认 ${confirmed} / ${items.length}${stopCounts()}；已保留断点，选择相同文件和目录可重试`});
           return;
         }
         const returnedPath=upload?data?.relative_path:data?.to;
@@ -173,8 +177,8 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
         confirmed++;
         forget(side,entry);
       }
-      if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length} ${items.some(item=>item.is_dir)?'项':'个文件'}${stopCounts()}`);
-    }catch(e){if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}${stopCounts()}；已停止后续传输：${String(e)}`);}
+      if(alive.current)setNotice({summary:`已确认 ${confirmed} / ${items.length} ${items.some(item=>item.is_dir)?'项':'个文件'}${stopCounts()}`});
+    }catch(e){if(alive.current){setNotice({summary:`已确认 ${confirmed} / ${items.length}${stopCounts()}；已停止后续传输`,reason:desktopMessage(describeDesktopError(e,'file'))});}}
     finally{
       pending.current=false;
       if(alive.current){
@@ -189,7 +193,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
   }
   function toggle(side:Side,entry:SelectedEntry){setSelected(s=>{const a=s[side];return {...s,[side]:a.some(row=>sameEntry(row,entry))?a.filter(n=>!sameEntry(n,entry)):a.length<LIMIT&&canSelect(side,entry)?[...a,{name:entry.name,is_dir:entry.is_dir}]:a};});}
   function pane(side:Side){
-    const p=panes[side],isLocal=side==='local',caption=isLocal?'本机':'远端',rows=selected[side];
+    const p=panes[side],isLocal=side==='local',caption=isLocal?'本机':'远端',rows=selected[side],failure=errors[side];
     const label=isLocal?(grant?displayPath(grant.path).replace(/[\\/]$/,'')+(p.dir?'/'+p.dir:''):'未选择目录'):join('授权工作目录',p.dir).replace(/\/$/,'');
     const enabled=!busy&&!sending&&!loading[side]&&(isLocal||read);
     const directoryUnavailable=(isLocal?pushable:pullable)&&!directoryOperation(side)&&p.entries.some(e=>e.is_dir);
@@ -223,10 +227,10 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
         })}
       </ul></div>
       {directoryUnavailable&&<p role="status">当前连接暂不支持文件夹传输</p>}
-      {errors[side]&&<p role="status">{errors[side]}</p>}
+      {failure&&<TransferFeedback {...failure}/>}
       {loading[side]?<p>正在读取…</p>:!p.hasPage?<p>{isLocal?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'',undefined,'picker')} disabled={!enabled}>选择文件夹</Button>:read?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'')} disabled={!enabled}>读取已授权目录</Button>:'本次会话未授权浏览'}</p>:!p.entries.length&&<p>没有可显示的文件</p>}
       {(p.partial||p.next||p.page>1)&&<Card.Footer divider padding="sm" className="db-pane-footer">{p.partial&&<span>仅显示部分目录项</span>}{p.page>1&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir)}>首页</Button>}{p.next&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir,p.next!)}>下一页</Button>}</Card.Footer>}
     </Card.Root>;
   }
-  return <section className="db-transfer" aria-label="双栏文件传输"><div className="db-file-panes">{pane('local')}{pane('remote')}</div>{notice&&<p role="status">{notice}</p>}</section>;
+  return <section className="db-transfer" aria-label="双栏文件传输"><div className="db-file-panes">{pane('local')}{pane('remote')}</div>{notice&&(notice.reason?<TransferFeedback summary={notice.summary} reason={notice.reason}/>:<p role="status">{notice.summary}</p>)}</section>;
 }

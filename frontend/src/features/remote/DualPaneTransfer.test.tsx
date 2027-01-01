@@ -71,7 +71,8 @@ describe('default directory metadata',()=>{
     const p=fixture();
     p.local.defaultFolder=vi.fn(async()=>null);
     render(<DualPaneTransfer {...p} active read={false}/>);
-    await screen.findByText('本机桌面不可用，请选择文件夹');
+    await screen.findByText('本机桌面不可用');
+    expect(screen.getByRole('img',{name:'错误原因'})).toHaveAccessibleDescription(/请选择文件夹/);
     expect(p.list).not.toHaveBeenCalled();await openLocal();
     expect(p.local.choose).toHaveBeenCalledTimes(1);
   });
@@ -100,7 +101,8 @@ describe('default directory metadata',()=>{
     render(<DualPaneTransfer {...p}/>);await openLocal();
     fireEvent.click(screen.getByLabelText('选择 send.txt'));fireEvent.click(screen.getByLabelText('选择 second.txt'));
     fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
-    await screen.findByText(/已确认 0 \/ 2；已停止后续传输.*结果待核实/);
+    await screen.findByText('已确认 0 / 2；已停止后续传输');
+    expect(screen.getByRole('img',{name:'错误原因'})).toHaveAccessibleDescription(/结果待核实/);
     expect(p.push).toHaveBeenCalledTimes(1);expect(screen.getByLabelText('选择 send.txt')).toBeChecked();expect(screen.getByLabelText('选择 second.txt')).toBeChecked();
   });
   it('stops a suspended transfer without counting it or sending the next selected file',async()=>{
@@ -200,11 +202,16 @@ describe('mixed file and directory transfer selection',()=>{
     expect(p.push).not.toHaveBeenCalled();expect(p.pushDirectory).not.toHaveBeenCalled();
   });
   it('stops on a conflict after a confirmed item without replaying or selecting a stale fallback',async()=>{
-    const p=folders();p.pushDirectory.mockRejectedValueOnce(Error('目标已存在'));
+    const p=folders();p.pushDirectory.mockRejectedValueOnce(Error('RequestConflict: directory destination already exists'));
     render(<DualPaneTransfer {...p}/>);await openLocal();
     for(const name of ['send.txt','src','empty'])fireEvent.click(screen.getByLabelText('选择 '+name));
     fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
-    expect(await screen.findByText(/已确认 1 \/ 3；已停止后续传输.*目标已存在/)).toBeVisible();
+    expect(await screen.findByText('已确认 1 / 3；已停止后续传输')).toBeVisible();
+    const indicator=screen.getByRole('img',{name:'错误原因'});
+    expect(indicator).toHaveAccessibleDescription(/目标已有同名文件或文件夹.*不会覆盖已有内容/);
+    fireEvent.focus(indicator);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent(/目标已有同名文件或文件夹/);
+    expect(screen.queryByText(/RequestConflict/)).toBeNull();
     expect(p.pushDirectory).toHaveBeenCalledTimes(1);
     expect(screen.getByLabelText('选择 send.txt')).not.toBeChecked();
     expect(screen.getByLabelText('选择 src')).toBeChecked();
@@ -225,7 +232,8 @@ describe('mixed file and directory transfer selection',()=>{
     fireEvent.click(screen.getByLabelText('选择 src'));
     fireEvent.click(screen.getByLabelText('选择 send.txt'));
     fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
-    expect(await screen.findByText(/已确认 0 \/ 2；已停止后续传输.*文件夹传输结果待核实/)).toBeVisible();
+    expect(await screen.findByText('已确认 0 / 2；已停止后续传输')).toBeVisible();
+    expect(screen.getByRole('img',{name:'错误原因'})).toHaveAccessibleDescription(/文件夹传输结果待核实/);
     expect(p.push).not.toHaveBeenCalled();
     expect(screen.getByLabelText('选择 src')).toBeChecked();
   });
@@ -283,7 +291,8 @@ describe('mixed file and directory transfer selection',()=>{
     await waitFor(()=>expect(p.pushDirectory).toHaveBeenCalledTimes(1));
     view.rerender(<DualPaneTransfer {...p} pushDirectory={undefined}/>);
     finish(receipt('src','src'));
-    expect(await screen.findByText(/已确认 1 \/ 2；已停止后续传输.*会话或目录授权已变更/)).toBeVisible();
+    expect(await screen.findByText('已确认 1 / 2；已停止后续传输')).toBeVisible();
+    expect(screen.getByRole('img',{name:'错误原因'})).toHaveAccessibleDescription(/会话或目录授权已变更/);
     expect(p.pushDirectory).toHaveBeenCalledTimes(1);expect(p.push).not.toHaveBeenCalled();
   });
 
