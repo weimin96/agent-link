@@ -57,11 +57,29 @@ class BundleTests(unittest.TestCase):
         self.assertNotIn("DEVBRIDGE_",workflow)
         self.assertNotIn("SCCACHE_DIR: ${{ runner.temp }}",workflow)
         self.assertIn("Join-Path $env:RUNNER_TEMP 'devbridge-rustc-objects'",workflow)
-        for name,artifact in (("macos.sh","AgentLink.dmg"),("macos-candidate.sh","AgentLink.app.candidate.tar.gz"),("windows.ps1","AgentLink-setup.exe")):
+        for name,artifact in (("macos.sh","artifact_names.py"),("macos-candidate.sh","AgentLink.app.candidate.tar.gz"),("windows.ps1","AgentLink-setup.exe")):
             script=(ROOT/"scripts/release"/name).read_text(encoding="utf-8")
             self.assertIn(artifact,script)
             self.assertIn("AGENTLINK_UPDATE_PUBLIC_KEY" if name!="macos.sh" else "AGENTLINK_UPDATE_ENDPOINT",script)
             self.assertNotIn("DEVBRIDGE_",script)
+    def test_versioned_distributions_and_exact_fragment_names(self):
+        import artifact_names
+        self.assertEqual(artifact_names.versioned_names("0.2.2","darwin-aarch64"),
+                         ("AgentLink-0.2.2-macos-arm64.dmg","AgentLink-0.2.2-macos-arm64.app.tar.gz"))
+        self.assertEqual(artifact_names.versioned_names("0.2.2","windows-x86_64"),
+                         ("AgentLink-0.2.2-windows-x64-setup.exe",)*2)
+        for version in ("../0.2.2","0.2.02","0.2.2-beta","v0.2.2","0.2.2\n"):
+            with self.assertRaises(ValueError):artifact_names.versioned_names(version,"darwin-aarch64")
+        feed_spec=importlib.util.spec_from_file_location("update_feed",ROOT/"scripts/release/update-feed.py")
+        feed=importlib.util.module_from_spec(feed_spec);feed_spec.loader.exec_module(feed)
+        for platform in ("darwin-aarch64","windows-x86_64"):
+            updater=artifact_names.versioned_names("0.2.2",platform)[1]
+            feed.validate_artifact_layout("0.2.2",platform,updater,updater+".sig",[])
+            with self.assertRaises(ValueError):
+                feed.validate_artifact_layout("0.2.1",platform,updater,updater+".sig",[])
+            with self.assertRaises(ValueError):
+                feed.validate_artifact_layout("0.2.2",platform,updater,updater+".sig",["devbridge-cli.zip"])
+
     def test_stage_reads_utf8_configuration_and_preserves_all_native_bytes(self):
         # Exercise the actual stage routine against the tracked Tauri config,
         # including its Chinese shortDescription, and a local synthetic x64 PE.

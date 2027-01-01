@@ -5,6 +5,13 @@ CARGO_TARGET_DIR="$(python3 scripts/worktree-build.py target)"
 export CARGO_TARGET_DIR CARGO_BUILD_TARGET_DIR="$CARGO_TARGET_DIR" CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
 ROOT="$PWD"
 OUT="$ROOT/release-output"
+# Derive every public filename from the exact embedded release version.
+version="$(python3 -c 'import json; print(json.load(open("apps/desktop/tauri.conf.json", encoding="utf-8"))["version"])')"
+python3 scripts/release/version.py "$version" >/dev/null
+arch="$(uname -m)"; [[ "$arch" != arm64 ]] || arch=aarch64
+platform="darwin-$arch"
+dmg="$(python3 scripts/release/artifact_names.py "$version" "$platform" installer)"
+updater="$(python3 scripts/release/artifact_names.py "$version" "$platform" updater)"
 TAURI="$ROOT/frontend/node_modules/.bin/tauri"
 [[ -x "$TAURI" ]] || { echo "Install locked frontend dependencies first" >&2; exit 1; }
 channel=internal-dev
@@ -146,40 +153,38 @@ fi
 mkdir "$scratch/image"
 ditto "$app" "$scratch/image/AgentLink.app"
 ln -s /Applications "$scratch/image/Applications"
-hdiutil create -volname AgentLink -srcfolder "$scratch/image" -format UDZO "$OUT/AgentLink.dmg" >/dev/null
+hdiutil create -volname AgentLink -srcfolder "$scratch/image" -format UDZO "$OUT/$dmg" >/dev/null
 if [[ "$signer" != "-" ]]; then
   stamp=--timestamp=none
   if (( count > 0 )); then stamp=--timestamp; fi
-  codesign --force --sign "$signer" "$stamp" "$OUT/AgentLink.dmg"
-  codesign --verify --strict "$OUT/AgentLink.dmg"
+  codesign --force --sign "$signer" "$stamp" "$OUT/$dmg"
+  codesign --verify --strict "$OUT/$dmg"
 fi
 if [[ -n "$local_signer" ]]; then
   certificate_requirement="$(printf 'certificate root = H"%s" and certificate leaf = H"%s"' "$local_signer" "$local_signer")"
-  codesign --verify --strict "-R=$certificate_requirement" "$OUT/AgentLink.dmg"
+  codesign --verify --strict "-R=$certificate_requirement" "$OUT/$dmg"
 elif (( count > 0 )); then
-  notarize "$OUT/AgentLink.dmg"
-  xcrun stapler staple "$OUT/AgentLink.dmg"
-  xcrun stapler validate "$OUT/AgentLink.dmg"
+  notarize "$OUT/$dmg"
+  xcrun stapler staple "$OUT/$dmg"
+  xcrun stapler validate "$OUT/$dmg"
 fi
-hdiutil verify "$OUT/AgentLink.dmg" >/dev/null
-(cd "$OUT" && shasum -a 256 AgentLink.dmg > SHA256SUMS.txt)
+hdiutil verify "$OUT/$dmg" >/dev/null
+(cd "$OUT" && shasum -a 256 "$dmg" > SHA256SUMS.txt)
 if [[ -n "${AGENTLINK_UPDATE_ENDPOINT:-}" ]]; then
   fragment_args=(--out "$OUT")
   if [[ "$channel" = signed-release ]]; then fragment_args+=(--platform-signed); else channel=internal-update; fi
   # The signed desktop updater is internal; the four tools ride inside it.
-  COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$OUT/AgentLink.app.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
-  version="${AGENTLINK_LOCAL_RELEASE_VERSION:-${GITHUB_REF_NAME#v}}"
-  "$TAURI" signer sign --app-version "$version" "$OUT/AgentLink.app.tar.gz"
+  COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$OUT/$updater" -C "$(dirname "$app")" "$(basename "$app")"
+  "$TAURI" signer sign --app-version "$version" "$OUT/$updater"
   verify_home="$scratch/verify-home"
   mkdir "$verify_home"
-  HOME="$verify_home" CFFIXED_USER_HOME="$verify_home" "$app/Contents/MacOS/agentlink" update verify --artifact "$OUT/AgentLink.app.tar.gz" --signature "$OUT/AgentLink.app.tar.gz.sig" --version "$version"
-  python3 scripts/release/bundled-tools.py archive "$OUT/AgentLink.app.tar.gz" "$app/Contents/MacOS"
+  HOME="$verify_home" CFFIXED_USER_HOME="$verify_home" "$app/Contents/MacOS/agentlink" update verify --artifact "$OUT/$updater" --signature "$OUT/$updater.sig" --version "$version"
+  python3 scripts/release/bundled-tools.py archive "$OUT/$updater" "$app/Contents/MacOS"
   if [[ -n "$local_signer" ]]; then
     python3 scripts/release/verify-local-macos.py --package "$OUT" --signer "$local_signer" --version "$version" --reference "$app" --write-proof
     (cd "$OUT" && shasum -a 256 macos-signer-proof.json >> SHA256SUMS.txt)
   fi
-  arch="$(uname -m)"; [[ "$arch" != arm64 ]] || arch=aarch64
-  python3 scripts/release/update-feed.py fragment "${fragment_args[@]}" --platform "darwin-$arch" --artifact AgentLink.app.tar.gz --signature AgentLink.app.tar.gz.sig
-  (cd "$OUT" && shasum -a 256 AgentLink.app.tar.gz AgentLink.app.tar.gz.sig update-fragment.json >> SHA256SUMS.txt)
+  python3 scripts/release/update-feed.py fragment "${fragment_args[@]}" --platform "$platform" --artifact "$updater" --signature "$updater.sig"
+  (cd "$OUT" && shasum -a 256 "$updater" "$updater.sig" update-fragment.json >> SHA256SUMS.txt)
 fi
 printf 'artifact_channel=%s\n' "$channel" >> "${GITHUB_ENV:?}"

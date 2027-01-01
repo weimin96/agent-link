@@ -18,6 +18,7 @@ import subprocess as sp
 import sys
 import tarfile
 import tempfile
+from artifact_names import versioned_names
 
 MAC = "darwin-aarch64"
 WIN = "windows-x86_64"
@@ -28,7 +29,6 @@ DESKTOP_EXE = "devbridge-desktop"
 DESKTOP_ID = "dev.devbridge.desktop"
 BINARIES = {"agentlink": "dev.devbridge.cli", "agentlink-mcp": "dev.devbridge.mcp",
             "devbridge": "dev.devbridge.cli", "devbridge-mcp": "dev.devbridge.mcp"}
-ARTIFACTS = {MAC: ("AgentLink.app.tar.gz",), WIN: ("AgentLink-setup.exe",)}
 SKILL_SOURCE = Path(__file__).resolve().parents[2] / "apps/desktop/resources/skills/agentlink/SKILL.md"
 
 
@@ -156,11 +156,11 @@ def extract_app(archive, dest):
 
 
 def verify_updater_pairs(cli, folder, platform_name, version, env):
-    for name in ARTIFACTS[platform_name]:
-        artifact = regular(folder, name)
-        signature = regular(folder, name + ".sig")
-        run([cli, "update", "verify", "--artifact", artifact, "--signature", signature,
-             "--version", version], "pinned updater artifact verification", env=env)
+    name = versioned_names(version, platform_name)[1]
+    artifact = regular(folder, name)
+    signature = regular(folder, name + ".sig")
+    run([cli, "update", "verify", "--artifact", artifact, "--signature", signature,
+         "--version", version], "pinned updater artifact verification", env=env)
 
 
 def verify_package(folder, fingerprint, version, reference=None, windows=None):
@@ -170,8 +170,9 @@ def verify_package(folder, fingerprint, version, reference=None, windows=None):
     if not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}", version):
         raise ValueError("stable release version required")
     folder = folder.resolve(strict=True)
-    updater = regular(folder, "AgentLink.app.tar.gz")
-    dmg = regular(folder, "AgentLink.dmg")
+    dmg_name, updater_name = versioned_names(version, MAC)
+    updater = regular(folder, updater_name)
+    dmg = regular(folder, dmg_name)
     with tempfile.TemporaryDirectory(prefix="agentlink-verify-mac-") as tmp:
         root = Path(tmp)
         app = extract_app(updater, root)
@@ -214,7 +215,7 @@ def verify_package(folder, fingerprint, version, reference=None, windows=None):
             verify_updater_pairs(cli, windows, WIN, version, env)
     return {"schema": 1, "channel": "internal-update", "certificate_sha1": fingerprint,
             "version": version, "app_tree_sha256": tree, "notarized": False,
-            "sha256": {name: digest(regular(folder, name)) for name in ("AgentLink.dmg", *ARTIFACTS[MAC], *(n + ".sig" for n in ARTIFACTS[MAC]))}}
+            "sha256": {name: digest(regular(folder, name)) for name in (dmg_name, updater_name, updater_name + ".sig")}}
 
 
 def main():

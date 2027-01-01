@@ -14,23 +14,18 @@ import subprocess
 import sys
 import tomllib
 from urllib.parse import urlsplit
+from artifact_names import versioned_names
 
 ROOT = Path(__file__).resolve().parents[2]
 PLATFORMS = {"darwin-aarch64", "darwin-x86_64", "windows-x86_64"}
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?")
 MAX_BYTES = 128 * 1024 * 1024
-# Official native builders produce only the canonical desktop-only artifacts.
-DESKTOP_ARTIFACT = {"darwin-aarch64": "AgentLink.app.tar.gz",
-                    "darwin-x86_64": "AgentLink.app.tar.gz",
-                    "windows-x86_64": "AgentLink-setup.exe"}
-
-
-def validate_artifact_layout(platform, artifact, signature, cli):
-    if (platform not in PLATFORMS or artifact != DESKTOP_ARTIFACT[platform]
+# New native builders emit versioned desktop-only distribution artifacts.
+def validate_artifact_layout(version, platform, artifact, signature, cli):
+    if (platform not in PLATFORMS or artifact != versioned_names(version, platform)[1]
             or signature != artifact + ".sig" or not isinstance(cli, list)
             or cli != []):
-        raise ValueError("invalid canonical desktop-only artifact layout")
-    return False
+        raise ValueError("invalid versioned desktop-only artifact layout")
 
 
 def valid_endpoint(value):
@@ -145,7 +140,7 @@ def fragment(out, platform, artifact, signature, cli, platform_signed):
         return
     endpoint, key = settings
     version = validated_version()
-    validate_artifact_layout(platform, artifact, signature, cli)
+    validate_artifact_layout(version, platform, artifact, signature, cli)
     files = {}
     for name in [artifact, signature, *cli, *(name + ".sig" for name in cli)]:
         name = safe_name(name)

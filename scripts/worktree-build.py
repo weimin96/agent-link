@@ -12,6 +12,7 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+from release.artifact_names import versioned_names
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -209,7 +210,9 @@ def release(cmd):
         raise ValueError("release-output exists; preserve/move prior artifacts before packaging")
     if cmd == "macos" and sys.platform == "darwin":
         argv = ["bash", "scripts/release/macos.sh"]
-        files = ["AgentLink.dmg"]
+        version = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_text(encoding="utf-8"))["version"]
+        arch = "aarch64" if os.uname().machine == "arm64" else os.uname().machine
+        files = [versioned_names(version, "darwin-" + arch)[0]]
     elif cmd == "macos-candidate" and sys.platform == "darwin":
         argv = ["bash", "scripts/release/macos-candidate.sh"]
         files = ["AgentLink.app.candidate.tar.gz"]
