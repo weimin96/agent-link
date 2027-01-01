@@ -56,6 +56,76 @@ fn conflict() -> DomainError {
     )
 }
 
+fn journal_present(path: &Path) -> Result<bool, DomainError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(_) => Ok(true),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Ok(false),
+        Err(_) => Err(DomainError::new(
+            ErrorCode::StateUnknown,
+            "transfer recovery journal unavailable",
+        )),
+    }
+}
+
+fn read_owner_transfer_tasks(
+    peer: agentlink_domain::DeviceId,
+    peer_key: &str,
+    pull: &Path,
+    push: &Path,
+) -> Result<Vec<OwnerTransferTask>, DomainError> {
+    let now = chrono::Utc::now().timestamp();
+    let mut result = Vec::new();
+    if journal_present(push)? {
+        let store = TargetStore::open_for_inspection(push)?;
+        for (r, stop) in store.local_auto_push_stops()? {
+            if r.peer_id != peer
+                || r.peer_key_sha256 != peer_key
+                || (stop.kind == OwnerTransferStopKind::Cancel && stop.confirmed)
+            {
+                continue;
+            }
+            result.push(OwnerTransferTask {
+                transfer_id: r.transfer_id,
+                direction: OwnerTransferDirection::Push,
+                target_path: r.remote_path,
+                confirmed_offset: stop.confirmed_offset,
+                size_bytes: r.size_bytes,
+                stop,
+                expired: r.expires_at_epoch <= now,
+                remote_root: r.remote_root,
+                local: PathBuf::from(r.local_source),
+            });
+        }
+    }
+    if journal_present(pull)? {
+        let store = TargetStore::open_for_inspection(pull)?;
+        for row in store.local_pull_receipts()? {
+            let Some(stop) = row.owner_stop else {
+                continue;
+            };
+            let r = row.receipt;
+            if r.peer_id != peer
+                || r.peer_key_sha256 != peer_key
+                || (stop.kind == OwnerTransferStopKind::Cancel && stop.confirmed)
+            {
+                continue;
+            }
+            result.push(OwnerTransferTask {
+                transfer_id: r.transfer_id,
+                direction: OwnerTransferDirection::Pull,
+                target_path: r.remote_path,
+                confirmed_offset: stop.confirmed_offset,
+                size_bytes: r.expected_size,
+                stop,
+                expired: r.expires_at_epoch <= now,
+                remote_root: r.remote_root,
+                local: PathBuf::from(r.local_destination),
+            });
+        }
+    }
+    Ok(result)
+}
+
 impl ControllerSession {
     /// Only receipts matching the current exact authenticated peer are returned.
     /// Cancelled terminal receipts remain in the private journals but are not
@@ -68,60 +138,7 @@ impl ControllerSession {
         let peer_key = hex::encode(Sha256::digest(self.noise.remote_public_key()));
         let pull = pull_journal.to_owned();
         let push = auto_push_journal(&pull);
-        crate::file_io::run(move || {
-            let now = chrono::Utc::now().timestamp();
-            let mut result = Vec::new();
-            if push.exists() {
-                let store = TargetStore::open_for_inspection(&push)?;
-                for (r, stop) in store.local_auto_push_stops()? {
-                    if r.peer_id != peer
-                        || r.peer_key_sha256 != peer_key
-                        || (stop.kind == OwnerTransferStopKind::Cancel && stop.confirmed)
-                    {
-                        continue;
-                    }
-                    result.push(OwnerTransferTask {
-                        transfer_id: r.transfer_id,
-                        direction: OwnerTransferDirection::Push,
-                        target_path: r.remote_path,
-                        confirmed_offset: stop.confirmed_offset,
-                        size_bytes: r.size_bytes,
-                        stop,
-                        expired: r.expires_at_epoch <= now,
-                        remote_root: r.remote_root,
-                        local: PathBuf::from(r.local_source),
-                    });
-                }
-            }
-            if pull.exists() {
-                let store = TargetStore::open_for_inspection(&pull)?;
-                for row in store.local_pull_receipts()? {
-                    let Some(stop) = row.owner_stop else {
-                        continue;
-                    };
-                    let r = row.receipt;
-                    if r.peer_id != peer
-                        || r.peer_key_sha256 != peer_key
-                        || (stop.kind == OwnerTransferStopKind::Cancel && stop.confirmed)
-                    {
-                        continue;
-                    }
-                    result.push(OwnerTransferTask {
-                        transfer_id: r.transfer_id,
-                        direction: OwnerTransferDirection::Pull,
-                        target_path: r.remote_path,
-                        confirmed_offset: stop.confirmed_offset,
-                        size_bytes: r.expected_size,
-                        stop,
-                        expired: r.expires_at_epoch <= now,
-                        remote_root: r.remote_root,
-                        local: PathBuf::from(r.local_destination),
-                    });
-                }
-            }
-            Ok(result)
-        })
-        .await
+        crate::file_io::run(move || read_owner_transfer_tasks(peer, &peer_key, &pull, &push)).await
     }
     async fn paused_task(
         &self,
@@ -234,5 +251,49 @@ impl ControllerSession {
         result.stop.kind = OwnerTransferStopKind::Cancel;
         result.stop.confirmed = true;
         Ok(result)
+    }
+}
+
+#[cfg(test)]
+mod recovery_tests {
+    use super::*;
+    use agentlink_storage::{AutoPushReceipt, AutoPushState};
+    #[test]
+    fn fresh_recovery_inspection_sees_independent_writer_without_inventing_confirmation(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::tempdir()?;
+        let pull = dir.path().join("controller-pulls.sqlite");
+        let push = auto_push_journal(&pull);
+        let peer = agentlink_domain::DeviceId::new();
+        let key = "a".repeat(64);
+        let receipt = AutoPushReceipt {
+            transfer_id: RequestId::new(),
+            peer_id: peer,
+            peer_key_sha256: key.clone(),
+            remote_root: "PROJECT".into(),
+            remote_path: "remote.bin".into(),
+            local_source: dir.path().join("file.bin").display().to_string(),
+            size_bytes: 64,
+            sha256: "b".repeat(64),
+            expires_at_epoch: chrono::Utc::now().timestamp() + 3600,
+        };
+        assert!(read_owner_transfer_tasks(peer, &key, &pull, &push)?.is_empty());
+        let writer = TargetStore::open_for_execution(&push)?;
+        writer.reserve_auto_push(&receipt)?;
+        writer.transition_auto_push(&receipt, AutoPushState::Prepared, AutoPushState::Staged)?;
+        writer.begin_auto_push_owner_stop(&receipt, OwnerTransferStopKind::Pause, 32)?;
+        let observed = read_owner_transfer_tasks(peer, &key, &pull, &push)?;
+        assert_eq!(observed.len(), 1);
+        assert!(!observed[0].stop.confirmed);
+        writer.confirm_auto_push_owner_stop(&receipt, OwnerTransferStopKind::Pause, 32)?;
+        assert!(read_owner_transfer_tasks(peer, &"c".repeat(64), &pull, &push)?.is_empty());
+        let observed = read_owner_transfer_tasks(peer, &key, &pull, &push)?;
+        assert_eq!(observed[0].confirmed_offset, 32);
+        assert!(observed[0].stop.confirmed);
+        drop(writer);
+        let different_owner = TargetStore::open_for_execution(&push)?;
+        different_owner.cancel_owner_paused_push(&receipt, 32)?;
+        assert!(read_owner_transfer_tasks(peer, &key, &pull, &push)?.is_empty());
+        Ok(())
     }
 }

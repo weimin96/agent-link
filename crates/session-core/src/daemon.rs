@@ -306,6 +306,9 @@ pub enum DaemonRequest {
     TransferList {
         session_id: SessionId,
     },
+    TransferObservations {
+        session_id: SessionId,
+    },
     TransferControl {
         session_id: SessionId,
         operation: TransferDaemonOperation,
@@ -1719,7 +1722,10 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
             dispatch_devices::unbind_device(state, device_id).await
         }
         DaemonRequest::TransferList { session_id } => {
-            dispatch_files::transfer_list(state, session_id).await
+            dispatch_files::transfer_list(state, session_id, true).await
+        }
+        DaemonRequest::TransferObservations { session_id } => {
+            dispatch_files::transfer_list(state, session_id, false).await
         }
         DaemonRequest::TransferControl {
             session_id,

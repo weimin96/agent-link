@@ -92,7 +92,7 @@ describe('same-user daemon workspace',()=>{
 
   it('auto-lists both authorized locations only on the file tab and retains selection across switches',async()=>{
     const {api,session}=fixture();session.granted_capabilities.push('file_read','file_write');
-    const workspace=vi.fn(async(id:string,op:import('../../lib/types').SharedWorkspaceOperation)=>op.operation==='list_files'?{entries:[{relative_path:'report.txt',size_bytes:12,is_dir:false}],has_more:false,partial:false,next_cursor:null,session:id}:op.operation==='transfers'?[]:{});
+    const workspace=vi.fn(async(id:string,op:import('../../lib/types').SharedWorkspaceOperation)=>op.operation==='list_files'?{entries:[{relative_path:'report.txt',size_bytes:12,is_dir:false}],has_more:false,partial:false,next_cursor:null,session:id}:(op.operation==='transfers'||op.operation==='transfer_observations')?[]:{});
     api.workspace=workspace as unknown as SharedCliApi['workspace'];
     const local:LocalBrowser={defaultFolder:vi.fn(async()=>({id:'local',path:'/fixture/Desktop'})),choose:vi.fn(async()=>null),list:vi.fn(async()=>({entries:[],partial:false})),resolve:vi.fn(async(_id,relative)=>'/fixture/Desktop/'+relative),close:vi.fn(async()=>{})};
     render(<EmbeddedWorkspace api={api} localBrowser={local}/>);
@@ -110,7 +110,7 @@ describe('same-user daemon workspace',()=>{
   });
   it('uses automatic checkpoint recognition only after explicit download, with no separate local receipt panel',async()=>{
     const {api,session}=fixture();session.granted_capabilities.push('file_read');
-    const workspace=vi.fn(async(id:string,op:import('../../lib/types').SharedWorkspaceOperation)=>op.operation==='transfers'?[]:op.operation==='list_files'?{entries:[{relative_path:'report.txt',size_bytes:12,is_dir:false}],has_more:false,partial:false,next_cursor:null}:{session:id,suspended:true,transfer_id:'retained',confirmed_offset:4,size_bytes:12});
+    const workspace=vi.fn(async(id:string,op:import('../../lib/types').SharedWorkspaceOperation)=>(op.operation==='transfers'||op.operation==='transfer_observations')?[]:op.operation==='list_files'?{entries:[{relative_path:'report.txt',size_bytes:12,is_dir:false}],has_more:false,partial:false,next_cursor:null}:{session:id,suspended:true,transfer_id:'retained',confirmed_offset:4,size_bytes:12});
     api.workspace=workspace as unknown as SharedCliApi['workspace'];
     const local:LocalBrowser={defaultFolder:vi.fn(async()=>({id:'local',path:'/local'})),choose:vi.fn(async()=>null),list:vi.fn(async()=>({entries:[],partial:false})),resolve:vi.fn(async(_id,relative)=>'/local/'+relative),close:vi.fn(async()=>{})};
     render(<EmbeddedWorkspace api={api} localBrowser={local}/>);
@@ -333,7 +333,7 @@ it('uses the exact shared session and folder grant for a mixed directory transfe
  const {api,session}=fixture();
  session.granted_capabilities.push('file_read','file_write');
  session.readiness={state:'active',target_admission:'open',operations:{'file.list':'requestable','file.pull':'target_check','file.push':'target_check','file.push_directory':'target_check','file.pull_directory':'target_check'}};
- const workspace=vi.fn(async(_id:string,op:import('../../lib/types').SharedWorkspaceOperation)=>op.operation==='transfers'?[]:op.operation==='list_files'?{entries:[{relative_path:'public',is_dir:true,size_bytes:0}],has_more:false,partial:false,next_cursor:null}:{});
+ const workspace=vi.fn(async(_id:string,op:import('../../lib/types').SharedWorkspaceOperation)=>(op.operation==='transfers'||op.operation==='transfer_observations')?[]:op.operation==='list_files'?{entries:[{relative_path:'public',is_dir:true,size_bytes:0}],has_more:false,partial:false,next_cursor:null}:{});
  api.workspace=workspace as unknown as SharedCliApi['workspace'];
  const directoryTransfer=vi.fn(async(_session:string,selection:import('../../lib/types').DirectoryTransferSelection)=>({entry_kind:'directory',state:'completed',completed:true,transfer_id:'directory-id',local_relative:selection.localRelative,relative_path:selection.remote,files_count:0,directories_count:1,size_bytes:0,archive_bytes:42,confirmed_offset:42,sha256:'d'.repeat(64)}));
  api.directoryTransfer=directoryTransfer;

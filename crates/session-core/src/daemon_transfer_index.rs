@@ -6,7 +6,10 @@ use agentlink_application::{
 };
 use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
 use serde::Serialize;
-use std::sync::{Arc, Mutex};
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{Arc, Mutex},
+};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TransferReceipt {
@@ -29,6 +32,8 @@ pub struct TransferReceipt {
     pub entry_kind: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub can_retry: Option<bool>,
+    #[serde(skip)]
+    recovered_only: bool,
 }
 fn prunable(state: &str) -> bool {
     matches!(state, "completed" | "failed" | "cancelled")
@@ -72,7 +77,7 @@ impl TransferIndex {
         path: &str,
         transfer: Option<RequestId>,
     ) -> Result<Observation, DomainError> {
-        self.start_inner(session, direction, path, transfer, false, None, false)
+        self.start_inner(session, direction, path, transfer, None)
     }
     pub fn start_owner(
         &self,
@@ -88,9 +93,7 @@ impl TransferIndex {
             direction,
             path,
             Some(id),
-            true,
-            Some(controls),
-            directory,
+            Some((controls, directory)),
         )
     }
     fn start_inner(
@@ -99,10 +102,11 @@ impl TransferIndex {
         direction: &'static str,
         path: &str,
         transfer: Option<RequestId>,
-        owner_controlled: bool,
-        controls: Option<&OwnerTransferControls>,
-        directory: bool,
+        owner: Option<(&OwnerTransferControls, bool)>,
     ) -> Result<Observation, DomainError> {
+        let owner_controlled = owner.is_some();
+        let controls = owner.map(|(controls, _)| controls);
+        let directory = owner.is_some_and(|(_, directory)| directory);
         let mut rows = self.0.lock().map_err(|_| unavailable())?;
         let id = if owner_controlled {
             transfer.ok_or_else(unavailable)?
@@ -163,6 +167,7 @@ impl TransferIndex {
             can_continue: false,
             entry_kind: directory.then_some("directory"),
             can_retry: directory.then_some(true),
+            recovered_only: false,
         };
         rows.push(row.clone());
         drop(rows);
@@ -190,16 +195,47 @@ impl TransferIndex {
     pub fn sync_owner_stops(
         &self,
         session: SessionId,
+        before: Vec<TransferReceipt>,
         tasks: Vec<OwnerTransferTask>,
         controls: &OwnerTransferControls,
     ) -> Result<(), DomainError> {
         let mut rows = self.0.lock().map_err(|_| unavailable())?;
+        let before: HashMap<_, _> = before.iter().map(|row| (row.id, row)).collect();
+        let present: HashSet<_> = tasks.iter().map(|task| task.transfer_id).collect();
+        let mut changed = false;
+        // A removed journal row may have been resumed or cancelled by a
+        // different owner process. Do not resurrect it, and never infer a
+        // definitive remote outcome simply from its absence.
+        rows.retain_mut(|row| {
+            if row.session_id == session
+                && !present.contains(&row.id)
+                && before.get(&row.id).is_some_and(|old| **old == *row)
+                && !controls.active(session, row.id)
+            {
+                if row.recovered_only {
+                    changed = true;
+                    return false;
+                }
+                if row.state == "paused" {
+                    row.state = "unknown";
+                    row.can_continue = false;
+                    changed = true;
+                }
+            }
+            true
+        });
+        let mut positions: HashMap<_, _> = rows
+            .iter()
+            .enumerate()
+            .map(|(i, row)| (row.id, i))
+            .collect();
+        let mut session_count = rows.iter().filter(|row| row.session_id == session).count();
         for task in tasks {
             if controls.active(session, task.transfer_id) {
                 continue;
             }
             let directory = task.is_directory();
-            let row = TransferReceipt {
+            let mut row = TransferReceipt {
                 transfer_request_id: Some(task.transfer_id),
                 id: task.transfer_id,
                 session_id: session,
@@ -222,18 +258,36 @@ impl TransferIndex {
                 can_continue: task.stop.confirmed && !task.expired,
                 entry_kind: directory.then_some("directory"),
                 can_retry: directory.then_some(false),
+                recovered_only: true,
             };
-            if let Some(old) = rows.iter_mut().find(|old| old.id == row.id) {
-                if old.session_id != session
-                    || matches!(old.state, "paused" | "unknown" | "suspended")
-                {
-                    *old = row;
+            if let Some(index) = positions.get(&row.id).copied() {
+                let old = &mut rows[index];
+                if old.session_id != session {
+                    // The same ID can have been resumed in another session
+                    // while this inspection was running; never steal its row.
+                    continue;
                 }
-            } else if rows.iter().filter(|r| r.session_id == session).count() < 100
-                && rows.len() < 6400
-            {
+                if before.get(&row.id).is_some_and(|prior| **prior == *old)
+                    && matches!(old.state, "paused" | "unknown" | "suspended")
+                {
+                    row.data_path = old.data_path;
+                    row.sent_bytes = old.sent_bytes;
+                    row.recovered_only = old.recovered_only;
+                    if *old != row {
+                        *old = row;
+                        changed = true;
+                    }
+                }
+            } else if !before.contains_key(&row.id) && session_count < 100 && rows.len() < 6400 {
+                positions.insert(row.id, rows.len());
                 rows.push(row);
+                session_count += 1;
+                changed = true;
             }
+        }
+        drop(rows);
+        if changed {
+            self.changed(session);
         }
         Ok(())
     }
@@ -253,6 +307,7 @@ impl TransferIndex {
                 )
             })?;
         row.state = "cancelled";
+        row.recovered_only = false;
         row.can_continue = false;
         row.error = None;
         drop(rows);
@@ -363,6 +418,37 @@ impl Drop for Observation {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn recovery_drops_missing_imports_but_preserves_a_newer_confirmed_receipt(
+    ) -> Result<(), DomainError> {
+        let index = TransferIndex::default();
+        let session = SessionId::new();
+        let controls = OwnerTransferControls::default();
+        let imported = index.start(session, "pull", "imported", None)?;
+        let paused = index.start(session, "push", "paused", None)?;
+        let changed = index.start(session, "push", "changed", None)?;
+        {
+            let mut rows = index.0.lock().map_err(|_| unavailable())?;
+            for row in rows.iter_mut() {
+                row.state = "paused";
+                row.can_continue = true;
+                row.transferred_bytes = 64;
+            }
+            rows[0].recovered_only = true;
+        }
+        let before = index.list(session)?;
+        // A genuinely newer confirmed terminal result arrived while the
+        // owner was reading journals from disk.
+        index.0.lock().map_err(|_| unavailable())?[2].state = "completed";
+        index.sync_owner_stops(session, before, vec![], &controls)?;
+        assert!(index.get(session, imported.id).is_err());
+        let saved = index.get(session, paused.id)?;
+        assert_eq!(saved.state, "unknown");
+        assert!(!saved.can_continue);
+        assert_eq!(saved.transferred_bytes, 64);
+        assert_eq!(index.get(session, changed.id)?.state, "completed");
+        Ok(())
+    }
     #[test]
     fn receipts_isolate_sessions_and_never_infer_success() -> Result<(), DomainError> {
         let index = TransferIndex::default();

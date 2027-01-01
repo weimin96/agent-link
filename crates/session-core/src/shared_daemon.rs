@@ -162,6 +162,7 @@ pub enum SharedWorkspaceOperation {
     Terminal(TerminalDaemonOperation),
     Change(ChangeDaemonOperation),
     Transfers,
+    TransferObservations,
     TransferControl(TransferDaemonOperation),
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
@@ -1193,6 +1194,7 @@ impl SharedDaemonClient {
                 operation,
             },
             Transfers => DaemonRequest::TransferList { session_id },
+            TransferObservations => DaemonRequest::TransferObservations { session_id },
             TransferControl(operation) => DaemonRequest::TransferControl {
                 session_id,
                 operation,

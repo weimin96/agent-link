@@ -23,27 +23,44 @@ pub(super) async fn file_list(
     }
 }
 
-pub(super) async fn transfer_list(state: &DaemonState, session_id: SessionId) -> DaemonMessage {
+pub(super) async fn transfer_list(
+    state: &DaemonState,
+    session_id: SessionId,
+    refresh_recovery: bool,
+) -> DaemonMessage {
     let session = match state.get_session(session_id).await {
         Ok(v) => v,
         Err(e) => return err_msg(e),
     };
-    match session.owner_transfer_tasks(&state.pull_journal).await {
-        Ok(tasks) => {
-            if let Err(e) =
-                state
-                    .transfers
-                    .sync_owner_stops(session_id, tasks, &state.owner_transfer_controls)
-            {
-                return err_msg(e);
-            }
+    if refresh_recovery {
+        // Serialize recovery reconciliation, never hold the observation lock
+        // across disk I/O. Progress observation and authorization remain live.
+        static RECOVERY_REFRESH: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        let _refresh = RECOVERY_REFRESH.lock().await;
+        let before = match state.transfers.list(session_id) {
+            Ok(rows) => rows,
+            Err(e) => return err_msg(e),
+        };
+        let inspected = session.owner_transfer_tasks(&state.pull_journal).await;
+        if session.is_closed() {
+            return err_msg(DomainError::new(
+                ErrorCode::SessionExpired,
+                "session closed during transfer recovery",
+            ));
         }
-        Err(e) => {
-            if state
-                .transfers
-                .list(session_id)
-                .is_ok_and(|rows| rows.is_empty())
-            {
+        match inspected {
+            Ok(tasks) => {
+                if let Err(e) = state.transfers.sync_owner_stops(
+                    session_id,
+                    before,
+                    tasks,
+                    &state.owner_transfer_controls,
+                ) {
+                    return err_msg(e);
+                }
+            }
+            Err(_) if !before.is_empty() => {} // retain known observations on failed recovery inspection
+            Err(e) => {
                 return err_msg(e);
             }
         }
