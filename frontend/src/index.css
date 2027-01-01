@@ -20,6 +20,7 @@
 @import "@weimin96/wiui/styles/radio.css";
 @import "@weimin96/wiui/styles/avatar.css";
 @import "@weimin96/wiui/styles/copy-button.css";
+@import "@weimin96/wiui/styles/progress-ring.css";
 @import "./workspace.css";
 
 /* Native desktop typography where available, with offline licensed CJK

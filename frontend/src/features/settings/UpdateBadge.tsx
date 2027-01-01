@@ -7,7 +7,7 @@ export function UpdateBadge({update:u,installBlocked}:{update:OnlineUpdate;insta
   if(!u.enabled||u.result?.status!=='available'||!u.result.token)return null;
   const ready=u.phase==='ready',busy=u.phase==='downloading'||u.phase==='installing',ring=busy||ready;
   const action=ready?'安装并重启':u.phase==='downloading'?'下载中':u.phase==='installing'?'正在安装':u.error?'重试下载':'下载新版本';
-  const label=u.phase==='installing'?'正在安装':ready?'已下载':u.error?'重试下载':'新版本';
+  const label=u.phase==='installing'?'正在安装':u.phase==='downloading'?'下载中':ready?'已下载':u.error?'重试下载':'新版本';
   const title=ready&&installBlocked?'协助结束后安装并重启':action;
   return <AppTooltip content={title+' · '+u.result.latest_version}><button type="button" className="desk-update" aria-label={title+' '+u.result.latest_version}
     disabled={busy||u.phase==='checking'||(ready&&installBlocked)} onClick={ready?u.install:u.download}>

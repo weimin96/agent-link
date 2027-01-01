@@ -59,6 +59,9 @@ describe('online updates',()=>{
     await waitFor(()=>expect(downloadUpdate).toHaveBeenCalledExactlyOnceWith('exact'));
     act(()=>report({received:1024,total:null}));
     expect(nav().getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+    expect(nav().getByText('下载中',{exact:true})).toBeInTheDocument();
+    expect(nav().queryByText('新版本',{exact:true})).toBeNull();
+    expect(nav().getByRole('button',{name:/下载中/})).toBeDisabled();
     act(()=>report({received:1024,total:2048}));
     expect(nav().getByRole('progressbar')).toHaveAttribute('aria-valuenow','50');
     act(()=>report({received:2048,total:2048}));
