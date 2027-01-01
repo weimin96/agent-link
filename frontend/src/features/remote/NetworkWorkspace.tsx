@@ -1,10 +1,10 @@
-import {Badge,Card,DataTable,Dialog,Spinner} from '@weimin96/wiui';
+import {Badge,Card,DataTable,Dialog,Popover,Spinner} from '@weimin96/wiui';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
 export {readServices} from './networkServices';
 import {Button,IconButton,Input,Select,Textarea} from '../../components/ui';
-import {BookmarkPlus,Layers,Plus,RefreshCw,X} from 'lucide-react';
+import {BookmarkPlus,CircleHelp,Layers,Plus,RefreshCw,X} from 'lucide-react';
 import {OperationNotice} from '../../components/OperationNotice';
 import './network-workspace.css';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -13,7 +13,20 @@ import type {NetworkMode,NetworkRequest,NetworkRule,NetworkStatus} from '../../l
 const input='ui-field';
 function pathLabel(path:string){return ({lan:'局域网直连',public_tcp:'公网直连',routed_private_tcp:'跨网段直连',p2p:'点对点直连',turn:'TURN 中继',relay:'实时中继'} as Record<string,string>)[path]??'未知路径';}
 function knownMode(value:unknown):value is NetworkMode{return value==='tcp'||value==='socks5'||value==='browser_socks5';}
-function modeLabel(mode:NetworkMode){return mode==='tcp'?'TCP':mode==='socks5'?'远端网络（SOCKS5）':'浏览器代理（免密）';}
+const modeNames:Record<NetworkMode,string>={socks5:'远端网络',tcp:'TCP',browser_socks5:'浏览器代理'};
+function modeLabel(mode:NetworkMode){return modeNames[mode];}
+function NetworkModeHelp(){
+  return <Popover.Root>
+    <Popover.Trigger><IconButton className="network-mode-help-trigger" size="sm" aria-label="了解转发模式"><CircleHelp size={14} aria-hidden="true"/></IconButton></Popover.Trigger>
+    <Popover.Content aria-label="网络转发模式说明" className="network-mode-help">
+      <dl>
+        <dt>远端网络</dt><dd>通过需用户名和密码的 SOCKS5 代理访问最多 8 项明确授权的主机与端口。</dd>
+        <dt>TCP</dt><dd>一个本机监听端口转发到一个对端服务；服务本身的登录验证仍有效。</dd>
+        <dt>浏览器代理</dt><dd>在独立浏览器设置 SOCKS5 地址，再访问服务原网址。不改系统代理。免密模式下，任何本机进程均可访问获准服务。</dd>
+      </dl>
+    </Popover.Content>
+  </Popover.Root>;
+}
 function sameTargets(a:NetworkRule[],b:NetworkRule[]){
   const keys=new Set(a.map(represent));return keys.size===b.length&&b.every(rule=>keys.has(represent(rule)));
 }
@@ -32,7 +45,7 @@ export function readNetworkApproval(details:unknown):Approval|null{
 export function NetworkApprovalDetails({approval}:{approval:Approval|null}){
   if(!approval)return <p role="alert">服务或设备无法核实，请重新申请。</p>;
   return <section aria-label="实际申请范围" className="space-y-2 text-sm"><p>申请设备：<code>{approval.peer}</code></p>
-    <p>方式：{modeLabel(approval.mode)} · {approval.targets.length} 个服务 · 仅本次协助</p>
+    <p>方式：{modeLabel(approval.mode)}{approval.mode==='socks5'?' · SOCKS5 凭据认证':approval.mode==='browser_socks5'?' · SOCKS5 本机免密':''} · {approval.targets.length} 个服务 · 仅本次协助</p>
     {approval.mode==='browser_socks5'&&<p className="font-medium">主控端免密，其任何本机进程均可访问获准服务。</p>}
     {approval.mode==='tcp'&&<p>主控端程序可连接转发端口，服务登录验证仍有效。</p>}
     <ul>{approval.targets.map((r,i)=><li key={i}><code>{represent(r)}</code></li>)}</ul></section>;
@@ -66,7 +79,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   const [mode,setMode]=useState<NetworkMode>('socks5'),[services,setServices]=useState(''),[port,setPort]=useState('');
   const [editing,setEditing]=useState<NetworkRequest|null>(null);
   const [groupDraft,setGroupDraft]=useState<string|null>(null);
-  const fieldId=useId(),targetField=useRef<HTMLDivElement>(null),restoreGroupFocus=useRef(false);
+  const fieldId=useId(),modeId=useId(),targetField=useRef<HTMLDivElement>(null),restoreGroupFocus=useRef(false);
   useEffect(()=>{
     if(groupDraft!==null||!restoreGroupFocus.current)return;restoreGroupFocus.current=false;
     // The Dialog restores its own opener unless the single/group switch
@@ -152,13 +165,16 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
               onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
               suffix={mode!=='tcp'?<IconButton type="button" className="network-group-trigger" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
         </div>
-        <label className="form-field">模式<Select className={input} aria-label="模式" value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}><option value="socks5">远端网络（授权服务组）</option><option value="tcp">TCP（单服务）</option><option value="browser_socks5">浏览器代理（本机免密）</option></Select></label>
+        <div className="form-field network-mode-field">
+          <div className="network-mode-label"><label htmlFor={modeId}>模式</label><NetworkModeHelp/></div>
+          <Select id={modeId} className={input} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}>{(['socks5','tcp','browser_socks5'] as const).map(value=><option key={value} value={value}>{modeLabel(value)}</option>)}</Select>
+        </div>
         <div className="network-form-actions">
           {peerKey&&!editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
           {editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="取消编辑" tooltip="取消编辑" onClick={()=>{setEditing(null);setServices('');setMode('socks5');setPort('');}}><X size={16} aria-hidden="true"/></IconButton>}
           {editing?<Button variant="primary" disabled={!valid||startDisabled} onClick={saveGroup}>保存修改</Button>:<Button variant="primary" aria-label={requestOnly?'申请网络转发':'开启转发'} loading={pending} disabled={!valid||startDisabled} onClick={()=>start()}><Plus size={16} aria-hidden="true"/>{requestOnly?'申请网络转发':'开启转发'}</Button>}
         </div>
-        {mode!=='socks5'&&<p className="network-form-hint">{mode==='tcp'?'本机程序可访问，服务登录验证仍有效。':browserRisk}</p>}
+        {mode==='browser_socks5'&&<p className="network-form-hint">{browserRisk}</p>}
         {!portValid&&<p role="status" className="network-form-hint network-form-error">本机端口须为 0–65535，留空由本机自动分配。</p>}
         {!!services.trim()&&!targets&&<p role="status" className="network-form-hint network-form-error">{serviceError}</p>}
       </fieldset>

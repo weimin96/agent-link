@@ -310,3 +310,26 @@ it('only spins refresh while an actual list request is pending, and pulses only 
  await act(async()=>release([active,stopped]));
  expect(refresh).not.toHaveAttribute('data-loading');expect(refresh).toBeEnabled();
 });
+
+it('uses short mode names and explains exact authentication and routing in a WiUI help popover',async()=>{
+ const start=vi.fn(async()=>rule('help-fixture',23010));
+ const bridge={remoteNetworkStart:start,remoteNetworkList:async()=>[],remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
+ render(<NetworkWorkspace bridge={bridge} deviceId="help-fixture" disabled={false}/>);
+ const user=userEvent.setup(),selector=screen.getByRole('combobox',{name:'模式'});
+ expect(within(selector).getAllByRole('option').map(option=>option.textContent)).toEqual(['远端网络','TCP','浏览器代理']);
+ const help=screen.getByRole('button',{name:'了解转发模式'});
+ help.focus();await user.keyboard('{Enter}');
+ const details=await screen.findByRole('dialog',{name:'网络转发模式说明'});
+ expect(details).toHaveTextContent('用户名和密码的 SOCKS5');
+ expect(details).toHaveTextContent('最多 8 项');
+ expect(details).toHaveTextContent('一个对端服务');
+ expect(details).toHaveTextContent('任何本机进程');
+ expect(details).toHaveTextContent('不改系统代理');
+ expect(start).not.toHaveBeenCalled();
+ await user.keyboard('{Escape}');
+ await waitFor(()=>expect(screen.queryByRole('dialog',{name:'网络转发模式说明'})).toBeNull());
+ expect(help).toHaveFocus();
+ await user.selectOptions(selector,'browser_socks5');
+ expect(screen.getByText('本机免密码，任何本机进程均可访问获准服务。')).toBeVisible();
+ expect(start).not.toHaveBeenCalled();
+});
