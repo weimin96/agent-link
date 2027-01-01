@@ -659,7 +659,7 @@ mod tests {
             != Some(home.as_str())
             || !Path::new(&home)
                 .file_name()
-                .is_some_and(|n| n.to_string_lossy().starts_with("devbridge-fav-vault"))
+                .is_some_and(|n| n.to_string_lossy().starts_with("agentlink-fav-vault"))
         {
             return Err("set isolated test HOME only".into());
         }

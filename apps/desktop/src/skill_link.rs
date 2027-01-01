@@ -416,7 +416,7 @@ mod platform {
         pub(super) fn replace_link(&self, expected: &Path, target: &Path) -> Result<()> {
             #[cfg(any(target_os = "macos", target_os = "linux"))]
             {
-                let tmp = format!(".devbridge-skill-link-{}", uuid::Uuid::new_v4());
+                let tmp = format!(".agentlink-skill-link-{}", uuid::Uuid::new_v4());
                 if self.link_target(LINK)?.as_deref() != Some(expected) {
                     return Err(LinkStatus::Conflict);
                 }
@@ -475,7 +475,7 @@ mod platform {
             if previous == Some(target) {
                 return Ok(());
             }
-            let tmp = format!(".devbridge-receipt-{}", uuid::Uuid::new_v4());
+            let tmp = format!(".agentlink-receipt-{}", uuid::Uuid::new_v4());
             let bytes = encode(target, spec)?;
             let mut f = File::from(
                 r::openat(

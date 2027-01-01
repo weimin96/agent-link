@@ -145,6 +145,7 @@ mod tests {
     fn new_desktop_only_feed_reports_available_distribution_without_invented_cli_files(
     ) -> Result<(), DomainError> {
         assert!(cli_distribution(&[], true)?.starts_with("desktop"));
+        // Historical standalone CLI feed; retain the old published artifact name.
         let old = update::CliArtifact {
             url: "https://fixture.invalid/devbridge.exe".into(),
             sha256: "a".repeat(64),
