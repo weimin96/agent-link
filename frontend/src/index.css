@@ -207,6 +207,7 @@
   --wii-primary-soft: var(--accent-soft);
   --wii-focus-outline: var(--accent-primary);
   --wii-danger: var(--danger);
+  --wii-button-danger-fg: var(--danger-ink);
   --wii-danger-hover: var(--danger-hover);
   --wii-on-danger: var(--danger-fg);
   --wii-success: var(--success-text);
