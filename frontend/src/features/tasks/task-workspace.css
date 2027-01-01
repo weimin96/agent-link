@@ -90,7 +90,7 @@
 }
 /* WiUI Tabs is a two-row grid. Explicit tracks keep a compact header and
  * assign all remaining height to the active detail panel, not the tab strip. */
-.task-detail > .wii-tabs.task-detail-tabs-root{display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px}
+.task-frame .task-detail > .task-detail-tabs-root{display:grid;grid-template-rows:auto minmax(0,1fr);gap:6px}
 .task-detail [data-wii-tabs-list].task-detail-tabs{align-self:start;flex-wrap:nowrap;max-width:100%;min-height:0}
 
 .task-workbench-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex:none;padding:0 4px}
@@ -122,7 +122,6 @@
 .task-detail-heading{padding-bottom:6px;border:0}
 .task-detail{padding:10px 12px;gap:6px}
 .task-detail-meta{gap:8px}
-.task-detail > .wii-tabs.task-detail-tabs-root{gap:6px}
 .task-detail-panel .task-log-reader{gap:6px}
 .task-detail-tabs [role=tab]{min-height:27px}
 .task-log-reader .task-log-output{border-radius:6px}
