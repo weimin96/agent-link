@@ -346,24 +346,7 @@ fn canonical_binary_and_version_receipt_use_agentlink_name(
     let data: serde_json::Value = serde_json::from_slice(&output.stdout)?;
     assert_eq!(data["data"]["name"], "agentlink");
     assert_eq!(data["data"]["version"], env!("CARGO_PKG_VERSION"));
-    let dir = tempfile::tempdir()?;
-    #[cfg(windows)]
-    let alias = dir.path().join("devbridge.exe");
-    #[cfg(not(windows))]
-    let alias = dir.path().join("devbridge");
-    // Packaging uses identical signed executable copies for old names.
-    std::fs::copy(env!("CARGO_BIN_EXE_agentlink"), &alias)?;
-    let old_version = Command::new(&alias).arg("--version").output()?;
-    assert!(old_version.status.success());
-    assert_eq!(
-        String::from_utf8(old_version.stdout)?.trim(),
-        concat!("devbridge ", env!("CARGO_PKG_VERSION"))
-    );
-    let old_json = Command::new(&alias).args(["version", "--json"]).output()?;
-    assert!(old_json.status.success());
-    let old_data: serde_json::Value = serde_json::from_slice(&old_json.stdout)?;
-    assert_eq!(old_data["data"]["name"], "devbridge");
-    let out = Command::new(alias)
+    let out = Command::new(env!("CARGO_BIN_EXE_agentlink"))
         .args(["session", "list", "--help"])
         .output()?;
     assert!(out.status.success());

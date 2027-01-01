@@ -27,8 +27,7 @@ LIMIT = 512 * 1024 * 1024
 APP = "AgentLink.app"
 DESKTOP_EXE = "devbridge-desktop"
 DESKTOP_ID = "dev.devbridge.desktop"
-BINARIES = {"agentlink": "dev.devbridge.cli", "agentlink-mcp": "dev.devbridge.mcp",
-            "devbridge": "dev.devbridge.cli", "devbridge-mcp": "dev.devbridge.mcp"}
+BINARIES = {"agentlink": "dev.devbridge.cli", "agentlink-mcp": "dev.devbridge.mcp"}
 SKILL_SOURCE = Path(__file__).resolve().parents[2] / "apps/desktop/resources/skills/agentlink/SKILL.md"
 
 
@@ -93,7 +92,10 @@ def app_identity(app, fingerprint, version):
             or info["CFBundleDisplayName"] != "AgentLink"):
         raise ValueError("macOS package version or bundle identity mismatch")
     exact_code(app, fingerprint, DESKTOP_ID, deep=True)
-    desktop = regular(app / "Contents/MacOS", DESKTOP_EXE)
+    binary_dir = app / "Contents/MacOS"
+    if {p.name for p in binary_dir.iterdir()} != {DESKTOP_EXE, *BINARIES}:
+        raise ValueError("incorrect canonical macOS executable set")
+    desktop = regular(binary_dir, DESKTOP_EXE)
     # The compile-time host pin must be present in the signed native payload.
     # This complements, not replaces, the real signature requirement check.
     if pin(fingerprint).encode() not in desktop.read_bytes():
@@ -232,7 +234,7 @@ def main():
         with (a.package / "macos-signer-proof.json").open("x", encoding="utf-8") as f:
             json.dump(proof, f, sort_keys=True, indent=2)
             f.write("\n")
-    print("PASS exact owner-local root+leaf, host pin, signed app/DMG/updater and four bundled tools; not notarized")
+    print("PASS exact owner-local root+leaf, host pin, signed app/DMG/updater and two canonical bundled tools; not notarized")
 
 
 if __name__ == "__main__":

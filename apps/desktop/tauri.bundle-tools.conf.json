@@ -1,5 +1,5 @@
 {
   "bundle": {
-    "externalBin": ["sidecars/agentlink", "sidecars/agentlink-mcp", "sidecars/devbridge", "sidecars/devbridge-mcp"]
+    "externalBin": ["sidecars/agentlink", "sidecars/agentlink-mcp"]
   }
 }

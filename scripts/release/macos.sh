@@ -83,8 +83,8 @@ if (( count > 0 )); then
 else
   config="$(python3 scripts/release/update-feed.py prepare --config "$config")"
 fi
-# Seal the final app and all compatibility aliases before any archive/image
-# is produced. This avoids shipping Tauri's earlier pre-alias signatures.
+# Seal the final app and both canonical tools before any archive/image
+# is produced. This avoids shipping Tauri's earlier pre-seal signatures.
 signer="-"
 if [[ -n "$local_signer" ]]; then signer="$local_signer"
 elif (( count > 0 )); then signer="$APPLE_SIGNING_IDENTITY"; fi
@@ -112,7 +112,7 @@ app="$target/bundle/macos/AgentLink.app"
 [[ -d "$app" ]]
 sign_options=(--timestamp=none)
 if (( count > 0 )); then sign_options=(--timestamp --options runtime); fi
-for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp devbridge:dev.devbridge.cli devbridge-mcp:dev.devbridge.mcp; do
+for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp; do
   codesign --force --sign "$signer" --identifier "${entry#*:}" "${sign_options[@]}" "$app/Contents/MacOS/${entry%%:*}"
   codesign --verify --strict "$app/Contents/MacOS/${entry%%:*}"
   if [[ "$signer" != "-" ]]; then
@@ -173,7 +173,7 @@ hdiutil verify "$OUT/$dmg" >/dev/null
 if [[ -n "${AGENTLINK_UPDATE_ENDPOINT:-}" ]]; then
   fragment_args=(--out "$OUT")
   if [[ "$channel" = signed-release ]]; then fragment_args+=(--platform-signed); else channel=internal-update; fi
-  # The signed desktop updater is internal; the four tools ride inside it.
+  # The signed desktop updater is internal; the two canonical tools ride inside it.
   COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$OUT/$updater" -C "$(dirname "$app")" "$(basename "$app")"
   "$TAURI" signer sign --app-version "$version" "$OUT/$updater"
   verify_home="$scratch/verify-home"

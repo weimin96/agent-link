@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Stage this worktree's CLI/MCP once; gate installed and updater payloads, not just separate CLI downloads."""
+"""Stage and verify exactly the canonical bundled CLI and MCP executables."""
 import argparse
 import hashlib
 import json
@@ -20,26 +20,21 @@ CANONICAL = ("agentlink", "agentlink-mcp")
 # Canonical new macOS package; the updater replaces the running bundle in place.
 APP_BUNDLE = "AgentLink.app"
 LEGACY_DESKTOP_EXE = "devbridge-desktop"
-# Tauri packages four ordinary files. Old scripts and shortcuts retain exact
-# aliases; do not build a second binary or retain an unverified stale copy.
-ALIASES = {"devbridge": "agentlink", "devbridge-mcp": "agentlink-mcp"}
-NAMES = (*CANONICAL, *ALIASES)
+# The old filenames are used only to reject residual payloads, never staged,
+# launched or signed.
+RETIRED_TOOLS = ("devbridge", "devbridge-mcp")
 SKILL_PATH = Path("skills/agentlink/SKILL.md")
 SKILL_SOURCE = DESKTOP / "resources" / SKILL_PATH
 
 
 def check_version(name, output, version):
-    # Versions follow the invoked public name. The old MCP clap string was
-    # devbridge-cli; retain it for historical launch scripts.
-    expected = {"devbridge":"devbridge","devbridge-mcp":"devbridge-cli",
-                "agentlink":"agentlink","agentlink-mcp":"agentlink-mcp"}.get(name)
-    if expected is None:
+    if name not in CANONICAL:
         raise ValueError("unknown bundled binary")
-    if output.strip() != f"{expected} {version}":
-        raise ValueError(f"{name}: expected {expected} {version}, found {output.strip()!r}")
+    if output.strip() != f"{name} {version}":
+        raise ValueError(f"{name}: expected {name} {version}, found {output.strip()!r}")
 
 
-def check_pair(directory, version, names=NAMES):
+def check_pair(directory, version, names=CANONICAL):
     suffix = ".exe" if os.name == "nt" else ""
     for name in names:
         binary = directory / (name + suffix)
@@ -87,8 +82,8 @@ def stage():
         check_arch(release / (name + suffix), triple)
     check_pair(release, version, CANONICAL)
     staged.mkdir(exist_ok=True)
-    for name in NAMES:
-        src = release / (ALIASES.get(name, name) + suffix)
+    for name in CANONICAL:
+        src = release / (name + suffix)
         dest = staged / f"{name}-{triple}{suffix}"
         # Never truncate a previous build's executable or follow a name planted
         # at the destination. A failed stage aborts the calling packaging step.
@@ -101,7 +96,7 @@ def stage():
             os.replace(tmp, dest)
         finally:
             tmp.unlink(missing_ok=True)
-    print(f"Bundling {', '.join(NAMES)} {version} for {triple}")
+    print(f"Bundling {', '.join(CANONICAL)} {version} for {triple}")
 
 
 def sha(stream):
@@ -128,8 +123,24 @@ def check_skill(directory, mac=None):
     return item
 
 
+def check_installed_layout(directory, mac=None):
+    mac = sys.platform == "darwin" if mac is None else mac
+    suffix = "" if mac else ".exe"
+    if any(os.path.lexists(directory / (name + suffix)) for name in RETIRED_TOOLS):
+        raise ValueError("obsolete CLI/MCP payload must not be installed")
+    expected = {name + suffix for name in (*CANONICAL, LEGACY_DESKTOP_EXE)}
+    if mac and {p.name for p in directory.iterdir()} != expected:
+        raise ValueError("incorrect macOS executable set")
+    for name in expected:
+        item = directory / name
+        if item.is_symlink() or not item.is_file():
+            raise ValueError(f"expected regular executable: {item}")
+
+
 def verify_archive(archive, app_binaries):
-    paths = {APP_BUNDLE + "/Contents/MacOS/" + name: app_binaries / name for name in NAMES}
+    check_installed_layout(app_binaries, mac=True)
+    prefix = APP_BUNDLE + "/Contents/MacOS/"
+    paths = {prefix + name: app_binaries / name for name in (*CANONICAL, LEGACY_DESKTOP_EXE)}
     skill = check_skill(app_binaries, mac=True)
     skill_key = APP_BUNDLE + "/Contents/Resources/" + SKILL_PATH.as_posix()
     paths[skill_key] = skill
@@ -140,6 +151,10 @@ def verify_archive(archive, app_binaries):
             if key.split("/", 1)[0] != APP_BUNDLE:
                 raise ValueError("noncanonical updater bundle root")
             if key not in paths:
+                if key.rstrip("/") == prefix.rstrip("/") and item.isdir():
+                    continue
+                if key.startswith(prefix):
+                    raise ValueError(f"unexpected updater executable: {key}")
                 continue
             if key in seen or not item.isfile() or (key != skill_key and not (item.mode & stat.S_IXUSR)):
                 raise ValueError(f"invalid or duplicate updater binary: {key}")
@@ -149,7 +164,7 @@ def verify_archive(archive, app_binaries):
                     raise ValueError(f"updater has different {name}")
             seen.add(key)
     if seen != paths.keys():
-        raise ValueError("updater does not contain canonical tools, compatibility aliases and skill")
+        raise ValueError("updater does not contain the exact desktop, canonical tools and skill")
 
 
 def check_mac_desktop_core(directory):
@@ -199,16 +214,15 @@ def main():
         verify_archive(args.archive, args.directory)
     else:
         directory = args.directory.resolve(strict=True)
+        check_installed_layout(directory)
         check_pair(directory, json.loads((DESKTOP / "tauri.conf.json").read_text(encoding="utf-8"))["version"])
         check_skill(directory)
         # Only a local in/out pipe and an explicitly absent daemon socket.
         suffix = ".exe" if os.name == "nt" else ""
-        for name in ("agentlink-mcp", "devbridge-mcp"):
-            subprocess.run([sys.executable, str(ROOT / "scripts/verify-mcp-stdio.py"),
-                            str(directory / (name + suffix))], check=True)
-        for name in ("agentlink", "devbridge"):
-            subprocess.run([str(directory / (name + suffix)), "session", "list", "--help"],
-                           check=True, stdout=subprocess.DEVNULL, timeout=15)
+        subprocess.run([sys.executable, str(ROOT / "scripts/verify-mcp-stdio.py"),
+                        str(directory / ("agentlink-mcp" + suffix))], check=True)
+        subprocess.run([str(directory / ("agentlink" + suffix)), "session", "list", "--help"],
+                       check=True, stdout=subprocess.DEVNULL, timeout=15)
         if sys.platform == "darwin":
             check_mac_desktop_core(directory)
 

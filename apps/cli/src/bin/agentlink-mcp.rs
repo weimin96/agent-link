@@ -9,7 +9,7 @@ mod protocol;
 #[path = "mcp_support/tools.rs"]
 mod tools;
 
-use clap::{CommandFactory, FromArgMatches, Parser};
+use clap::Parser;
 use std::{io, path::PathBuf};
 
 #[derive(Parser)]
@@ -36,27 +36,7 @@ struct Options {
 
 #[tokio::main]
 async fn main() -> io::Result<()> {
-    // Public MCP server metadata follows the canonical launch name. Existing
-    // clients executing an installed old alias retain their old identity.
-    // This is descriptive only; it never alters any tool, grant or IPC path.
-    let legacy = std::env::args_os()
-        .next()
-        .and_then(|arg| PathBuf::from(arg).file_name().map(|name| name.to_owned()))
-        .and_then(|name| name.into_string().ok())
-        .is_some_and(|name| {
-            matches!(
-                name.to_ascii_lowercase().as_str(),
-                "devbridge-mcp" | "devbridge-mcp.exe"
-            )
-        });
-    let server_name = if legacy { "devbridge-mcp" } else { "agentlink" };
-    let command_name = if legacy {
-        "devbridge-cli"
-    } else {
-        "agentlink-mcp"
-    };
-    let matches = Options::command().name(command_name).get_matches();
-    let args = Options::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    let args = Options::parse();
     let delta = if let Some(p) = args.delta_package {
         Some(
             agentlink_cli::batch_send::blocking(move || file_delta::FileDeltaTools::new(&p))
@@ -77,5 +57,5 @@ async fn main() -> io::Result<()> {
             .map_err(|_| io::Error::other("invalid local batch source directory"))?,
         delta,
     );
-    protocol::serve(context, server_name).await
+    protocol::serve(context).await
 }

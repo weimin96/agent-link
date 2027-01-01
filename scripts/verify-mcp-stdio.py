@@ -36,9 +36,8 @@ with tempfile.TemporaryDirectory(prefix="db-mcp-") as tmp:
     by_id = {r["id"]:r["result"] for r in messages}
     assert len(messages) == 3 and set(by_id) == {1,2,3}
     assert by_id[1]["protocolVersion"] == "2025-11-25"
-    expected_name = "devbridge-mcp" if binary.stem == "devbridge-mcp" else "agentlink"
-    assert binary.stem in {"agentlink-mcp", "devbridge-mcp"}
-    assert by_id[1]["serverInfo"]["name"] == expected_name
+    assert binary.stem == "agentlink-mcp"
+    assert by_id[1]["serverInfo"]["name"] == "agentlink"
     names = {t["name"] for t in by_id[2]["tools"]}
     assert {"session.inspect","task.observe","evidence.inspect","browser.document"} <= names
     assert not {"shell","exec","terminal.run","session.connect"} & names

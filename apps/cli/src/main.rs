@@ -33,7 +33,7 @@ use agentlink_runtime::ActionRegistry;
 use agentlink_storage::TargetStore;
 use agentlink_transport::{run_doctor, NetworkPolicy, TransportPreference};
 use async_trait::async_trait;
-use clap::{CommandFactory, FromArgMatches, Parser, Subcommand, ValueEnum};
+use clap::{Parser, Subcommand, ValueEnum};
 use std::collections::BTreeSet;
 use std::io::{self, BufRead, IsTerminal, Write};
 use std::path::PathBuf;
@@ -182,7 +182,7 @@ enum Commands {
         #[command(subcommand)]
         command: cli_workspace::WorkspaceCommand,
     },
-    /// Check or download a signed online CLI/MCP update.
+    /// Check or verify a signed desktop update.
     Update {
         #[arg(long, value_enum, default_value = "auto")]
         policy: PolicyArg,
@@ -1448,28 +1448,13 @@ async fn diagnostic_command(action: DiagnosticCommand) -> Result<serde_json::Val
 async fn main() -> ExitCode {
     #[cfg(windows)]
     if std::env::args_os().len() == 2
-        && std::env::args_os().nth(1).is_some_and(|arg| {
-            arg == "--agentlink-conpty-helper" || arg == "--devbridge-conpty-helper"
-        })
+        && std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == "--agentlink-conpty-helper")
     {
         return agentlink_runtime::run_windows_conpty_helper();
     }
-    // Existing installations may still invoke the byte-identical legacy alias.
-    // Preserve its machine-readable version name, but the canonical binary
-    // and generated instructions always use AgentLink.
-    let legacy = std::env::args_os()
-        .next()
-        .and_then(|arg| PathBuf::from(arg).file_name().map(|n| n.to_owned()))
-        .and_then(|name| name.into_string().ok())
-        .is_some_and(|name| {
-            matches!(
-                name.to_ascii_lowercase().as_str(),
-                "devbridge" | "devbridge.exe"
-            )
-        });
-    let public_name = if legacy { "devbridge" } else { "agentlink" };
-    let matches = Cli::command().name(public_name).get_matches();
-    let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
+    let cli = Cli::parse();
     let req_id = RequestId::new();
 
     match cli.command {
@@ -1514,12 +1499,12 @@ async fn main() -> ExitCode {
                 print_json_ok(
                     req_id,
                     serde_json::json!({
-                        "name": public_name,
+                        "name": "agentlink",
                         "version": env!("CARGO_PKG_VERSION"),
                     }),
                 );
             } else {
-                println!("{public_name} {}", env!("CARGO_PKG_VERSION"));
+                println!("agentlink {}", env!("CARGO_PKG_VERSION"));
             }
             ExitCode::SUCCESS
         }
@@ -3793,5 +3778,13 @@ mod tests {
             "--json",
         ]);
         assert!(doctor.is_ok());
+    }
+
+    #[test]
+    fn only_canonical_desktop_update_commands_remain() {
+        assert!(Cli::try_parse_from(["agentlink", "update", "check"]).is_ok());
+        assert!(
+            Cli::try_parse_from(["agentlink", "update", "download", "--out", "unused"]).is_err()
+        );
     }
 }

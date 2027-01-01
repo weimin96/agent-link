@@ -2,6 +2,7 @@
 ; PRODUCTNAME, UNINSTKEY and MANUPRODUCTKEY later, and continues to use
 ; DevBridge for existing installation and upgrade identity.
 !include "${TAURIDIR}\windows\agentlink-shortcuts.nsh"
+!include "${TAURIDIR}\windows\canonical-sidecars.nsh"
 ; Use the same alpha-correct ICO as the embedded Windows application.
 !define MUI_ICON "${TAURIDIR}\icons\icon.ico"
 !define MUI_UNICON "${TAURIDIR}\icons\icon.ico"
@@ -12,6 +13,7 @@ UninstallCaption "AgentLink Uninstall"
 
 !macro NSIS_HOOK_PREFINISHPAGE
   !insertmacro AgentLinkShortcutFunctions
+  !insertmacro AgentLinkCanonicalSidecarFunctions
   !undef MUI_FINISHPAGE_SHOWREADME_FUNCTION
   !define MUI_FINISHPAGE_SHOWREADME_FUNCTION AgentLinkCreateDesktopShortcut
   !define MUI_FINISHPAGE_TITLE "AgentLink Setup complete"
@@ -24,6 +26,7 @@ UninstallCaption "AgentLink Uninstall"
 ; metadata. The original flags are restored immediately after both default
 ; shortcut calls; in particular all prior WiX upgrade work remains intact.
 !macro NSIS_HOOK_PREINSTALL
+  Call AgentLinkRemoveRetiredSidecars
   StrCpy $AgentLinkSavedNoShortcut $NoShortcutMode
   StrCpy $AgentLinkSavedWixKey $WixUninstallKey
   StrCpy $NoShortcutMode 1

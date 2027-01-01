@@ -5,7 +5,7 @@ description: Safely use the locally installed AgentLink CLI and MCP to assist an
 
 # AgentLink
 
-AgentLink provides authorized technical assistance. New installations use the AgentLink CLI and MCP names shown below; existing registered aliases continue to work in compatible desktop packages.
+AgentLink provides authorized technical assistance. The desktop installation includes the canonical AgentLink CLI and MCP tools shown below.
 
 AgentLink is a local tool bridge, not an agent runtime or access grant. Use the CLI/MCP distributed with the same installed desktop app. The desktop's AI 接入 page displays the actual executable paths. Call the exact bundled executable instead of discovering a different version on PATH. CLI examples below use `agentlink` as shorthand for that path (quote paths containing spaces; in PowerShell use the call operator `&`). Use `--help` for the installed version and the real MCP `tools/list` schemas; hosts may normalize tool names by adding a server prefix. Do not invent tool names, arguments or permissions.
 

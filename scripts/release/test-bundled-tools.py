@@ -22,7 +22,7 @@ spec.loader.exec_module(tools)
 class BundleTests(unittest.TestCase):
     def test_all_builds_include_same_config(self):
         cfg = json.loads((ROOT / "apps/desktop/tauri.bundle-tools.conf.json").read_text(encoding="utf-8"))
-        self.assertEqual(cfg["bundle"]["externalBin"], ["sidecars/agentlink", "sidecars/agentlink-mcp", "sidecars/devbridge", "sidecars/devbridge-mcp"])
+        self.assertEqual(cfg["bundle"]["externalBin"], ["sidecars/agentlink", "sidecars/agentlink-mcp"])
         main = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(main["bundle"]["resources"]["resources/skills/agentlink/SKILL.md"], "skills/agentlink/SKILL.md")
         self.assertTrue(tools.SKILL_SOURCE.is_file())
@@ -111,9 +111,11 @@ class BundleTests(unittest.TestCase):
                 self.assertEqual(output.call_args_list[0].kwargs["encoding"], "utf-8")
                 self.assertEqual(output.call_args_list[0].kwargs["env"]["PYTHONIOENCODING"], "utf-8")
                 self.assertEqual(output.call_args_list[1].kwargs["encoding"], "utf-8")
-            for tool in tools.NAMES:
+            self.assertEqual({p.name for p in (desktop / "sidecars").iterdir()},
+                             {f"{name}-{triple}{suffix}" for name in tools.CANONICAL})
+            for tool in tools.CANONICAL:
                 staged = desktop / "sidecars" / f"{tool}-{triple}{suffix}"
-                original = release / (tools.ALIASES.get(tool, tool) + suffix)
+                original = release / (tool + suffix)
                 self.assertEqual(staged.read_bytes(), original.read_bytes())
 
     def test_update_feed_reads_utf8_source_version(self):
@@ -134,7 +136,8 @@ class BundleTests(unittest.TestCase):
             skill.parent.mkdir(parents=True)
             skill.write_bytes(tools.SKILL_SOURCE.read_bytes())
             arch = Path(tmp) / "AgentLink.app.tar.gz"
-            for name in tools.NAMES:
+            binary_names = (tools.LEGACY_DESKTOP_EXE, *tools.CANONICAL)
+            for name in binary_names:
                 (base / name).write_bytes(name.encode())
             def write(names, mutate=False, include_skill=True):
                 with tarfile.open(arch, "w:gz") as tf:
@@ -150,7 +153,7 @@ class BundleTests(unittest.TestCase):
                         info.size = len(blob)
                         info.mode = 0o644
                         tf.addfile(info, io.BytesIO(blob))
-            write(tools.NAMES)
+            write(binary_names)
             tools.verify_archive(arch, base)
             with tarfile.open(arch, "w:gz") as tf:
                 info = tarfile.TarInfo("DevBridge.app/Contents/old")
@@ -158,16 +161,18 @@ class BundleTests(unittest.TestCase):
                 tf.addfile(info, io.BytesIO(b"old"))
             with self.assertRaisesRegex(ValueError, "noncanonical updater bundle root"):
                 tools.verify_archive(arch, base)
-            write(tools.NAMES,include_skill=False)
+            write(binary_names,include_skill=False)
             with self.assertRaises(ValueError):
                 tools.verify_archive(arch, base)
-            write(tools.NAMES)
+            write(binary_names)
             skill.write_bytes(b"invalid skill")
             with self.assertRaises(ValueError):
                 tools.verify_archive(arch, base)
             skill.write_bytes(tools.SKILL_SOURCE.read_bytes())
-            for names, mutate in [(tools.NAMES[:1], False), (tools.NAMES, True),
-                                  ([*tools.NAMES, tools.NAMES[0]], False)]:
+            for names, mutate in [(binary_names[:1], False), (binary_names, True),
+                                  ([*binary_names, binary_names[0]], False),
+                                  ([*binary_names, "devbridge"], False),
+                                  ([*binary_names, "devbridge-mcp"], False)]:
                 write(names, mutate)
                 with self.assertRaises(ValueError):
                     tools.verify_archive(arch, base)
@@ -265,8 +270,40 @@ esac
         with self.assertRaises(ValueError):
             tools.check_version("agentlink-mcp", "agentlink-mcp 0.1.5-other", "0.1.5")
         tools.check_version("agentlink-mcp", "agentlink-mcp 0.1.5", "0.1.5")
-        tools.check_version("devbridge-mcp", "devbridge-cli 0.1.5", "0.1.5")
-        tools.check_version("devbridge", "devbridge 0.1.5", "0.1.5")
+        with self.assertRaises(ValueError):
+            tools.check_version("devbridge-mcp", "devbridge-cli 0.1.5", "0.1.5")
+        with self.assertRaises(ValueError):
+            tools.check_version("devbridge", "devbridge 0.1.5", "0.1.5")
+
+    def test_install_gate_rejects_obsolete_files_links_and_unexpected_macos_executables(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for name in (*tools.CANONICAL, tools.LEGACY_DESKTOP_EXE):
+                (root / name).write_bytes(b"synthetic")
+            tools.check_installed_layout(root, mac=True)
+            for name in (*tools.RETIRED_TOOLS, "unexpected"):
+                unexpected = root / name
+                unexpected.write_bytes(b"synthetic")
+                with self.assertRaises(ValueError):
+                    tools.check_installed_layout(root, mac=True)
+                unexpected.unlink()
+            if os.name != "nt":
+                (root / "devbridge").symlink_to(root / "absent")
+                with self.assertRaises(ValueError):
+                    tools.check_installed_layout(root, mac=True)
+                (root / "devbridge").unlink()
+            for name in (*tools.CANONICAL, tools.LEGACY_DESKTOP_EXE):
+                (root / name).rename(root / (name + ".exe"))
+            tools.check_installed_layout(root, mac=False)
+            (root / "devbridge-mcp.exe").write_bytes(b"obsolete")
+            with self.assertRaises(ValueError):
+                tools.check_installed_layout(root, mac=False)
+
+    def test_release_profile_is_optimized_stripped_and_keeps_unwind(self):
+        profile=tomllib.loads((ROOT/"Cargo.toml").read_text(encoding="utf-8"))["profile"]["release"]
+        self.assertEqual(profile,{"opt-level":3,"lto":"thin","codegen-units":1,
+                                  "strip":"symbols","incremental":False})
+
 
 
 if __name__ == "__main__":

@@ -44,9 +44,9 @@ fn startup_core() -> Result<Option<DesktopAppCore>, DomainError> {
 
 fn main() -> ExitCode {
     if std::env::args_os().len() == 2
-        && std::env::args_os().nth(1).is_some_and(|arg| {
-            arg == "--remove-agentlink-skill-link" || arg == "--remove-devbridge-skill-link"
-        })
+        && std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == "--remove-agentlink-skill-link")
     {
         return if agentlink_desktop::skill_link::uninstall_managed_skill() {
             ExitCode::SUCCESS
@@ -56,9 +56,9 @@ fn main() -> ExitCode {
     }
     #[cfg(windows)]
     if std::env::args_os().len() == 2
-        && std::env::args_os().nth(1).is_some_and(|arg| {
-            arg == "--agentlink-conpty-helper" || arg == "--devbridge-conpty-helper"
-        })
+        && std::env::args_os()
+            .nth(1)
+            .is_some_and(|arg| arg == "--agentlink-conpty-helper")
     {
         return agentlink_session_core::run_windows_conpty_helper();
     }

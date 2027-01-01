@@ -37,6 +37,36 @@ try {
   if ($p.ExitCode -ne 0) { throw 'Silent installer failed' }
   python scripts/release/bundled-tools.py installed $probe
   Assert-AgentLinkShortcutFixture $shortcutFixture
+  # Reproduce the exact redundant files installed by previous versions,
+  # then exercise the real in-place update (no second compilation).
+  $retired = @{ 'devbridge.exe' = 'agentlink.exe'; 'devbridge-mcp.exe' = 'agentlink-mcp.exe' }
+  foreach ($name in $retired.Keys) {
+    Copy-Item -LiteralPath (Join-Path $probe $retired[$name]) (Join-Path $probe $name)
+  }
+  $p = Start-Process -FilePath $setup -ArgumentList ('/S /UPDATE /D=' + $probe) -Wait -PassThru
+  if ($p.ExitCode -ne 0) { throw 'Silent in-place update failed' }
+  python scripts/release/bundled-tools.py installed $probe
+  Assert-AgentLinkShortcutFixture $shortcutFixture
+
+  # A custom executable and a hardlink to even an exact copy outside the
+  # installation are not owned installer files. Preserve both on update.
+  $collision = Join-Path $probe 'devbridge.exe'
+  $external = Join-Path $env:RUNNER_TEMP ('agentlink-unowned-' + [guid]::NewGuid().ToString('N') + '.exe')
+  $linked = Join-Path $probe 'devbridge-mcp.exe'
+  Set-Content -LiteralPath $collision -Value 'unowned fixture' -Encoding utf8NoBOM
+  Copy-Item -LiteralPath (Join-Path $probe 'agentlink-mcp.exe') $external
+  $externalHash = (Get-FileHash -LiteralPath $external).Hash
+  $collisionHash = (Get-FileHash -LiteralPath $collision).Hash
+  New-Item -ItemType HardLink -Path $linked -Target $external | Out-Null
+  try {
+    $p = Start-Process -FilePath $setup -ArgumentList ('/S /UPDATE /D=' + $probe) -Wait -PassThru
+    if ($p.ExitCode -ne 0) { throw 'Collision-preserving update failed' }
+    if ((Get-FileHash -LiteralPath $collision).Hash -ne $collisionHash -or (Get-FileHash -LiteralPath $linked).Hash -ne $externalHash -or (Get-FileHash -LiteralPath $external).Hash -ne $externalHash) { throw 'Unowned file/link was changed by update' }
+  } finally {
+    # Remove only the explicit, synthetic files created by this test.
+    Remove-Item -LiteralPath $collision,$linked,$external
+  }
+  python scripts/release/bundled-tools.py installed $probe
   foreach ($sub in @('host','connect')) {
     $helpText = & (Join-Path $probe 'agentlink.exe') $sub --help | Out-String
     if ($LASTEXITCODE -ne 0 -or $helpText.Contains('--ephemeral-test-identity')) { throw 'Production CLI identity smoke failed' }

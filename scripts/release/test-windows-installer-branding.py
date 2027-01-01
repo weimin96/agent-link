@@ -93,7 +93,26 @@ class WindowsBranding(unittest.TestCase):
         self.assertIn("New-AgentLinkShortcutFixture $probe",smoke)
         self.assertIn("Assert-AgentLinkShortcutFixture $shortcutFixture",smoke)
         self.assertIn("Assert-AgentLinkShortcutUninstalled $shortcutFixture",smoke)
-        self.assertEqual(smoke.count("Start-Process -FilePath $setup"),1)
+        self.assertEqual(smoke.count("Start-Process -FilePath $setup"),3)
+
+    def test_retired_sidecar_cleanup_is_handle_and_install_receipt_bound(self):
+        helper=(DESKTOP/"windows/canonical-sidecars.nsh").read_text(encoding="utf-8")
+        hook=(DESKTOP/"windows/skill-link-hooks.nsh").read_text(encoding="utf-8")
+        self.assertIn("Call AgentLinkRemoveRetiredSidecars",hook)
+        self.assertIn('ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" ""',helper)
+        self.assertIn('ReadRegStr $0 SHCTX "${UNINSTKEY}" "MainBinaryName"',helper)
+        self.assertIn("GetFinalPathNameByHandleW",helper)
+        self.assertIn("GetFileInformationByHandle",helper)
+        self.assertIn("StrCmp $2 1 0 done",helper)
+        self.assertIn("IntOp $1 $1 & 0x410",helper)
+        self.assertIn("RtlCompareMemory",helper)
+        self.assertIn("SetFileInformationByHandle",helper)
+        self.assertNotIn("RMDir",helper)
+        self.assertNotIn("Delete \"",helper)
+        smoke=(ROOT/"scripts/release/windows.ps1").read_text(encoding="utf-8")
+        self.assertIn("Silent in-place update failed",smoke)
+        self.assertIn("New-Item -ItemType HardLink",smoke)
+        self.assertIn("Unowned file/link was changed by update",smoke)
 
 
 if __name__ == "__main__":

@@ -23,11 +23,6 @@ const CURRENT: LinkSpec = LinkSpec {
     receipt: RECEIPT,
     marker: "agentlink-bundled-skill-link-v1",
 };
-const LEGACY: LinkSpec = LinkSpec {
-    name: "devbridge",
-    receipt: ".devbridge-skill-link.json",
-    marker: "devbridge-bundled-skill-link-v1",
-};
 const MAX_RECEIPT: u64 = 8192;
 static LOCK: Mutex<()> = Mutex::new(());
 
@@ -143,27 +138,6 @@ fn encode(path: &Path, spec: LinkSpec) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// The legacy receipt and the actual owner-controlled directory link must
-/// agree. Missing, corrupt or unrecognized legacy entries are never touched.
-fn legacy_owned(dir: &platform::Directory) -> Option<PathBuf> {
-    let marker = dir.marker(LEGACY).ok().flatten()?;
-    let actual = dir.link_target(LEGACY.name).ok().flatten()?;
-    (marker == actual).then_some(marker)
-}
-fn remove_legacy(dir: &platform::Directory) -> Result<()> {
-    if let Some(old) = legacy_owned(dir) {
-        // Re-check both the private receipt and exact symlink immediately
-        // before unlinking. The legacy resource may already be absent after
-        // an in-place app upgrade; a broken but proven link is still safe.
-        if dir.marker(LEGACY)?.as_deref() != Some(old.as_path()) {
-            return Err(LinkStatus::Conflict);
-        }
-        dir.remove_link(LEGACY.name, &old)?;
-        dir.remove_marker(LEGACY, &old)?;
-    }
-    Ok(())
-}
-
 fn run(home: &Path, source_root: &Path, action: Action) -> Result<SkillLinkReceipt> {
     let _lock = LOCK.lock().map_err(|_| LinkStatus::Unavailable)?;
     let target = resource(source_root)?;
@@ -171,11 +145,6 @@ fn run(home: &Path, source_root: &Path, action: Action) -> Result<SkillLinkRecei
     let Some(dir) = platform::Directory::open(home, create)? else {
         return Ok(SkillLinkReceipt::new(LinkStatus::Unlinked, false));
     };
-    if matches!(action, Action::Uninstall) {
-        // Uninstall never adopts a link. A proven old link can be removed
-        // independently of a custom/conflicting AgentLink directory.
-        remove_legacy(&dir)?;
-    }
     let previous = dir.marker(CURRENT)?;
     let current = dir.link_target(CURRENT.name)?;
     let managed = current.is_some() && current == previous;
@@ -187,19 +156,11 @@ fn run(home: &Path, source_root: &Path, action: Action) -> Result<SkillLinkRecei
     };
     match action {
         Action::Status => {
-            if status == LinkStatus::Unlinked && legacy_owned(&dir).is_some() {
-                return Ok(SkillLinkReceipt::new(LinkStatus::RelinkRequired, true));
-            }
             return Ok(SkillLinkReceipt::new(status, managed));
         }
-        Action::Link | Action::Reconcile
-            if status == LinkStatus::Unlinked
-                && (matches!(action, Action::Link) || legacy_owned(&dir).is_some()) =>
-        {
-            // New link creation is exclusive. Retain the exact legacy witness
-            // until the new link AND independent receipt have been verified.
-            // If interrupted before recording the new link, it stays unmanaged;
-            // only an explicit owner install can adopt that identical link.
+        Action::Link if status == LinkStatus::Unlinked => {
+            // New link creation is exclusive. If interrupted before recording
+            // the link, only an explicit owner install can adopt that link.
             dir.make_link(CURRENT.name, &target)?;
             dir.write_marker(CURRENT, previous.as_deref(), &target)?;
         }
@@ -230,14 +191,8 @@ fn run(home: &Path, source_root: &Path, action: Action) -> Result<SkillLinkRecei
     let actual = dir.link_target(CURRENT.name)?;
     let marker = dir.marker(CURRENT)?;
     if actual.as_deref() == Some(target.as_path()) {
-        if marker == actual {
-            remove_legacy(&dir)?;
-        }
         Ok(SkillLinkReceipt::new(LinkStatus::Linked, marker == actual))
     } else if actual.is_none() {
-        if matches!(action, Action::Unlink | Action::Uninstall) {
-            remove_legacy(&dir)?;
-        }
         Ok(SkillLinkReceipt::new(LinkStatus::Unlinked, false))
     } else {
         Err(LinkStatus::Conflict)
@@ -275,8 +230,8 @@ pub(crate) async fn manage_skill_link(
         Err(_) => SkillLinkReceipt::new(LinkStatus::Unavailable, false),
     }
 }
-/// Startup creates the renamed link only for a proven, owner-created legacy
-/// receipt plus exact legacy symlink. Otherwise it only reconciles a moved app.
+/// Startup only reconciles a previously managed AgentLink link after the
+/// application moves. It never adopts or modifies unrelated owner files.
 pub(crate) fn reconcile_on_start(app: &tauri::AppHandle) {
     if let (Ok(home), Ok(root)) = (app.path().home_dir(), app.path().resource_dir()) {
         tauri::async_runtime::spawn_blocking(move || {
@@ -824,90 +779,17 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn managed_legacy_link_migrates_after_verified_new_receipt_even_if_old_bundle_is_gone(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let (_tmp, home, resources) = fixture()?;
-        {
-            let dir = platform::Directory::open(&home, true)
-                .map_err(|e| format!("{e:?}"))?
-                .ok_or("missing skills directory")?;
-            let old = resources.join("skills/devbridge"); // intentionally dangling
-            dir.make_link(LEGACY.name, &old)
-                .map_err(|e| format!("{e:?}"))?;
-            dir.write_marker(LEGACY, None, &old)
-                .map_err(|e| format!("{e:?}"))?;
-        }
-        let skills = home.join(".agent/skills");
-        assert_eq!(
-            run(&home, &resources, Action::Status),
-            Ok(SkillLinkReceipt::new(LinkStatus::RelinkRequired, true))
-        );
-        assert!(!skills.join(LINK).exists());
-        assert_eq!(
-            run(&home, &resources, Action::Reconcile),
-            Ok(SkillLinkReceipt::new(LinkStatus::Linked, true))
-        );
-        assert_eq!(fs::read(skills.join(LINK).join("SKILL.md"))?, CONTENT);
-        assert!(fs::symlink_metadata(skills.join(LEGACY.name)).is_err());
-        assert!(!skills.join(LEGACY.receipt).exists());
-        assert!(skills.join(CURRENT.receipt).is_file());
-        assert_eq!(
-            run(&home, &resources, Action::Uninstall),
-            Ok(SkillLinkReceipt::new(LinkStatus::Unlinked, false))
-        );
-        assert!(fs::symlink_metadata(skills.join(LINK)).is_err());
-        assert!(!skills.join(CURRENT.receipt).exists());
-        assert_eq!(
-            fs::read(resources.join("skills/agentlink/SKILL.md"))?,
-            CONTENT
-        );
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn migration_never_overwrites_a_custom_new_entry_and_uninstall_only_removes_proven_old_link(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let (_tmp, home, resources) = fixture()?;
-        {
-            let dir = platform::Directory::open(&home, true)
-                .map_err(|e| format!("{e:?}"))?
-                .ok_or("missing skills directory")?;
-            let old = resources.join("skills/devbridge");
-            dir.make_link(LEGACY.name, &old)
-                .map_err(|e| format!("{e:?}"))?;
-            dir.write_marker(LEGACY, None, &old)
-                .map_err(|e| format!("{e:?}"))?;
-        }
-        let skills = home.join(".agent/skills");
-        let custom = skills.join(LINK);
-        fs::create_dir(&custom)?;
-        fs::write(custom.join("SKILL.md"), b"owner custom skill")?;
-        assert_eq!(
-            run(&home, &resources, Action::Reconcile),
-            Err(LinkStatus::Conflict)
-        );
-        assert!(fs::symlink_metadata(skills.join(LEGACY.name)).is_ok());
-        assert!(skills.join(LEGACY.receipt).is_file());
-        assert_eq!(
-            run(&home, &resources, Action::Uninstall),
-            Err(LinkStatus::Conflict)
-        );
-        assert_eq!(fs::read(custom.join("SKILL.md"))?, b"owner custom skill");
-        assert!(fs::symlink_metadata(skills.join(LEGACY.name)).is_err());
-        assert!(!skills.join(LEGACY.receipt).exists());
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
-    fn unknown_legacy_link_and_exact_unmanaged_new_link_are_not_deleted_or_adopted(
+    fn other_skill_and_receipt_and_unmanaged_agentlink_are_not_touched(
     ) -> std::result::Result<(), Box<dyn std::error::Error>> {
         let (_tmp, home, resources) = fixture()?;
         let skills = home.join(".agent/skills");
         fs::create_dir_all(&skills)?;
+        // Historical names are inert owner files, regardless of their contents.
+        let old_link = skills.join("devbridge");
+        let old_receipt = skills.join(".devbridge-skill-link.json");
         let old = resources.join("skills/devbridge");
-        std::os::unix::fs::symlink(&old, skills.join(LEGACY.name))?;
+        std::os::unix::fs::symlink(&old, &old_link)?;
+        fs::write(&old_receipt, b"old owner receipt")?;
         let target = resources.join("skills/agentlink");
         assert_eq!(
             run(&home, &resources, Action::Reconcile),
@@ -920,10 +802,9 @@ mod tests {
                 Ok(SkillLinkReceipt::new(LinkStatus::Linked, false))
             );
             assert_eq!(fs::read_link(skills.join(LINK))?, target);
-            assert_eq!(fs::read_link(skills.join(LEGACY.name))?, old);
+            assert_eq!(fs::read_link(&old_link)?, old);
+            assert_eq!(fs::read(&old_receipt)?, b"old owner receipt");
         }
-        // Explicit adoption may claim only the identical current link; the
-        // unrecorded old symlink stays untouched even on final uninstall.
         assert_eq!(
             run(&home, &resources, Action::Link),
             Ok(SkillLinkReceipt::new(LinkStatus::Linked, true))
@@ -932,7 +813,8 @@ mod tests {
             run(&home, &resources, Action::Uninstall),
             Ok(SkillLinkReceipt::new(LinkStatus::Unlinked, false))
         );
-        assert_eq!(fs::read_link(skills.join(LEGACY.name))?, old);
+        assert_eq!(fs::read_link(&old_link)?, old);
+        assert_eq!(fs::read(&old_receipt)?, b"old owner receipt");
         Ok(())
     }
 

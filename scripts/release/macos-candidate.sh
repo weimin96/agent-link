@@ -35,12 +35,12 @@ python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
 # New canonical bundle; existing installs are updated at their running bundle path.
 app="$target/bundle/macos/AgentLink.app"
 [[ -d "$app" ]]
-for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp devbridge:dev.devbridge.cli devbridge-mcp:dev.devbridge.mcp; do
+for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp; do
   codesign --force --sign - --timestamp=none --identifier "${entry#*:}" "$app/Contents/MacOS/${entry%%:*}"
 done
 codesign --force --sign - --preserve-metadata=identifier,entitlements,flags --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
-for binary in devbridge-desktop agentlink agentlink-mcp devbridge devbridge-mcp; do
+for binary in devbridge-desktop agentlink agentlink-mcp; do
   [[ "$(/usr/bin/lipo "$app/Contents/MacOS/$binary" -archs)" = arm64 ]]
 done
 python3 - "$app" <<'PY'
