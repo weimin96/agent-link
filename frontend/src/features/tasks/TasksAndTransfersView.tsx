@@ -50,7 +50,7 @@ function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier
     <header className="task-detail-heading">
       {back}
       <h3>{task.name}</h3><TaskStatus state={task.state}/>
-      {cancellable&&<Button variant="danger" disabled={!canCancel} onClick={()=>onCancelTask(taskKey(task))}>取消</Button>}
+      {cancellable&&<Button size="sm" variant="danger" disabled={!canCancel} onClick={()=>onCancelTask(taskKey(task))}>取消</Button>}
     </header>
     <div className="task-detail-meta">
       <span>{task.deviceAlias}</span><span>{task.durationLabel||'耗时未知'}</span>

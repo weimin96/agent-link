@@ -14,7 +14,6 @@
 [data-wii] .task-back[data-wii-button] {display:none;align-items:center;gap:.3rem;font-size:var(--wii-type-label)}
 .task-detail {padding:.7rem .9rem;display:flex;flex-direction:column;gap:.5rem}
 .task-detail-heading h3 {min-width:0;overflow-wrap:anywhere;margin-right:auto}
-.task-detail-heading>.ui-button {min-height:28px;height:auto;padding:.25rem .55rem}
 .task-detail-meta {display:flex;flex-wrap:wrap;gap:.2rem .9rem;font-size:var(--wii-type-label);color:var(--text-secondary);overflow-wrap:anywhere}
 .task-detail-tabs {display:flex;gap:1rem;flex-wrap:wrap;border-bottom:1px solid var(--border-default)}
 .task-detail-tabs button {font-size:var(--wii-type-label);min-height:32px;color:var(--text-secondary);cursor:pointer;border-bottom:2px solid transparent}
@@ -25,7 +24,6 @@
 .task-log-reader {min-width:0;display:flex;flex-direction:column;gap:.45rem}
 .task-log-reader>.flex,.task-log-reader p[role=status],.task-log-reader [role=alert] {font-size:var(--wii-type-label)}
 .task-log-reader [role=alert] {color:var(--danger-ink,var(--danger))}
-.task-log-reader .ui-button {height:auto;min-height:30px;font-size:var(--wii-type-label);padding:.25rem .55rem}
 .task-log-reader input:not([type=checkbox]) {height:32px}
 .task-log-output {position:relative;overflow:auto;overscroll-behavior:contain;min-height:6rem;height:clamp(9rem,calc(100dvh - 28rem),60rem);padding:.65rem .8rem;border-radius:6px;background:var(--bg-subtle);white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--wii-font-mono);font-size:var(--wii-type-label);line-height:var(--wii-leading-prose);tab-size:4}
 .task-log-output mark {background:var(--warning-bg);color:var(--warning-text)}

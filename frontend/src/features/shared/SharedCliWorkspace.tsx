@@ -263,7 +263,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
       <p>{row.action_name} · 结果待核实{row.session_id!==session.session_id?' · 历史会话':''}</p>
       {row.session_id===session.session_id&&row.retry_without_args&&!request&&<Button variant="secondary" disabled={loading||cancelPending||!allowed('task.submit')} onClick={()=>void run({id:row.request_id,action:row.action_name})}>重试原请求</Button>}
       {api.workspace&&<Button variant="secondary" disabled={loading||cancelPending||!allowed('task.history')} onClick={()=>void perform(async()=>{if(!allowed('task.history'))return;const id=await workspaceBridge.remoteRequestTaskHistoryByRequest(row.request_id);setSelectedTask(id);setObservation(null);await refresh();})}>申请只读核实</Button>}
-      <details><summary>原请求编号</summary>{row.request_id}</details>
+      <Disclosure label="原请求编号" keepMounted={false}>{row.request_id}</Disclosure>
     </div>)}
     {error&&<p role={feedbackRole(error)} className="text-xs break-all [&[role=alert]]:text-[var(--danger-ink)]">{error}</p>}
     <TaskWorkspaceSplit

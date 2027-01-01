@@ -53,7 +53,7 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
  return <Disclosure className="border-t border-[var(--border-default)] pt-3" label="跨会话交接 · 恢复手册">
   <p className="text-xs">先核实历史任务，再决定是否接续。缺少记录不代表没有执行；旧授权不会继承。</p>
   <div className="flex flex-wrap items-center gap-2"><Button variant="secondary" disabled={disabled||busy} onClick={()=>void operation(pick)}>选择原手册日志</Button><Button variant="secondary" disabled={disabled||busy||!journal} onClick={()=>void load()}>核对交接记录</Button>{journal&&<span className="text-xs">已选择历史日志</span>}</div>
-  {journal&&<details className="text-xs break-all"><summary>高级：原日志位置</summary>{journal}</details>}
+  {journal&&<Disclosure className="text-xs break-all" label="高级：原日志位置" keepMounted={false}>{journal}</Disclosure>}
   {preview&&<section aria-label="历史手册交接证据" className="space-y-2 rounded border border-[var(--border-default)] p-2">
    <div className="flex items-center justify-between gap-2 flex-wrap"><p className="text-sm font-medium break-words">{preview.plan_title}</p><span className="text-xs text-[var(--text-secondary)]">{preview.verification_state==='verified'?'结构已核对':preview.verification_state==='invalid'?'记录有冲突':'记录不完整／待核实'}</span></div>
    {preview.journal_path_matches!==true&&<p className="text-xs">未确认是原始运行日志，只能历史查看或重新申请只读核实。</p>}
@@ -70,7 +70,7 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
       <Disclosure className="text-xs" label="执行凭证"><TaskEvidence evidence={result.status.evidence}/></Disclosure>
       {result.current_session_id===taskLinks?.sessionId&&<LinkedTask links={taskLinks} reference={{taskId:result.status.task_id,requestId:step.request_id,sourceSessionId:preview.original_session_id}} disabled={disabled||busy}/>}
      </div>}
-     <details className="text-[var(--text-secondary)] break-all"><summary>高级：历史证据与原请求</summary>{row.historical_phase} · {step.request_id}</details>
+     <Disclosure className="text-[var(--text-secondary)] break-all" label="高级：历史证据与原请求" keepMounted={false}>{row.historical_phase} · {step.request_id}</Disclosure>
     </li>
    })}</ol>
    <p className="text-xs" role="status">{eligibility.reason}</p>

@@ -82,7 +82,7 @@ export function WorkflowObservation({binding,view,busy,retry,bridge,disabled,tas
   {snapshot?.steps&&<div className="space-y-1"><p className="text-xs">日志中成功记录 {counted} / {binding.plan.steps.length}</p><Progress label="日志中成功记录的步骤" value={counted} max={binding.plan.steps.length} className="w-full"/></div>}
   {!snapshot?.steps&&<p className="text-xs text-[var(--text-secondary)]">尚无逐项可信状态；是否执行仍待核实。</p>}
   {last&&<p className="text-xs">最近读取：{last}{snapshot?.last_confirmed_at&&Number.isFinite(Date.parse(snapshot.last_confirmed_at))?' · 最近确认记录：'+new Date(snapshot.last_confirmed_at).toLocaleString():''}</p>}
-  {view.detail&&<details className="text-xs break-all"><summary>查询详情</summary>{view.detail}</details>}
+  {view.detail&&<Disclosure className="text-xs break-all" label="查询详情" keepMounted={false}>{view.detail}</Disclosure>}
   {issue&&<Button variant="secondary" onClick={retry}>重新查询（不重新执行）</Button>}
   {snapshot&&issue&&<p className="text-xs">以下为上次读到的记录，不代表当前进度。</p>}
   <ol aria-label="步骤时间轴" className="space-y-2">{binding.plan.steps.map((step,i)=>{
@@ -100,7 +100,7 @@ export function WorkflowObservation({binding,view,busy,retry,bridge,disabled,tas
     <div className="min-w-0 flex-1 border-b border-[var(--border-default)] pb-2 space-y-1"><div className="flex flex-wrap items-center justify-between gap-1"><strong className="text-sm break-all">{i+1}. {step.action_name}</strong>
     {Number.isFinite(elapsed)&&elapsed>=0&&<span className="text-xs tabular-nums">{elapsed.toFixed(1)} 秒</span>}</div>
     <p className="text-xs">{evidenceLabel(row,snapshot)}{issue?'（上次记录）':''}</p>
-    <details className="text-xs"><summary>时限及执行信息</summary>目标运行时限：{review?.runtime_timeout_seconds??'未取得目标端定义'}{review?' 秒':''}；本机观察时限：{step.wait_seconds} 秒。{event&&<p>日志事件：{events[event.state]??event.state}</p>}</details>
+    <Disclosure className="text-xs" label="时限及执行信息" keepMounted={false}>目标运行时限：{review?.runtime_timeout_seconds??'未取得目标端定义'}{review?' 秒':''}；本机观察时限：{step.wait_seconds} 秒。{event&&<p>日志事件：{events[event.state]??event.state}</p>}</Disclosure>
     {receipt&&<Disclosure className="text-xs" label={<>本步执行凭证{receipt.exit_code!=null?' · 退出码 '+receipt.exit_code:''}</>}><TaskEvidence evidence={receipt.evidence}/></Disclosure>}
     {reference&&<LinkedTask links={taskLinks} reference={reference} disabled={disabled}/>}
     </div>

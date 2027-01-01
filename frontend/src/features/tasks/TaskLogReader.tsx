@@ -175,9 +175,9 @@ export function TaskLogReader({page,label,enabled=true,cacheTruncated,remoteTrun
     </div>
     {copyNotice&&<span role="status">{copyNotice}</span>}
     {(historical||pausedAt!==null&&page.next_offset>pausedAt||catchup||notice||error)&&<div className="log-tools">
-      {pausedAt!==null&&page.next_offset>pausedAt&&!historical&&<Button variant="secondary" onClick={goLive}>有新日志 · 继续跟随</Button>}
-      {readNext&&historical&&<Button variant="secondary" disabled={!enabled||loading||(current.total_output_bytes!=null&&current.next_offset>=current.total_output_bytes)} onClick={()=>void load(()=>readNext(current.next_offset))}>下一页</Button>}
-      {historical&&<Button variant="secondary" onClick={goLive}>返回实时日志</Button>}
+      {pausedAt!==null&&page.next_offset>pausedAt&&!historical&&<Button size="sm" variant="secondary" onClick={goLive}>有新日志 · 继续跟随</Button>}
+      {readNext&&historical&&<Button size="sm" variant="secondary" disabled={!enabled||loading||(current.total_output_bytes!=null&&current.next_offset>=current.total_output_bytes)} onClick={()=>void load(()=>readNext(current.next_offset))}>下一页</Button>}
+      {historical&&<Button size="sm" variant="secondary" onClick={goLive}>返回实时日志</Button>}
       {catchup&&<span role="status">正在追赶日志…</span>}
       {notice&&<span role="status">{notice}</span>}
       {error&&<span role={feedbackRole(error)} className="break-all">{error}</span>}
@@ -189,14 +189,14 @@ export function TaskLogReader({page,label,enabled=true,cacheTruncated,remoteTrun
         <span>{activeMatch+1}/{positions.length}</span>
         <IconButton type="button" aria-label="下一处匹配" disabled={positions.length<2} onClick={()=>setMatchIndex((activeMatch+1)%positions.length)}>↓</IconButton>
       </span>}
-      {searchAll&&<Button variant="secondary" disabled={!enabled||searching} onClick={()=>void runSearch()}>查找完整已保存日志</Button>}
-      {searching&&<Button variant="secondary" onClick={cancelSearch}>停止搜索</Button>}
+      {searchAll&&<Button size="sm" variant="secondary" disabled={!enabled||searching} onClick={()=>void runSearch()}>查找完整已保存日志</Button>}
+      {searching&&<Button size="sm" variant="secondary" onClick={cancelSearch}>停止搜索</Button>}
     </div>}
     {searchError&&<p role={feedbackRole(searchError)} className="text-xs break-all">{searchError}</p>}
     {global&&<div className="space-y-1 text-xs">
       <p role="status">{global.complete?'已搜索完整快照':'搜索未完成'} · {global.scanned}/{global.end} B · {global.count} 处匹配{global.truncated?'（目标端已截断）':''}</p>
       {global.count>global.positions.length&&<p>仅列出前 {global.positions.length} 个定位结果，统计包含全部已扫描匹配。</p>}
-      {readNext&&global.positions.length>0&&<div className="flex flex-wrap gap-1 max-h-28 overflow-auto">{global.positions.map(position=><Button key={position} variant="secondary" disabled={!enabled||loading} onClick={()=>void load(()=>readNext(position))}>定位 {position} B</Button>)}</div>}
+      {readNext&&global.positions.length>0&&<div className="flex flex-wrap gap-1 max-h-28 overflow-auto">{global.positions.map(position=><Button key={position} size="sm" variant="secondary" disabled={!enabled||loading} onClick={()=>void load(()=>readNext(position))}>定位 {position} B</Button>)}</div>}
     </div>}
     {(remoteTruncated||current.truncated)&&<p role="status" className="text-xs text-[var(--warning-text)]">目标端输出已达到保存上限；无法追溯被截断的内容。</p>}
     {(cacheTruncated||page.offset>0)&&<p role="status" className="text-xs text-[var(--warning-text)]">本机仅显示日志窗口；授权有效时可加载更早内容。</p>}
