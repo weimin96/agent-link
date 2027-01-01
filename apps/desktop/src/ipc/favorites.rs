@@ -801,7 +801,10 @@ mod tests {
             )
             .await?;
         assert!(row.device_id.is_none() && !row.verified && row.has_code);
-        let path = Path::new(&home).join(".devbridge-credentials-v2/credentials.sqlite3");
+        let path = agentlink_identity::local_paths::discover()?
+            .credential_root
+            .join("credentials.sqlite3");
+        assert!(path.starts_with(Path::new(&home)));
         assert_eq!(
             std::fs::metadata(&path)?.permissions().mode() & 0o777,
             0o600
@@ -815,6 +818,44 @@ mod tests {
         assert_eq!(rows[0].id, row.id);
         assert_eq!(rows[0].label.as_deref(), Some("离线待核验"));
         assert!(rows[0].device_id.is_none() && rows[0].has_code);
+        // Native contract behind the new dialog: omission retains the saved
+        // credential; an explicit empty value clears it; a replacement persists.
+        let update = |label: &str, code: Option<&str>| FavoriteInput {
+            id: Some(row.id.clone()),
+            address: None,
+            label: Some(label.into()),
+            code: code.map(str::to_owned),
+            session_id: None,
+            expected_recent_fingerprint: None,
+        };
+        let renamed = reopened
+            .save_favorite("owner", update("改名保留", None))
+            .await?;
+        assert!(renamed.has_code);
+        assert_eq!(renamed.label.as_deref(), Some("改名保留"));
+        let cleared = reopened
+            .save_favorite("owner", update("改名保留", Some("")))
+            .await?;
+        assert!(!cleared.has_code);
+        let replacement = "DB2-ReplacementTesting_456";
+        let replaced = reopened
+            .save_favorite("owner", update("替换协助码", Some(replacement)))
+            .await?;
+        assert!(replaced.has_code);
+        drop(reopened);
+        let reopened = create()?;
+        let rows = reopened.list_favorites("owner").await?;
+        assert_eq!(rows.len(), 1);
+        assert!(rows[0].has_code);
+        assert_eq!(rows[0].label.as_deref(), Some("替换协助码"));
+        let bytes = std::fs::read(
+            agentlink_identity::local_paths::discover()?
+                .credential_root
+                .join("credentials.sqlite3"),
+        )?;
+        assert!(!bytes
+            .windows(replacement.len())
+            .any(|window| window == replacement.as_bytes()));
         reopened.remove_favorite("owner", row.id).await?;
         assert!(reopened.list_favorites("owner").await?.is_empty());
         Ok(())
