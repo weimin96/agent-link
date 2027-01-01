@@ -62,7 +62,7 @@
 .remote-console-surface textarea.remote-console-input{min-width:0;flex:1;resize:vertical;min-height:28px;border:1px solid transparent;background:#11151c;color:#e5e7eb;padding:3px 5px;outline:none;line-height:var(--wii-leading-normal);box-shadow:none}
 .remote-console-surface textarea.remote-console-input:disabled{background:#11151c;color:#8a929e;opacity:1}
 .remote-console-surface textarea.remote-console-input:focus-visible{border-color:#526b73;border-radius:3px}
-.remote-console-input::placeholder,.remote-console-meta{color:#8e98a6;font-size:var(--wii-type-caption)}
+.remote-console-meta{color:#8e98a6;font-size:var(--wii-type-caption)}
 .remote-console-meta,.remote-console-notice{margin:0;padding:4px 12px;overflow-wrap:anywhere}
 .remote-console-notice{color:#f3ba65;border-top:1px solid #303741;font-size:var(--wii-type-caption)}
 .remote-console-surface .remote-console-command .ui-button,.remote-console-surface .remote-console-settings-content .ui-button{color:#e5e7eb;border-color:#3b4553;background:#202733;min-height:28px;height:28px}

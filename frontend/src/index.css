@@ -241,7 +241,6 @@ code, pre, .font-mono {
 }
 :where(.desk-shell textarea,.ui-field:is(textarea)){resize:vertical;min-height:72px}
 :where(.desk-shell input,.desk-shell select,.desk-shell textarea,.ui-field):disabled {opacity:1;background:var(--disabled-bg);color:var(--text-disabled);border-color:var(--disabled-border);cursor:not-allowed}
-:where(.desk-shell input,.desk-shell textarea,.ui-field)::placeholder{color:var(--text-secondary)}
 .ui-field[aria-invalid=true]{border-color:var(--danger)}
 /* Shared panel form primitives. Opt in on editing forms, not terminal,
    two-pane file browsers, compact list filters or permission checkboxes. */
