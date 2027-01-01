@@ -1,3 +1,4 @@
+import {Disclosure} from '../../components/Disclosure';
 import {AlertDialog,Card,Progress,Spinner} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle,Pause,Play,Square,Trash2,RotateCcw} from 'lucide-react';
@@ -72,8 +73,8 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
   const end=Math.max(0,transfers.length-page*pageSize);
   const rows=transfers.slice(Math.max(0,end-pageSize),end).reverse();
   const completed=transfers.reduce((count,row)=>count+Number(row.status==='completed'),0);
-  return <Card.Root role="region" className="transfer-workspace" padding="none" gap="none" data-controls={!!control} aria-label="文件传输进度">
-    <Card.Header className="transfer-head"><h2>{title}</h2>{transfers.length>0&&<span>{transfers.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}</Card.Header>
+  return <Card.Root variant="outline" role="region" className="transfer-workspace" padding="none" gap="none" data-controls={!!control} aria-label="文件传输进度">
+    <Card.Header appearance="subtle" divider className="transfer-head"><h2>{title}</h2>{transfers.length>0&&<span>{transfers.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}</Card.Header>
     {error&&<p role="alert" className="transfer-action-error">{error}</p>}
     {!transfers.length?<EmptyState icon={ArrowLeftRight} title="暂无本机桌面传输记录。"/>:
       <ul aria-label="传输列表">{rows.map(row=>{
@@ -102,7 +103,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
           {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一':'本机已保留下载断点，重新选择同一'}{directory?'文件夹':'文件'}和目录可核对{send?'断点':'继续'}。</p>}
           {row.status==='unknown'&&<p className="transfer-message" data-caution>连接中断后不能确认是否已提交；请核实{send?'目标':'本机'}{directory?'目录':'文件'}，勿盲目重试覆盖。</p>}
           {row.error&&<p className="transfer-message" data-caution>错误：{directory?desktopMessage(describeDesktopError(row.error,'file')):row.error}</p>}
-          <details className="transfer-detail"><summary>传输详情</summary><dl><dt>{directory?'完整目录路径':'完整项目路径'}</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></details>
+          <Disclosure className="transfer-detail" label="传输详情"><dl><dt>{directory?'完整目录路径':'完整项目路径'}</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></Disclosure>
         </li>;
       })}</ul>}
     {confirmation&&<AlertDialog.Root open onOpenChange={open=>{if(!open)setConfirmation(null);}}>
@@ -113,9 +114,9 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
       </AlertDialog.Content>
     </AlertDialog.Root>}
     {pageCount>1&&<nav aria-label="传输记录分页">
-      <Button variant="secondary" disabled={page===0} onClick={()=>setPage(page-1)}>上一页</Button>
+      <Button size="sm" variant="secondary" disabled={page===0} onClick={()=>setPage(page-1)}>上一页</Button>
       <span aria-live="polite">第 {page+1} / {pageCount} 页 · 已完成 {completed} / {transfers.length}</span>
-      <Button variant="secondary" disabled={page+1>=pageCount} onClick={()=>setPage(page+1)}>下一页</Button>
+      <Button size="sm" variant="secondary" disabled={page+1>=pageCount} onClick={()=>setPage(page+1)}>下一页</Button>
     </nav>}
   </Card.Root>;
 }

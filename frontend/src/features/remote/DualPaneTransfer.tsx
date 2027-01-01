@@ -194,8 +194,8 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
     const enabled=!busy&&!sending&&!loading[side]&&(isLocal||read);
     const directoryUnavailable=(isLocal?pushable:pullable)&&!directoryOperation(side)&&p.entries.some(e=>e.is_dir);
     const canTransfer=!!grant&&rows.length>0&&rows.every(entry=>canSelect(side,entry));
-    return <Card.Root role="region" className="db-file-pane" padding="none" gap="none" aria-label={caption+'目录'}>
-      <Card.Header className="db-pane-heading">
+    return <Card.Root variant="outline" role="region" className="db-file-pane" padding="none" gap="none" aria-label={caption+'目录'}>
+      <Card.Header appearance="subtle" divider className="db-pane-heading">
         <span className="db-pane-icon" aria-hidden="true">{isLocal?<Monitor size={20}/>:<HardDriveDownload size={20}/>}</span>
         <div className="db-pane-identity"><strong>{isLocal?'本地':'远程'}</strong><AppTooltip content={label}><span className="db-pane-path" dir="auto">{label}</span></AppTooltip></div>
         <div className="db-pane-actions">
@@ -225,7 +225,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
       {directoryUnavailable&&<p role="status">当前连接暂不支持文件夹传输</p>}
       {errors[side]&&<p role="status">{errors[side]}</p>}
       {loading[side]?<p>正在读取…</p>:!p.hasPage?<p>{isLocal?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'',undefined,'picker')} disabled={!enabled}>选择文件夹</Button>:read?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'')} disabled={!enabled}>读取已授权目录</Button>:'本次会话未授权浏览'}</p>:!p.entries.length&&<p>没有可显示的文件</p>}
-      {(p.partial||p.next||p.page>1)&&<footer>{p.partial&&<span>仅显示部分目录项</span>}{p.page>1&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir)}>首页</Button>}{p.next&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir,p.next!)}>下一页</Button>}</footer>}
+      {(p.partial||p.next||p.page>1)&&<Card.Footer divider padding="sm" className="db-pane-footer">{p.partial&&<span>仅显示部分目录项</span>}{p.page>1&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir)}>首页</Button>}{p.next&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir,p.next!)}>下一页</Button>}</Card.Footer>}
     </Card.Root>;
   }
   return <section className="db-transfer" aria-label="双栏文件传输"><div className="db-file-panes">{pane('local')}{pane('remote')}</div>{notice&&<p role="status">{notice}</p>}</section>;

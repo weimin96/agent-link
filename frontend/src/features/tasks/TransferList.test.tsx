@@ -180,3 +180,19 @@ it('shows a failed folder retry only on an affirmative durable owner retry route
  rerender(<TransferList transfers={[{...row,canRetry:true}]} control={control} canRestart={()=>false}/>);
  expect(screen.queryByRole('button',{name:'重试 src'})).toBeNull();
 });
+
+
+it('preserves exact directory receipt text in a keyboard-accessible shared disclosure',()=>{
+ const row:TransferItem={id:'folder',entryKind:'directory',transferRequestId:'directory-receipt',sessionId:'s',direction:'push',targetPath:'source/nested',status:'completed',totalBytes:42,transferredBytes:42,error:null,ownerControlled:true};
+ render(<TransferList transfers={[row]}/>);
+ const toggle=screen.getByRole('button',{name:'传输详情'});
+ expect(toggle).toHaveAttribute('aria-expanded','false');
+ expect(screen.getByText('完整目录路径')).not.toBeVisible();
+ fireEvent.click(toggle);
+ expect(screen.getByText('完整目录路径')).toBeVisible();
+ expect(screen.getByText('source/nested',{exact:true,selector:'dd'})).toBeVisible();
+ expect(screen.getByText('directory-receipt')).toBeVisible();
+ fireEvent.click(toggle);
+ expect(screen.getByText('directory-receipt')).not.toBeVisible();
+ expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
+});

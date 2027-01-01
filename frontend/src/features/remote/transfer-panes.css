@@ -1,7 +1,6 @@
 .db-transfer{container-type:inline-size;color:var(--text-primary);min-width:0}
 .db-file-panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
-.db-file-pane[data-wii-card]{display:flex;flex-direction:column;min-width:0;min-height:270px;overflow:hidden;box-shadow:none;background:var(--bg-surface)}
-.db-pane-heading[data-wii-card-header]{display:flex;align-items:center;gap:8px;min-width:0;padding:10px 16px;background:var(--surface-well);border-bottom:1px solid var(--border-default)}
+.db-file-pane[data-wii-card]{display:flex;flex-direction:column;min-width:0;min-height:270px}
 .db-pane-icon{color:var(--text-secondary);flex:none}
 .db-pane-identity{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:2px}
 .db-pane-identity>strong{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading);white-space:nowrap}
@@ -32,6 +31,6 @@
 :root.dark .db-file-type:is([data-file-kind=video],[data-file-kind=audio],[data-file-kind=slides]){color:#ad96ed}
 .db-file-size,.db-file-modified{font-size:var(--wii-type-caption);color:var(--text-secondary);text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
 .db-file-pane>p,.db-transfer>p{padding:10px 16px;font-size:var(--wii-type-label);overflow-wrap:anywhere;color:var(--text-secondary)}
-.db-file-pane footer{display:flex;justify-content:flex-end;align-items:center;gap:8px;padding:6px 16px;border-top:1px solid var(--border-default);font-size:var(--wii-type-caption)}
-@container (max-width:980px){.db-pane-heading[data-wii-card-header]{padding:9px 10px;flex-wrap:wrap}.db-pane-actions{margin-inline-start:auto}.db-file-row{padding-inline:12px;gap:7px}}
+.db-file-pane .db-pane-footer{justify-content:flex-end;gap:8px;font-size:var(--wii-type-caption)}
+@container (max-width:980px){.db-pane-heading[data-wii-card-header]{--wii-card-section-pad-block:9px;--wii-card-section-pad-inline:10px;flex-wrap:wrap}.db-pane-actions{margin-inline-start:auto}.db-file-row{padding-inline:12px;gap:7px}}
 @container (max-width:680px){.db-file-panes{grid-template-columns:1fr}.db-file-pane[data-wii-card]{min-height:225px}.db-file-scroll{max-height:250px}}

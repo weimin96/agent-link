@@ -199,12 +199,12 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
     <section className={section==='tasks'?'remote-task-tools':card} aria-label={section==='tasks'?'任务操作':undefined} hidden={!visible('environment')&&!visible('tasks')}>
       <h2 className="font-semibold">{visible('environment')?'设备环境':'任务操作'}</h2>
       <div className="flex gap-2 flex-wrap" hidden={!visible('environment')&&!visible('tasks')}>
-        {visible('environment')&&can('diagnostics') && <Button disabled={working||!allowed('session.info')} onClick={() => void run('正在查询设备…', () => bridge.remoteInfo())}>查询设备环境</Button>}
-        {showActions&&visible('tasks')&&can('predefined_action') && <Button disabled={working||!allowed('task.actions')} variant="secondary" onClick={() => void run('正在读取动作…',async () => {setActions(await bridge.remoteActions()); return '动作清单已更新';})}>获取可用动作</Button>}
+        {visible('environment')&&can('diagnostics') && <Button size="md" disabled={working||!allowed('session.info')} onClick={() => void run('正在查询设备…', () => bridge.remoteInfo())}>查询设备环境</Button>}
+        {showActions&&visible('tasks')&&can('predefined_action') && <Button size="md" disabled={working||!allowed('task.actions')} variant="secondary" onClick={() => void run('正在读取动作…',async () => {setActions(await bridge.remoteActions()); return '动作清单已更新';})}>获取可用动作</Button>}
       </div>
       {can('diagnostics') && <Disclosure hidden={!visible('tasks')} label="高级：申请历史任务只读授权"><div className="flex gap-2 items-end flex-wrap"><div className="text-sm flex-1"><label className="form-field">历史查询类型<Select className={input} value={historyKind} onChange={e=>setHistoryKind(e.target.value === "request" ? "request" : "task")}><option value="task">任务 ID</option><option value="request">请求 ID（回执丢失）</option></Select></label><label className="form-field">原编号<Input className={input} value={historyId} onChange={e=>setHistoryId(e.target.value)} placeholder="输入原编号"/></label></div><Button variant="secondary" disabled={working || !allowed('task.history')|| !historyId.trim()} onClick={()=>void run('等待目标端只读授权…',async()=>{const id=await (historyKind === "request" ? bridge.remoteRequestTaskHistoryByRequest(historyId.trim()) : bridge.remoteRequestTaskHistory(historyId.trim()));onTask();return id;})}>申请读取历史</Button></div></Disclosure>}
-      {lastRequest && <details className="text-xs break-all"><summary>高级：最近请求编号</summary>{lastRequest}。若回执丢失可申请只读恢复。</details>}
-      {visible('tasks')&&actions.map(action => <div key={action.name} className="action-choice flex flex-wrap gap-2 items-center text-sm"><span>{action.name} · {action.description}</span><Button disabled={working || !allowed('task.submit')|| !can(action.required_capability) || action.allow_extra_args} onClick={() => {const requestId=crypto.randomUUID();setLastRequest(requestId);void run('等待目标端批准…',async () => {const id=await bridge.remoteRunTask(action.name,requestId);onTask();return id;});}}>申请执行</Button></div>)}
+      {lastRequest && <Disclosure className="text-xs break-all" label="高级：最近请求编号">{lastRequest}。若回执丢失可申请只读恢复。</Disclosure>}
+      {visible('tasks')&&actions.map(action => <div key={action.name} className="action-choice flex flex-wrap gap-2 items-center text-sm"><span>{action.name} · {action.description}</span><Button size="md" disabled={working || !allowed('task.submit')|| !can(action.required_capability) || action.allow_extra_args} onClick={() => {const requestId=crypto.randomUUID();setLastRequest(requestId);void run('等待目标端批准…',async () => {const id=await bridge.remoteRunTask(action.name,requestId);onTask();return id;});}}>申请执行</Button></div>)}
     </section>
     {bridge.localBrowser?<div hidden={!transferView}><DualPaneTransfer key={session.sessionId} active={transferView} local={bridge.localBrowser} list={(p,c)=>bridge.remoteListFiles(p,c)} push={(l,r)=>bridge.remotePushAuto!(l,r)} pull={(r,l)=>bridge.remotePullAuto!(r,l)} read={allowed('file.list')} pullable={!!bridge.remotePullAuto&&allowed('file.pull')} pushable={!!bridge.remotePushAuto&&allowed('file.push')} pushDirectory={allowed('file.push_directory')?bridge.remotePushDirectoryAuto:undefined} pullDirectory={allowed('file.pull_directory')?bridge.remotePullDirectoryAuto:undefined} busy={working} acquire={()=>acquire('workspace')}/></div>:transferView&&<p role="status" className="empty-state">本机目录浏览不可用，请使用桌面客户端。</p>}
     {transferView&&(!bridge.remotePushAuto||!bridge.remotePullAuto)&&<p role="status">自动断点传输不可用，请更新客户端。</p>}
@@ -230,7 +230,7 @@ function EnvironmentApproval({details}:{details:unknown}){
     <p>回环 TCP 端口：{value.request?.loopback_ports?.length?value.request.loopback_ports.join("、"):"不进行连接检查"}（仅本机，不发送应用数据）</p>
     <p className="text-xs text-[var(--text-secondary)]">{value.retain_baseline===true?'本次批准将允许对端把脱敏快照留存在其应用私有目录，并以不透明项目编号关联历史对比。不保存项目路径、文件原文或环境变量值。':'只批准本次查询，不允许保存为历史基线。'}</p>
     <p className="text-xs text-[var(--text-secondary)]">不会发送文件正文、环境变量值、凭据或未授权目录。TCP 可连接不代表服务健康。</p>
-    <details><summary>高级：会话标识</summary><p className="break-all">{value.session??'未知'}</p></details>
+    <Disclosure label="高级：会话标识"><p className="break-all">{value.session??'未知'}</p></Disclosure>
   </div>;
 }
 
@@ -250,6 +250,6 @@ function WorkflowApproval({details}:{details:unknown}){
       </li>;
     })}</ol>
     <p className="text-xs">恢复：必须根据具体操作重新确认，不能自动回滚或恢复旧授权。停止整个协助始终有效。</p>
-    <details className="text-xs break-all"><summary>高级：计划与会话校验</summary>计划 SHA：{value.review.plan_sha256}<br/>会话：{value.review.session_id}</details>
+    <Disclosure className="text-xs break-all" label="高级：计划与会话校验">计划 SHA：{value.review.plan_sha256}<br/>会话：{value.review.session_id}</Disclosure>
   </div>;
 }

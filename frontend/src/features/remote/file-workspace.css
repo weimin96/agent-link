@@ -1,6 +1,6 @@
 .diff-review,.transfer-workspace{min-width:0;container-type:inline-size}
-.diff-pane,.transfer-workspace{border:1px solid var(--border-default);border-radius:8px;overflow:hidden;background:var(--bg-surface)}
-.diff-actions,.diff-paging,.transfer-head{display:flex;align-items:center;gap:6px}
+.diff-pane{border:1px solid var(--border-default);border-radius:8px;overflow:hidden;background:var(--bg-surface)}
+.diff-actions,.diff-paging{display:flex;align-items:center;gap:6px}
 .transfer-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .transfer-bytes{font-variant-numeric:tabular-nums;color:var(--text-secondary);font-size:var(--wii-type-label)}
 .transfer-head h2{display:flex;align-items:center;gap:8px;font-weight:var(--wii-weight-strong)}
@@ -38,7 +38,6 @@
   .diff-file-row{flex:none;max-width:18em}
   .diff-original-grid{grid-template-columns:minmax(0,1fr)}
 }
-.transfer-head{padding:10px 14px;border-bottom:1px solid var(--border-default)}
 .transfer-head>svg{color:var(--accent-primary)}
 .transfer-row{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:10px 14px;font-size:var(--wii-type-label);min-width:0}
 .transfer-row+.transfer-row{border-top:1px solid var(--border-default)}
@@ -51,7 +50,6 @@
 .transfer-measure{grid-column:2/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;font-variant-numeric:tabular-nums}
 
 .transfer-message,.transfer-detail{grid-column:2/-1}
-.transfer-detail summary{width:fit-content;min-height:28px;cursor:pointer}
 .transfer-detail dl{display:grid;grid-template-columns:6.5em minmax(0,1fr);gap:4px}
 .transfer-detail dt{color:var(--text-secondary)}
 @container(max-width:560px){
@@ -63,14 +61,12 @@
 }
 .remote-task-tools:not([hidden]){display:flex;align-items:baseline;flex-wrap:wrap;gap:6px 12px;padding:5px 0 8px;border-bottom:1px solid var(--border-default)}
 .remote-task-tools h2{font-size:var(--wii-type-body)}
-.remote-task-tools .ui-button{min-height:32px;height:auto;padding:4px 8px}
 .remote-task-tools .agentlink-disclosure[data-state=open],.remote-task-tools .action-choice{flex-basis:100%}
 
 
 /* Updated transfer queue: the actual byte receipt stays adjacent to its file;
    progress and verified state have independent right-hand columns. */
-.transfer-workspace[data-wii-card]{display:flex;flex-direction:column;box-shadow:none}
-.transfer-head[data-wii-card-header]{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface-well);padding:9px 16px;border-bottom:1px solid var(--border-default)}
+.transfer-workspace[data-wii-card]{display:flex;flex-direction:column}
 .transfer-head>span{font-size:var(--wii-type-caption);color:var(--accent-primary)}
 .transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(155px,250px) 28px;gap:4px 12px;padding:10px 16px}
 .transfer-direction{width:28px;height:28px;justify-content:center;border-radius:6px;background:var(--surface-well);color:var(--accent-primary)}
@@ -84,7 +80,6 @@
 .transfer-state:focus-visible{outline:2px solid var(--wii-focus-outline);outline-offset:1px}
 .transfer-state svg{flex:none}
 .transfer-message,.transfer-detail{grid-column:2/-1;font-size:var(--wii-type-caption)}
-.transfer-detail summary{min-height:22px;color:var(--text-secondary)}
 @container (max-width:530px){.transfer-row{grid-template-columns:28px minmax(0,1fr) 28px;gap:5px 8px}.transfer-main{grid-column:2/-1}.transfer-measure{grid-column:2;grid-row:2}.transfer-state{grid-column:3;grid-row:2}.transfer-message,.transfer-detail{grid-column:2/-1}}
 
 /* Stable, shared-width action column; compact windows keep the progress and
