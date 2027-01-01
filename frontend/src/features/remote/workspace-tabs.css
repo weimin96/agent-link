@@ -26,12 +26,12 @@
 .workspace-tab-page:focus-visible, .workspace-tab-shell .workspace-switcher button:focus-visible { outline-offset: -2px; }
 
 .workspace-tool-nav {display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;padding-block:2px;}
-.workspace-tool-nav button {font-size:12px;color:var(--text-secondary);min-height:28px;padding:3px 9px;border-radius:var(--radius-control);cursor:pointer;white-space:nowrap;}
-.workspace-tool-nav button[aria-current=page]{background:var(--surface-selected);color:var(--accent-soft-ink);font-weight:600;}
+.workspace-tool-nav button {font-size:var(--wii-type-caption);color:var(--text-secondary);min-height:28px;padding:3px 9px;border-radius:var(--radius-control);cursor:pointer;white-space:nowrap;}
+.workspace-tool-nav button[aria-current=page]{background:var(--surface-selected);color:var(--accent-soft-ink);font-weight:var(--wii-weight-strong);}
 .workspace-tool-nav button:hover{background:var(--surface-hover);color:var(--text-primary);}
 @media(max-width:520px){.workspace-tab-track>button svg{display:none}.workspace-tab-track>button{padding-inline:7px}}
 
-.workspace-more-tools{position:relative;color:var(--text-secondary);font-size:12px}
+.workspace-more-tools{position:relative;color:var(--text-secondary);font-size:var(--wii-type-caption)}
 .workspace-more-tools summary{padding:6px 9px;border-radius:var(--radius-control);list-style:none}
 .workspace-more-tools summary::-webkit-details-marker{display:none}
 .workspace-more-tools summary:hover{background:var(--surface-hover)}
@@ -43,32 +43,32 @@
 .remote-console-surface{position:relative;background:#0d1015;color:#e5e7eb;border:1px solid #303741;border-radius:8px;min-width:0;overflow:hidden;color-scheme:dark}
 .remote-console-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;padding:5px 9px;background:#181d25;border-bottom:1px solid #303741}
 .remote-console-state,.remote-console-controls{display:flex;align-items:center;gap:4px;min-width:0}
-.remote-console-state{color:#aab3c1;font-size:12px;white-space:nowrap;gap:6px}
+.remote-console-state{color:#aab3c1;font-size:var(--wii-type-caption);white-space:nowrap;gap:6px}
 .remote-console-state i{width:7px;height:7px;border-radius:50%;background:#707986;flex:none}
 .remote-console-state[data-tone=online] i{background:#59d39c}.remote-console-state[data-tone=warning] i{background:#f3ba65}.remote-console-state[data-tone=waiting] i{background:#93b9ed}
 .remote-console-controls{flex-wrap:wrap;justify-content:flex-end;margin-left:auto}
-.remote-console-surface .remote-console-controls .ui-button,.remote-console-settings summary{min-height:28px;height:28px;padding:0 6px;font-size:12px;line-height:1;color:#c2cbd8;background:transparent;border:1px solid transparent;border-radius:4px;box-shadow:none}
+.remote-console-surface .remote-console-controls .ui-button,.remote-console-settings summary{min-height:28px;height:28px;padding:0 6px;font-size:var(--wii-type-caption);line-height:1;color:#c2cbd8;background:transparent;border:1px solid transparent;border-radius:4px;box-shadow:none}
 .remote-console-surface .remote-console-controls .ui-button--icon{min-width:28px;width:28px;padding:0}
 .remote-console-settings summary{cursor:pointer;display:flex;gap:4px;align-items:center;list-style:none}
 .remote-console-settings summary::-webkit-details-marker{display:none}
 .remote-console-surface .remote-console-controls .ui-button:enabled:hover,.remote-console-settings summary:hover{background:#303846;color:#fff}
 .remote-console-surface .remote-console-controls .remote-console-stop:enabled{color:#f68e8e}
 .remote-console-settings-content{position:absolute;z-index:4;inset-inline-end:8px;top:42px;max-width:calc(100% - 16px);width:max-content;display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:10px;border:1px solid #3b4553;background:#202733;color:#e5e7eb;border-radius:6px;box-shadow:0 4px 18px #0006}
-.remote-console-settings-content label{font-size:12px;color:#c2cbd8;display:grid;gap:4px}
+.remote-console-settings-content label{font-size:var(--wii-type-caption);color:#c2cbd8;display:grid;gap:4px}
 .remote-console-settings-content input,.remote-console-settings-content select{width:70px;min-height:28px;height:28px;background:#11151c;color:#e5e7eb;border:1px solid #3b4553;border-radius:4px;padding:2px 6px;box-shadow:none}
-.remote-console-output{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;overscroll-behavior:contain;min-height:96px;height:clamp(96px,calc(100dvh - 230px),560px);padding:13px 14px;margin:0;line-height:1.55;color:#e5e7eb;outline-offset:-2px}
+.remote-console-output{white-space:pre-wrap;overflow-wrap:anywhere;overflow:auto;overscroll-behavior:contain;min-height:96px;height:clamp(96px,calc(100dvh - 230px),560px);padding:13px 14px;margin:0;line-height:var(--wii-leading-prose);color:#e5e7eb;outline-offset:-2px}
 .remote-console-command{display:flex;align-items:center;gap:8px;padding:6px 9px 6px 14px;border-top:1px solid #303741;min-width:0;background:#11151c}
-.remote-console-cursor{color:#78dfb6;font-size:21px;flex:none}
-.remote-console-surface textarea.remote-console-input{min-width:0;flex:1;resize:vertical;min-height:28px;border:1px solid transparent;background:#11151c;color:#e5e7eb;padding:3px 5px;outline:none;line-height:1.5;box-shadow:none}
+.remote-console-cursor{color:#78dfb6;font-size:var(--al-type-page-title);flex:none}
+.remote-console-surface textarea.remote-console-input{min-width:0;flex:1;resize:vertical;min-height:28px;border:1px solid transparent;background:#11151c;color:#e5e7eb;padding:3px 5px;outline:none;line-height:var(--wii-leading-normal);box-shadow:none}
 .remote-console-surface textarea.remote-console-input:disabled{background:#11151c;color:#8a929e;opacity:1}
 .remote-console-surface textarea.remote-console-input:focus-visible{border-color:#526b73;border-radius:3px}
-.remote-console-input::placeholder,.remote-console-meta{color:#8e98a6;font-size:12px}
+.remote-console-input::placeholder,.remote-console-meta{color:#8e98a6;font-size:var(--wii-type-caption)}
 .remote-console-meta,.remote-console-notice{margin:0;padding:4px 12px;overflow-wrap:anywhere}
-.remote-console-notice{color:#f3ba65;border-top:1px solid #303741;font-size:12px}
+.remote-console-notice{color:#f3ba65;border-top:1px solid #303741;font-size:var(--wii-type-caption)}
 .remote-console-surface .remote-console-command .ui-button,.remote-console-surface .remote-console-settings-content .ui-button{color:#e5e7eb;border-color:#3b4553;background:#202733;min-height:28px;height:28px}
 .remote-console-surface .ui-button:disabled{color:#7b8290;background:transparent;border-color:transparent;opacity:.8}
 .remote-console-surface .ui-button:focus-visible,.remote-console-settings summary:focus-visible{outline:2px solid #78dfb6;outline-offset:-2px}
-@container (max-width:370px){.remote-console-toolbar{padding-inline:6px;gap:4px}.remote-console-state{font-size:11px;gap:4px}.remote-console-state>svg{display:none}.remote-console-controls{gap:2px}.remote-console-settings summary>span{display:none}.remote-console-settings summary{min-width:28px;justify-content:center}.remote-console-output{padding:9px}.remote-console-command{padding-inline:8px}.remote-console-settings-content{top:35px}}
+@container (max-width:370px){.remote-console-toolbar{padding-inline:6px;gap:4px}.remote-console-state{font-size:var(--al-type-micro);gap:4px}.remote-console-state>svg{display:none}.remote-console-controls{gap:2px}.remote-console-settings summary>span{display:none}.remote-console-settings summary{min-width:28px;justify-content:center}.remote-console-output{padding:9px}.remote-console-command{padding-inline:8px}.remote-console-settings-content{top:35px}}
 
 .workspace-tool-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0}
 .workspace-more-tools[open]{flex-basis:100%}

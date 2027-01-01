@@ -22,23 +22,15 @@
 @import "@weimin96/wiui/styles/copy-button.css";
 @import "./workspace.css";
 
-/* Exact, locally bundled Latin subsets from Google Fonts. The matching OFL
-   notices travel with the offline desktop assets; CJK uses native system fonts. */
+/* One offline UI family for both Latin and Chinese. AgentLink Sans SC is a
+   Noto Sans SC-derived subset (GB2312 plus all static UI glyphs), variable
+   weight 400–600. The separate mono face is reserved for technical data. */
 @font-face {
-  font-family: "Instrument Sans";
+  font-family: "AgentLink Sans SC";
   font-style: normal;
   font-weight: 400 600;
   font-display: swap;
-  src: url("/fonts/instrumentsans-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
-}
-@font-face {
-  font-family: "Plus Jakarta Sans";
-  font-style: normal;
-  font-weight: 600 700;
-  font-display: swap;
-  src: url("/fonts/plusjakartasans-latin.woff2") format("woff2");
-  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+  src: url("/fonts/agentlink-sans-sc.woff2") format("woff2");
 }
 @font-face {
   font-family: "Red Hat Mono";
@@ -135,11 +127,38 @@
 }
 
 :root, :root [data-wii] {
-  --wii-font-sans: "Instrument Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", sans-serif;
-  --wii-font-display: "Plus Jakarta Sans", var(--wii-font-sans);
+  --wii-font-sans: "AgentLink Sans SC", "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC", system-ui, sans-serif;
+  --wii-font-display: var(--wii-font-sans);
   --wii-font-heading: var(--wii-font-display);
   --wii-weight-heading: 600;
-  --wii-font-mono: "Red Hat Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --wii-font-mono: "Red Hat Mono", "AgentLink Sans SC", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  /* Shared desktop typography: compact controls, readable body, one weight scale. */
+  --wii-font: 13px;
+  --wii-type-body: 14px;
+  --wii-type-label: 13px;
+  --wii-type-caption: 12px;
+  --wii-type-title: 18px;
+  --wii-type-display: 22px;
+  --wii-type-title-sm: 16px;
+  --wii-type-title-lg: 18px;
+  --wii-weight-body: 400;
+  --wii-weight-control: 500;
+  --wii-weight-label: 500;
+  --wii-weight-medium: 500;
+  --wii-weight-strong: 600;
+  --al-type-micro: 11px;
+  --al-type-subtitle: 15px;
+  --al-type-section: 16px;
+  --al-type-page-title: 20px;
+  --al-type-code-large: 19px;
+  --al-type-code-compact: 17px;
+  --al-weight-regular: 400;
+  --al-leading-heading: 1.35;
+  --wii-leading-normal: 1.5;
+  --wii-leading-control: 1.4;
+  --wii-leading-label: 1.5;
+  --wii-leading-heading: var(--al-leading-heading);
+  --wii-leading-prose: 1.55;
   --wii-canvas: var(--bg-canvas);
   --wii-surface: var(--bg-surface);
   --wii-surface-subtle: var(--surface-raised);
@@ -181,12 +200,16 @@ body {
   background-color: var(--bg-canvas);
   color: var(--text-primary);
   font-family: var(--wii-font-sans);
-  font-size: 14px;
-  line-height: 1.5;
+  font-size:var(--wii-type-body);
+  line-height:var(--wii-leading-normal);
   -webkit-font-smoothing: antialiased;
+  font-weight: var(--al-weight-regular);
+  text-rendering: optimizeLegibility;
+  font-synthesis-weight: none;
 }
 
-h1, h2, h3, h4, h5, h6 { font-family: var(--wii-font-display); }
+strong, b { font-weight:var(--wii-weight-strong); }
+h1, h2, h3, h4, h5, h6 { font-family: var(--wii-font-heading); font-weight:var(--wii-weight-heading); line-height:var(--al-leading-heading); }
 
 code, pre, .font-mono {
   font-family: var(--wii-font-mono);
@@ -206,14 +229,14 @@ code, pre, .font-mono {
   outline-offset: 2px;
 }
 @media (max-height: 440px) {
-  .compact-heading { font-size: 1rem; margin-bottom: .4rem; }
+  .compact-heading { font-size:var(--al-type-section); margin-bottom: .4rem; }
   [aria-label="主导航"] { padding-block: .25rem; }
 }
 
 /* Native form controls keep their platform semantics and share one visual contract. */
 :where(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea).ui-field,
 :where(.desk-shell input:not([type=checkbox],[type=radio],[type=range],[type=file],[data-wii-input]),.desk-shell select:not([data-wii-native-select]),.desk-shell textarea:not([data-wii-textarea])) {
-  border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--surface-panel);color:var(--text-primary);font-size:14px;
+  border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--surface-panel);color:var(--text-primary);font-size:var(--wii-type-body);
   min-height:32px;min-width:0;max-width:100%;padding:5px 9px;transition:border-color var(--motion-fast),background var(--motion-fast);
 }
 :where(.desk-shell textarea,.ui-field:is(textarea)){resize:vertical;min-height:72px}
@@ -231,14 +254,14 @@ code, pre, .font-mono {
 }
 .form-stack {display:grid;gap:10px;min-inline-size:0;align-content:start}
 .form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;min-inline-size:0;align-items:start}
-.form-field,.field-group {display:grid;gap:6px;min-inline-size:0;color:var(--text-primary);font-size:13px;font-weight:550;align-content:start}
+.form-field,.field-group {display:grid;gap:6px;min-inline-size:0;color:var(--text-primary);font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);align-content:start}
 .form-field :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea),
-.field-group > :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea) {inline-size:100%;min-inline-size:0;font-weight:400}
-.form-field > label,.field-group > label,.form-label {font-size:13px;font-weight:550;line-height:1.5}
-.form-field p,.field-group p {font-weight:400}
+.field-group > :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea) {inline-size:100%;min-inline-size:0;font-weight:var(--al-weight-regular)}
+.form-field > label,.field-group > label,.form-label {font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);line-height:var(--wii-leading-normal)}
+.form-field p,.field-group p {font-weight:var(--al-weight-regular)}
 .form-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;min-inline-size:0}
 .form-actions > button {min-inline-size:0}
-.field-group>p{font-size:13px;color:var(--text-secondary)}.field-group .field-error{color:var(--danger-ink);overflow-wrap:anywhere}
+.field-group>p{font-size:var(--wii-type-label);color:var(--text-secondary)}.field-group .field-error{color:var(--danger-ink);overflow-wrap:anywhere}
 .ui-button {flex:none;max-inline-size:100%}
 .ui-badge {gap:5px}
 .ui-field {min-inline-size:0;max-inline-size:100%}

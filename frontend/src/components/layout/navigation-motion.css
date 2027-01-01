@@ -1,7 +1,7 @@
 .toolbar-device {
   min-width:0; max-width:clamp(72px,18vw,280px); overflow:hidden;
-  text-overflow:ellipsis; white-space:nowrap; font-size:13px;
-  color:var(--text-primary); font-weight:600;
+  text-overflow:ellipsis; white-space:nowrap; font-size:var(--wii-type-label);
+  color:var(--text-primary); font-weight:var(--wii-weight-strong);
 }
 @media (max-width:560px) {
   /* Full device identity is available on the devices page; keep primary controls reachable. */

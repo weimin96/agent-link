@@ -75,15 +75,27 @@ SOFTWARE.
 
 Bundled typography
 ------------------
-Instrument Sans, Plus Jakarta Sans, and Red Hat Mono are distributed under
-the SIL Open Font License 1.1. Unmodified Google Fonts Latin WOFF2 subsets
-are included in frontend/public/fonts, with their full original copyright
-and license notices in frontend/public/fonts/licenses. These notices are
-included in the desktop frontend assets. No fonts are fetched at runtime.
+AgentLink Sans SC is a locally bundled, modified subset of Noto Sans SC
+(Version 2.004-H2), under the SIL Open Font License 1.1. It retains
+upstream copyright and license records and uses a distinct family name.
+The subset includes the standard GB2312 repertoire, common Latin and
+punctuation, plus all Han glyphs used by the current frontend source.
+The variable weight axis is limited to 400–600. Other characters render
+through platform fonts. The full license is in
+frontend/public/fonts/licenses/notosanssc-OFL.txt.
 
-Instrument Sans: https://github.com/Instrument/instrument-sans
-  Google Fonts subset v4; SHA-256 6219bc4bfdfc5d9b2201dcdf046218b122a758f932e25ed5f168f929b7ca2311
-Plus Jakarta Sans: https://github.com/tokotype/PlusJakartaSans
-  Google Fonts subset v12; SHA-256 cd8db90cd950e26bc8761f65d323588bd5cd112d326d6d322bc7c8ea86771215
-Red Hat Mono: https://github.com/RedHatOfficial/RedHatFont
-  Google Fonts subset v16; SHA-256 9914ffa64379b1ff4d69d246db13d7d84acceed0872b3a29008ae55020a8ff75
+Official source: https://github.com/google/fonts/tree/main/ofl/notosanssc
+Upstream TTF SHA-256: a3041811a78c361b1de50f953c805e0244951c21c5bd412f7232ef0d899af0da
+Local WOFF2 SHA-256: fbb69ae97c4516052267141643a448f9462da6fed79b3ea693b21f0d8381813d
+Rebuild with frontend/scripts/subset-ui-font.py and the pinned TTF (fonttools
+4.69.1 and Brotli). Font conversion is not part of the normal build.
+
+Red Hat Mono is distributed under the SIL Open Font License 1.1. Its
+unmodified Google Fonts Latin WOFF2 subset v16 is included for technical
+codes, IDs and logs. Its copyright and license notices are in
+frontend/public/fonts/licenses/redhatmono-OFL.txt.
+Source: https://github.com/RedHatOfficial/RedHatFont
+SHA-256: 9914ffa64379b1ff4d69d246db13d7d84acceed0872b3a29008ae55020a8ff75
+
+Both font resources and their notices are included in the desktop frontend
+assets. No fonts are fetched at runtime.

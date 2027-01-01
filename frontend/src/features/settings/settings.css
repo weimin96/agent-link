@@ -20,12 +20,12 @@
 .settings-rail button {
   display: flex; align-items: center; gap: 9px;
   min-height: 36px; padding: 6px 10px; border-radius: 6px;
-  text-align: start; font-size: 14px; color: var(--text-secondary);
+  text-align: start; font-size:var(--wii-type-body); color: var(--text-secondary);
 }
 .settings-rail button:hover {background: var(--bg-subtle);}
 .settings-rail button[aria-current="page"] {
   background: var(--accent-soft);
-  color: var(--accent-soft-ink); font-weight: 600;
+  color: var(--accent-soft-ink); font-weight:var(--wii-weight-strong);
 }
 .settings-picker {display: none;}
 .settings-content {min-width: 0; container: settings-content / inline-size;}
@@ -33,40 +33,40 @@
 .settings-pane[hidden] {display: none;}
 .settings-pane:not([hidden]) {padding:clamp(10px,1.8vw,16px);}
 .settings-section {min-width:0;}
-.settings-section h2 {font-size: 16px; line-height: 1.5; font-weight: 600;}
+.settings-section h2 {font-size:var(--al-type-section); line-height:var(--wii-leading-normal); font-weight:var(--wii-weight-strong);}
 .settings-row {
   display:grid; grid-template-columns:minmax(0,1fr);
   align-items:start; gap:6px; margin-block-start:16px;
 }
-.settings-row > label {font-size:13px;font-weight:550;line-height:1.5;}
+.settings-row > label {font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);line-height:var(--wii-leading-normal);}
 .settings-input-line {display: flex; flex-wrap: wrap; align-items: center; gap: 8px;}
 .settings-row select, .settings-input-line input {
   box-sizing: border-box; width: 100%; min-width: 0; height: 36px; padding: 0 9px;
   border: 1px solid var(--border-default); border-radius: 6px;
-  color: var(--text-primary); background: var(--bg-surface); font-size: 14px;
+  color: var(--text-primary); background: var(--bg-surface); font-size:var(--wii-type-body);
 }
 .settings-input-line input {flex: 1 1 190px;}
 .settings-network :where(input,select):disabled {
   color: var(--text-disabled, var(--text-secondary)); background: var(--bg-subtle);
 }
 .settings-readout {align-items: center; display: flex; flex-wrap: wrap; gap: 6px 12px;}
-.settings-readout, .settings-feedback {font-size: 13px; line-height: 1.55; overflow-wrap: anywhere;}
+.settings-readout, .settings-feedback {font-size:var(--wii-type-label); line-height:var(--wii-leading-prose); overflow-wrap: anywhere;}
 .settings-feedback {margin-top: 5px;}
 .settings-feedback[role="alert"] {color: var(--danger-text,var(--danger));}
 /* Identity uses the same insets, rows and responsive breakpoints as network settings. */
-.identity-settings {font-size:14px;}
+.identity-settings {font-size:var(--wii-type-body);}
 .identity-settings .settings-row {align-items:start;}
 .identity-settings .settings-row:first-child {margin-block-start:0;}
-.identity-label {font-size:13px;font-weight:550;color:var(--text-primary);}
+.identity-label {font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);color:var(--text-primary);}
 .identity-detail {min-width:0; margin:0; overflow-wrap:anywhere;}
 .identity-readout {justify-content:space-between;min-height:36px;}
-.identity-name {flex:1 1 160px; min-width:0; font-size:14px; font-weight:600; color:var(--text-primary);}
+.identity-name {flex:1 1 160px; min-width:0; font-size:var(--wii-type-body); font-weight:var(--wii-weight-strong); color:var(--text-primary);}
 .identity-actions {display:flex; flex-wrap:wrap; gap:8px;}
 .identity-settings .settings-readout code {font-variant-numeric:tabular-nums;}
 
 .settings-notice {
   display: flex; align-items: start; gap: 8px; margin-block: 10px; padding: 8px 10px;
-  border-radius: 6px; background: var(--bg-subtle); font-size: 14px;
+  border-radius: 6px; background: var(--bg-subtle); font-size:var(--wii-type-body);
 }
 .settings-notice svg {flex-shrink: 0; margin-top: 2px;}
 .settings-note-lock {background: var(--warning-bg); color: var(--warning-text);}
@@ -80,19 +80,19 @@
 .plugin-icon {display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:9px; background:var(--accent-soft); color:var(--accent-soft-ink);}
 .plugin-heading {min-width:0;}
 .plugin-title {display:flex; align-items:center; flex-wrap:wrap; gap:4px 9px;}
-.plugin-title h2 {font-size:15px; line-height:1.4; font-weight:650; min-width:0; overflow-wrap:anywhere;}
-.plugin-status {display:inline-flex; align-items:center; gap:4px; font-size:12px; padding:2px 6px; border-radius:5px; background:var(--bg-subtle); color:var(--text-secondary);}
+.plugin-title h2 {font-size:var(--al-type-subtitle); line-height:var(--wii-leading-label); font-weight:var(--wii-weight-strong); min-width:0; overflow-wrap:anywhere;}
+.plugin-status {display:inline-flex; align-items:center; gap:4px; font-size:var(--wii-type-caption); padding:2px 6px; border-radius:5px; background:var(--bg-subtle); color:var(--text-secondary);}
 .plugin-status[data-tone="success"] {color:var(--success-text); background:var(--success-bg);}
 .plugin-status[data-tone="warning"] {color:var(--warning-text); background:var(--warning-bg);}
 .plugin-status svg {flex:none;}
-.plugin-description {font-size:13px; color:var(--text-secondary); margin-top:4px; line-height:1.5;}
-.plugin-metadata {display:flex; flex-wrap:wrap; gap:3px 11px; margin-top:4px; color:var(--text-secondary); font-size:12px;}
+.plugin-description {font-size:var(--wii-type-label); color:var(--text-secondary); margin-top:4px; line-height:var(--wii-leading-normal);}
+.plugin-metadata {display:flex; flex-wrap:wrap; gap:3px 11px; margin-top:4px; color:var(--text-secondary); font-size:var(--wii-type-caption);}
 .plugin-actions {display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:6px; max-width:60%;}
 /* The switch is a target-local extension preference, not a remote grant. The
    knob never moves optimistically; unknown/blocked states use a neutral track. */
 .plugin-switch [data-wii-switch][data-unverified="true"] {outline:1px dashed var(--warning-text);outline-offset:2px;}
 
-.plugin-notice,.plugin-progress,.plugin-confirm {margin-top:10px; padding:9px 11px; border-radius:6px; background:var(--bg-subtle); font-size:13px;}
+.plugin-notice,.plugin-progress,.plugin-confirm {margin-top:10px; padding:9px 11px; border-radius:6px; background:var(--bg-subtle); font-size:var(--wii-type-label);}
 .plugin-notice[role="alert"] {color:var(--danger-ink);}
 .plugin-confirm {display:grid; gap:9px; border:1px solid var(--border-default);}
 .plugin-scope {margin-top:10px;}
@@ -138,8 +138,8 @@
   .settings-layout {grid-template-columns: minmax(0,1fr);}
   .settings-navigation {border:0; border-bottom:1px solid var(--border-default); border-radius:10px 10px 0 0; padding: 8px 12px;}
   .settings-navigation .settings-rail {display: none;}
-  .settings-picker {display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; font-size:13px; color:var(--text-secondary);}
-  .settings-picker select {flex:1; min-height:32px; min-width:0; padding-inline:8px; background:var(--bg-surface); border:1px solid var(--border-default); color:var(--text-primary); border-radius:6px; font-size:14px;}
+  .settings-picker {display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; font-size:var(--wii-type-label); color:var(--text-secondary);}
+  .settings-picker select {flex:1; min-height:32px; min-width:0; padding-inline:8px; background:var(--bg-surface); border:1px solid var(--border-default); color:var(--text-primary); border-radius:6px; font-size:var(--wii-type-body);}
 }
 @container settings-content (max-width: 535px) {
   .settings-row {grid-template-columns:minmax(0,1fr);}
@@ -147,11 +147,11 @@
 }
 .plugin-scope-action {display:flex;justify-content:flex-end;padding-top:4px;}
 .plugin-browser-scope {display:grid;gap:7px;}
-.plugin-browser-scope label {font-weight:600;font-size:13px;}
-.plugin-browser-scope p {font-size:12px;color:var(--text-secondary);}
+.plugin-browser-scope label {font-weight:var(--wii-weight-strong);font-size:var(--wii-type-label);}
+.plugin-browser-scope p {font-size:var(--wii-type-caption);color:var(--text-secondary);}
 
 .ai-access-workbench{max-width:1120px;margin-inline:auto;width:100%}
-.ai-access-workbench [aria-label="MCP 配置"]{min-height:220px;line-height:1.55;background:var(--surface-raised)}
+.ai-access-workbench [aria-label="MCP 配置"]{min-height:220px;line-height:var(--wii-leading-prose);background:var(--surface-raised)}
 .ai-access-workbench .form-panel{padding:14px;border-radius:var(--radius-panel)}
 
 /* Reference _6: settings navigation forms a single horizontal rail above the panels. */
@@ -170,20 +170,20 @@
 .settings-layout--horizontal .settings-section .network-field-group>.ui-field{max-width:580px}
 .settings-layout--horizontal .settings-section .network-status-line{max-width:580px}
 .settings-layout--horizontal .settings-picker{display:none}
-@container settings (max-width:520px){.settings-layout--horizontal .settings-navigation .settings-rail{display:flex;gap:2px}.settings-layout--horizontal .settings-rail button{padding-inline:8px;font-size:12px}.settings-layout--horizontal .settings-picker{display:none}.settings-layout--horizontal .settings-section.form-panel{padding:14px}}
+@container settings (max-width:520px){.settings-layout--horizontal .settings-navigation .settings-rail{display:flex;gap:2px}.settings-layout--horizontal .settings-rail button{padding-inline:8px;font-size:var(--wii-type-caption)}.settings-layout--horizontal .settings-picker{display:none}.settings-layout--horizontal .settings-section.form-panel{padding:14px}}
 @container settings-content (max-width:520px){.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(0,1fr);gap:4px}.settings-layout--horizontal .settings-section .settings-row>label{padding:0}}
 
 .ai-access-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
 .ai-access-grid .ai-skill-card,.ai-access-grid .ai-cli-card{display:flex;flex-direction:column;gap:15px;min-width:0}
 .ai-access-grid .ai-mcp-card{grid-column:1/-1;min-width:0}
-.ai-card-heading{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650}
+.ai-card-heading{display:flex;align-items:center;gap:8px;font-size:var(--al-type-section);font-weight:var(--wii-weight-strong)}
 .ai-card-heading svg{color:var(--accent-primary)}
-.ai-path-field{display:block;font-size:12px;line-height:1.6;padding:9px 10px;border-radius:6px;background:var(--bg-subtle);color:var(--text-secondary);overflow-wrap:anywhere;width:100%;min-width:0}
+.ai-path-field{display:block;font-size:var(--wii-type-caption);line-height:1.6;padding:9px 10px;border-radius:6px;background:var(--bg-subtle);color:var(--text-secondary);overflow-wrap:anywhere;width:100%;min-width:0}
 .ai-cli-command{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ai-mcp-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ai-access-grid .ai-client-tabs{min-width:0}
 .ai-access-grid .ai-client-tabs [data-wii-tabs-list]{max-width:100%;flex-wrap:nowrap;overflow-x:auto}
-.ai-config-location{display:block;font-size:13px;margin-bottom:8px;color:var(--text-secondary);overflow-wrap:anywhere}
+.ai-config-location{display:block;font-size:var(--wii-type-label);margin-bottom:8px;color:var(--text-secondary);overflow-wrap:anywhere}
 .ai-access-grid .ai-mcp-card textarea{min-height:250px;resize:vertical}
 @media(max-width:680px){.ai-access-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
 

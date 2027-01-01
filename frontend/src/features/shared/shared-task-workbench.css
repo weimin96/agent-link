@@ -1,31 +1,31 @@
 .shared-workbench,.shared-session-body,.shared-tasks {display:grid;align-content:start;gap:10px;min-width:0}
 .shared-workbench-heading,.shared-workbench-heading h2,.shared-actionbar,.shared-receipts header,.shared-task-commands,.shared-proof-note {display:flex;align-items:center;gap:8px}
 .shared-workbench-heading {justify-content:space-between}
-.shared-workbench-heading h2,.shared-actionbar h3,.shared-task-id h4 {font-size:15px;font-weight:650}
+.shared-workbench-heading h2,.shared-actionbar h3,.shared-task-id h4 {font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-strong)}
 .shared-actionbar {flex-wrap:wrap}.shared-actionbar h3 {margin-right:auto}
 .shared-actionbar .ui-button,.shared-task-commands .ui-button {min-height:32px;height:auto;padding:5px 9px}
-.shared-channel-details,.shared-proof-note,.shared-window-status,.shared-tasks [role=alert] {font-size:13px}
+.shared-channel-details,.shared-proof-note,.shared-window-status,.shared-tasks [role=alert] {font-size:var(--wii-type-label)}
 .shared-channel-details,.shared-window-status {color:var(--text-secondary)}
 .shared-tasks[hidden] {display:none}
-.shared-receipts header {padding:9px 12px;font-size:13px;font-weight:650;border-bottom:1px solid var(--border-default)}
+.shared-receipts header {padding:9px 12px;font-size:var(--wii-type-label);font-weight:var(--wii-weight-strong);border-bottom:1px solid var(--border-default)}
 .shared-receipts header span {margin-left:auto;color:var(--text-secondary);font-variant-numeric:tabular-nums}
 .shared-receipts ul {list-style:none; padding:0;margin:0}
 .shared-receipts li+li {border-top:1px solid var(--border-default)}
 .shared-receipts li button {width:100%;display:grid;gap:2px;text-align:left;padding:9px 12px;cursor:pointer}
-.shared-receipts li button span {overflow-wrap:anywhere;font-size:14px;font-weight:550}
-.shared-receipts li button small {font-size:13px;color:var(--text-secondary)}
+.shared-receipts li button span {overflow-wrap:anywhere;font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}
+.shared-receipts li button small {font-size:var(--wii-type-label);color:var(--text-secondary)}
 .shared-receipts li button:hover {background:var(--bg-subtle)}
 .shared-receipts li[data-selected=true] button {background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent-primary)}
 .shared-receipts li button:disabled {cursor:not-allowed}
 .shared-receipts li button:focus-visible {outline-offset:-3px}
-.shared-receipts p,.shared-history-picker {padding:8px 12px;font-size:13px}
-.shared-receipt-notice {padding:8px 12px;background:var(--warning-bg);color:var(--warning-text);border-inline-start:3px solid var(--warning-text);display:grid;gap:6px;font-size:14px}
+.shared-receipts p,.shared-history-picker {padding:8px 12px;font-size:var(--wii-type-label)}
+.shared-receipt-notice {padding:8px 12px;background:var(--warning-bg);color:var(--warning-text);border-inline-start:3px solid var(--warning-text);display:grid;gap:6px;font-size:var(--wii-type-body)}
 .shared-task-detail .task-detail-heading {display:flex; flex-wrap:wrap;align-items:center;gap:8px}
 .shared-task-commands {margin-left:auto;flex-wrap:wrap}
 .shared-task-id {min-width:0;overflow-wrap:anywhere}
-.shared-task-id span,.shared-proof-note,.shared-window-status {color:var(--text-secondary);font-size:13px}
+.shared-task-id span,.shared-proof-note,.shared-window-status {color:var(--text-secondary);font-size:var(--wii-type-label)}
 .shared-proof-note span {padding-inline-start:8px;border-inline-start:1px solid var(--border-default)}
-.shared-receipt-facts {padding:8px 12px;display:grid;gap:10px;font-size:14px}
+.shared-receipt-facts {padding:8px 12px;display:grid;gap:10px;font-size:var(--wii-type-body)}
 .shared-receipt-facts div {display:grid;grid-template-columns:6em minmax(0,1fr);gap:8px}
 .shared-receipt-facts dt {color:var(--text-secondary)}
 .shared-receipt-facts dd {overflow-wrap:anywhere;font-variant-numeric:tabular-nums}

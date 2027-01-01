@@ -37,8 +37,8 @@
   background: var(--bg-surface,var(--surface-panel));
   border: 1px solid var(--border-default);
   border-radius: 5px;
-  font-size: 10px;
-  line-height: 1.3;
+  font-size:var(--al-type-micro);
+  line-height:var(--al-leading-heading);
 }
 .toast-standalone {
   overflow-y: auto;
@@ -62,9 +62,9 @@
   overflow:hidden;
   text-overflow:ellipsis;
   white-space:nowrap;
-  font-size:12px;
-  line-height:1.4;
-  font-weight:600;
+  font-size:var(--wii-type-caption);
+  line-height:var(--wii-leading-label);
+  font-weight:var(--wii-weight-strong);
 }
 .toast-card.is-error .toast-title {color: var(--danger-ink,var(--danger-text));}
 .toast-card.is-expanded .toast-title {white-space:normal;overflow-wrap:anywhere;}
@@ -72,14 +72,14 @@
   margin-top: 4px;
   padding: 5px 2px 3px;
   border-top: 1px solid var(--border-default);
-  font-size: 12px;
+  font-size:var(--wii-type-caption);
   color: var(--text-secondary);
   overflow-wrap: anywhere;
 }
 .toast-details p {margin:0;}
 .toast-details code {display:block;overflow-wrap:anywhere;}
 .toast-details p + .toast-technical {margin-top:5px;}
-.toast-technical > span {font-weight:600;}
+.toast-technical > span {font-weight:var(--wii-weight-strong);}
 .toast-close,.toast-detail-toggle {
   display:grid;
   place-items:center;

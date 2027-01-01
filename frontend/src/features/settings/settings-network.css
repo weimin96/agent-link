@@ -10,8 +10,8 @@
 .network-field-group > .ui-field { width: 100%; min-width: 0; }
 .network-hint {
   color: var(--text-secondary);
-  font-size: 12px;
-  line-height: 1.5;
+  font-size:var(--wii-type-caption);
+  line-height:var(--wii-leading-normal);
   overflow-wrap: anywhere;
 }
 .network-status-line {
@@ -26,7 +26,7 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  font-size: 13px;
+  font-size:var(--wii-type-label);
   color: var(--text-secondary);
 }
 .network-test-result::before {
@@ -60,8 +60,8 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 6px 10px;
-  font-size: 16px;
-  font-weight: 600;
+  font-size:var(--al-type-section);
+  font-weight:var(--wii-weight-strong);
 }
 .network-advanced-caret {flex: 0 0 auto; transition: transform 150ms ease;}
 .network-advanced-toggle[aria-expanded="true"] .network-advanced-caret {transform: rotate(180deg);}

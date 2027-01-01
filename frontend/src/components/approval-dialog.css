@@ -12,44 +12,44 @@
   display: flex; align-items: center; gap: 8px; padding: 8px 14px;
   border-bottom: 1px solid var(--border-default); color: var(--accent-primary);
 }
-.approval-header :is(h2,[data-wii-dialog-title]) { flex: 1; min-width: 0; font-size: 18px; font-weight: 650; color: var(--text-primary); overflow-wrap: anywhere; }
+.approval-header :is(h2,[data-wii-dialog-title]) { flex: 1; min-width: 0; font-size:var(--wii-type-title); font-weight:var(--wii-weight-strong); color: var(--text-primary); overflow-wrap: anywhere; }
 .approval-close {
   display: inline-grid; flex: none; place-items: center; width: 34px; height: 34px;
   border-radius: 6px; color: var(--text-secondary); cursor: pointer;
 }
 .approval-close:hover:not(:disabled) { background: var(--bg-subtle); }
 .approval-scroll { min-height: 0; padding: 14px 18px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
-.approval-scroll .text-xs { font-size: 13px; }
+.approval-scroll .text-xs { font-size:var(--wii-type-label); }
 .approval-footer { display: grid; gap: 7px; padding: 9px 14px; border-top: 1px solid var(--border-default); }
 .approval-actions, .approval-decisions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .approval-decisions { margin-inline-end: auto; }
 .approval-actions .approval-stop { color: var(--danger); border-inline-start: 1px solid var(--border-default); border-radius: 0 6px 6px 0; }
 .dark .approval-actions .approval-stop, .dark .approval-stop-error { color: var(--danger-text, #ffa6a1); }
-.approval-stop-error { color: var(--danger); font-size: 14px; font-weight: 600; }
-.approval-peer h3 { overflow-wrap: anywhere; font-size: 17px; font-weight: 650; }
-.approval-peer p { color: var(--text-secondary); font-size: 12px; overflow-wrap: anywhere; }
-.approval-peer bdi, .approval-fingerprints dd { font-family: ui-monospace, monospace; }
+.approval-stop-error { color: var(--danger); font-size:var(--wii-type-body); font-weight:var(--wii-weight-strong); }
+.approval-peer h3 { overflow-wrap: anywhere; font-size:var(--al-type-section); font-weight:var(--wii-weight-strong); }
+.approval-peer p { color: var(--text-secondary); font-size:var(--wii-type-caption); overflow-wrap: anywhere; }
+.approval-peer bdi, .approval-fingerprints dd { font-family:var(--wii-font-mono); }
 .approval-fingerprints {
   display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;
   margin-block: 10px 12px; padding: 8px 12px; border-inline-start: 3px solid var(--accent-primary);
   border-radius: 4px; background: var(--accent-soft); color: var(--accent-soft-ink);
 }
-.approval-fingerprints dt, .approval-facts dt { font-size: 13px; }
-.approval-fingerprints dd { font-size: 15px; font-weight: 650; overflow-wrap: anywhere; }
+.approval-fingerprints dt, .approval-facts dt { font-size:var(--wii-type-label); }
+.approval-fingerprints dd { font-size:var(--al-type-subtitle); font-weight:var(--wii-weight-strong); overflow-wrap: anywhere; }
 .approval-facts { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: baseline; }
 .approval-facts dt, .approval-notice, .approval-grant-note { color: var(--text-secondary); }
-.approval-facts dd { font-size: 14px; overflow-wrap: anywhere; }
-.approval-notice, .approval-grant-note, .approval-command p { font-size: 13px; }
+.approval-facts dd { font-size:var(--wii-type-body); overflow-wrap: anywhere; }
+.approval-notice, .approval-grant-note, .approval-command p { font-size:var(--wii-type-label); }
 .approval-notice { margin-block: 5px 12px; }
 .approval-grants { border-top: 1px solid var(--border-default); min-width: 0; }
-.approval-grants legend { padding-inline-end: 8px; font-size: 15px; font-weight: 650; }
-.approval-grant, .approval-command label, .approval-verification { display: flex; gap: 8px; align-items: flex-start; font-size: 14px; cursor: pointer; }
+.approval-grants legend { padding-inline-end: 8px; font-size:var(--al-type-subtitle); font-weight:var(--wii-weight-strong); }
+.approval-grant, .approval-command label, .approval-verification { display: flex; gap: 8px; align-items: flex-start; font-size:var(--wii-type-body); cursor: pointer; }
 .approval-grant { padding-block: 5px; }
 .approval-grant-note { display: block; }
 .approval-panel input[type=checkbox] { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--accent-primary); flex: none; }
-.approval-risk { align-self: center; color: var(--warning-text); font-size: 13px; }
+.approval-risk { align-self: center; color: var(--warning-text); font-size:var(--wii-type-label); }
 .approval-command { margin-top: 9px; padding: 9px 12px; border-radius: 6px; background: var(--warning-bg); color: var(--warning-text); }
-.approval-command label, .approval-verification { font-weight: 550; }
+.approval-command label, .approval-verification { font-weight:var(--wii-weight-medium); }
 .approval-command p { margin: 4px 0 0 24px; }
 @media (max-height: 460px) {
   .approval-header { padding-block: 3px; }
@@ -71,26 +71,26 @@
 .approval-session-review { display: grid; gap: 8px; min-width: 0; }
 .approval-session-review .approval-fingerprints { margin: 0; padding: 6px 8px; gap: 6px 12px; }
 .approval-session-review .approval-facts {grid-template-columns:minmax(0,1fr);gap:10px;padding:10px 12px;}
-.approval-session-review .approval-facts dt {font-size:13px;font-weight:550;color:var(--text-primary);}
-.approval-session-review .approval-facts dd {min-width:0;font-size:13px;margin:0;}
-.approval-session-review .approval-facts select {width:100%;font-size:14px;}
-.approval-readout {border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--bg-canvas);padding:8px 10px;min-width:0;overflow-wrap:anywhere;font-weight:400;user-select:text;}
-.approval-session-review .approval-notice { margin: 0; font-size: 12px; }
+.approval-session-review .approval-facts dt {font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);color:var(--text-primary);}
+.approval-session-review .approval-facts dd {min-width:0;font-size:var(--wii-type-label);margin:0;}
+.approval-session-review .approval-facts select {width:100%;font-size:var(--wii-type-body);}
+.approval-readout {border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--bg-canvas);padding:8px 10px;min-width:0;overflow-wrap:anywhere;font-weight:var(--al-weight-regular);user-select:text;}
+.approval-session-review .approval-notice { margin: 0; font-size:var(--wii-type-caption); }
 .approval-session-review .approval-grants { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 1px 10px; }
-.approval-session-review .approval-grants legend { font-size: 14px; }
-.approval-session-review .approval-grant { min-width: 0; padding-block: 3px; font-size: 14px; }
+.approval-session-review .approval-grants legend { font-size:var(--wii-type-body); }
+.approval-session-review .approval-grant { min-width: 0; padding-block: 3px; font-size:var(--wii-type-body); }
 .approval-session-review .approval-grant[data-risk=true] { grid-column: 1/-1; }
 .approval-grant-content { display: grid; gap: 1px; min-width: 0; overflow-wrap: anywhere; }
-.approval-session-review .approval-grant-note { font-size: 12px; line-height: 1.35; }
-.approval-grant-title { font-weight: 550; }
-.approval-destination { font-size: 12px; color: var(--text-secondary); }
+.approval-session-review .approval-grant-note { font-size:var(--wii-type-caption); line-height:var(--al-leading-heading); }
+.approval-grant-title { font-weight:var(--wii-weight-medium); }
+.approval-destination { font-size:var(--wii-type-caption); color: var(--text-secondary); }
 .approval-destination summary { min-height: 24px; cursor: pointer; }
 .approval-destination p { margin-top: 4px; overflow-wrap: anywhere; }
-.approval-verified { font-size: 12px; color: var(--text-secondary); }
+.approval-verified { font-size:var(--wii-type-caption); color: var(--text-secondary); }
 @media (max-width:380px) {
   .approval-session-review { gap: 6px; }
   .approval-session-review .approval-fingerprints { gap: 4px; }
-  .approval-session-review .approval-fingerprints dd { font-size: 13px; }
+  .approval-session-review .approval-fingerprints dd { font-size:var(--wii-type-label); }
 }
 
 /* Reference _7 / _8: identity card, paired facts, one-row-per-grant,
