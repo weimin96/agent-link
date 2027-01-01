@@ -1,4 +1,5 @@
 import {useMemo,useState} from 'react';
+import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Button,Input,Select} from '../../components/ui';
 import type {AuditEntry,PendingActionReceipt,SharedHistoryRecord} from '../../lib/types';
 import {toActivityRows,type ActivityRow} from './activityModel';
@@ -42,7 +43,7 @@ export function ActivityTimeline({records=[],audit=[],pending=[],sessionId}:{rec
         <p className="text-xs break-words">{row.status} · {sourceLabels[row.source]}{row.sessionId===null?' · 尚未关联会话':row.sessionId===sessionId?' · 当前会话':''}</p>
         {row.detail&&<p className="text-xs break-words text-[var(--text-secondary)]">{row.detail}</p>}
         {row.sessionId&&row.requestId&&(links.get(row.sessionId+':'+row.requestId)??0)>1&&<Button variant="secondary" onClick={()=>{setRelated({sessionId:row.sessionId!,requestId:row.requestId!});setSession(row.sessionId!);setKind('all');setQuery('');setLimit(50);}}>查看关联记录</Button>}
-        <details className="text-xs break-all"><summary>高级：记录元数据</summary><pre className="whitespace-pre-wrap">{JSON.stringify(row.metadata,null,2)}</pre></details>
+        <Disclosure className="text-xs break-all" label="高级：记录元数据" keepMounted={false}><EvidenceCode value={row.metadata}/></Disclosure>
       </div></li>)}
     </ol>}
     {filtered.length>limit&&<Button variant="secondary" onClick={()=>setLimit(n=>n+50)}>加载更多（剩余 {filtered.length-limit} 条）</Button>}

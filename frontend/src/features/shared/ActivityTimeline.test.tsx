@@ -24,3 +24,14 @@ it('shows pending request as unknown, not a completed or rejected event',()=>{
   expect(screen.getByText(/受理结果待核实/)).toBeInTheDocument();
   expect(screen.queryByText('成功')).not.toBeInTheDocument();
 });
+
+it('reveals metadata only after explicit disclosure without losing the original receipt',async()=>{
+  render(<ActivityTimeline records={[receipt(1,'a')]}/>);
+  const trigger=screen.getByRole('button',{name:'高级：记录元数据'});
+  expect(trigger).toHaveAttribute('aria-expanded','false');
+  await userEvent.setup().click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded','true');
+  expect(screen.getByText(/same-request/)).toBeVisible();
+  await userEvent.setup().click(trigger);
+  expect(trigger).toHaveAttribute('aria-expanded','false');
+});

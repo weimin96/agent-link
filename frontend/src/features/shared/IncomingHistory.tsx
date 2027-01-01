@@ -45,8 +45,8 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
     {!connected?<p className="incoming-history-empty">桌面核心未连接</p>:!read?<p className="incoming-history-empty">当前客户端不支持操作记录</p>:<>
       {error&&<p role="status" className="incoming-history-empty">记录暂时读取失败</p>}
       {!records&&!error?<p className="incoming-history-empty">读取记录中…</p>:records&&rows.length===0?<p className="incoming-history-empty">{query.trim()||category!=='all'?'没有匹配的设备记录':'最近 7 天暂无远端操作'}</p>:null}
-      {groups.map(({day,rows})=><Card.Root className="incoming-history-day" aria-label={day} key={day}>
-        <header className="incoming-history-date"><h2>{dayLabel(day,now)}</h2><span>{rows.length} 条记录</span></header>
+      {groups.map(({day,rows})=><Card.Root variant="outline" padding="none" gap="none" className="incoming-history-day" aria-label={day} key={day}>
+        <Card.Header appearance="subtle" divider className="incoming-history-date"><h2>{dayLabel(day,now)}</h2><span>{rows.length} 条记录</span></Card.Header>
         <ul aria-label={day+' 远端操作'}>{rows.map(row=><li className="incoming-history-row" key={row.event_id}>
           <div className="incoming-history-device"><OperationIcon action={row.action}/><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span></div></div>
           <Badge variant="plain" dot tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'}>{incomingOutcomeLabels[row.outcome]}</Badge>

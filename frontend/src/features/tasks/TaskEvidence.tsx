@@ -1,4 +1,5 @@
 import {Description} from '@weimin96/wiui';
+import {Disclosure} from '../../components/Disclosure';
 import type {TaskExecutionEvidence} from '../../lib/types';
 const date=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():'尚未确认';
 export function TaskEvidence({evidence}:{evidence?:TaskExecutionEvidence|null}){
@@ -14,6 +15,6 @@ export function TaskEvidence({evidence}:{evidence?:TaskExecutionEvidence|null}){
       {key:'脱敏日志已保存',label:'脱敏日志已保存',value:<>{evidence.saved_output_bytes==null?'未核实':evidence.saved_output_bytes+' B'}{evidence.output_truncated===true?'（已截断）':''}</>}
     ]}/>
     <p className="text-[var(--text-secondary)]">退出码不代表所有测试通过、产物校验或系统副作用已核实；这些需要独立证据。</p>
-    <details className="break-all"><summary>高级：关联请求</summary>{evidence.request_id}</details>
+    <Disclosure className="break-all" label="高级：关联请求" keepMounted={false}>{evidence.request_id}</Disclosure>
   </section>;
 }
