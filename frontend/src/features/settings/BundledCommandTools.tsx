@@ -77,6 +77,6 @@ export function BundledCommandTools({access=native,heading,leadingCard}:{access?
       </Tabs.Root>
     </Card.Root>
     <Notification key={checkAttempt} source="ai-mcp-check-result" clearOnUnmount content={check?(check.ok?{title:'本地服务已响应',tone:'success'}:describeDesktopError(check.error,'settings')):null}/>
-    <OperationNotice source="ai-mcp-copy-error" message={notice} tone="status"/>
+    <OperationNotice source="ai-mcp-copy-error" message={notice} tone="error"/>
   </>;
 }

@@ -455,7 +455,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.getByText('暂无转发')).toBeVisible();
     expect(screen.queryByRole('button',{name:'关闭转发'})).toBeNull();
     await user.click(button);
-    expect(await screen.findByRole('button',{name:'复制本地地址'})).toBeVisible();
+    expect(await screen.findByRole('button',{name:'关闭转发'})).toBeVisible();
     expect(screen.getByText('127.0.0.1:45678')).toBeVisible();
     expect(requests).toBe(2);
     expect(session.granted_capabilities).not.toContain('network_forward');

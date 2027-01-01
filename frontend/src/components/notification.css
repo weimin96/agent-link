@@ -2,7 +2,11 @@
  * These are only the desktop queue's product-specific placement/receipt rules. */
 .toast-stack[data-wii-toast-viewport] {
   inset-block-start:auto;
-  inset-block-end:calc(max(20px,env(safe-area-inset-bottom)) + var(--toast-avoidance,0px));
+  inset-block-end:max(20px,env(safe-area-inset-bottom));
+  inset-inline-start:auto;
+  inset-inline-end:max(20px,env(safe-area-inset-right));
+  margin-inline:0;
+  flex-direction:column-reverse; /* newest at the bottom; older receipts stack upward */
   max-height:min(42dvh,280px);
   z-index:40; /* owner approval/modals must remain above notifications */
 }

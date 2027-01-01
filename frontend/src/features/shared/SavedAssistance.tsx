@@ -22,7 +22,7 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
   const editorId=useId();const field=useRef<HTMLInputElement>(null);const editButton=useRef<HTMLButtonElement>(null);
   const editFocus=useRef(false);
   const [error,setError]=useState('');
-  const [notice,setNotice]=useState('');
+  const [notice,setNotice]=useState<{message:string;tone:'status'|'error'}|null>(null);
   const [busy,setBusy]=useState(false);
   const owner=useMemo(()=>({api,reads:new ReadLifecycle(),generation:0}),[api]);
   const {reads}=owner;
@@ -36,7 +36,7 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
     },()=>{if(!actionRunning.current){setState(undefined);setShown('');}});
   },[api,reads]);
   useLayoutEffect(()=>{
-    setState(undefined);setBusy(false);setShown('');setDraft('');setEditing(false);setShowDraft(false);setCopied(false);setError('');setNotice('');editFocus.current=false;
+    setState(undefined);setBusy(false);setShown('');setDraft('');setEditing(false);setShowDraft(false);setCopied(false);setError('');setNotice(null);editFocus.current=false;
     return ()=>{++owner.generation;actionRunning.current=false;reads.invalidate();};
   },[owner,reads]);
   useLayoutEffect(()=>{if(editing)field.current?.focus();else if(editFocus.current){editFocus.current=false;editButton.current?.focus();}},[editing]);
@@ -45,8 +45,8 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
   useEffect(()=>{if(!copied)return;const timer=window.setTimeout(()=>setCopied(false),1800);return()=>window.clearTimeout(timer);},[copied]);
   const copySaved=async(deviceId:string,value:string)=>{
     if(!validDeviceId(deviceId)||!value)return;
-    try{await navigator.clipboard.writeText(formatDeviceInvite(publicAddress??deviceId,value));setCopied(true);setNotice('');}
-    catch{setNotice('复制未完成，请显示协助码后手动复制。');}
+    try{await navigator.clipboard.writeText(formatDeviceInvite(publicAddress??deviceId,value));setCopied(true);setNotice(null);}
+    catch{setNotice({message:'复制未完成，请显示协助码后手动复制。',tone:'error'});}
   };
   const closeEditor=()=>{editFocus.current=true;setEditing(false);setDraft('');setShowDraft(false);};
   const act=async(action:HostAction,input?:string,copyOnly=false)=>{
@@ -57,13 +57,13 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
     // stale receipt can overwrite the result and no unbounded duplicate IPC.
     actionRunning.current=true;const generation=++owner.generation;reads.retire('host-status');
     const active=()=>owner.generation===generation;
-    setBusy(true);setError('');setNotice('');setShown('');
+    setBusy(true);setError('');setNotice(null);setShown('');
     try{const value=await (input?api.hostCode(action,input):api.hostCode(action));if(!active())return;
       if(action==='set')closeEditor();
       setState({device_id:value.device_id,listening:value.listening,occupied:value.occupied,enabled:value.enabled,has_code:value.has_code});
       // Replacing a code does not reveal the new credential unexpectedly.
       if(value.code){if(copyOnly)await copySaved(value.device_id,value.code);else if(action!=='set')setShown(value.code);}
-      if(action==='stop'&&value.listening)setNotice('正在关闭长期协助码…');
+      if(action==='stop'&&value.listening)setNotice({message:'正在关闭长期协助码…',tone:'status'});
     }catch(e){if(active()){setError(String(e));setState(undefined);}}
     finally{if(active()){actionRunning.current=false;setBusy(false);void refresh();}}
   };
@@ -94,6 +94,6 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
         <IconButton type="button" className="launch-icon-button" disabled={busy||!hasCode||!state||!validDeviceId(state.device_id)} aria-label="复制长期连接信息" tooltip={copied?'已复制':'复制 ID 和协助码'} onClick={()=>{if(state&&shown)void copySaved(state.device_id,shown);else void act('reveal',undefined,true);}}>{copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
       </div>
     </div>}
-    <OperationNotice source="host-code-result" message={notice} tone="status"/><ConnectionNotice source="host-code-error" error={error}/>
+    <OperationNotice source="host-code-result" message={notice?.message} tone={notice?.tone??"status"}/><ConnectionNotice source="host-code-error" error={error}/>
   </section>;
 }

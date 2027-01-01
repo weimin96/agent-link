@@ -179,7 +179,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
       <Button size="sm" variant="ghost" disabled={startDisabled} onClick={()=>edit(p)}>编辑服务组</Button>
       <Button size="sm" variant="ghost" onClick={()=>{if(persist(presets.filter((_,n)=>n!==i))&&editing===p)setEditing(null);}}>移除预设</Button></li>)}</ul></Card.Root>}
     {session.credentialsFull&&<p role="status">已保留 8 条凭据。请先查看凭据或停止不再使用的转发。</p>}
-    <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="status"/>
+    <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="error"/>
     {pending&&<p role="status">待确认…</p>}<OperationNotice source={'network-operation:'+(session.key??'none')} message={error} tone="error"/>
     <Card.Root role="region" aria-label="端口转发规则列表" className="network-rules-panel">
       <Card.Header className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}>刷新</Button></div></Card.Header>

@@ -1,4 +1,4 @@
-import {createContext,useCallback,useContext,useEffect,useId,useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
+import {createContext,useCallback,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
 import {ChevronDown} from 'lucide-react';
 import {Toast,IconButton,Badge,OverflowTooltip} from '@weimin96/wiui';
 import {AppTooltip} from './AppTooltip';
@@ -14,88 +14,26 @@ export type NoticeContent={
   technical?:string;
   tooltip?:string;
   closeLabel?:string;
+  /** Explicitly transient informational receipt; errors/unknown states remain manual. */
+  autoDismiss?:boolean;
 };
 type Entry={id:number;source:string;fingerprint:string;content:NoticeContent;onDismiss?:()=>void};
 type Publish=(source:string,notice:NoticeContent|null,snapshot:boolean,onDismiss?:()=>void,resolved?:boolean)=>void;
 const NoticeContext=createContext<Publish|null>(null);
 const MAX_NOTICES=24;
 const MAX_SOURCES=256;
-const SUCCESS_LIFETIME_MS=5000;
+const NOTICE_LIFETIME_MS=5000;
 type DismissReason='timeout'|'close';
-const fingerprint=(notice:NoticeContent)=>JSON.stringify([notice.title,notice.description,notice.tone,notice.code,notice.reason,notice.technical]);
-
-/** Stay as close to the bottom-right as possible without putting the fixed
- * notice over the visible form controls. At very small window heights only
- * the overlay moves; no padding, scrolling or focus changes are imposed on
- * the actual workspace. A submit/focused field outranks other form controls
- * when the entire viewport is crowded. */
-function useAvoidFormOverlap(ref:RefObject<HTMLElement|null>,visible:boolean){
-  useLayoutEffect(()=>{
-    const stack=ref.current,main=document.querySelector<HTMLElement>('#main-content');
-    if(!visible||!stack||!main)return;
-    let frame=0,offset=0;
-    const place=()=>{
-      frame=0;
-      const bounds=stack.getBoundingClientRect();
-      if(!bounds.width||!bounds.height)return;
-      const baseTop=bounds.top+offset,baseBottom=bounds.bottom+offset;
-      const view=main.getBoundingClientRect();
-      const max=Math.max(0,baseTop-Math.max(4,view.top+4));
-      const elements=Array.from(main.querySelectorAll<HTMLElement>('form button, form input, form select, form textarea'));
-      const focused=document.activeElement;
-      if(focused instanceof HTMLElement&&main.contains(focused)&&!elements.includes(focused))elements.push(focused);
-      const boxes=elements.flatMap(element=>{
-        const r=element.getBoundingClientRect();
-        if(!r.width||!r.height||getComputedStyle(element).visibility==='hidden')return [];
-        const clipped={top:Math.max(view.top,r.top),bottom:Math.min(view.bottom,r.bottom),left:Math.max(view.left,r.left),right:Math.min(view.right,r.right)};
-        const width=Math.min(bounds.right,clipped.right)-Math.max(bounds.left,clipped.left);
-        if(width<=0||clipped.top>=clipped.bottom)return [];
-        const priority=element===focused||element.matches('button[type="submit"],input[type="submit"]')?100:1;
-        return [{...clipped,width,priority}];
-      });
-      const scores=(shift:number)=>boxes.reduce((total,r)=>{
-        const height=Math.min(baseBottom-shift,r.bottom)-Math.max(baseTop-shift,r.top);
-        return total+Math.max(0,height)*r.width*r.priority;
-      },0);
-      // Candidate positions align just above a form control. Choose the closest
-      // zero-overlap position, or the least overlap with priority controls if no
-      // such position can fit within this viewport.
-      const options=[0,...boxes.map(r=>Math.max(0,baseBottom-r.top+4)).filter(n=>n<=max)].sort((a,b)=>a-b);
-      let best=0,bestScore=scores(0);
-      for(const candidate of options){
-        const score=scores(candidate);
-        if(score<bestScore){best=candidate;bestScore=score;}
-        if(bestScore===0)break;
-      }
-      if(Math.abs(best-offset)>.5){
-        offset=best;
-        stack.style.setProperty('--toast-avoidance',`${offset}px`);
-      }
-    };
-    const schedule=()=>{if(!frame)frame=window.requestAnimationFrame(place);};
-    place();
-    window.addEventListener('resize',schedule);
-    main.addEventListener('scroll',schedule,true);
-    document.addEventListener('focusin',schedule);
-    const observer=typeof ResizeObserver==='undefined'?undefined:new ResizeObserver(schedule);
-    observer?.observe(stack);observer?.observe(main);
-    return ()=>{
-      if(frame)window.cancelAnimationFrame(frame);
-      window.removeEventListener('resize',schedule);
-      main.removeEventListener('scroll',schedule,true);
-      document.removeEventListener('focusin',schedule);
-      observer?.disconnect();
-      stack.style.removeProperty('--toast-avoidance');
-    };
-  },[ref,visible]);
-}
+const fingerprint=(notice:NoticeContent)=>JSON.stringify([notice.title,notice.description,notice.tone,notice.code,notice.reason,notice.technical,notice.autoDismiss,notice.closeLabel]);
 
 function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason:DismissReason)=>void}){
-  const {title,description,tone,code,reason,technical,tooltip,closeLabel}=content;
+  const {title,description,tone,code,reason,technical,tooltip,closeLabel,autoDismiss}=content;
   const variant=tone==='error'?'danger':tone==='success'?'success':tone==='ended'?'warning':'info';
   // Custom acknowledgement labels (e.g. disconnect receipts) are manual-only.
-  // Ordinary successful operations are transient; no timeout clears a source.
-  const transient=tone==='success'&&!closeLabel;
+  // Ordinary successes and explicitly informational statuses expire.
+  // Errors, ended sessions, uncertain results, technical receipts and manual
+  // acknowledgements never disappear merely because the user took time to read.
+  const transient=(tone==='success'&&autoDismiss!==false||tone==='status'&&autoDismiss===true)&&!closeLabel&&!code&&!reason&&!technical;
   const [hovered,setHovered]=useState(false);
   const [focused,setFocused]=useState(false);
   const [expanded,setExpanded]=useState(false);
@@ -104,10 +42,12 @@ function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason
   const longTitle=[...title].length>24,longDescription=description!==undefined&&[...description].length>44;
   const expandable=hasTechnical||longTitle||longDescription;
   const latestDismiss=useRef(onDismiss);latestDismiss.current=onDismiss;
+  const remaining=useRef(NOTICE_LIFETIME_MS);
   useEffect(()=>{
     if(!transient||hovered||focused||expanded)return;
-    const timer=window.setTimeout(()=>latestDismiss.current('timeout'),SUCCESS_LIFETIME_MS);
-    return ()=>window.clearTimeout(timer);
+    const start=performance.now();
+    const timer=window.setTimeout(()=>latestDismiss.current('timeout'),remaining.current);
+    return ()=>{window.clearTimeout(timer);remaining.current=Math.max(0,remaining.current-(performance.now()-start));};
   },[transient,hovered,focused,expanded]);
   // The queue owns authoritative receipts and expiry; WiUI owns the rendered
   // notice/card, its status icon, description, close control and presentation.
@@ -135,8 +75,6 @@ export function NotificationProvider({children}:{children:ReactNode}){
   const [entries,setEntries]=useState<Entry[]>([]);
   const [overflow,setOverflow]=useState(0);
   const entriesRef=useRef<Entry[]>([]);
-  const stackRef=useRef<HTMLDivElement>(null);
-  useAvoidFormOverlap(stackRef,entries.length>0||overflow>0);
   const lastBySource=useRef(new Map<string,string>());
   const seq=useRef(0);
   const publish=useCallback<Publish>((source,content,snapshot,onDismiss,resolved)=>{
@@ -194,10 +132,10 @@ export function NotificationProvider({children}:{children:ReactNode}){
   },[]);
   return <NoticeContext.Provider value={publish}>
     {children}
-    {(entries.length>0||overflow>0)&&<Toast.Viewport role="complementary" placement="bottom-end" ref={stackRef} className="toast-stack" aria-label="通知">
-      {entries.length>1&&<Badge className="notice-count" tone="neutral" size="sm">{entries.length} 条通知</Badge>}
+    {(entries.length>0||overflow>0)&&<Toast.Viewport role="complementary" placement="bottom-end" className="toast-stack" aria-label="通知">
       {entries.map(row=><NoticeCard key={row.id} content={row.content} onDismiss={reason=>dismiss(row.id,reason)}/>)}
       {overflow>0&&<NoticeCard content={{title:`另有 ${overflow} 条通知，请查看相关记录。`,tone:'status'}} onDismiss={()=>setOverflow(0)}/>}
+      {entries.length>1&&<Badge className="notice-count" tone="neutral" size="sm">{entries.length} 条通知</Badge>}
     </Toast.Viewport>}
   </NoticeContext.Provider>;
 }
@@ -211,8 +149,6 @@ export function Notification({source,content,snapshot=false,clearOnUnmount=false
   // Isolated component stories/tests have no AppShell. Preserve a single fixed
   // fallback with the same dismissal behavior instead of an in-flow banner.
   const [dismissed,setDismissed]=useState<string|null>(null);
-  const stackRef=useRef<HTMLDivElement>(null);
-  useAvoidFormOverlap(stackRef,!publish&&!!content&&dismissed!==current);
   useEffect(()=>{setDismissed(null);},[current]);
   const stableContent=useRef(content);stableContent.current=content;
   useEffect(()=>{
@@ -220,7 +156,7 @@ export function Notification({source,content,snapshot=false,clearOnUnmount=false
   },[publish,source,current,content?.tooltip,snapshot,resolved]);
   useEffect(()=>()=>{if(clearOnUnmount)publish?.(source,null,false);},[publish,source,clearOnUnmount]);
   if(publish||!content||dismissed===current)return null;
-  return <Toast.Viewport role="complementary" placement="bottom-end" ref={stackRef} className="toast-stack" aria-label="通知">
+  return <Toast.Viewport role="complementary" placement="bottom-end" className="toast-stack" aria-label="通知">
     <NoticeCard key={current} content={content} onDismiss={reason=>{setDismissed(current);if(reason==='close')latestDismiss.current?.();}}/>
   </Toast.Viewport>;
 }

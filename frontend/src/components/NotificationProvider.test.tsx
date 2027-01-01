@@ -200,3 +200,43 @@ it('resolves only the source whose fresh observation was confirmed',()=>{
   expect(screen.queryByText('连接状态待核实')).not.toBeInTheDocument();
   expect(screen.getByText('网络连接异常')).toBeVisible();
 });
+
+it('expires ordinary status without extending an unchanged polled event; keeps uncertain and authorization results',()=>{
+  vi.useFakeTimers();
+  try{
+    const renderNotices=()=> <NotificationProvider>
+      <OperationNotice source="ordinary" snapshot message="已请求取消"/>
+      <OperationNotice source="manual-status" message="请核对转发结果" permanent/>
+      <OperationNotice source="unknown" error="STATE_UNKNOWN" snapshot/>
+      <OperationNotice source="permission" error="PERMISSION_DENIED"/>
+      <Notification source="session" content={{title:'授权已改变',tone:'ended'}}/>
+    </NotificationProvider>;
+    const {rerender}=render(renderNotices());
+    expect(screen.getByRole('complementary',{name:'通知'})).toHaveAttribute('data-placement','bottom-end');
+    act(()=>vi.advanceTimersByTime(2000));
+    rerender(renderNotices());
+    act(()=>vi.advanceTimersByTime(2999));
+    expect(screen.getByText('已请求取消')).toBeVisible();
+    act(()=>vi.advanceTimersByTime(1));
+    expect(screen.queryByText('已请求取消')).toBeNull();
+    rerender(renderNotices());
+    act(()=>vi.advanceTimersByTime(30000));
+    expect(screen.queryByText('已请求取消')).toBeNull();
+    for(const title of ['请核对转发结果','操作结果待确认','此操作未获授权','授权已改变'])expect(screen.getByText(title)).toBeVisible();
+  }finally{vi.useRealTimers();}
+});
+
+it('pauses an ordinary status on hover and resumes its remaining time without resetting',()=>{
+  vi.useFakeTimers();
+  try{
+    render(<NotificationProvider><OperationNotice source="status" message="普通提示"/></NotificationProvider>);
+    const card=screen.getByText('普通提示').closest('[data-wii-toast]')!;
+    act(()=>vi.advanceTimersByTime(2000));
+    fireEvent.mouseEnter(card);
+    act(()=>vi.advanceTimersByTime(15000));
+    expect(screen.getByText('普通提示')).toBeVisible();
+    fireEvent.mouseLeave(card);
+    act(()=>vi.advanceTimersByTime(2999));expect(screen.getByText('普通提示')).toBeVisible();
+    act(()=>vi.advanceTimersByTime(1));expect(screen.queryByText('普通提示')).toBeNull();
+  }finally{vi.useRealTimers();}
+});
