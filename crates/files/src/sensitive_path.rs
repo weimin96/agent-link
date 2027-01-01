@@ -51,6 +51,8 @@ pub(crate) fn is_sensitive_name(name: &str) -> bool {
         || lower.starts_with(".env.")
         || lower.starts_with(".devbridge-part-")
         || lower.starts_with(".devbridge-meta-")
+        || lower.starts_with(".agentlink-dir-stage-")
+        || lower.starts_with(".agentlink-dir-spool-")
         || lower.starts_with("controller-pushes.sqlite")
         || lower.starts_with("controller-pulls.sqlite")
         || lower

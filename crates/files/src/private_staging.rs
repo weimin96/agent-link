@@ -71,6 +71,10 @@ fn verified_dir(path: &Path) -> Result<RootDir, DomainError> {
 
 /// Verify an actual open artifact handle, including the no-hardlink invariant.
 /// This checks the object that will be read, not a prior pathname observation.
+pub(crate) fn verify_directory_handle(file: &File) -> Result<(), DomainError> {
+    check(file, true)
+}
+
 pub fn verify_file(file: &File) -> Result<(), DomainError> {
     check(file, false)
 }

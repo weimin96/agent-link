@@ -391,6 +391,135 @@ pub(crate) struct SafeDir {
     path: PathBuf,
 }
 impl SafeDir {
+    // Directory operations are intentionally anchored to a checked parent. They
+    // never accept multi-component names or follow a link/reparse point.
+    pub(crate) fn directory_identity(&self) -> Result<(u64, u64, Option<u64>), DomainError> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let m = self.fd.metadata().map_err(|_| unsafe_artifact())?;
+            if !m.is_dir() {
+                return Err(unsafe_artifact());
+            }
+            Ok((m.dev(), m.ino(), None))
+        }
+        #[cfg(windows)]
+        {
+            windows_check_dir(&self.fd)?;
+            let info = winapi_util::file::information(&self.fd).map_err(|_| unsafe_artifact())?;
+            Ok((
+                info.volume_serial_number(),
+                info.file_index(),
+                Some(info.creation_time().ok_or_else(unsafe_artifact)?),
+            ))
+        }
+        #[cfg(not(any(unix, windows)))]
+        Err(unsafe_artifact())
+    }
+    pub(crate) fn verify_private_directory(&self) -> Result<(), DomainError> {
+        #[cfg(any(unix, windows))]
+        return crate::private_staging::verify_directory_handle(&self.fd);
+        #[cfg(not(any(unix, windows)))]
+        Err(unsafe_artifact())
+    }
+    fn one_name(name: &OsStr) -> Result<(), DomainError> {
+        let mut parts = Path::new(name).components();
+        if !matches!(parts.next(), Some(Component::Normal(_))) || parts.next().is_some() {
+            return Err(unsafe_artifact());
+        }
+        Ok(())
+    }
+    pub(crate) fn child_directory(&self, name: &OsStr) -> Result<Self, DomainError> {
+        Self::one_name(name)?;
+        #[cfg(any(unix, windows))]
+        {
+            #[cfg(unix)]
+            let fd = cap_primitives::fs::open_dir_nofollow(&self.fd, Path::new(name))
+                .map_err(|_| unsafe_artifact())?;
+            #[cfg(windows)]
+            let fd = windows_dir_child(&self.fd, name)?;
+            let child = Self {
+                fd,
+                #[cfg(windows)]
+                _ancestors: vec![self.fd.try_clone().map_err(|_| unsafe_artifact())?],
+            };
+            // Traversing mounted filesystems/volumes is not a folder copy.
+            if self.directory_identity()?.0 != child.directory_identity()?.0 {
+                return Err(unsafe_artifact());
+            }
+            Ok(child)
+        }
+        #[cfg(not(any(unix, windows)))]
+        Err(unsafe_artifact())
+    }
+    pub(crate) fn directory_entry_absent(&self, name: &OsStr) -> Result<(), DomainError> {
+        Self::one_name(name)?;
+        #[cfg(any(unix, windows))]
+        {
+            match cap_primitives::fs::stat(
+                &self.fd,
+                Path::new(name),
+                cap_primitives::fs::FollowSymlinks::No,
+            ) {
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
+                Ok(_) => Err(DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "directory destination already exists",
+                )),
+                Err(_) => Err(unsafe_artifact()),
+            }
+        }
+        #[cfg(not(any(unix, windows)))]
+        Err(unsafe_artifact())
+    }
+    pub(crate) fn create_directory(&self, name: &OsStr) -> Result<Self, DomainError> {
+        Self::one_name(name)?;
+        #[cfg(any(unix, windows))]
+        {
+            #[cfg(unix)]
+            {
+                rustix::fs::mkdirat(&self.fd, name, rustix::fs::Mode::from_raw_mode(0o700))
+                    .map_err(|_| {
+                        DomainError::new(
+                            ErrorCode::RequestConflict,
+                            "cannot exclusively create directory",
+                        )
+                    })?;
+            }
+            #[cfg(windows)]
+            {
+                cap_primitives::fs::create_dir(
+                    &self.fd,
+                    Path::new(name),
+                    &cap_primitives::fs::DirOptions::new(),
+                )
+                .map_err(|_| {
+                    DomainError::new(
+                        ErrorCode::RequestConflict,
+                        "cannot exclusively create directory",
+                    )
+                })?;
+            }
+            self.child_directory(name)
+        }
+        #[cfg(not(any(unix, windows)))]
+        Err(unsafe_artifact())
+    }
+    pub(crate) fn remove_empty_directory(
+        &self,
+        name: &OsStr,
+        identity: (u64, u64, Option<u64>),
+    ) -> Result<(), DomainError> {
+        if self.child_directory(name)?.directory_identity()? != identity {
+            return Err(unsafe_artifact());
+        }
+        // The child handle is dropped above before removal on Windows.
+        #[cfg(any(unix, windows))]
+        return cap_primitives::fs::remove_dir(&self.fd, Path::new(name))
+            .map_err(|_| unsafe_artifact());
+        #[cfg(not(any(unix, windows)))]
+        Err(unsafe_artifact())
+    }
     pub(crate) fn entries(&self) -> Result<cap_primitives::fs::ReadDir, DomainError> {
         #[cfg(any(unix, windows))]
         {

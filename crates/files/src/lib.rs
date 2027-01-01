@@ -4,6 +4,7 @@
 //! - C03：覆盖预览、并发修改版本冲突检查、源文件变更校验与原子替换/取消清理
 
 pub mod batch;
+pub mod directory_bundle;
 pub mod local_browser;
 pub mod local_io;
 pub mod private_staging;
