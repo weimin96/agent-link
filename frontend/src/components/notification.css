@@ -12,7 +12,3 @@
 }
 .toast-stack > [data-wii-toast] {flex-shrink:0;}
 .toast-stack .notice-count {align-self:flex-end;}
-.notice-details:not([hidden]):not(:empty) {margin-top:6px;padding-top:6px;border-top:1px solid var(--wii-border-subtle);overflow-wrap:anywhere;}
-.notice-details p {margin:0;}
-.notice-details code {display:block;overflow-wrap:anywhere;}
-.notice-chevron-open {transform:rotate(180deg);}

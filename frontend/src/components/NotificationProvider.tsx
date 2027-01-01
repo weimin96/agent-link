@@ -1,6 +1,5 @@
-import {createContext,useCallback,useContext,useEffect,useId,useRef,useState,type ReactNode} from 'react';
-import {ChevronDown} from 'lucide-react';
-import {Toast,IconButton,Badge,OverflowTooltip} from '@weimin96/wiui';
+import {createContext,useCallback,useContext,useEffect,useRef,useState,type ReactNode} from 'react';
+import {Toast,Badge} from '@weimin96/wiui';
 import {AppTooltip} from './AppTooltip';
 import './notification.css';
 
@@ -36,39 +35,26 @@ function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason
   const transient=(tone==='success'&&autoDismiss!==false||tone==='status'&&autoDismiss===true)&&!closeLabel&&!code&&!reason&&!technical;
   const [hovered,setHovered]=useState(false);
   const [focused,setFocused]=useState(false);
-  const [expanded,setExpanded]=useState(false);
-  const detailsId=useId();
-  const hasTechnical=!!(code||reason||technical);
-  const longTitle=[...title].length>24,longDescription=description!==undefined&&[...description].length>44;
-  const expandable=hasTechnical||longTitle||longDescription;
   const latestDismiss=useRef(onDismiss);latestDismiss.current=onDismiss;
   const remaining=useRef(NOTICE_LIFETIME_MS);
   useEffect(()=>{
-    if(!transient||hovered||focused||expanded)return;
+    if(!transient||hovered||focused)return;
     const start=performance.now();
     const timer=window.setTimeout(()=>latestDismiss.current('timeout'),remaining.current);
     return ()=>{window.clearTimeout(timer);remaining.current=Math.max(0,remaining.current-(performance.now()-start));};
-  },[transient,hovered,focused,expanded]);
+  },[transient,hovered,focused]);
   // The queue owns authoritative receipts and expiry; WiUI owns the rendered
   // notice/card, its status icon, description, close control and presentation.
-  const heading=tooltip?<AppTooltip content={tooltip}><span className="toast-copy" tabIndex={0}>{title}</span></AppTooltip>:expanded||!longTitle?title:<OverflowTooltip text={title} lines={2}/>;
-  const summary=description?(expanded||!longDescription?description:<OverflowTooltip text={description} lines={2}/>):undefined;
-  return <Toast.Notification data-expanded={expanded?'true':'false'} variant={variant} title={heading} description={summary}
+  const heading=tooltip?<AppTooltip content={tooltip}><span className="toast-copy" tabIndex={0}>{title}</span></AppTooltip>:title;
+  // The diagnostic code remains in the receipt identity/error object, but the
+  // notification surface shows only the actionable user-facing copy.
+  return <Toast.Notification variant={variant} title={heading} description={description}
     dismissLabel={closeLabel??'关闭提示：'+title} onDismiss={()=>onDismiss('close')}
     onMouseEnter={transient?()=>setHovered(true):undefined}
     onMouseLeave={transient?()=>setHovered(false):undefined}
     onFocusCapture={transient?()=>setFocused(true):undefined}
-    onBlurCapture={transient?event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);}:undefined}
-    onKeyDown={event=>{if(expanded&&event.key==='Escape'){event.stopPropagation();event.preventDefault();setExpanded(false);}}}
-    actions={expandable?<AppTooltip content={expanded?'收起详情':'查看详情'}><IconButton variant="ghost" size="xs" aria-expanded={expanded} aria-controls={detailsId}
-      aria-label={(expanded?'收起通知详情：':'查看通知详情：')+title} onClick={()=>setExpanded(value=>!value)}><ChevronDown size={14} aria-hidden="true" className={expanded?'notice-chevron-open':undefined}/></IconButton></AppTooltip>:undefined}>
-    {expandable&&<div id={detailsId} hidden={!expanded} className="notice-details">
-      {expanded&&hasTechnical&&<><strong>技术详情</strong>
-        {(code||reason)&&<p>{[code,reason].filter(Boolean).join(' · ')}</p>}
-        {technical&&<code>{technical}</code>}
-      </>}
-    </div>}
-  </Toast.Notification>;
+    onBlurCapture={transient?event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);}:undefined}/>;
+
 }
 
 export function NotificationProvider({children}:{children:ReactNode}){

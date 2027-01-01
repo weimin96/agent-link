@@ -163,33 +163,23 @@ it('does not treat automatic expiration as a user acknowledgement or revive a di
   }finally{vi.useRealTimers();}
 });
 
-it('uses WiUI title and summary while exposing technical detail only on deliberate expansion',()=>{
+it('shows actionable WiUI title and summary without rendering technical codes or a details button',()=>{
   render(<NotificationProvider><ConnectionNotice error="REQUEST_CONFLICT: stop the current connection first"/></NotificationProvider>);
   const notice=screen.getByRole('status');
   expect(notice).toHaveTextContent('如需切换');
   expect(screen.getByText(/请先查看当前协助/)).not.toHaveClass('sr-only');
   expect(screen.queryByText('技术详情')).toBeNull();
-  const expand=screen.getByRole('button',{name:'查看通知详情：已有协助或连接请求'});
-  expect(expand).toHaveAttribute('aria-expanded','false');
-  expand.focus();
-  fireEvent.click(expand);
-  expect(screen.getByRole('button',{name:'收起通知详情：已有协助或连接请求'})).toHaveAttribute('aria-expanded','true');
-  expect(screen.getByText(/请先查看当前协助/)).not.toHaveClass('sr-only');
-  expect(screen.getByText('技术详情')).toBeVisible();
-  expect(screen.getByText(/REQUEST_CONFLICT · CURRENT_CONNECTION/)).toBeVisible();
-  fireEvent.click(screen.getByRole('button',{name:'收起通知详情：已有协助或连接请求'}));
-  expect(screen.queryByText('技术详情')).toBeNull();
-  expect(screen.getByText(/请先查看当前协助/)).not.toHaveClass('sr-only');
-  expect(close('已有协助或连接请求')).toBeVisible();
+  expect(screen.queryByText(/REQUEST_CONFLICT|CURRENT_CONNECTION/)).toBeNull();
+  expect(within(notice).getAllByRole('button')).toEqual([close('已有协助或连接请求')]);
 });
 
-it('keeps a long status title available on demand and short success bars free of detail controls',()=>{
-  render(<NotificationProvider><OperationNotice source="long" message="此次任务的结果尚未确认，请在目标设备查看明确回执，切勿自动重复执行。"/><OperationNotice source="short" message="已保存" tone="success"/></NotificationProvider>);
-  expect(screen.queryByRole('button',{name:'查看通知详情：已保存'})).toBeNull();
-  const details=screen.getByRole('button',{name:/查看通知详情：此次任务/});
-  fireEvent.click(details);
-  expect(screen.getByText(/此次任务的结果/).closest('[data-wii-toast]')).toHaveAttribute('data-expanded','true');
-  expect(screen.getByRole('button',{name:/收起通知详情：此次任务/})).toBeVisible();
+it('shows complete important instructions by default rather than putting them behind an extra control',()=>{
+  const title="此次任务的结果尚未确认，请在目标设备查看明确回执，切勿自动重复执行。";
+  render(<NotificationProvider><OperationNotice source="long" message={title} permanent/><OperationNotice source="short" message="已保存" tone="success"/></NotificationProvider>);
+  const card=screen.getByText(title).closest('[data-wii-toast]')!;
+  expect(card.textContent).toContain(title);
+  expect(within(card as HTMLElement).getAllByRole('button')).toEqual([close(title)]);
+  expect(screen.queryByRole('button',{name:/查看通知详情/})).toBeNull();
 });
 
 it('resolves only the source whose fresh observation was confirmed',()=>{
