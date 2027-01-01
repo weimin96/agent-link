@@ -1,108 +1,14 @@
-/* A real fixed overlay: never reserve space in the desktop content or change
-   scroll extent/layout when the notification appears or is dismissed. */
-.toast-stack {
-  position: fixed;
-  z-index: 40;
-  inset-inline-end: max(12px,env(safe-area-inset-right));
-  inset-block-end: calc(max(12px,env(safe-area-inset-bottom)) + var(--toast-avoidance,0px));
-  display: flex;
-  flex-direction: column;
-  align-items: stretch;
-  gap: 2px;
-  width: max-content;
-  max-width: min(280px,calc(100vw - 24px));
-  max-height: min(22dvh,104px);
-  border-radius: 7px;
+/* Toast.Notification and Toast.Viewport retain WiUI's own visual styles.
+ * These are only the desktop queue's product-specific placement/receipt rules. */
+.toast-stack[data-wii-toast-viewport] {
+  inset-block-start:auto;
+  inset-block-end:calc(max(20px,env(safe-area-inset-bottom)) + var(--toast-avoidance,0px));
+  max-height:min(42dvh,280px);
+  z-index:40; /* owner approval/modals must remain above notifications */
 }
-.toast-stack:has(.toast-card.is-expanded) {max-height: min(46dvh,240px);}
-.toast-list {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 4px;
-  min-height: 0;
-  min-width: 0;
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding: 2px;
-  border-radius: 7px;
-}
-.toast-count {
-  flex: 0 0 auto;
-  align-self: flex-end;
-  margin-inline-end: 2px;
-  padding: 1px 6px;
-  color: var(--text-secondary);
-  background: var(--bg-surface,var(--surface-panel));
-  border: 1px solid var(--border-default);
-  border-radius: 5px;
-  font-size:var(--al-type-micro);
-  line-height:var(--al-leading-heading);
-}
-.toast-standalone {
-  overflow-y: auto;
-  overscroll-behavior: contain;
-  scrollbar-width: thin;
-  padding: 2px;
-}
-.toast-card[data-wii-toast] {
-  width:100%;max-width:100%;min-width:0;padding:8px 10px;
-  border-radius:var(--radius-control);
-}
-.toast-copy {display:block;min-width:0}
-.toast-card .wii-toast-body{min-width:0}
-.toast-card .wii-toast-title-row{display:block;min-width:0;width:100%}
-.toast-card .wii-toast-title{min-width:0;display:block}
-.toast-card .wii-toast-actions{align-self:start;display:flex;gap:2px}
-.toast-copy {flex:1 1 auto;min-width:0;}
-.toast-title {
-  display: block;
-  min-width:0;
-  overflow:hidden;
-  text-overflow:ellipsis;
-  white-space:nowrap;
-  font-size:var(--wii-type-caption);
-  line-height:var(--wii-leading-label);
-  font-weight:var(--wii-weight-strong);
-}
-.toast-card.is-error .toast-title {color: var(--danger-ink,var(--danger-text));}
-.toast-card.is-expanded .toast-title {white-space:normal;overflow-wrap:anywhere;}
-.toast-details:not([hidden]):not(:empty) {
-  margin-top: 4px;
-  padding: 5px 2px 3px;
-  border-top: 1px solid var(--border-default);
-  font-size:var(--wii-type-caption);
-  color: var(--text-secondary);
-  overflow-wrap: anywhere;
-}
-.toast-details p {margin:0;}
-.toast-details code {display:block;overflow-wrap:anywhere;}
-.toast-details p + .toast-technical {margin-top:5px;}
-.toast-technical > span {font-weight:var(--wii-weight-strong);}
-.toast-close,.toast-detail-toggle {
-  display:grid;
-  place-items:center;
-  flex:0 0 24px;
-  width:24px;
-  height:24px;
-  border:0;
-  padding:0;
-  border-radius:4px;
-  color:var(--text-secondary);
-  cursor:pointer;
-}
-.toast-close:hover,.toast-detail-toggle:hover {background:var(--bg-subtle);color:var(--text-primary);}
-.toast-close:focus-visible,.toast-detail-toggle:focus-visible {outline:2px solid var(--accent-primary);outline-offset:1px;}
-.toast-detail-toggle[aria-expanded="true"] svg {transform:rotate(180deg);}
-/* Approval, user confirmation and native-blocked state keep precedence (modal z-index 50). */
-@media (max-width: 450px) {
-  .toast-stack {
-    inset-inline-end:max(8px,env(safe-area-inset-right));
-    inset-block-end:calc(max(8px,env(safe-area-inset-bottom)) + var(--toast-avoidance,0px));
-    max-width:min(260px,calc(100vw - 16px));
-  }
-}
-
-.toast-stack[data-wii-toast-viewport]{inset-block-start:auto;inset-inline-start:auto;inset-inline-end:max(12px,env(safe-area-inset-right));inset-block-end:calc(max(12px,env(safe-area-inset-bottom)) + var(--toast-avoidance,0px));z-index:40;pointer-events:auto;max-width:min(340px,calc(100vw - 24px));width:max-content;}
-.toast-card .toast-details[hidden]{display:none}
+.toast-stack > [data-wii-toast] {flex-shrink:0;}
+.toast-stack .notice-count {align-self:flex-end;}
+.notice-details:not([hidden]):not(:empty) {margin-top:6px;padding-top:6px;border-top:1px solid var(--wii-border-subtle);overflow-wrap:anywhere;}
+.notice-details p {margin:0;}
+.notice-details code {display:block;overflow-wrap:anywhere;}
+.notice-chevron-open {transform:rotate(180deg);}

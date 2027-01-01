@@ -134,6 +134,16 @@ it('expires standalone success too, without letting a previous timer dismiss a n
   } finally{vi.useRealTimers();}
 });
 
+it('renders the real common WiUI status icon, title, description and dismissal controls for each tone',()=>{
+  render(<NotificationProvider><OperationNotice source="danger" error="PERMISSION_DENIED"/><OperationNotice source="end" message="会话已结束" tone="ended"/><OperationNotice source="success" message="保存成功" tone="success"/></NotificationProvider>);
+  const danger=screen.getByRole('alert');expect(danger).toHaveAttribute('data-variant','danger');
+  expect(danger.querySelector('.wii-toast-icon')).not.toBeNull();expect(danger.querySelector('.wii-toast-description')).toHaveTextContent('请查看本次协助');
+  expect(danger.querySelector('[data-wii-toast-dismiss]')).toBe(close('此操作未获授权'));
+  expect(screen.getByText('会话已结束').closest('[data-wii-toast]')).toHaveAttribute('data-variant','warning');
+  expect(screen.getByText('保存成功').closest('[data-wii-toast]')).toHaveAttribute('data-variant','success');
+  expect(screen.queryByText('技术详情')).not.toBeInTheDocument();
+});
+
 it('does not treat automatic expiration as a user acknowledgement or revive a dismissed source',()=>{
   vi.useFakeTimers();
   try{
@@ -153,11 +163,11 @@ it('does not treat automatic expiration as a user acknowledgement or revive a di
   }finally{vi.useRealTimers();}
 });
 
-it('uses a compact default title, exposing full description and technical detail only on deliberate expansion',()=>{
+it('uses WiUI title and summary while exposing technical detail only on deliberate expansion',()=>{
   render(<NotificationProvider><ConnectionNotice error="REQUEST_CONFLICT: stop the current connection first"/></NotificationProvider>);
   const notice=screen.getByRole('status');
   expect(notice).toHaveTextContent('如需切换');
-  expect(screen.getByText(/请先查看当前协助/)).toHaveClass('sr-only');
+  expect(screen.getByText(/请先查看当前协助/)).not.toHaveClass('sr-only');
   expect(screen.queryByText('技术详情')).toBeNull();
   const expand=screen.getByRole('button',{name:'查看通知详情：已有协助或连接请求'});
   expect(expand).toHaveAttribute('aria-expanded','false');
@@ -169,7 +179,7 @@ it('uses a compact default title, exposing full description and technical detail
   expect(screen.getByText(/REQUEST_CONFLICT · CURRENT_CONNECTION/)).toBeVisible();
   fireEvent.click(screen.getByRole('button',{name:'收起通知详情：已有协助或连接请求'}));
   expect(screen.queryByText('技术详情')).toBeNull();
-  expect(screen.getByText(/请先查看当前协助/)).toHaveClass('sr-only');
+  expect(screen.getByText(/请先查看当前协助/)).not.toHaveClass('sr-only');
   expect(close('已有协助或连接请求')).toBeVisible();
 });
 
@@ -178,7 +188,7 @@ it('keeps a long status title available on demand and short success bars free of
   expect(screen.queryByRole('button',{name:'查看通知详情：已保存'})).toBeNull();
   const details=screen.getByRole('button',{name:/查看通知详情：此次任务/});
   fireEvent.click(details);
-  expect(screen.getByText(/此次任务的结果/).closest('[data-wii-toast]')).toHaveClass('is-expanded');
+  expect(screen.getByText(/此次任务的结果/).closest('[data-wii-toast]')).toHaveAttribute('data-expanded','true');
   expect(screen.getByRole('button',{name:/收起通知详情：此次任务/})).toBeVisible();
 });
 
