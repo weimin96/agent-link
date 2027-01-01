@@ -1,3 +1,4 @@
+import '../../components/filled-field.css';
 import {Badge,Card,DataTable,Dialog,Spinner} from '@weimin96/wiui';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
@@ -147,24 +148,24 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&shown.has(row.id)&&<div className="network-credential">用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button size="sm" variant="secondary" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
   </div>;
   return <section aria-label="网络转发" className="network-workbench"><h2 className="sr-only">网络转发</h2>
-    <Card.Root variant="outline" className="network-metrics" padding="none" gap="none" aria-label="转发概况">
+    <Card.Root variant="plain" className="network-metrics" padding="none" gap="none" aria-label="转发概况">
       <div><span>运行中的转发</span><strong className="network-active-count">{confirmed?activeRows.length+' / '+rows.length:'—'}</strong></div>
       <div><span>活跃连接</span><strong className="network-connection-count">{confirmed?connections:'—'}</strong></div>
       <div><span>转发通道</span><strong>{paths.length?paths.join(' / '):confirmed?'未开启转发':'待核实'}</strong></div>
     </Card.Root>
-    <Card.Root variant="outline" className="network-form-panel" padding="sm" gap="none" aria-label="新增转发规则">
+    <Card.Root variant="plain" className="network-form-panel" padding="sm" gap="none" aria-label="新增转发规则">
       <fieldset className="network-form" disabled={startDisabled}>
-        <label className="form-field">本机监听端口<Input type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
+        <label className="form-field">本机监听端口<Input className="filled-field" type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
         <div className="form-field network-target-field" ref={targetField}>
           <label htmlFor={grouped?undefined:fieldId}>对端目标地址</label>
           {grouped?<Button className="network-group-value" variant="outline" align="start" fullWidth aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
-            <Input id={fieldId} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
+            <Input className="filled-field" id={fieldId} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
               onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
               suffix={mode!=='tcp'?<IconButton type="button" size="xs" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
         </div>
         <div className="form-field network-mode-field">
           <div className="network-mode-label"><label htmlFor={modeId}>模式</label><NetworkModeHelp/></div>
-          <Select id={modeId} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}>{(['socks5','tcp','browser_socks5'] as const).map(value=><option key={value} value={value}>{modeLabel(value)}</option>)}</Select>
+          <Select className="filled-field" id={modeId} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}>{(['socks5','tcp','browser_socks5'] as const).map(value=><option key={value} value={value}>{modeLabel(value)}</option>)}</Select>
         </div>
         <div className="network-form-actions">
           {peerKey&&!editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
@@ -180,22 +181,22 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
       <Dialog.Content initialFocus="#network-group-draft" animateSize={false} className="network-group-dialog">
         <Dialog.Header><Dialog.Title>编辑服务列表</Dialog.Title><Dialog.Close><IconButton aria-label="关闭"><X size={16} aria-hidden="true"/></IconButton></Dialog.Close></Dialog.Header>
         <Dialog.Body className="form-stack">
-          <label className="form-field">服务列表<Textarea id="network-group-draft" rows={5} value={groupDraft} placeholder="127.0.0.1:8080" disabled={startDisabled} aria-invalid={!!groupDraft.trim()&&!groupTargets} onChange={e=>setGroupDraft(e.target.value)}/></label>
+          <label className="form-field">服务列表<Textarea className="filled-field" id="network-group-draft" rows={5} value={groupDraft} placeholder="127.0.0.1:8080" disabled={startDisabled} aria-invalid={!!groupDraft.trim()&&!groupTargets} onChange={e=>setGroupDraft(e.target.value)}/></label>
           <p className="network-form-hint">{mode==='tcp'?'TCP 仅支持一个明确的主机:端口。':'每行一个明确的主机:端口，最多 8 个；开启时由对方一次批准整组服务。'}</p>
           {!!groupDraft.trim()&&!groupTargets&&<p role="status" className="network-form-hint network-form-error">{serviceError}</p>}
         </Dialog.Body>
         <Dialog.Footer><Dialog.Close><Button variant="secondary">取消</Button></Dialog.Close><Button variant="primary" disabled={!groupTargets||startDisabled} onClick={applyGroup}>确认服务列表</Button></Dialog.Footer>
       </Dialog.Content>
     </Dialog.Root>}
-    {presets.length>0&&<Card.Root variant="outline" role="region" aria-label="此设备的服务组" className="network-preset-panel" padding="none" gap="none"><Card.Header appearance="subtle" divider className="network-panel-heading"><h3>常用服务组</h3></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
+    {presets.length>0&&<Card.Root variant="outline" role="region" aria-label="此设备的服务组" className="network-preset-panel" padding="none" gap="none"><Card.Header padding="md" divider className="network-panel-heading"><h3>常用服务组</h3></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
       <Button size="sm" variant="secondary" disabled={startDisabled||rows.some(r=>r.state==='active'&&(p.local_port?r.local_port===p.local_port:r.mode===p.mode&&sameTargets(r.targets,p.targets)))} onClick={()=>start(p)}>{requestOnly?'申请服务组':p.mode==='browser_socks5'?'开启免密代理':'开启服务组'}</Button>
       <Button size="sm" variant="ghost" disabled={startDisabled} onClick={()=>edit(p)}>编辑服务组</Button>
       <Button size="sm" variant="ghost" onClick={()=>{if(persist(presets.filter((_,n)=>n!==i))&&editing===p)setEditing(null);}}>移除预设</Button></li>)}</ul></Card.Root>}
     {session.credentialsFull&&<p role="status">已保留 8 条凭据。请先查看凭据或停止不再使用的转发。</p>}
     <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="error"/>
     {pending&&<p role="status">待确认…</p>}<OperationNotice source={'network-operation:'+(session.key??'none')} message={error} tone="error"/>
-    <Card.Root variant="outline" role="region" aria-label="端口转发规则列表" className="network-rules-panel" padding="none" gap="none">
-      <Card.Header appearance="subtle" divider className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} feedback="rotate" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button></div></Card.Header>
+    <Card.Root variant="plain" role="region" aria-label="端口转发规则列表" className="network-rules-panel" padding="none" gap="none">
+      <Card.Header padding="md" className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} feedback="rotate" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button></div></Card.Header>
       {listError&&<p role="status" className="network-list-error">{listError}</p>}
       <DataTable className="network-rule-table" resizable={false} rows={rows} getRowKey={row=>row.id} pagination={false} selectable={false} ariaLabel="转发规则" emptyText={confirmed?'暂无转发':'等待转发状态'} columns={[
         {id:'mapping',header:'映射通道',minWidth:240,cell:row=><div className="network-rule-mapping"><code>{'127.0.0.1:'+row.local_port}</code><span aria-hidden="true">→</span><code>{row.targets.map(represent).join('、')}</code>{confirmed&&row.state==='active'&&row.mode==='browser_socks5'&&<small>在独立浏览器配置 SOCKS5，地址栏继续输入服务原网址。不更改系统代理。</small>}</div>},

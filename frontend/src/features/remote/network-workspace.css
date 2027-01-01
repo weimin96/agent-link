@@ -1,13 +1,13 @@
 .network-workbench{display:flex;flex-direction:column;gap:24px;min-width:0;min-height:0;flex:1 0 auto;container:network-layout / inline-size}
 .network-metrics[data-wii-card]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));flex:0 0 auto}
 .network-metrics>div{display:grid;align-content:start;gap:8px;min-width:0;padding:16px}
-.network-metrics>div+div{border-inline-start:1px solid var(--border-default)}
+.network-metrics>div+div{border-inline-start:1px solid var(--border-subtle)}
 .network-metrics>div>span{color:var(--text-secondary);font-size:var(--wii-type-caption)}
 .network-metrics strong{font-size:var(--wii-type-title);font-weight:var(--wii-weight-heading);overflow-wrap:anywhere}
 .network-metrics .network-active-count{color:var(--success-text);font-family:var(--wii-font-mono)}
 .network-metrics .network-connection-count{color:var(--accent-primary);font-family:var(--wii-font-mono)}
 /* One native compact entry row; multivalued editing opens a shared Dialog. */
-.network-form-panel[data-wii-card]{flex:0 0 auto}
+.network-form-panel[data-wii-card]{flex:0 0 auto;--wii-card-pad:24px}
 .network-form{display:grid;grid-template-columns:minmax(120px,1fr) minmax(190px,1.5fr) minmax(158px,1.05fr) max-content;gap:8px 12px;align-items:end;min-width:0}
 .network-form .form-field{gap:5px;min-width:0;color:var(--text-secondary);line-height:var(--wii-leading-label)}
 .network-form-actions{display:flex;justify-content:flex-end;align-items:center;gap:6px;min-width:0}
@@ -45,6 +45,8 @@
 /* Stretch the independent rule-list surface, not its header. */
 .network-rules-panel[data-wii-card]{display:flex;flex-direction:column;align-items:stretch}
 .network-rules-panel .network-panel-heading{flex:none;min-height:38px}
-.network-rules-panel>.network-rule-table{flex:1;min-height:0;align-content:start}
+.network-rules-panel>.network-rule-table{flex:1;min-height:0;align-content:stretch}
+.network-rule-table{--wii-table-header-bg:var(--surface-well)}
+.network-presets li:last-child{border-bottom:0}
 
 .network-mode-label{display:flex;align-items:center;gap:4px}

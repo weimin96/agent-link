@@ -29,7 +29,7 @@ export function SessionControlBar({label,state,peer,remaining,expiresAt,untilDis
   },[]);
   const hasWarning=caution||!!warning;
   return <section ref={bar} data-grant-open={open} aria-label={label} className="session-control" data-caution={hasWarning}>
-    {onStop&&<Button variant="danger" size="sm" className="session-stop" aria-label={stopLabel} tooltip={stopLabel} disabled={stopPending} onClick={()=>{setOpen(false);onStop()}}><Power size={16} aria-hidden="true"/><span>{stopLabel}</span></Button>}
+    {onStop&&<Button variant="danger" size="sm" className="session-stop" aria-label={stopLabel} tooltip={stopLabel} disabled={stopPending} onClick={()=>{setOpen(false);onStop()}}><Power size={16} aria-hidden="true"/><span className="session-stop-label">{stopLabel}</span></Button>}
     <Popover.Root open={open} onOpenChange={setOpen}>
       <Popover.Trigger><Button variant="ghost" size="sm" className="session-grant" aria-label="本次授权范围">
         {hasWarning?<AlertCircle size={16} aria-hidden="true"/>:<ShieldCheck size={16} aria-hidden="true"/>}

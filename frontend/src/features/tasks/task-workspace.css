@@ -7,7 +7,7 @@
 .task-list button {scroll-margin-block:1px}
 .task-state-token {display:inline-flex}
 .task-list-heading,.task-detail-heading {display:flex;align-items:center;gap:.55rem;min-width:0}
-.task-list-heading {padding:.65rem .8rem;border-bottom:1px solid var(--border-default);background:var(--bg-subtle);position:sticky;top:0;z-index:1}
+.task-list-heading {padding:.65rem .8rem;border-bottom:1px solid var(--border-subtle);background:var(--surface-panel);position:sticky;top:0;z-index:1}
 .task-list-heading h2,.task-detail-heading h3 {font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-strong);line-height:var(--al-leading-heading)}
 .task-list-heading span,.task-read-only {color:var(--text-secondary);font-size:var(--wii-type-caption)}
 .task-back,.task-search-nav button,.task-log-copy button {color:var(--accent-soft-ink);cursor:pointer;min-height:30px;border-radius:5px}
@@ -114,9 +114,9 @@
 .task-detail{gap:12px}
 @container taskdesk(max-width:700px){.task-workbench-header{flex-wrap:wrap}}
 
-/* Separate the two pane surfaces, while keeping the actual keyboard/drag
-   divider and its accessible bounds. */
-.task-split .task-list-pane,.task-split .task-detail-pane{border:1px solid var(--border-default);border-radius:10px;background:var(--surface-panel);overflow:hidden}
+/* The shared SplitPanel supplies the only visible, keyboard/drag divider.
+   Avoid framing its quiet list and log panes again. */
+.task-split .task-list-pane,.task-split .task-detail-pane{background:transparent;overflow:hidden}
 .task-detail-heading{padding-bottom:6px;border:0}
 .task-detail{padding:10px 12px;gap:6px}
 .task-detail-meta{gap:8px}

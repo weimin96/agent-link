@@ -29,7 +29,7 @@ summary {cursor:pointer}
 /* The disconnect action never leaves the application header; compress labels before controls. */
 @media(max-width:760px){.toolbar-sessions .session-caution-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.toolbar-leading:has(.session-control) .toolbar-device{max-width:110px}}
 @media(max-width:680px){.toolbar-sessions,.session-control{gap:3px}.session-stop{padding-inline:6px}}
-@media(max-width:470px){.session-stop span{display:none}.session-stop{min-width:32px;min-height:32px}}
+@media(max-width:470px){.session-stop-label{display:none}.session-stop{min-width:32px;min-height:32px}}
 @media(max-width:360px){.toolbar-leading:has(.session-control) .toolbar-sessions{gap:2px}.toolbar-leading:has(.session-control + .session-control) .relay-indicator .toolbar-status-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.toolbar-leading:has(.session-control + .session-control) .relay-indicator{padding-inline:5px}}
 @media(max-width:959px){.desk-content{padding:14px 16px}.desk-content--workspace{padding:6px 10px}}
 @media(max-width:760px){.desk-content--workspace{padding:6px 8px}}
@@ -68,7 +68,7 @@ summary {cursor:pointer}
 .desk-header-line .desk-page-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-inline-start:auto}
 @media(max-width:520px){.desk-brand{width:30px;height:30px}.desk-stage .desk-toolbar{min-height:40px}.desk-header-line{gap:8px}}
 
-.host-connection-summary{display:flex;min-width:0;align-items:center;gap:10px;padding:10px 12px;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-panel)}
+.host-connection-summary{display:flex;min-width:0;align-items:center;gap:10px;padding:10px 12px}
 .workspace-peer-icon{width:36px;height:36px;display:grid;place-items:center;flex:none;background:var(--accent-soft);color:var(--accent-primary);border-radius:8px}
 .workspace-peer-main{flex:1;min-width:0}
 .workspace-peer-line{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
@@ -99,7 +99,7 @@ summary {cursor:pointer}
 
 /* Updated design: 1160px desktop workbench, 24px page gutters, 52px chrome at
    reference size; compact logical windows retain the already-approved density. */
-.workspace-header-group{display:flex;flex-direction:column;gap:20px;flex:none;min-width:0;position:sticky;top:0;z-index:20;background:var(--surface-canvas)}
+.workspace-header-group{display:flex;flex-direction:column;gap:20px;flex:none;min-width:0;position:sticky;top:0;z-index:20;background:var(--surface-panel)}
 .direct-workspace,.shared-session-body,.shared-workbench{display:flex;flex-direction:column;gap:20px;min-height:0;min-width:0;flex:1}
 .desk-content--workspace{width:100%;max-width:1160px;margin-inline:auto}
 @media(min-width:1100px){.desk-stage .desk-toolbar{min-height:52px;padding-inline:24px}.desk-content,.desk-content--workspace{max-width:1160px;padding:24px}.desk-content--workspace{gap:24px}.direct-workspace,.shared-workbench,.shared-session-body{gap:24px}}

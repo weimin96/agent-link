@@ -1,8 +1,6 @@
 .log-tools {display:flex;flex-wrap:wrap;align-items:center;gap:3px 5px;font-size:var(--wii-type-label)}
 .log-tools .ui-button--icon {width:32px;height:32px;padding:0;flex-shrink:0}
-.log-find {display:inline-flex;align-items:center;min-width:0;max-width:100%;border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--surface-panel);padding-left:6px;color:var(--text-secondary)}
-.log-find:focus-within {outline:2px solid var(--accent-primary);outline-offset:-1px}
-.log-find .ui-field {min-width:0;width:9ch;border:0;background:transparent;outline:none;padding-inline:4px;color:var(--text-primary)}
+.log-find {inline-size:132px;max-inline-size:100%;min-inline-size:0}
 .log-follow {display:inline-flex;align-items:center;gap:4px;min-height:32px}
 .task-log-reader[data-expanded=true] .task-log-output {height:max(8rem,min(72dvh,calc(100dvh - 12rem)));border:1px solid var(--border-strong)}
 @media(max-height:500px){.task-log-reader[data-expanded=true] .task-log-output {height:65dvh}}
