@@ -1,9 +1,10 @@
-import {Badge,Card,CopyButton,DataTable} from '@weimin96/wiui';
-import {useEffect,useLayoutEffect,useMemo,useState,useSyncExternalStore} from 'react';
+import {Badge,Card,CopyButton,DataTable,Dialog} from '@weimin96/wiui';
+import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
 export {readServices} from './networkServices';
-import {Button,Input,Select,Textarea} from '../../components/ui';
+import {Button,IconButton,Input,Select,Textarea} from '../../components/ui';
+import {BookmarkPlus,Layers,Plus,X} from 'lucide-react';
 import {OperationNotice} from '../../components/OperationNotice';
 import './network-workspace.css';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -64,6 +65,14 @@ const unavailable=new NetworkSession(null);
 function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,session=unavailable}:Props&{session?:NetworkSession}){
   const [mode,setMode]=useState<NetworkMode>('socks5'),[services,setServices]=useState(''),[port,setPort]=useState('');
   const [editing,setEditing]=useState<NetworkRequest|null>(null);
+  const [groupDraft,setGroupDraft]=useState<string|null>(null);
+  const fieldId=useId(),targetField=useRef<HTMLDivElement>(null),restoreGroupFocus=useRef(false);
+  useEffect(()=>{
+    if(groupDraft!==null||!restoreGroupFocus.current)return;restoreGroupFocus.current=false;
+    // The Dialog restores its own opener unless the single/group switch
+    // removed it. Do not override a real subsequent user focus.
+    if(document.activeElement===document.body||!document.activeElement?.isConnected)targetField.current?.querySelector<HTMLElement>('.network-group-value,input[data-wii-input]')?.focus({preventScroll:true});
+  },[groupDraft]);
   const {rows,creating:pending,stopping,error,listError,confirmed}=useSyncExternalStore(session.subscribe,session.snapshot);
   // Only the open view owns disclosed values; navigating away drops them all.
   const [shown,setShown]=useState(()=>new Map<string,Credential>());
@@ -90,7 +99,17 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     catch{setNotice('保存失败。');return false;}
   }
   const targets=readServices(services,mode),localPort=port===''?0:Number(port);
-  const valid=!!targets&&(!port||/^\d+$/.test(port))&&Number.isInteger(localPort)&&localPort>=0&&localPort<=65535;
+  const portValid=(!port||/^\d+$/.test(port))&&Number.isInteger(localPort)&&localPort>=0&&localPort<=65535;
+  const valid=!!targets&&portValid;
+  const grouped=/[\r\n]/.test(services),groupCount=services.trim().split(/\r?\n/).length;
+  const groupTargets=groupDraft===null?null:readServices(groupDraft,mode);
+  const serviceError=grouped&&mode==='tcp'?'TCP 一次只支持一个服务，请编辑服务列表。':'地址或端口无效（IPv6 用 [地址]:端口）。不支持网段、通配符或重复地址。';
+  function closeGroup(){setGroupDraft(null);}
+  function applyGroup(){
+    if(startDisabled||!groupTargets)return;
+    restoreGroupFocus.current=grouped!==(groupTargets.length>1);
+    setServices(groupTargets.map(represent).join('\n'));closeGroup();
+  }
   function edit(p:NetworkRequest){
     setMode(p.mode);setPort(p.local_port?String(p.local_port):'');setServices(p.targets.map(represent).join('\n'));setEditing(p);setNotice('');
   }
@@ -128,19 +147,38 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
       <div><span>活跃连接</span><strong className="network-connection-count">{confirmed?connections:'—'}</strong></div>
       <div><span>转发通道</span><strong>{paths.length?paths.join(' / '):confirmed?'未开启转发':'待核实'}</strong></div>
     </Card.Root>
-    <Card.Root className="network-form-panel">
+    <Card.Root className="network-form-panel" aria-label="新增转发规则">
       <fieldset className="network-form" disabled={startDisabled}>
-        <label className="form-field">本地端口（可选）<Input className={input} type="text" inputMode="numeric" placeholder="自动分配" value={port} onChange={e=>setPort(e.target.value)}/></label>
-        <label className="form-field network-target-field">服务地址<Textarea className={input} rows={mode==='tcp'?1:2} value={services} placeholder={mode==='tcp'?'主机:端口':'每行一个主机:端口，最多 8 个'} onChange={e=>setServices(e.target.value)}/></label>
-        <label className="form-field">模式<Select className={input} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}><option value="socks5">SOCKS5（认证）</option><option value="tcp">TCP（单服务）</option><option value="browser_socks5">浏览器代理（本机免密）</option></Select></label>
-        <div className="network-form-actions">{!editing&&<Button variant="primary" disabled={!valid||startDisabled} onClick={()=>start()}>{requestOnly?'申请网络转发':'开启转发'}</Button>}
-          {peerKey&&<Button size="sm" variant="secondary" disabled={!valid||(!editing&&presets.length>=12)} onClick={saveGroup}>{editing?'保存修改':'保存服务组'}</Button>}
-          {editing&&<Button size="sm" variant="secondary" onClick={()=>{setEditing(null);setServices('');setMode('socks5');setPort('');}}>取消编辑</Button>}
+        <label className="form-field">本机监听端口<Input className={input} type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
+        <div className="form-field network-target-field" ref={targetField}>
+          <label htmlFor={grouped?undefined:fieldId}>对端目标地址</label>
+          {grouped?<Button className="network-group-value" variant="outline" aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
+            <Input id={fieldId} className={input} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
+              onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
+              suffix={mode!=='tcp'?<IconButton type="button" className="network-group-trigger" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
         </div>
-        <p className="network-form-hint">{mode==='tcp'?'本机程序可访问，服务登录验证仍有效。':mode==='socks5'?'使用认证 SOCKS5，由对方一次批准整组服务。':browserRisk}</p>
-        {!!services.trim()&&!targets&&<p role="status" className="network-form-hint">地址或端口无效（IPv6 用 [地址]:端口）。不支持网段、通配符或重复地址。</p>}
+        <label className="form-field">模式<Select className={input} aria-label="模式" value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}><option value="socks5">SOCKS5（认证）</option><option value="tcp">TCP（单服务）</option><option value="browser_socks5">浏览器代理（本机免密）</option></Select></label>
+        <div className="network-form-actions">
+          {peerKey&&!editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
+          {editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="取消编辑" tooltip="取消编辑" onClick={()=>{setEditing(null);setServices('');setMode('socks5');setPort('');}}><X size={16} aria-hidden="true"/></IconButton>}
+          {editing?<Button variant="primary" disabled={!valid||startDisabled} onClick={saveGroup}>保存修改</Button>:<Button variant="primary" disabled={!valid||startDisabled} onClick={()=>start()}><Plus size={16} aria-hidden="true"/>{requestOnly?'申请网络转发':'开启转发'}</Button>}
+        </div>
+        {mode!=='socks5'&&<p className="network-form-hint">{mode==='tcp'?'本机程序可访问，服务登录验证仍有效。':browserRisk}</p>}
+        {!portValid&&<p role="status" className="network-form-hint network-form-error">本机端口须为 0–65535，留空由本机自动分配。</p>}
+        {!!services.trim()&&!targets&&<p role="status" className="network-form-hint network-form-error">{serviceError}</p>}
       </fieldset>
     </Card.Root>
+    {groupDraft!==null&&<Dialog.Root open closeOnOutsideClick={false} onOpenChange={open=>{if(!open)closeGroup();}}>
+      <Dialog.Content initialFocus="#network-group-draft" animateSize={false} className="network-group-dialog">
+        <Dialog.Header><Dialog.Title>编辑服务列表</Dialog.Title><Dialog.Close><IconButton aria-label="关闭"><X size={16} aria-hidden="true"/></IconButton></Dialog.Close></Dialog.Header>
+        <Dialog.Body className="form-stack">
+          <label className="form-field">服务列表<Textarea id="network-group-draft" className={input} rows={5} value={groupDraft} placeholder="127.0.0.1:8080" disabled={startDisabled} aria-invalid={!!groupDraft.trim()&&!groupTargets} onChange={e=>setGroupDraft(e.target.value)}/></label>
+          <p className="network-form-hint">{mode==='tcp'?'TCP 仅支持一个明确的主机:端口。':'每行一个明确的主机:端口，最多 8 个；开启时由对方一次批准整组服务。'}</p>
+          {!!groupDraft.trim()&&!groupTargets&&<p role="status" className="network-form-hint network-form-error">{serviceError}</p>}
+        </Dialog.Body>
+        <Dialog.Footer><Dialog.Close><Button variant="secondary">取消</Button></Dialog.Close><Button variant="primary" disabled={!groupTargets||startDisabled} onClick={applyGroup}>确认服务列表</Button></Dialog.Footer>
+      </Dialog.Content>
+    </Dialog.Root>}
     {presets.length>0&&<Card.Root role="region" aria-label="此设备的服务组" className="network-preset-panel"><Card.Header className="network-panel-heading"><h3>常用服务组</h3></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
       <Button size="sm" variant="secondary" disabled={startDisabled||rows.some(r=>r.state==='active'&&(p.local_port?r.local_port===p.local_port:r.mode===p.mode&&sameTargets(r.targets,p.targets)))} onClick={()=>start(p)}>{requestOnly?'申请服务组':p.mode==='browser_socks5'?'开启免密代理':'开启服务组'}</Button>
       <Button size="sm" variant="ghost" disabled={startDisabled} onClick={()=>edit(p)}>编辑服务组</Button>

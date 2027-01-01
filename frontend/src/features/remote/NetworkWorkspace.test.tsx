@@ -1,4 +1,4 @@
-import {render,screen,waitFor} from '@testing-library/react';
+import {render,screen,waitFor,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import {NetworkWorkspace} from './NetworkWorkspace';
@@ -17,7 +17,11 @@ it('saves and edits a group without granting access, then opens both services an
  await u.type(field,'first.invalid:443');
  await u.click(screen.getByRole('button',{name:'保存服务组'}));
  await u.click(screen.getByRole('button',{name:'编辑服务组'}));
- await u.type(field,'{End}{Enter}second.invalid:8443');
+ await u.click(screen.getByRole('button',{name:'编辑多个服务'}));
+ const group=screen.getByRole('dialog',{name:'编辑服务列表'});
+ await u.type(within(group).getByLabelText('服务列表'),'{End}{Enter}second.invalid:8443');
+ await u.click(within(group).getByRole('button',{name:'确认服务列表'}));
+ expect(screen.getByRole('button',{name:'编辑服务列表：2 个服务'})).toBeVisible();
  await u.click(screen.getByRole('button',{name:'保存修改'}));
  expect(start).not.toHaveBeenCalled();
  const data={mode:'socks5',targets:[a,b],local_port:0};
@@ -31,6 +35,22 @@ it('saves and edits a group without granting access, then opens both services an
  await u.click(screen.getByRole('button',{name:'关闭转发'}));
  expect(stop).toHaveBeenCalledExactlyOnceWith('group');
  localStorage.clear();
+});
+
+it('uses a single exact-service field by default; group editing is explicit and bounded',async()=>{
+ const start=vi.fn().mockRejectedValue(Error('PERMISSION_DENIED'));
+ render(<NetworkWorkspace bridge={{remoteNetworkStart:start,remoteNetworkList:async()=>[]} as unknown as RemoteWorkspaceBridge} disabled={false}/>);
+ const u=userEvent.setup();const field=screen.getByLabelText('服务地址');expect(field.tagName).toBe('INPUT');await u.type(field,'fixture.invalid:8080');
+ await u.click(screen.getByRole('button',{name:'编辑多个服务'}));let d=screen.getByRole('dialog',{name:'编辑服务列表'}),list=within(d).getByLabelText('服务列表');
+ await u.clear(list);await u.type(list,'first.invalid:443{Enter}*.invalid:8443');expect(within(d).getByRole('button',{name:'确认服务列表'})).toBeDisabled();
+ await u.clear(list);await u.type(list,Array.from({length:9},(_,i)=>`fixture${i}.invalid:443`).join('{Enter}'));expect(within(d).getByRole('button',{name:'确认服务列表'})).toBeDisabled();
+ await u.click(within(d).getByRole('button',{name:'取消'}));expect(screen.getByLabelText('服务地址')).toHaveValue('fixture.invalid:8080');expect(start).not.toHaveBeenCalled();
+ await u.click(screen.getByLabelText('服务地址'));await u.paste('first.invalid:443\nsecond.invalid:8443');d=screen.getByRole('dialog',{name:'编辑服务列表'});expect(within(d).getByLabelText('服务列表')).toHaveValue('first.invalid:443\nsecond.invalid:8443');
+ await u.click(within(d).getByRole('button',{name:'确认服务列表'}));const groupControl=screen.getByRole('button',{name:'编辑服务列表：2 个服务'});expect(groupControl).toBeVisible();await waitFor(()=>expect(groupControl).toHaveFocus());expect(start).not.toHaveBeenCalled();
+ await u.selectOptions(screen.getByLabelText('模式'),'tcp');expect(screen.getByRole('button',{name:'开启转发'})).toBeDisabled();expect(screen.getByText('TCP 一次只支持一个服务，请编辑服务列表。')).toBeVisible();
+ await u.click(screen.getByRole('button',{name:'编辑服务列表：2 个服务'}));d=screen.getByRole('dialog',{name:'编辑服务列表'});list=within(d).getByLabelText('服务列表');await u.clear(list);await u.type(list,'first.invalid:443');await u.click(within(d).getByRole('button',{name:'确认服务列表'}));
+ const port=screen.getByLabelText('本机监听端口');await u.type(port,'65536');expect(screen.getByRole('button',{name:'开启转发'})).toBeDisabled();await u.clear(port);await u.type(port,'18080');await u.click(screen.getByRole('button',{name:'开启转发'}));
+ expect(start).toHaveBeenCalledExactlyOnceWith({mode:'tcp',targets:[{host:'first.invalid',port:443}],local_port:18080});
 });
 
 it('requires exact destinations and actual remote approval; never retries a denied start',async()=>{
