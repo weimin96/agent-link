@@ -52,6 +52,7 @@ it('uses the fixed compact rail in the requested order, with the identity action
  render(<AppShell onIdentity={identity} toolbar={null} sessionControls={null} activeTab="assist" workspace={false} onNavigate={navigate} overlays={null}>工作台</AppShell>);
  const rail=screen.getByRole('complementary',{name:'AgentLink'});
  expect(rail).toHaveAttribute('data-sidebar-variant','rail');
+ expect(within(rail).getByRole('img',{name:'AgentLink'})).toHaveAttribute('src','/agentlink-mark.png');
  expect(rail).toHaveAttribute('data-rail-appearance','plain');
  expect(rail).toHaveAttribute('data-rail-align','center');
  const nav=within(rail).getByRole('navigation',{name:'主导航'});
