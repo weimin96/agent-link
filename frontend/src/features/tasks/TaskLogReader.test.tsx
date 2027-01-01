@@ -2,6 +2,7 @@ import {render,screen,waitFor} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {it,expect,vi} from 'vitest';
 import {TaskLogReader} from './TaskLogReader';
+vi.mock('../remote/NativeTerminalViewport',()=>import('../remote/NativeTerminalViewport.fixture'));
 import type {LogSearchRequest} from '../../lib/types';
 it('searches persisted snapshots rather than visible tail and navigates exact offsets',async()=>{
   const searchAll=vi.fn(async ({offset}:LogSearchRequest)=>offset===0

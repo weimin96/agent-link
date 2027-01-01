@@ -137,7 +137,8 @@ summary {cursor:pointer}
 .workspace-scroll-region[data-fixed-header=true]{overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-gutter:stable;scroll-padding-block:4px;outline-offset:-2px}
 .workspace-scroll-region[data-fixed-header=true]>:not([hidden]){flex-shrink:0}
 .workspace-scroll-region[data-fixed-header=true]>[hidden]{display:none}
-.workspace-scroll-region[data-fixed-header=true][data-section=terminal]>.remote-workspace-content:not([hidden]){flex:1 1 auto;min-height:min-content}
+/* Fit the native terminal to this scrollport, not to its previous row count. */
+.workspace-scroll-region[data-fixed-header=true][data-section=terminal]>.remote-workspace-content:not([hidden]){flex:1 1 0;min-height:128px}
 .workspace-scroll-region[data-fixed-header=true]> .workspace-dashboard{min-height:100%}
 .workspace-scroll-region[data-fixed-header=true] .workspace-dashboard>*{flex-shrink:0}
 .workspace-scroll-region[data-fixed-header=true] .workspace-header-group{position:static}

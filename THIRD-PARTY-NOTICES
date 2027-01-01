@@ -99,3 +99,13 @@ SHA-256: 9914ffa64379b1ff4d69d246db13d7d84acceed0872b3a29008ae55020a8ff75
 
 Both font resources and their notices are included in the desktop frontend
 assets. No fonts are fetched at runtime.
+
+xterm.js and Fit addon
+---------------------
+The optional WiUI terminal viewport uses xterm.js 6.0.0 and
+@xterm/addon-fit 0.11.0 under their MIT licenses. The original copyright
+notices and full license texts are distributed in the desktop frontend:
+frontend/public/licenses/xterm-6.0.0-LICENSE.txt and
+frontend/public/licenses/xterm-addon-fit-0.11.0-LICENSE.txt.
+
+Official source: https://github.com/xtermjs/xterm.js

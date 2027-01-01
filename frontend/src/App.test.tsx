@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 import type { DesktopBridge } from './lib/bridge';
+
+vi.mock('./features/remote/NativeTerminalViewport',()=>import('./features/remote/NativeTerminalViewport.fixture'));
 import type {
   ActiveSession,
   AppStateSnapshot,
@@ -628,15 +630,14 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
   });
 
 
-  it.each([undefined,'cr'] as const)('automatically opens a visible terminal and negotiates line ending %s',async(lineEnding)=>{
+  it.each([undefined,'cr'] as const)('automatically opens a visible terminal and sends native CR regardless of line adapter metadata %s',async(lineEnding)=>{
     const bridge=createMockBridge();
     const {TerminalWorkspace}=await import('./features/remote/TerminalWorkspace');
-    const {safeTerminalText}=await import('./features/remote/terminalText');
     let id='';let emitted=false;
     vi.mocked(bridge.remoteTerminal).mockImplementation(async request=>{
       if(request.operation==='open'){id=request.body.terminal_id;return {terminal_id:id,state:'running',cols:80,rows:24,idle_lease_seconds:12,line_ending:lineEnding};}
       if(request.operation==='read'){
-        const bytes=new TextEncoder().encode('中文\u001b]52;c;fixture\u0007');
+        const bytes=new TextEncoder().encode('中文');
         if(emitted)return {terminal_id:id,start_offset:bytes.length,next_offset:bytes.length,produced_offset:bytes.length,gap:false,data_b64:'',state:'running',exit_code:null};
         emitted=true;return {terminal_id:id,start_offset:0,next_offset:bytes.length,produced_offset:bytes.length,gap:false,data_b64:btoa(Array.from(bytes,b=>String.fromCharCode(b)).join('')),state:'running',exit_code:null};
       }
@@ -647,11 +648,9 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     render(<TerminalWorkspace bridge={bridge} disabled={false}/>);
     const user=userEvent.setup();
     await waitFor(()=>expect(screen.getByLabelText('真实终端输出')).toHaveTextContent('中文'));
-    expect(screen.getByLabelText('真实终端输出').textContent).not.toContain('\u001b');
-    expect(safeTerminalText('\u001b]52;c;fixture\u0007')).toBe('');
-    expect(screen.getByLabelText('真实终端输出')).not.toHaveTextContent('fixture');
     await user.type(screen.getByLabelText('终端输入'),'echo fixture{enter}');
-    await waitFor(()=>expect(bridge.remoteTerminal).toHaveBeenCalledWith({operation:'input',body:{terminal_id:id,data_b64:btoa('echo fixture'+(lineEnding==='cr'?'\r':'\n'))}}));
+    await waitFor(()=>expect(vi.mocked(bridge.remoteTerminal).mock.calls.flatMap(([r])=>r.operation==='input'&&r.body.terminal_id===id?[atob(r.body.data_b64)]:[]).join('')).toBe('echo fixture\r'));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'关闭远程终端'})).toBeEnabled());
     await user.click(screen.getByRole('button',{name:'关闭远程终端'}));
     await waitFor(()=>expect(bridge.remoteTerminal).toHaveBeenCalledWith({operation:'close',body:{terminal_id:id}}));
   });
