@@ -1,3 +1,4 @@
+import './remote-tools.css';
 import {Description} from '@weimin96/wiui';
 import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {useRef,useState} from 'react';
@@ -28,7 +29,7 @@ export function WorkflowPrecheckPanel({bridge,plan,prepare,budget,disabled,sessi
   }catch(e){setError('预检查未确认：'+String(e))}
   finally{lock.current=false;setBusy(false)}
  };
- return <section className="space-y-2 rounded border border-[var(--border-default)] p-2" aria-label="手册预执行检查">
+ return <section className="remote-tool-slice space-y-2" aria-label="手册预执行检查">
   <div className="flex flex-wrap items-center justify-between gap-2"><h4 className="font-medium text-sm">提交前检查（只读）</h4><Button variant="secondary" disabled={disabled||busy} onClick={()=>void inspect()}>{busy?'核对中…':'预检查本次草案'}</Button></div>
   <p className="text-xs">核对当前目标公开的固定动作、现有能力和派发预算，不创建授权、不派发步骤。</p>
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}
@@ -36,7 +37,7 @@ export function WorkflowPrecheckPanel({bridge,plan,prepare,budget,disabled,sessi
   {report&&<section aria-label="草案预检查结果" className="space-y-2 text-xs">
    <p className="font-medium">{report.state==='review_required'?'结构核对完成，仍须逐步申请目标端审批':report.state==='blocked'?'发现当前计划障碍，未运行':'核对不完整，结果待核实'}</p>
    <p>本次授权有效期至 {report.session_expires_at&&Number.isFinite(Date.parse(report.session_expires_at))?new Date(report.session_expires_at).toLocaleString():'待核实'}。当前授权不代表后续步骤已经获批。</p>
-   <ol aria-label="逐项预检查" className="space-y-1">{report.steps.map((step,i)=><li key={step.request_id} className="rounded border p-2"><strong>{i+1}. {step.action_name}</strong><p>{registry[step.registry_state]} · {cap(step.required_capability)}：{step.capability_granted===true?'在本次授权范围内':step.capability_granted===false?'尚缺授权':'待核实'}{step.high_privilege===true?' · 高权限固定动作':''}</p><p>本机观察 {step.wait_seconds} 秒；目标仍需逐次批准。</p></li>)}</ol>
+   <ol aria-label="逐项预检查" className="remote-tool-list">{report.steps.map((step,i)=><li key={step.request_id} className="remote-tool-row"><strong>{i+1}. {step.action_name}</strong><p>{registry[step.registry_state]} · {cap(step.required_capability)}：{step.capability_granted===true?'在本次授权范围内':step.capability_granted===false?'尚缺授权':'待核实'}{step.high_privilege===true?' · 高权限固定动作':''}</p><p>本机观察 {step.wait_seconds} 秒；目标仍需逐次批准。</p></li>)}</ol>
    <Description items={[
     {key:'steps',label:'计划步骤数',value:report.budget.steps},
     {key:'actions',label:'动作预算',value:report.budget.action_limit_fits?'容纳已列步骤':'不足'},

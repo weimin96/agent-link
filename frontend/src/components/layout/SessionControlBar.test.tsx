@@ -15,7 +15,13 @@ it('exposes full grant in a keyboard-dismissible disclosure while stop is always
  expect(summary).toHaveAttribute('aria-expanded','false');
  expect(summary).toHaveFocus();
  expect(screen.queryByRole('dialog',{name:'当前协助信息'})).toBeNull();
- await user.click(within(bar).getByRole('button',{name:'断开连接'}));
+ const stopButton=within(bar).getByRole('button',{name:'断开连接'});
+ const compactLabel=stopButton.querySelector('.session-stop-label');
+ const icon=stopButton.querySelector('svg');
+ expect(compactLabel).toHaveTextContent('断开连接');
+ expect(icon).not.toBeNull();
+ expect(compactLabel?.contains(icon)).toBe(false);
+ await user.click(stopButton);
  expect(stop).toHaveBeenCalledOnce();
 });
 

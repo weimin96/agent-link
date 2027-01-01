@@ -1,3 +1,4 @@
+import './remote-tools.css';
 import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Progress} from '@weimin96/wiui';
 import {evidenceLabel,evidenceState,matchingStep,reliableBoundary} from './workflowEvidence';
@@ -76,7 +77,7 @@ export function WorkflowObservation({binding,view,busy,retry,bridge,disabled,tas
   issue==='temporary'?'状态更新暂时不可用，尚未取得新的日志记录。':
   issue==='delayed'?'日志查询未返回，当前状态待核实。':
   issue==='waiting'?'等待本次计划的第一条日志。':null;
- return <section aria-label="本次手册进度" className="rounded border border-[var(--border-default)] p-3 space-y-2">
+ return <section aria-label="本次手册进度" className="remote-tool-slice space-y-2">
   <h4 className="font-semibold">本次运行 · {binding.plan.title}</h4>
   <p role="status" className="text-sm">{issueLabel??(snapshot&&(busy&&snapshot.verification_state==='incomplete'?(events[snapshot.recorded_state??'']??'等待后续回执'):verifiedSummary(snapshot)))}</p>
   {snapshot?.steps&&<div className="space-y-1"><p className="text-xs">日志中成功记录 {counted} / {binding.plan.steps.length}</p><Progress label="日志中成功记录的步骤" value={counted} max={binding.plan.steps.length} className="w-full"/></div>}

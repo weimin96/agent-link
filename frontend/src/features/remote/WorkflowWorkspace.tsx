@@ -1,3 +1,6 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
+import {Card,Badge} from '@weimin96/wiui';
 import {Disclosure} from '../../components/Disclosure';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import type {TaskLinks} from '../tasks/LinkedTask';
@@ -66,25 +69,25 @@ export function WorkflowWorkspace({bridge,disabled,observationDisabled=disabled,
  };
  const adoptDraft=(plan:WorkflowPlan,source:'template'|'handoff')=>{if(lock.current||!alive.current||blocked.current)throw Error('当前手册运行中或会话已变化，无法替换草案');setDraftId(plan.plan_id);setDraftSource(source);setTitle(plan.title);setSteps(plan.steps);setMaxActions('');setMaxElapsed('');setUsed(false);setJournal('');setBinding(null);setError('');};
  const pickLog=bridge.pickLocalPath&&<Button variant="secondary" disabled={draftBusy||used||disabled} onClick={()=>void selectPath()}>选择新的手册日志</Button>;
- return <section aria-label="可审阅自动化操作手册" className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3 space-y-2">
-  <div className="flex items-center justify-between flex-wrap gap-1"><h3 className="font-semibold">自动化手册</h3><span className="rounded bg-[var(--bg-subtle)] px-2 py-1 text-xs">{binding?'本次执行':draftSource==='handoff'?'交接新草案 · 尚未授权':draftSource==='template'?'模板新草案 · 尚未授权':'新草案 · 尚未授权'}</span></div>
+ return <Card.Root variant="plain" padding="sm" gap="sm" role="region" aria-label="可审阅自动化操作手册" className="remote-tool-panel">
+  <Card.Header padding="none" className="remote-tool-heading"><h3>自动化手册</h3><Badge variant="plain" tone={binding?'neutral':'warning'} dot size="sm">{binding?'本次执行':draftSource==='handoff'?'交接新草案 · 尚未授权':draftSource==='template'?'模板新草案 · 尚未授权':'新草案 · 尚未授权'}</Badge></Card.Header>
   <p className="text-xs text-[var(--text-secondary)]">按顺序选择固定动作。每一步仍须目标端批准。</p>
   <Disclosure className="text-xs" label="审批与停止规则" keepMounted={false}><p>目标端先批准完整计划、再逐步批准。前一步必须有成功凭证才继续；失败、未知或观察超时停止后续，不自动取消、重放或恢复。</p></Disclosure>
-  <label className="block text-xs">手册名称<Input aria-label="手册名称" disabled={disabled||draftBusy||used} maxLength={120} className="block w-full rounded border border-[var(--border-default)] p-2" value={title} onChange={e=>{setTitle(e.target.value);setDraftId(null);setDraftSource('manual')}}/></label>
-  <div className="flex flex-wrap items-center gap-2">
+  <label className="form-field">手册名称<Input aria-label="手册名称" disabled={disabled||draftBusy||used} maxLength={120} className="block w-full filled-field" value={title} onChange={e=>{setTitle(e.target.value);setDraftId(null);setDraftSource('manual')}}/></label>
+  <div className="workflow-action-picker" data-actions={actions.length>0}>
    <Button variant="secondary" disabled={disabled||draftBusy||used} onClick={()=>void load()}>读取已注册动作</Button>
-   {actions.length>0&&<Select aria-label="手册动作" className="min-w-0 max-w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 text-xs" disabled={disabled||draftBusy||used} value={action} onChange={e=>setAction(e.target.value)}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}</option>)}</Select>}
+   {actions.length>0&&<Select aria-label="手册动作" className="min-w-0 max-w-full filled-field" disabled={disabled||draftBusy||used} value={action} onChange={e=>setAction(e.target.value)}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}</option>)}</Select>}
    <Button disabled={disabled||draftBusy||used||!action||steps.length>=8} onClick={()=>{setDraftId(null);setDraftSource('manual');setSteps(s=>[...s,{request_id:crypto.randomUUID(),action_name:action,wait_seconds:120}])}}>添加步骤</Button>
   </div>
-  <ol className="space-y-2">{steps.map((step,i)=><li key={step.request_id} className="rounded border border-[var(--border-default)] p-2 text-xs space-y-1"><p className="font-medium">{i+1}. {step.action_name}</p>
-    <label>本机观察时限（秒） <Input aria-label={'步骤 '+(i+1)+' 观察时限'} className="w-20 rounded border p-1" type="number" min={1} max={3600} disabled={draftBusy||used||disabled} value={step.wait_seconds} onChange={e=>{setDraftId(null);setDraftSource('manual');setSteps(rows=>rows.map(row=>row.request_id===step.request_id?{...row,wait_seconds:Number(e.target.value)}:row))}}/></label>
+  <ol className="remote-tool-list">{steps.map((step,i)=><li key={step.request_id} className="remote-tool-row text-xs space-y-1"><p className="font-medium">{i+1}. {step.action_name}</p>
+    <label className="workflow-number-field">本机观察时限（秒） <Input aria-label={'步骤 '+(i+1)+' 观察时限'} className="w-20 filled-field" type="number" min={1} max={3600} disabled={draftBusy||used||disabled} value={step.wait_seconds} onChange={e=>{setDraftId(null);setDraftSource('manual');setSteps(rows=>rows.map(row=>row.request_id===step.request_id?{...row,wait_seconds:Number(e.target.value)}:row))}}/></label>
     <Disclosure label="步骤规则" keepMounted={false}>前置：{i===0?'计划获批':'上一任务确认成功'}；观察超时不等于目标进程停止；目标运行时限由对端动作配置决定。</Disclosure>
     <Button variant="secondary" disabled={disabled||draftBusy||used} onClick={()=>{setDraftId(null);setDraftSource('manual');setSteps(s=>s.filter(row=>row.request_id!==step.request_id))}}>删除步骤</Button>
   </li>)}</ol>
   <Disclosure className="text-xs" label="派发期限与步骤预算（可选）">
    <p>仅限制开始后续步骤。预算到期时，已经派发／受理的任务仍可能继续；会话授权期限、目标进程运行时限和本机观察时限互不相同。</p>
-   <label className="block">最多派发步骤（1–8） <Input aria-label="最多派发步骤" className="w-24 border rounded p-1" type="number" min={1} max={8} value={maxActions} onChange={e=>setMaxActions(e.target.value)} disabled={disabled||draftBusy||used} placeholder="不限"/></label>
-   <label className="block">停止派发新步骤的经过时间（秒，1–28800） <Input aria-label="派发预算秒数" className="w-28 border rounded p-1" type="number" min={1} max={28800} value={maxElapsed} onChange={e=>setMaxElapsed(e.target.value)} disabled={disabled||draftBusy||used} placeholder="不限"/></label>
+   <label className="workflow-number-field">最多派发步骤（1–8） <Input aria-label="最多派发步骤" className="w-24 filled-field" type="number" min={1} max={8} value={maxActions} onChange={e=>setMaxActions(e.target.value)} disabled={disabled||draftBusy||used} placeholder="不限"/></label>
+   <label className="workflow-number-field">停止派发新步骤的经过时间（秒，1–28800） <Input aria-label="派发预算秒数" className="w-28 filled-field" type="number" min={1} max={28800} value={maxElapsed} onChange={e=>setMaxElapsed(e.target.value)} disabled={disabled||draftBusy||used} placeholder="不限"/></label>
    {!validBudget&&<p role="alert">预算必须是有效范围内的整数。</p>}
   </Disclosure>
   {bridge.remotePrecheckWorkflow&&<Suspense fallback={<p className="text-xs">加载草案预检查…</p>}><WorkflowPrecheckPanel bridge={bridge} plan={currentPlan} prepare={preparePrecheck} budget={budget} disabled={disabled||draftBusy||used||!validDraft} sessionId={sessionId} targetDeviceId={targetDeviceId}/></Suspense>}
@@ -99,5 +102,5 @@ export function WorkflowWorkspace({bridge,disabled,observationDisabled=disabled,
   <WorkflowTemplates bridge={bridge} actions={actions} draftTitle={title} draftSteps={steps} disabled={disabled} working={busy} onBusy={setTemplateBusy} reloadActions={load} onDraft={plan=>adoptDraft(plan,'template')}/>
   <WorkflowHistory sessionId={sessionId} taskLinks={taskLinks} bridge={bridge} disabled={disabled||draftBusy} onDraft={plan=>adoptDraft(plan,'handoff')}/>
   {used&&!draftBusy&&<Button variant="secondary" disabled={disabled} onClick={()=>{setUsed(false);setTitle('');setSteps([]);setDraftId(null);setDraftSource('manual');setMaxActions('');setMaxElapsed('');setJournal('');setBinding(null);setError('');}}>新建手册（不重放原计划）</Button>}
- </section>;
+ </Card.Root>;
 }

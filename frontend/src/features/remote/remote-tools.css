@@ -1,0 +1,16 @@
+/* Common tool-area rhythm, with public WiUI Card and field appearances.
+ * Keep boundaries on actual tables and distinct approval/warning surfaces. */
+.remote-tool-panel,.remote-environment-tools {min-width:0;--wii-card-pad:24px}
+.remote-environment-tools {padding:12px}
+.remote-tool-heading {flex-wrap:wrap}
+.remote-tool-heading h3,.remote-tool-panel>h3,.remote-environment-tools>h2 {font-family:var(--wii-font-heading);font-size:var(--al-type-section);font-weight:var(--wii-weight-strong);line-height:var(--wii-leading-heading)}
+.remote-tool-slice {min-width:0;border-block-start:1px solid var(--border-subtle);padding-block:12px}
+.remote-tool-list {min-width:0;list-style:none;margin:0;padding:0}
+.remote-tool-row {min-width:0;padding-block:10px;border-block-end:1px solid var(--border-subtle)}
+.remote-tool-row:last-child {border-block-end:0}
+@media(max-width:520px){.remote-tool-panel,.remote-environment-tools{--wii-card-pad:16px}.remote-environment-tools{padding:8px}.remote-tool-slice,.remote-tool-row{padding-block:8px}}
+
+.workflow-action-picker {display:flex;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.workflow-action-picker[data-actions=true] {display:grid;grid-template-columns:max-content minmax(0,1fr) max-content}
+.workflow-number-field {display:grid;grid-template-columns:minmax(0,max-content) minmax(0,104px);gap:8px;align-items:center;inline-size:fit-content;max-inline-size:100%;min-width:0}
+@media(max-width:640px){.workflow-action-picker[data-actions=true] {grid-template-columns:minmax(0,1fr)}.workflow-number-field{grid-template-columns:minmax(0,1fr) minmax(0,90px);inline-size:100%}}

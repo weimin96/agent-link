@@ -1,3 +1,5 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
 import {Disclosure} from '../../components/Disclosure';
 import {Checkbox} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
@@ -5,7 +7,7 @@ import {Button,Input,Select} from '../../components/ui';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {RemoteAction,WorkflowPlan,WorkflowStep,WorkflowTemplateDraft,WorkflowTemplateOperation,WorkflowTemplateRevision,WorkflowTemplateSelection} from '../../lib/types';
 
-const field='block w-full';
+const field='block w-full filled-field';
 const clone=(draft:WorkflowTemplateDraft):WorkflowTemplateDraft=>({title:draft.title,steps:draft.steps.map(step=>({label:step.label,action_choices:[...step.action_choices],wait:{min_seconds:step.wait.min_seconds,default_seconds:step.wait.default_seconds,max_seconds:step.wait.max_seconds}}))});
 const clean=(s:string,max:number)=>!!s&&s===s.trim()&&![...s].some(ch=>{const n=ch.codePointAt(0)!;return n<32||n>=127&&n<=159})&&new TextEncoder().encode(s).length<=max;
 const seconds=(n:number)=>Number.isInteger(n)&&n>=1&&n<=3600;
@@ -61,7 +63,7 @@ export function WorkflowTemplates({bridge,actions,working,disabled,draftTitle,dr
   if(Array.isArray(result)||!('plan_id' in result)||!result.plan_id||result.title!==manifest.draft.title||!Array.isArray(result.steps)||result.steps.length!==selections.length||new Set(result.steps.map(s=>s.request_id)).size!==result.steps.length||result.steps.some((s,i)=>!s.request_id||s.action_name!==selections[i]?.action_name||s.wait_seconds!==selections[i]?.wait_seconds))throw Error('生成的计划与所选参数不符');
   onDraft(result);setNotice('已生成全新未授权草案；请核对步骤，再主动提交。不会自动运行。');
  }
- return <Disclosure className="border-t border-[var(--border-default)] pt-2" label="参数化手册模板">
+ return <Disclosure className="remote-tool-slice" label="参数化手册模板">
   <p className="text-xs">保留动作选择与观察时限，不保存会话授权、任务编号或远程凭据。模板运行前必须重新编译并走完整目标端审批。</p>
   <div className="flex flex-wrap gap-2">
    <Button variant="secondary" disabled={unavailable||!draftTitle.trim()||!draftSteps.length} onClick={prepare}>从当前草案创建模板</Button>
@@ -71,7 +73,7 @@ export function WorkflowTemplates({bridge,actions,working,disabled,draftTitle,dr
   {items&&<div className="space-y-1">{items.length===0&&<p className="text-xs">暂无保留模板。</p>}{items.map(r=><div key={r.template_id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-xs"><strong>{r.draft.title} · 最新 v{r.revision}</strong><Button variant="secondary" disabled={unavailable} onClick={()=>void action(()=>open(r.template_id,r.revision))}>查看 {r.draft.title}</Button></div>)}</div>}
   {manifest&&<section aria-label="所选模板版本" className="rounded border p-2 space-y-2">
    <h4 className="font-medium text-sm">{manifest.draft.title} · v{manifest.revision}</h4>
-   <label className="text-xs">历史版本 <Input aria-label="模板版本" className="w-20 rounded border p-1" type="number" min={1} max={items?.find(r=>r.template_id===manifest.template_id)?.revision??manifest.revision} value={revisionNumber||''} disabled={unavailable} onChange={e=>setRevisionNumber(Number(e.target.value))}/></label>
+   <label className="text-xs">历史版本 <Input aria-label="模板版本" className="w-20 filled-field" type="number" min={1} max={items?.find(r=>r.template_id===manifest.template_id)?.revision??manifest.revision} value={revisionNumber||''} disabled={unavailable} onChange={e=>setRevisionNumber(Number(e.target.value))}/></label>
    <Button variant="secondary" disabled={unavailable||!Number.isSafeInteger(revisionNumber)||revisionNumber<1} onClick={()=>void action(()=>open(manifest.template_id,revisionNumber))}>读取指定版本</Button>
    <ol className="space-y-2">{manifest.draft.steps.map((step,i)=><li key={i} className="space-y-1 text-xs"><p className="font-medium">{i+1}. {step.label}</p>
     <label>当前动作<Select aria-label={'模板步骤 '+(i+1)+' 动作'} className={field} disabled={unavailable} value={selections[i]?.action_name??''} onChange={e=>setSelections(list=>list.map((v,j)=>j===i?{...v,action_name:e.target.value||null}:v))}><option value="">选择动作</option>{step.action_choices.map(a=><option key={a} value={a}>{a}{registered.includes(a)?'':'（尚未确认当前目标支持）'}</option>)}</Select></label>

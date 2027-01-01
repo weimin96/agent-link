@@ -1,3 +1,5 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
 import {Disclosure} from '../../components/Disclosure';
 import {Checkbox,Table} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
@@ -55,9 +57,9 @@ export function EngineeringHealthPanel({bridge,current,history,sessionId,deviceI
   }catch(e){setError('检查未确认：'+String(e))}
   finally{lock.current=false;setBusy(false);onBusy?.(false)}
  };
- return <Disclosure className="rounded border border-[var(--border-default)] p-2" label="工程健康检查">
+ return <Disclosure className="remote-tool-slice" label="工程健康检查">
   <p className="text-xs">根据已授权留存的快照和已执行检查出具事实报告。不执行任务，也不探测数据库或应用协议；未知项不会显示为正常。</p>
-  <label className="block text-xs">可选历史参考基线<Select aria-label="健康参考基线" className="block w-full" value={reference} disabled={unavailable} onChange={e=>{reset();setReference(e.target.value);setCheckIds([])}}><option value="">仅查看当前采集事实</option>{earlier.map(r=><option key={r.id} value={r.id}>{formatDate(r.collected_at)} · {r.request.include_project?'项目':'设备'}</option>)}</Select></label>
+  <label className="block text-xs">可选历史参考基线<Select aria-label="健康参考基线" className="block w-full filled-field" value={reference} disabled={unavailable} onChange={e=>{reset();setReference(e.target.value);setCheckIds([])}}><option value="">仅查看当前采集事实</option>{earlier.map(r=><option key={r.id} value={r.id}>{formatDate(r.collected_at)} · {r.request.include_project?'项目':'设备'}</option>)}</Select></label>
   <Disclosure className="text-xs" label="选择健康检查范围">
    <fieldset disabled={unavailable||!current.request.probe_tools}><legend>运行环境版本（此前须批准采集）</legend><div className="grid grid-cols-2 gap-1">{tools.map(tool=><Checkbox key={tool} className="flex gap-1" checked={runtime.includes(tool)} onChange={e=>{reset();setRuntime(old=>toggle(old,tool,e.target.checked))}} label={<>{tool}</>}/>)}</div></fieldset>
    <fieldset disabled={unavailable||!current.request.include_project}><legend>依赖锁摘要（不是依赖正文）</legend><div className="grid grid-cols-2 gap-1">{locks.map(tool=><Checkbox key={tool} className="flex gap-1" checked={lockfiles.includes(tool)} onChange={e=>{reset();setLockfiles(old=>toggle(old,tool,e.target.checked))}} label={<>{tool}</>}/>)}</div></fieldset>

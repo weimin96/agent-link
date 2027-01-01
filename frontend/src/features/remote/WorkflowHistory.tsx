@@ -1,3 +1,4 @@
+import './remote-tools.css';
 import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import type {TaskLinks} from '../tasks/LinkedTask';
 import {useRef,useState} from 'react';
@@ -21,7 +22,7 @@ export function WorkflowHistory({bridge,disabled,onDraft,taskLinks,sessionId}:{s
   if(expected&&data.plan_id!==expected)throw Error('所选日志已变化，计划身份不匹配');
   setRecord({path,data,readId:id});
  }
- return <Disclosure className="border-t border-[var(--border-default)] pt-2 text-sm" label="历史记录与跨会话交接">
+ return <Disclosure className="remote-tool-slice text-sm" label="历史记录与跨会话交接">
   <p className="py-2 text-xs">查看过去的记录不会执行步骤；跨会话接力需要目标端重新授权。</p>
   <div className="flex flex-wrap gap-2">
   {bridge.remoteListWorkflowJournals&&<Button variant="secondary" disabled={working} onClick={()=>void query(async()=>{setRows(null);setRows(await bridge.remoteListWorkflowJournals!())})}>加载本机手册历史</Button>}

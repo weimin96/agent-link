@@ -1,3 +1,4 @@
+import '../remote/remote-tools.css';
 import {Description,List} from '@weimin96/wiui';
 import {DeviceAvatar} from '../../components/DeviceAvatar';
 import {Disclosure} from '../../components/Disclosure';
@@ -236,7 +237,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     {api.workspace&&section==='overview'&&<WorkspaceDashboard session={remoteSession} facts={facts} transfers={transfers} tasks={receipts.tasks.map(t=>({id:t.task_id,name:t.action_name,state:t.state}))} events={workspaceEvents(session.session_id,history.receipts,audit,history.pending_actions??[])} onNavigate={setSection} available={available} nowMs={nowMs}/>}
 
     {overviewExtra&&<div hidden={section!=='environment'}>{overviewExtra}</div>}
-    {section==='history'&&api.history&&api.workspace&&<section aria-label="跨会话交接" className="space-y-2 rounded border border-[var(--border-default)] p-3">
+    {section==='history'&&api.history&&api.workspace&&<section aria-label="跨会话交接" className="remote-environment-tools space-y-2">
       <h3 className="font-semibold text-sm">跨会话交接</h3>
       <p className="text-xs">仅展示同一设备的历史本机回执；原会话授权不再有效。恢复任务只读，文件和变更需重新申请授权。</p>
       {!historyLoaded?<p className="text-xs">等待实际历史记录…</p>:<ul className="space-y-2">{history.receipts.filter(row=>row.device_id===session.target_device_id&&row.session_id!==session.session_id&&row.payload.kind!=='session').sort((a,b)=>b.seq-a.seq).slice(0,20).map(row=><li key={row.seq} className="flex flex-wrap items-center justify-between gap-2 text-xs border-t pt-2"><span>{historyTitle(row)} · {historyStatus(row)}</span>

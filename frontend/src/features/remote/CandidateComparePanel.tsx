@@ -1,3 +1,5 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
 import {Disclosure} from '../../components/Disclosure';
 import {Accordion,Checkbox,Table} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
@@ -48,7 +50,7 @@ export function CandidateComparePanel({bridge,current,sessionId,deviceId,changes
  };
  const sameCandidateStillSelected=!!report&&report.observations.every(o=>picked.some(c=>c.change_id===o.current_change.change_id&&c.review_sha256===o.current_change.review_sha256));
  const focus=sameCandidateStillSelected?report?.observations.find(o=>o.current_change.change_id===choice):undefined;
- return <Disclosure className="rounded border border-[var(--border-default)] p-2" label="候选修复方案对比">
+ return <Disclosure className="remote-tool-slice" label="候选修复方案对比">
   <p className="text-xs">比较同一项目范围、同一 Git 基线的 2–4 个实际变更回执。只核对现有结果，不执行验证、不排名、不应用方案。</p>
   {available.length===0?<p className="text-xs">请先在变更页逐项查询实际状态。未确认项目范围的旧回执不可参与本次比较。</p>:<fieldset disabled={unavailable} className="space-y-1 text-xs"><legend>选择实际变更</legend>{available.map((c,i)=>{
    const checked=selected.includes(c.change_id);
@@ -65,7 +67,7 @@ export function CandidateComparePanel({bridge,current,sessionId,deviceId,changes
     <ul className="space-y-1">{o.checks.map((check,j)=><li key={j} className="rounded border p-1"><strong>{check.action_name}</strong> · {validationNames[check.state]}{check.task?.exit_code!=null?' · 退出码 '+check.task.exit_code:''}{check.task&&check.stage_proof&&<LinkedTask links={taskLinks} reference={{taskId:check.task.task_id,requestId:check.task.evidence?.request_id}} disabled={unavailable}/>}</li>)}</ul>
    </Accordion.Content></Accordion.Item>)}</Accordion.Root>
    <p>尚未验证引入依赖、配置变化、全部测试通过或根因；恢复能力只是一项当前前置检查。</p>
-   {onReviewCandidate&&<label className="block">我想进一步审阅的候选<Select aria-label="进一步审阅候选" className="block w-full" value={choice} disabled={unavailable} onChange={e=>setChoice(e.target.value)}><option value="">请选择</option>{report.observations.map((o,i)=><option value={o.current_change.change_id} key={o.current_change.change_id}>候选 {i+1}</option>)}</Select></label>}
+   {onReviewCandidate&&<label className="block">我想进一步审阅的候选<Select aria-label="进一步审阅候选" className="block w-full filled-field" value={choice} disabled={unavailable} onChange={e=>setChoice(e.target.value)}><option value="">请选择</option>{report.observations.map((o,i)=><option value={o.current_change.change_id} key={o.current_change.change_id}>候选 {i+1}</option>)}</Select></label>}
    {onReviewCandidate&&<Button variant="secondary" disabled={!focus||unavailable} onClick={()=>{if(focus)onReviewCandidate(focus.current_change)}}>前往变更审阅（不应用）</Button>}
   </section>}
  </Disclosure>

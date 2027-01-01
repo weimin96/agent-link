@@ -1,3 +1,4 @@
+import './remote-tools.css';
 import {Disclosure} from '../../components/Disclosure';
 import {LinkedTask,type TaskLinks} from '../tasks/LinkedTask';
 import {useRef,useState} from 'react';
@@ -50,7 +51,7 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
   if(!result||!('steps'in result)||!('title'in result)||!exactRemainingPlan(preview,result,eligibility.suffix))throw Error('新计划与确认未派发的后缀不符，未采用草案');
   onDraft(result);setNotice('已生成尚未授权的新计划。核对步骤后再主动提交。')
  });
- return <Disclosure className="border-t border-[var(--border-default)] pt-3" label="跨会话交接 · 恢复手册">
+ return <Disclosure className="remote-tool-slice" label="跨会话交接 · 恢复手册">
   <p className="text-xs">先核实历史任务，再决定是否接续。缺少记录不代表没有执行；旧授权不会继承。</p>
   <div className="flex flex-wrap items-center gap-2"><Button variant="secondary" disabled={disabled||busy} onClick={()=>void operation(pick)}>选择原手册日志</Button><Button variant="secondary" disabled={disabled||busy||!journal} onClick={()=>void load()}>核对交接记录</Button>{journal&&<span className="text-xs">已选择历史日志</span>}</div>
   {journal&&<Disclosure className="text-xs break-all" label="高级：原日志位置" keepMounted={false}>{journal}</Disclosure>}

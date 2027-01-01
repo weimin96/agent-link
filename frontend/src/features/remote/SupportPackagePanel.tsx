@@ -1,3 +1,4 @@
+import './remote-tools.css';
 import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Checkbox} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
@@ -59,7 +60,7 @@ export function SupportPackagePanel({bridge,current,sessionId,health,candidates,
  const validSelection=!includeHealth||!!healthCurrent;
  const validCandidates=!includeCandidates||!!candidatesCurrent;
  const validRepair=!includeRepair||!!repairCurrent;
- return <Disclosure className="rounded border border-[var(--border-default)] p-2" label="导出工程诊断包">
+ return <Disclosure className="remote-tool-slice" label="导出工程诊断包">
   <p className="text-xs">只包含明确选择的脱敏证据，不包含原授权、邀请码或凭据。重新核对范围后生成本机预览；保存前还需确认具体内容。不自动发送或分享。</p>
   <fieldset disabled={unavailable} className="space-y-1 text-xs">
    <legend>选择输出范围</legend>

@@ -1,3 +1,5 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
 import {Description} from '@weimin96/wiui';
 import {Disclosure} from '../../components/Disclosure';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
@@ -16,7 +18,7 @@ const taskState:Record<string,string>={pending:'待处理',awaiting_approval:'�
 const evidenceState:Record<string,string>={dispatch_intent:'曾请求派发',accepted:'已受理',succeeded:'有历史成功回执',failed:'有历史失败回执',rejected:'已有拒绝回执',confirmed_undispatched:'确认未派发',unknown:'待核实'};
 const stepReview:Record<string,string>={reconcile_original_receipt:'核实原回执',historical_receipt_only:'仅历史回执',review_fresh_suffix:'另行审阅剩余步骤',do_not_retry:'勿重试'};
 const changeState:Record<string,string>={prepared:'已准备独立工作区',validating:'验证中',applying:'应用中',applied:'已应用',restoring:'恢复中',restored:'已恢复',discarded:'已清理',unknown:'待核实'};
-const field='block w-full';
+const field='block w-full filled-field';
 const tri=(v:boolean|null)=>v===true?'已核实':v===false?'否':'未核实';
 const date=(value:string)=>new Date(value).toLocaleString();
 type Props={bridge:Pick<RemoteWorkspaceBridge,'remoteEnvironmentBaseline'>;current:EnvironmentBaselineSummary;history:EnvironmentBaselineSummary[];
@@ -88,7 +90,7 @@ export function AssistanceCasePanel({bridge,current,history,sessionId,deviceId,t
     cause=>{if(owner.alive)setError(cause instanceof Error&&cause.message.startsWith('协助单')?cause.message:desktopMessage(describeDesktopError(cause,'workspace')));});
   }finally{if(owner.alive){busyRef.current=false;setBusy(false);onBusy(false);}}
  };
- return <Disclosure className="rounded border p-2" label="故障协助单">
+ return <Disclosure className="remote-tool-slice" label="故障协助单">
   <fieldset disabled={disabled||busy} className="grid gap-2">
    <label className="text-sm">故障类型<Select className={field} value={symptom} onChange={event=>setSymptom(event.target.value as CaseSymptom)}>
     {Object.entries(symptoms).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></label>

@@ -1,3 +1,5 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
 import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Table} from '@weimin96/wiui';
 import {summary,comparison,matchesValidation} from './environmentEvidence';
@@ -9,7 +11,7 @@ import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {ChangeStatus,EnvironmentBaselineSummary,EnvironmentBaselineRecord,EnvironmentBaselineComparison,EnvironmentRequest,EnvironmentValidationOptions,EnvironmentValidationSelection,EnvironmentObservedValidation,RepairCriterion,RepairReport,RepairSelection} from '../../lib/types';
 
 const EngineeringProduct=lazy(()=>import('./EngineeringProduct').then(module=>({default:module.EngineeringProduct})));
-const field='block w-full min-w-0';
+const field='block w-full min-w-0 filled-field';
 const date=(raw:string|null|undefined)=>raw&&Number.isFinite(Date.parse(raw))?new Date(raw).toLocaleString():'时间未核实';
 const explanations:Record<string,string>={runtime_compatibility:'可能涉及运行时兼容性',dependency_drift:'可能涉及依赖变化',service_reachability:'可能涉及本机服务连通性',configuration_or_artifact:'可能涉及配置或构建产物',platform_difference:'可能涉及平台差异'};
 const transitions:Record<string,string>={confirmed_transition:'观察到条件由不满足变为满足',already_satisfied:'两次观察都已满足',not_satisfied:'观察条件尚未满足',indeterminate:'观察不足，无法判断'};
@@ -105,7 +107,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
   setReport(r)
  }
  const repairSelection:RepairSelection|null=report&&selection&&chosen&&proof&&criterion&&report.current_change.change_id===chosen.change_id&&report.current_change.review_sha256===chosen.review_sha256&&report.staged_validation.task_id===proof.task_id?{validation:selection,change:{change_id:chosen.change_id,review_sha256:chosen.review_sha256},change_validation_task_id:proof.task_id,criterion}:null;
- return <><Disclosure className="border-t border-[var(--border-default)] pt-2" label="项目环境历史基线与修复验证">
+ return <><Disclosure className="remote-tool-slice" label="项目环境历史基线与修复验证">
   <p className="text-xs">使用上方明确勾选的目标采集范围。留存必须由目标端再次批准；本机最近64个脱敏快照，仅用于比较，不保存项目路径、原始文件或凭据。未获批准不会自动退回普通查询。</p>
   <div className="flex flex-wrap gap-2"><Button disabled={unavailable||!requestValid} onClick={()=>void action(capture)}>申请采集并留存历史基线</Button><Button variant="secondary" disabled={unavailable} onClick={()=>void action(list)}>加载目标设备基线</Button></div>
   {rows&&<>

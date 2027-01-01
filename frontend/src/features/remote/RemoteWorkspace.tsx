@@ -1,3 +1,5 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
 import {Disclosure} from '../../components/Disclosure';
 import {Card,Radio,SettingsGroup,SettingsRow} from '@weimin96/wiui';
 import {operational,operationAllowed,type SessionOperation} from '../../lib/sessionReadiness';
@@ -22,8 +24,8 @@ import {DualPaneTransfer} from './DualPaneTransfer';
 import {TransferList} from "../tasks/TransferList";
 import type { ComputerFrame, ChangeStatus, ActiveSession, LocalResources, OperationApproval, RemoteAction, TransferItem, SharedHistoryRecord } from '../../lib/types';
 
-const input = 'w-full';
-const card = 'rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3';
+const input = 'w-full filled-field';
+const toolSection = 'remote-environment-tools space-y-3';
 
 export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {resources: LocalResources;disabled:boolean;onSave:(resources: Pick<LocalResources,'project_root'>)=>Promise<string|null|void>;pickLocalPath?:DesktopBridge['pickLocalPath']}) {
   const [draft,setDraft]=useState<string|null>(null);
@@ -51,7 +53,7 @@ export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {res
     }catch(e){setError(String(e));}
     finally{flight.current=false;setSaving(false);}
   };
-  return <Card.Root className="settings-section form-panel form-stack">
+  return <Card.Root variant="plain" padding="md" gap="sm" className="settings-section form-stack">
     <h2 className="font-semibold">工作目录</h2>
     <SettingsGroup density="compact" dividers={false}>
       <SettingsRow label="本机路径" controlWidth="min(68%, 580px)">
@@ -196,7 +198,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
     {section==='terminal'&&!can('full_terminal')&&<p role="status" className="empty-state">本次会话未授权完整命令行。</p>}
     {transferView&&!can('file_read')&&!can('file_write')&&<p role="status" className="empty-state">本次会话未授权文件传输。</p>}
     {visible('network')&&networkAvailable&&networkSession&&<NetworkSessionContext.Provider value={networkSession}><NetworkWorkspace key={session.sessionId} deviceId={session.peerDeviceId} sessionId={session.sessionId} bridge={bridge} disabled={!networkAvailable} paused={networkPaused} allowList={allowed('network.list')} allowStop={allowed('network.stop')} requestOnly={!can('network_forward')}/></NetworkSessionContext.Provider>}
-    <section className={section==='tasks'?'remote-task-tools':card} aria-label={section==='tasks'?'任务操作':undefined} hidden={!visible('environment')&&!visible('tasks')}>
+    <section className={section==='tasks'?'remote-task-tools':toolSection} aria-label={section==='tasks'?'任务操作':undefined} hidden={!visible('environment')&&!visible('tasks')}>
       <h2 className="font-semibold">{visible('environment')?'设备环境':'任务操作'}</h2>
       <div className="flex gap-2 flex-wrap" hidden={!visible('environment')&&!visible('tasks')}>
         {visible('environment')&&can('diagnostics') && <Button size="md" disabled={working||!allowed('session.info')} onClick={() => void run('正在查询设备…', () => bridge.remoteInfo())}>查询设备环境</Button>}

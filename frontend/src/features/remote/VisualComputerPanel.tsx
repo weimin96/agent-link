@@ -1,3 +1,5 @@
+import '../../components/filled-field.css';
+import './remote-tools.css';
 import {useEffect,useState} from 'react';
 import {Button,Input,Select} from '../../components/ui';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -41,7 +43,7 @@ export function VisualComputerPanel({bridge,disabled,pending,run,onStart,invalid
       else setNotice('操作已派发，尚未核实实际效果。请重新申请截图，不自动重复动作。');
     },op.kind==='snapshot'?'等待目标端批准采集并分享窗口截图…':undefined);
   }
-  return <section aria-label="选定窗口视觉操作" className="space-y-3 rounded-md border border-[var(--border-default)] p-3">
+  return <section aria-label="选定窗口视觉操作" className="remote-tool-slice space-y-3">
     <h3 className="font-semibold">选定窗口视觉操作</h3>
     <p className="text-sm text-[var(--text-secondary)]">仅目标端选择的普通窗口。截图先由目标端预览批准分享；点击、滚动、普通文字与按键都绑定最新画面的像素坐标并单独审批。不会操作其他窗口。</p>
     <Button disabled={blocked} onClick={()=>operate({kind:'snapshot'})}>{frame?'申请新窗口截图':'申请窗口截图'}</Button>
@@ -50,9 +52,9 @@ export function VisualComputerPanel({bridge,disabled,pending,run,onStart,invalid
         onReady={ready=>setDecoded(ready)} alt="目标端已批准共享的窗口画面"/>
       <p className="text-xs text-[var(--text-secondary)]">点击画面选择位置（不会直接执行），或输入画面像素坐标。</p>
       <div className="flex flex-wrap items-end gap-2">
-        <label className="text-sm min-w-0">横坐标<Input aria-label="横坐标" type="number" min={0} max={frame.width-1} step={1} value={x} disabled={!frameReady}
+        <label className="text-sm min-w-0">横坐标<Input className="filled-field" aria-label="横坐标" type="number" min={0} max={frame.width-1} step={1} value={x} disabled={!frameReady}
           onChange={ev=>{setX(ev.target.value);setPoint(null);}}/></label>
-        <label className="text-sm min-w-0">纵坐标<Input aria-label="纵坐标" type="number" min={0} max={frame.height-1} step={1} value={y} disabled={!frameReady}
+        <label className="text-sm min-w-0">纵坐标<Input className="filled-field" aria-label="纵坐标" type="number" min={0} max={frame.height-1} step={1} value={y} disabled={!frameReady}
           onChange={ev=>{setY(ev.target.value);setPoint(null);}}/></label>
         <Button variant="secondary" disabled={!frameReady||!entered||!validFramePoint(entered,frame)} onClick={()=>entered&&choose(entered)}>确定坐标</Button>
       </div>
@@ -61,19 +63,19 @@ export function VisualComputerPanel({bridge,disabled,pending,run,onStart,invalid
         <Button variant="secondary" disabled={!targetPoint} onClick={()=>targetPoint&&operate({kind:'click',frame_id:frame.frame_id,...targetPoint,click_count:2})}>申请双击</Button>
       </div>
       <div className="flex flex-wrap gap-2 items-end">
-        <label className="form-field">滚动方向<Select className="block w-full" value={direction} disabled={!frameReady} onChange={ev=>setDirection(ev.target.value as ComputerScrollDirection)}>
+        <label className="form-field">滚动方向<Select className="block w-full filled-field" value={direction} disabled={!frameReady} onChange={ev=>setDirection(ev.target.value as ComputerScrollDirection)}>
           <option value="up">向上</option><option value="down">向下</option><option value="left">向左</option><option value="right">向右</option>
         </Select></label>
-        <label className="form-field">滚动行数<Input aria-label="滚动行数" type="number" min={1} max={12} step={1} value={lines} disabled={!frameReady} onChange={ev=>setLines(ev.target.value)}/></label>
+        <label className="form-field">滚动行数<Input className="filled-field" aria-label="滚动行数" type="number" min={1} max={12} step={1} value={lines} disabled={!frameReady} onChange={ev=>setLines(ev.target.value)}/></label>
         <Button variant="secondary" disabled={!targetPoint||!Number.isInteger(count)||count<1||count>12} onClick={()=>targetPoint&&operate({kind:'scroll',frame_id:frame.frame_id,...targetPoint,direction,lines:count})}>申请滚动</Button>
       </div>
-      <form className="form-panel form-stack" onSubmit={ev=>{ev.preventDefault();if(frameReady&&computerOrdinaryText(text))operate({kind:'type_text',frame_id:frame.frame_id,text});}}>
+      <form className="remote-tool-slice form-stack" onSubmit={ev=>{ev.preventDefault();if(frameReady&&computerOrdinaryText(text))operate({kind:'type_text',frame_id:frame.frame_id,text});}}>
         <label htmlFor="visual-computer-text" className="form-label">普通窗口输入（不含密码或令牌）</label>
-        <Input id="visual-computer-text" autoComplete="off" spellCheck={false} maxLength={512} value={text} disabled={!frameReady} onChange={ev=>setText(ev.target.value)}/>
+        <Input className="filled-field" id="visual-computer-text" autoComplete="off" spellCheck={false} maxLength={512} value={text} disabled={!frameReady} onChange={ev=>setText(ev.target.value)}/>
         <Button type="submit" disabled={!frameReady||!computerOrdinaryText(text)}>申请窗口输入</Button>
       </form>
       <div className="flex flex-wrap gap-2 items-end">
-        <label className="form-field">普通按键<Select className="block w-full" value={key} disabled={!frameReady} onChange={ev=>setKey(ev.target.value as ComputerKey)}>
+        <label className="form-field">普通按键<Select className="block w-full filled-field" value={key} disabled={!frameReady} onChange={ev=>setKey(ev.target.value as ComputerKey)}>
           {computerKeys.map(k=><option value={k} key={k}>{keyText[k]}</option>)}
         </Select></label>
         <Button variant="secondary" disabled={!frameReady} onClick={()=>operate({kind:'key',frame_id:frame.frame_id,key})}>申请按键</Button>

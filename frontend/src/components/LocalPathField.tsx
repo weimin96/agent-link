@@ -1,3 +1,4 @@
+import './filled-field.css';
 import {useId,useState} from 'react';
 import {displayPath} from '../lib/displayPath';
 import {Button,Field,Input} from './ui';
@@ -11,7 +12,7 @@ export function LocalPathField({label,value,onChange,onPick,picker,choices,disab
     setBusy(true);setNotice('');
     try{const selected=await picker(kind);if(selected!==null){if(onPick)onPick(selected,kind);else onChange(selected);}}catch(e){setNotice(String(e));}finally{setBusy(false);}
   };
-  const field=<Field hideLabel={hideLabel} label={label} htmlFor={fieldId} error={notice||undefined}><Input id={fieldId} className="w-full" value={displayPath(value)} disabled={disabled||busy} placeholder={placeholder} aria-describedby={notice?fieldId+'-error':undefined} onChange={e=>onChange(e.target.value)}/></Field>;
+  const field=<Field hideLabel={hideLabel} label={label} htmlFor={fieldId} error={notice||undefined}><Input id={fieldId} className="w-full filled-field" value={displayPath(value)} disabled={disabled||busy} placeholder={placeholder} aria-describedby={notice?fieldId+'-error':undefined} onChange={e=>onChange(e.target.value)}/></Field>;
   return <div className={compact?"flex flex-wrap items-end gap-2":"space-y-1"}>
     {compact?<div className="min-w-0 flex-1">{field}</div>:field}
     {picker&&<div className="flex flex-wrap gap-2">{choices.map(choice=><Button key={choice.kind} variant="secondary" disabled={disabled||busy} onClick={()=>void pick(choice.kind)}>{choice.label}</Button>)}</div>}

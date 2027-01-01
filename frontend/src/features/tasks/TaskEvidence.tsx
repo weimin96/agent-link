@@ -1,10 +1,10 @@
-import {Description} from '@weimin96/wiui';
+import {Card,Description} from '@weimin96/wiui';
 import {Disclosure} from '../../components/Disclosure';
 import type {TaskExecutionEvidence} from '../../lib/types';
 const date=(value:string|null)=>value&&Number.isFinite(Date.parse(value))?new Date(value).toLocaleString():'尚未确认';
 export function TaskEvidence({evidence}:{evidence?:TaskExecutionEvidence|null}){
   if(!evidence)return <p className="text-sm text-[var(--text-secondary)]">尚未收到结构化执行凭证，旧版状态或本机缓存不代表新的任务验证结果。</p>;
-  return <section aria-label="执行凭证" className="rounded border border-[var(--border-default)] p-3 text-sm space-y-2">
+  return <Card.Root variant="plain" padding="sm" gap="sm" role="region" aria-label="执行凭证" className="text-sm">
     <h4 className="font-semibold">执行凭证 · {evidence.action_name}</h4>
     <Description items={[
       {key:'目标端审批摘要',label:'目标端审批摘要',value:evidence.approval_confirmed===true?'已确认':evidence.approval_confirmed===false?'未记录批准':'待核实'},
@@ -16,5 +16,5 @@ export function TaskEvidence({evidence}:{evidence?:TaskExecutionEvidence|null}){
     ]}/>
     <p className="text-[var(--text-secondary)]">退出码不代表所有测试通过、产物校验或系统副作用已核实；这些需要独立证据。</p>
     <Disclosure className="break-all" label="高级：关联请求" keepMounted={false}>{evidence.request_id}</Disclosure>
-  </section>;
+  </Card.Root>;
 }
