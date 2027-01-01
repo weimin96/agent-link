@@ -22,10 +22,14 @@ import tempfile
 MAC = "darwin-aarch64"
 WIN = "windows-x86_64"
 LIMIT = 512 * 1024 * 1024
+# Legacy physical app name/identifiers are unchanged for installed updater targets.
+# Public download filenames and Cargo packages are AgentLink.
 APP = "DevBridge.app"
+DESKTOP_EXE = "devbridge-desktop"
+DESKTOP_ID = "dev.devbridge.desktop"
 BINARIES = {"agentlink": "dev.devbridge.cli", "agentlink-mcp": "dev.devbridge.mcp",
             "devbridge": "dev.devbridge.cli", "devbridge-mcp": "dev.devbridge.mcp"}
-ARTIFACTS = {MAC: ("DevBridge.app.tar.gz",), WIN: ("DevBridge-setup.exe",)}
+ARTIFACTS = {MAC: ("AgentLink.app.tar.gz",), WIN: ("AgentLink-setup.exe",)}
 SKILL_SOURCE = Path(__file__).resolve().parents[2] / "apps/desktop/resources/skills/agentlink/SKILL.md"
 
 
@@ -83,12 +87,12 @@ def app_identity(app, fingerprint, version):
     if app.is_symlink() or not app.is_dir():
         raise ValueError("invalid macOS application bundle")
     info = plistlib.loads(regular(app / "Contents", "Info.plist").read_bytes())
-    if (info["CFBundleIdentifier"] != "dev.devbridge.desktop"
+    if (info["CFBundleIdentifier"] != DESKTOP_ID
             or info["CFBundleShortVersionString"] != version
-            or info["CFBundleExecutable"] != "devbridge-desktop"):
+            or info["CFBundleExecutable"] != DESKTOP_EXE):
         raise ValueError("macOS package version or bundle identity mismatch")
-    exact_code(app, fingerprint, "dev.devbridge.desktop", deep=True)
-    desktop = regular(app / "Contents/MacOS", "devbridge-desktop")
+    exact_code(app, fingerprint, DESKTOP_ID, deep=True)
+    desktop = regular(app / "Contents/MacOS", DESKTOP_EXE)
     # The compile-time host pin must be present in the signed native payload.
     # This complements, not replaces, the real signature requirement check.
     if pin(fingerprint).encode() not in desktop.read_bytes():
@@ -97,7 +101,7 @@ def app_identity(app, fingerprint, version):
         exact_code(regular(app / "Contents/MacOS", name), fingerprint, identifier)
     if regular(app / "Contents/Resources/skills/agentlink", "SKILL.md").read_bytes() != SKILL_SOURCE.read_bytes():
         raise ValueError("signed AgentLink skill differs from source")
-    for name in ("devbridge-desktop", *BINARIES):
+    for name in (DESKTOP_EXE, *BINARIES):
         if run(["/usr/bin/lipo", "-archs", app / "Contents/MacOS" / name], "native ARM64 verification").strip() != b"arm64":
             raise ValueError("macOS package must contain exact ARM64 binaries")
     return tree_digest(app)
@@ -165,9 +169,9 @@ def verify_package(folder, fingerprint, version, reference=None, windows=None):
     if not re.fullmatch(r"(?:0|[1-9][0-9]{0,8})(?:\.(?:0|[1-9][0-9]{0,8})){2}", version):
         raise ValueError("stable release version required")
     folder = folder.resolve(strict=True)
-    updater = regular(folder, "DevBridge.app.tar.gz")
-    dmg = regular(folder, "DevBridge.dmg")
-    with tempfile.TemporaryDirectory(prefix="devbridge-verify-mac-") as tmp:
+    updater = regular(folder, "AgentLink.app.tar.gz")
+    dmg = regular(folder, "AgentLink.dmg")
+    with tempfile.TemporaryDirectory(prefix="agentlink-verify-mac-") as tmp:
         root = Path(tmp)
         app = extract_app(updater, root)
         tree = app_identity(app, fingerprint, version)
@@ -175,7 +179,7 @@ def verify_package(folder, fingerprint, version, reference=None, windows=None):
             raise ValueError("updater is not the final signed application")
         exact_code(dmg, fingerprint)
         run(["/usr/bin/hdiutil", "verify", dmg], "DMG integrity verification")
-        mount = Path(tempfile.mkdtemp(prefix="devbridge-dmg-readonly-"))
+        mount = Path(tempfile.mkdtemp(prefix="agentlink-dmg-readonly-"))
         # No auto-open, no writable image. Verify exactly the app in this
         # owned image, not any already installed /Applications/DevBridge.app.
         attached = False
@@ -204,7 +208,7 @@ def verify_package(folder, fingerprint, version, reference=None, windows=None):
             verify_updater_pairs(cli, windows, WIN, version, env)
     return {"schema": 1, "channel": "internal-update", "certificate_sha1": fingerprint,
             "version": version, "app_tree_sha256": tree, "notarized": False,
-            "sha256": {name: digest(regular(folder, name)) for name in ("DevBridge.dmg", *ARTIFACTS[MAC], *(n + ".sig" for n in ARTIFACTS[MAC]))}}
+            "sha256": {name: digest(regular(folder, name)) for name in ("AgentLink.dmg", *ARTIFACTS[MAC], *(n + ".sig" for n in ARTIFACTS[MAC]))}}
 
 
 def main():

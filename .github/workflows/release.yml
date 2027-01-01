@@ -25,8 +25,8 @@ env:
   CARGO_INCREMENTAL: '0'
   PYTHONUTF8: '1'
   PYTHONIOENCODING: utf-8
-  DEVBRIDGE_UPDATE_CHANNEL: internal-update
-  DEVBRIDGE_UPDATE_ENDPOINT: https://dev.wiblog.cn/updates/latest.json
+  AGENTLINK_UPDATE_CHANNEL: internal-update
+  AGENTLINK_UPDATE_ENDPOINT: https://dev.wiblog.cn/updates/latest.json
 jobs:
   guard:
     if: github.repository == 'weimin96/agent-link' && github.ref == 'refs/heads/main'
@@ -41,9 +41,9 @@ jobs:
         env:
           SOURCE: ${{ inputs.source_commit }}
           VERSION: ${{ inputs.version }}
-          MAC_CERT_PIN: ${{ vars.DEVBRIDGE_MAC_CERT_SHA1 }}
+          MAC_CERT_PIN: ${{ vars.AGENTLINK_MAC_CERT_SHA1 }}
           PLATFORMS: ${{ inputs.platforms }}
-          PUBLIC_KEY: ${{ vars.DEVBRIDGE_UPDATE_PUBLIC_KEY }}
+          PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
         run: |
           set -euo pipefail
           [[ "$SOURCE" =~ ^[0-9a-f]{40}$ && "$SOURCE" == "$GITHUB_SHA" && "$SOURCE" == "$(git rev-parse HEAD)" ]]
@@ -58,12 +58,15 @@ jobs:
     timeout-minutes: 60
     env:
       CARGO_BUILD_JOBS: '2'
-      DEVBRIDGE_UPDATE_PUBLIC_KEY: ${{ vars.DEVBRIDGE_UPDATE_PUBLIC_KEY }}
+      AGENTLINK_UPDATE_PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
+      # Keep the existing object-cache archive path for v1 cache compatibility.
+      # The key namespace and all published output names are now AgentLink.
+      SCCACHE_DIR: ${{ runner.temp }}/devbridge-rustc-objects
       SCCACHE_CACHE_SIZE: '2G'
       SCCACHE_GHA_ENABLED: 'off'
       SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
-      DEVBRIDGE_WINDOWS_ARTIFACT_VERSION: ${{ inputs.version }}
-      DEVBRIDGE_WINDOWS_ARTIFACT_COMMIT: ${{ inputs.source_commit }}
+      AGENTLINK_WINDOWS_ARTIFACT_VERSION: ${{ inputs.version }}
+      AGENTLINK_WINDOWS_ARTIFACT_COMMIT: ${{ inputs.source_commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
         with:
@@ -105,10 +108,10 @@ jobs:
           $fingerprint = (python scripts/release/dependency-cache.py Cargo.lock).Trim()
           if ($fingerprint -notmatch '^[a-f0-9]{64}$') { throw 'Invalid dependency fingerprint' }
           "dependencies=$fingerprint" >> $env:GITHUB_OUTPUT
-          $key = "devbridge-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$fingerprint"
+          $key = "agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$fingerprint"
           "key=$key" >> $env:GITHUB_OUTPUT
           "checkpoint_key=$key-cli-checkpoint" >> $env:GITHUB_OUTPUT
-          $cacheDir = Join-Path $env:RUNNER_TEMP 'devbridge-rustc-objects'
+          $cacheDir = $env:SCCACHE_DIR
           New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
           "SCCACHE_DIR=$cacheDir" >> $env:GITHUB_ENV
       - name: Restore bounded Windows compiler-object cache
@@ -117,10 +120,11 @@ jobs:
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         continue-on-error: true
         with:
-          path: ${{ runner.temp }}/devbridge-rustc-objects
+          path: ${{ env.SCCACHE_DIR }}
           key: ${{ steps.cache_key.outputs.key }}
           restore-keys: |
             ${{ steps.cache_key.outputs.checkpoint_key }}
+            agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
             devbridge-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Install pinned compiler cache
         id: compiler_cache
@@ -137,15 +141,15 @@ jobs:
         run: pwsh -NoProfile -File scripts/release/windows-compiler-cache.ps1 -Mode Enable
       - name: Windows native owner-private audit regression
         shell: pwsh
-        run: python scripts/worktree-build.py run cargo test --release --locked -p devbridge-storage --test private_directory dedicated_owner_audit_directory_is_reusable_and_rejects_unsafe_existing_path
+        run: python scripts/worktree-build.py run cargo test --release --locked -p agentlink-storage --test private_directory dedicated_owner_audit_directory_is_reusable_and_rejects_unsafe_existing_path
       # The first expensive release build is a separate, reusable Cargo step.
       # Its trusted object cache is saved before the longer Tauri/NSIS work;
       # a later runner timeout cannot erase an already saved checkpoint.
       - name: Build version-matched CLI and MCP before desktop packaging
         shell: pwsh
         env:
-          DEVBRIDGE_UPDATE_PUBLIC_KEY: ${{ vars.DEVBRIDGE_UPDATE_PUBLIC_KEY }}
-        run: python scripts/worktree-build.py run cargo build --release --locked -p devbridge-cli --bins
+          AGENTLINK_UPDATE_PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
+        run: python scripts/worktree-build.py run cargo build --release --locked -p agentlink-cli --bins
       - name: Confirm compiler objects for CLI checkpoint
         id: cache_checkpoint_report
         if: success() && steps.compiler_cache.outcome == 'success'
@@ -157,7 +161,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         continue-on-error: true
         with:
-          path: ${{ runner.temp }}/devbridge-rustc-objects
+          path: ${{ env.SCCACHE_DIR }}
           key: ${{ steps.cache_key.outputs.checkpoint_key }}
       # windows.ps1 still asks Cargo to validate the exact release binaries
       # before signing/staging. The same checkout, key and target reuse the
@@ -187,7 +191,7 @@ jobs:
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         continue-on-error: true
         with:
-          path: ${{ runner.temp }}/devbridge-rustc-objects
+          path: ${{ env.SCCACHE_DIR }}
           key: ${{ steps.cache_key.outputs.key }}
 
   macos:
@@ -198,10 +202,10 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: '3'
-      DEVBRIDGE_UPDATE_PUBLIC_KEY: ${{ vars.DEVBRIDGE_UPDATE_PUBLIC_KEY }}
-      DEVBRIDGE_LOCAL_HOST_CERT_SHA1: ${{ vars.DEVBRIDGE_MAC_CERT_SHA1 }}
-      DEVBRIDGE_MACOS_ARTIFACT_VERSION: ${{ inputs.version }}
-      DEVBRIDGE_MACOS_ARTIFACT_COMMIT: ${{ inputs.source_commit }}
+      AGENTLINK_UPDATE_PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
+      AGENTLINK_LOCAL_HOST_CERT_SHA1: ${{ vars.AGENTLINK_MAC_CERT_SHA1 }}
+      AGENTLINK_MACOS_ARTIFACT_VERSION: ${{ inputs.version }}
+      AGENTLINK_MACOS_ARTIFACT_COMMIT: ${{ inputs.source_commit }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

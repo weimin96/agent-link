@@ -15,7 +15,7 @@ import time
 
 
 ROOT = Path(__file__).resolve().parents[1]
-TARGET = ROOT / "target/devbridge-v1"
+TARGET = ROOT / "target/agentlink-v1"
 
 
 def git(*args):
@@ -69,7 +69,7 @@ def initialization_lock(parent):
     # The lock is OUTSIDE the owned build directory, so creating or recovering
     # it cannot turn an otherwise empty, unowned build root into an artifact.
     # Never unlink this inode. The OS releases the lock when the process dies.
-    path = parent / ".devbridge-v1.init.lock"
+    path = parent / ".agentlink-v1.init.lock"
     fd = regular_file(path, os.O_CREAT | os.O_RDWR)
     try:
         deadline = time.monotonic() + 30
@@ -123,7 +123,7 @@ def publish_owner(parent, owner, expected):
     temp = None
     try:
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=parent,
-                                         prefix=".devbridge-v1-owner-", delete=False) as file:
+                                         prefix=".agentlink-v1-owner-", delete=False) as file:
             temp = Path(file.name)
             json.dump(expected, file)
             file.flush()
@@ -209,13 +209,13 @@ def release(cmd):
         raise ValueError("release-output exists; preserve/move prior artifacts before packaging")
     if cmd == "macos" and sys.platform == "darwin":
         argv = ["bash", "scripts/release/macos.sh"]
-        files = ["DevBridge.dmg"]
+        files = ["AgentLink.dmg"]
     elif cmd == "macos-candidate" and sys.platform == "darwin":
         argv = ["bash", "scripts/release/macos-candidate.sh"]
-        files = ["DevBridge.app.candidate.tar.gz"]
+        files = ["AgentLink.app.candidate.tar.gz"]
     elif cmd == "windows" and os.name == "nt":
         argv = ["pwsh", "-NoProfile", "-File", "scripts/release/windows.ps1"]
-        files = ["DevBridge-setup.exe"]
+        files = ["AgentLink-setup.exe"]
     else:
         raise ValueError("packaging must run on the selected native OS")
     sp.run(argv, cwd=ROOT, env=env, check=True)
@@ -237,26 +237,26 @@ def release(cmd):
     provenance = {
         "schema": 1, "git_head": before["head"], "build_input_delta_sha256": before["build_input_delta_sha256"],
         "platform": cmd, "sha256": {f: sha(regular_output(out / f)) for f in files}}
-    if cmd == "windows" and env.get("DEVBRIDGE_WINDOWS_ARTIFACT_VERSION"):
+    if cmd == "windows" and env.get("AGENTLINK_WINDOWS_ARTIFACT_VERSION"):
         fields = {n: env.get(n, "") for n in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")}
         if any(not value.isascii() or not value.isdecimal() or len(value) > 20 for value in fields.values()):
             raise ValueError("Windows artifact-only build lacks protected CI run identity")
-        provenance["update_key_sha256"] = hashlib.sha256(env["DEVBRIDGE_UPDATE_PUBLIC_KEY"].strip().encode()).hexdigest()
+        provenance["update_key_sha256"] = hashlib.sha256(env["AGENTLINK_UPDATE_PUBLIC_KEY"].strip().encode()).hexdigest()
         provenance["windows_artifact_ci"] = {
             "run_id": fields["GITHUB_RUN_ID"], "run_attempt": fields["GITHUB_RUN_ATTEMPT"],
             "event": "workflow_dispatch", "ref": "refs/heads/main", "commit": before["head"],
-            "version": env["DEVBRIDGE_WINDOWS_ARTIFACT_VERSION"]}
+            "version": env["AGENTLINK_WINDOWS_ARTIFACT_VERSION"]}
     if cmd == "macos-candidate":
         fields = {n: env.get(n, "") for n in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")}
         if any(not value.isascii() or not value.isdecimal() or len(value) > 20 for value in fields.values()):
             raise ValueError("macOS candidate build lacks CI run identity")
         provenance["platform"] = "macos"
-        provenance["update_key_sha256"] = hashlib.sha256(env["DEVBRIDGE_UPDATE_PUBLIC_KEY"].strip().encode()).hexdigest()
-        provenance["mac_cert_sha1"] = env["DEVBRIDGE_LOCAL_HOST_CERT_SHA1"]
+        provenance["update_key_sha256"] = hashlib.sha256(env["AGENTLINK_UPDATE_PUBLIC_KEY"].strip().encode()).hexdigest()
+        provenance["mac_cert_sha1"] = env["AGENTLINK_LOCAL_HOST_CERT_SHA1"]
         provenance["macos_artifact_ci"] = {
             "run_id": fields["GITHUB_RUN_ID"], "run_attempt": fields["GITHUB_RUN_ATTEMPT"],
             "event": "workflow_dispatch", "ref": "refs/heads/main", "commit": before["head"],
-            "version": env["DEVBRIDGE_MACOS_ARTIFACT_VERSION"]}
+            "version": env["AGENTLINK_MACOS_ARTIFACT_VERSION"]}
     # Include only fixed public provenance fields, never local paths or credentials.
     write_json(out / "build-provenance.json", provenance)
 

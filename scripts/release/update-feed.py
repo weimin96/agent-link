@@ -19,22 +19,18 @@ ROOT = Path(__file__).resolve().parents[2]
 PLATFORMS = {"darwin-aarch64", "darwin-x86_64", "windows-x86_64"}
 VERSION = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?")
 MAX_BYTES = 128 * 1024 * 1024
-# Exact historical standalone release layouts are readable for compatibility.
-# New releases contain the desktop updater (which bundles the tools) only.
-LEGACY_CLI = {"darwin-aarch64": ["devbridge-cli.zip"],
-              "darwin-x86_64": ["devbridge-cli.zip"],
-              "windows-x86_64": ["devbridge.exe", "devbridge-mcp.exe"]}
-DESKTOP_ARTIFACT = {"darwin-aarch64": "DevBridge.app.tar.gz",
-                    "darwin-x86_64": "DevBridge.app.tar.gz",
-                    "windows-x86_64": "DevBridge-setup.exe"}
+# Official native builders produce only the canonical desktop-only artifacts.
+DESKTOP_ARTIFACT = {"darwin-aarch64": "AgentLink.app.tar.gz",
+                    "darwin-x86_64": "AgentLink.app.tar.gz",
+                    "windows-x86_64": "AgentLink-setup.exe"}
 
 
 def validate_artifact_layout(platform, artifact, signature, cli):
     if (platform not in PLATFORMS or artifact != DESKTOP_ARTIFACT[platform]
             or signature != artifact + ".sig" or not isinstance(cli, list)
-            or cli not in ([], LEGACY_CLI[platform])):
-        raise ValueError("invalid or incomplete desktop/legacy CLI artifact layout")
-    return bool(cli)
+            or cli != []):
+        raise ValueError("invalid canonical desktop-only artifact layout")
+    return False
 
 
 def valid_endpoint(value):
@@ -47,16 +43,16 @@ def valid_endpoint(value):
 
 def windows_artifact_version(version, env=os.environ, host_os=os.name, head=None):
     """Narrow branch exception for protected, non-publishing Windows artifacts."""
-    requested = env.get("DEVBRIDGE_WINDOWS_ARTIFACT_VERSION", "")
+    requested = env.get("AGENTLINK_WINDOWS_ARTIFACT_VERSION", "")
     if not requested:
         return False
-    commit = env.get("DEVBRIDGE_WINDOWS_ARTIFACT_COMMIT", "")
+    commit = env.get("AGENTLINK_WINDOWS_ARTIFACT_COMMIT", "")
     if (requested != version or host_os != "nt"
             or env.get("GITHUB_ACTIONS") != "true" or not env.get("RUNNER_TEMP")
             or env.get("GITHUB_EVENT_NAME") != "workflow_dispatch"
             or env.get("GITHUB_REF") != "refs/heads/main" or env.get("GITHUB_REF_TYPE") != "branch"
-            or env.get("DEVBRIDGE_UPDATE_CHANNEL") != "internal-update"
-            or env.get("DEVBRIDGE_LOCAL_INTERNAL_RELEASE") == "1"
+            or env.get("AGENTLINK_UPDATE_CHANNEL") != "internal-update"
+            or env.get("AGENTLINK_LOCAL_INTERNAL_RELEASE") == "1"
             or not re.fullmatch(r"[0-9a-f]{40}", commit)):
         raise ValueError("Windows artifact-only build requires exact protected main dispatch and version")
     actual = head or subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True, encoding="utf-8").strip()
@@ -72,8 +68,8 @@ def validated_version():
         raise ValueError("workspace and Tauri versions must be matching SemVer")
     if windows_artifact_version(version):
         return version
-    if os.environ.get("DEVBRIDGE_LOCAL_INTERNAL_RELEASE") == "1":
-        if os.environ.get("DEVBRIDGE_LOCAL_RELEASE_VERSION") != version:
+    if os.environ.get("AGENTLINK_LOCAL_INTERNAL_RELEASE") == "1":
+        if os.environ.get("AGENTLINK_LOCAL_RELEASE_VERSION") != version:
             raise ValueError("local release version must match embedded workspace and Tauri versions")
     elif os.environ.get("GITHUB_REF_NAME") != "v" + version:
         raise ValueError("release tag must match the embedded workspace and Tauri versions")
@@ -81,21 +77,21 @@ def validated_version():
 
 
 def build_settings(platform_signed, env=os.environ):
-    endpoint = env.get("DEVBRIDGE_UPDATE_ENDPOINT", "").strip()
-    key = env.get("DEVBRIDGE_UPDATE_PUBLIC_KEY", "").strip()
+    endpoint = env.get("AGENTLINK_UPDATE_ENDPOINT", "").strip()
+    key = env.get("AGENTLINK_UPDATE_PUBLIC_KEY", "").strip()
     private = env.get("TAURI_SIGNING_PRIVATE_KEY", "")
     if not any((endpoint, key, private)):
         return None
     if not all((endpoint, key, private)):
         raise ValueError("updater requires complete trust configuration")
-    channel = env.get("DEVBRIDGE_UPDATE_CHANNEL", "").strip() or "signed-release"
+    channel = env.get("AGENTLINK_UPDATE_CHANNEL", "").strip() or "signed-release"
     if channel not in ("signed-release", "internal-update") or (channel == "signed-release" and not platform_signed):
         raise ValueError("formal updater needs platform signature; internal-update requires explicit opt-in")
     if channel == "internal-update" and platform_signed:
         raise ValueError("do not mix internal and formal updater channels")
     protected_ci = env.get("GITHUB_ACTIONS") == "true" and bool(env.get("RUNNER_TEMP"))
     owner_local_internal = (
-        env.get("DEVBRIDGE_LOCAL_INTERNAL_RELEASE") == "1" and channel == "internal-update"
+        env.get("AGENTLINK_LOCAL_INTERNAL_RELEASE") == "1" and channel == "internal-update"
         and not platform_signed and not protected_ci
     )
     if not protected_ci and not owner_local_internal:
@@ -133,7 +129,7 @@ def safe_name(name):
 
 
 def check_signature_version(signature, version):
-    # Cryptographic verification is performed in native devbridge update verify
+    # Cryptographic verification is performed in native agentlink update verify
     # before fragment creation and in every client before installing/downloading.
     lines = base64.b64decode(signature, validate=True).decode("utf-8").splitlines()
     if len(lines) != 4 or not lines[2].startswith("trusted comment: "):
@@ -180,7 +176,7 @@ def main():
     frag.add_argument("--platform", required=True)
     frag.add_argument("--artifact", required=True)
     frag.add_argument("--signature", required=True)
-    frag.add_argument("--cli", nargs="+", default=[], help="historical artifact import only; new releases omit standalone CLI")
+    frag.add_argument("--cli", nargs="+", default=[], help="must be empty for new releases")
     frag.add_argument("--platform-signed", action="store_true")
     args = parser.parse_args()
     if args.command == "prepare":

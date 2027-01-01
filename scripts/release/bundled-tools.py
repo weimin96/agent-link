@@ -17,6 +17,9 @@ import time
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "apps" / "desktop"
 CANONICAL = ("agentlink", "agentlink-mcp")
+# Stable OS updater path and executable, not Cargo package/product branding.
+LEGACY_APP_BUNDLE = "DevBridge.app"
+LEGACY_DESKTOP_EXE = "devbridge-desktop"
 # Tauri packages four ordinary files. Old scripts and shortcuts retain exact
 # aliases; do not build a second binary or retain an unverified stale copy.
 ALIASES = {"devbridge": "agentlink", "devbridge-mcp": "agentlink-mcp"}
@@ -126,9 +129,9 @@ def check_skill(directory, mac=None):
 
 
 def verify_archive(archive, app_binaries):
-    paths = {"DevBridge.app/Contents/MacOS/" + name: app_binaries / name for name in NAMES}
+    paths = {LEGACY_APP_BUNDLE + "/Contents/MacOS/" + name: app_binaries / name for name in NAMES}
     skill = check_skill(app_binaries, mac=True)
-    skill_key = "DevBridge.app/Contents/Resources/" + SKILL_PATH.as_posix()
+    skill_key = LEGACY_APP_BUNDLE + "/Contents/Resources/" + SKILL_PATH.as_posix()
     paths[skill_key] = skill
     seen = set()
     with tarfile.open(archive, "r|gz") as tf:
@@ -154,8 +157,8 @@ def check_mac_desktop_core(directory):
         ipc = Path(tmp) / ".agentlink-ipc"
         sock = ipc / "core.sock"
         env = dict(os.environ, HOME=tmp, CFFIXED_USER_HOME=tmp)
-        env.pop("DEVBRIDGE_TEST_IDENTITY", None)
-        daemon = subprocess.Popen([str(directory / "devbridge-desktop"), "--shared-core-daemon"],
+        env.pop("AGENTLINK_TEST_IDENTITY", None)
+        daemon = subprocess.Popen([str(directory / LEGACY_DESKTOP_EXE), "--shared-core-daemon"],
                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             deadline = time.monotonic() + 8

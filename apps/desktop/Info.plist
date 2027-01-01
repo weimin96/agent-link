@@ -2,6 +2,7 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
+    <!-- Canonical display only: keep stable installed app/executable identity in Tauri. -->
     <key>CFBundleName</key>
     <string>AgentLink</string>
     <key>CFBundleDisplayName</key>

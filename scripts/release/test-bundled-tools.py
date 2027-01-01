@@ -8,6 +8,7 @@ from pathlib import Path
 import tarfile
 import tempfile
 import unittest
+import tomllib
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -37,6 +38,22 @@ class BundleTests(unittest.TestCase):
                 self.assertIn("tauri.bundle-tools.conf.json", script)
                 self.assertIn("bundled-tools.py stage", script)
 
+    def test_canonical_build_release_names_preserve_installed_identity(self):
+        cargo=tomllib.loads((ROOT/"apps/desktop/Cargo.toml").read_text(encoding="utf-8"))
+        self.assertEqual(cargo["package"]["name"],"agentlink-desktop")
+        self.assertEqual(cargo["bin"][0]["name"],tools.LEGACY_DESKTOP_EXE)
+        cfg=json.loads((ROOT/"apps/desktop/tauri.conf.json").read_text(encoding="utf-8"))
+        self.assertEqual(cfg["productName"]+".app",tools.LEGACY_APP_BUNDLE)
+        self.assertEqual(cfg["identifier"],"dev.devbridge.desktop")
+        workflow=(ROOT/".github/workflows/release.yml").read_text(encoding="utf-8")
+        for name in ("AGENTLINK_UPDATE_PUBLIC_KEY","AGENTLINK_MAC_CERT_SHA1","-p agentlink-cli","-p agentlink-storage"):
+            self.assertIn(name,workflow)
+        self.assertNotIn("DEVBRIDGE_",workflow)
+        for name,artifact in (("macos.sh","AgentLink.dmg"),("macos-candidate.sh","AgentLink.app.candidate.tar.gz"),("windows.ps1","AgentLink-setup.exe")):
+            script=(ROOT/"scripts/release"/name).read_text(encoding="utf-8")
+            self.assertIn(artifact,script)
+            self.assertIn("AGENTLINK_UPDATE_PUBLIC_KEY" if name!="macos.sh" else "AGENTLINK_UPDATE_ENDPOINT",script)
+            self.assertNotIn("DEVBRIDGE_",script)
     def test_stage_reads_utf8_configuration_and_preserves_all_native_bytes(self):
         # Exercise the actual stage routine against the tracked Tauri config,
         # including its Chinese shortDescription, and a local synthetic x64 PE.
@@ -79,8 +96,8 @@ class BundleTests(unittest.TestCase):
         feed = importlib.util.module_from_spec(feed_spec)
         feed_spec.loader.exec_module(feed)
         version = json.loads((ROOT / "apps/desktop/tauri.conf.json").read_bytes())["version"]
-        with patch.dict(os.environ, {"DEVBRIDGE_LOCAL_INTERNAL_RELEASE": "1",
-                                     "DEVBRIDGE_LOCAL_RELEASE_VERSION": version}, clear=True):
+        with patch.dict(os.environ, {"AGENTLINK_LOCAL_INTERNAL_RELEASE": "1",
+                                     "AGENTLINK_LOCAL_RELEASE_VERSION": version}, clear=True):
             self.assertEqual(feed.validated_version(), version)
 
     def test_archive_requires_actual_both_members_and_matching_bytes(self):
@@ -90,7 +107,7 @@ class BundleTests(unittest.TestCase):
             skill = base.parent / "Resources" / tools.SKILL_PATH
             skill.parent.mkdir(parents=True)
             skill.write_bytes(tools.SKILL_SOURCE.read_bytes())
-            arch = Path(tmp) / "DevBridge.app.tar.gz"
+            arch = Path(tmp) / "AgentLink.app.tar.gz"
             for name in tools.NAMES:
                 (base / name).write_bytes(name.encode())
             def write(names, mutate=False, include_skill=True):

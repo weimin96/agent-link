@@ -10,16 +10,16 @@ TAURI="$ROOT/frontend/node_modules/.bin/tauri"
 channel=internal-dev
 # A compile-time pin must come only from this explicit owner-local internal
 # package workflow, never ambient credentials or protected CI.
-unset DEVBRIDGE_LOCAL_HOST_CERT_SHA1
+unset AGENTLINK_LOCAL_HOST_CERT_SHA1
 local_signer=""
-if [[ "${DEVBRIDGE_LOCAL_INTERNAL_RELEASE:-}" == 1 ]]; then
-  [[ "${GITHUB_ACTIONS:-}" != true && "${DEVBRIDGE_UPDATE_CHANNEL:-}" = internal-update && -n "${DEVBRIDGE_UPDATE_ENDPOINT:-}" ]] || { echo "Owner-local internal build required" >&2; exit 1; }
-  local_signer="${DEVBRIDGE_LOCAL_MAC_CERT_SHA1:-}"
+if [[ "${AGENTLINK_LOCAL_INTERNAL_RELEASE:-}" == 1 ]]; then
+  [[ "${GITHUB_ACTIONS:-}" != true && "${AGENTLINK_UPDATE_CHANNEL:-}" = internal-update && -n "${AGENTLINK_UPDATE_ENDPOINT:-}" ]] || { echo "Owner-local internal build required" >&2; exit 1; }
+  local_signer="${AGENTLINK_LOCAL_MAC_CERT_SHA1:-}"
   [[ "$local_signer" =~ ^[0-9A-F]{40}$ && "$(uname -m)" = arm64 ]] || { echo "Explicit ARM64 local certificate pin required" >&2; exit 1; }
   security find-identity -v -p codesigning | grep -F " $local_signer " >/dev/null || { echo "Selected local identity unavailable" >&2; exit 1; }
-  export DEVBRIDGE_LOCAL_HOST_CERT_SHA1="$local_signer"
+  export AGENTLINK_LOCAL_HOST_CERT_SHA1="$local_signer"
 fi
-unset DEVBRIDGE_LOCAL_MAC_CERT_SHA1
+unset AGENTLINK_LOCAL_MAC_CERT_SHA1
 keys=(APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_API_ISSUER APPLE_API_KEY APPLE_API_KEY_P8)
 count=0
 for key in "${keys[@]}"; do [[ -z "${!key:-}" ]] || count=$((count+1)); done
@@ -30,7 +30,7 @@ config='{"bundle":{"active":true,"macOS":{"signingIdentity":"-"}}}'
 if [[ -n "$local_signer" && "$count" != 0 ]]; then
   echo "Do not mix local signer with formal platform credentials" >&2; exit 1
 fi
-if (( count == 0 )) && [[ -z "$local_signer" && -n "${DEVBRIDGE_UPDATE_ENDPOINT:-}" ]]; then
+if (( count == 0 )) && [[ -z "$local_signer" && -n "${AGENTLINK_UPDATE_ENDPOINT:-}" ]]; then
   echo "Refusing ad-hoc macOS updater: build on owner Mac with an explicitly pinned local certificate (or protected Developer ID)" >&2
   exit 1
 fi
@@ -40,7 +40,7 @@ if (( count > 0 )); then
   export APPLE_TEAM_ID="${BASH_REMATCH[1]}"
   umask 077
   [[ -n "${RUNNER_TEMP:-}" && -n "${GITHUB_ACTIONS:-}" ]] || { echo "Signed workflow requires protected CI runner" >&2; exit 1; }
-  scratch="$(mktemp -d "$RUNNER_TEMP/devbridge-sign.XXXXXX")"
+  scratch="$(mktemp -d "$RUNNER_TEMP/agentlink-sign.XXXXXX")"
   keychain="$scratch/release.keychain-db"
   previous=()
   while IFS= read -r item; do
@@ -90,9 +90,9 @@ print(json.dumps(c))
 CONFIG
 )"
 mkdir "$OUT"
-cargo build --release --locked -p devbridge-cli --bins
+cargo build --release --locked -p agentlink-cli --bins
 python3 scripts/release/bundled-tools.py stage
-export VITE_DEVBRIDGE_BUNDLED_TOOLS=1
+export VITE_AGENTLINK_BUNDLED_TOOLS=1
 target="${CARGO_TARGET_DIR:-$ROOT/target}/release"
 python3 scripts/verify-production-identity.py "$target/agentlink"
 python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
@@ -100,6 +100,7 @@ python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
 # app. Keep platform identity and updater settings but hide notary credentials
 # only inside the builder subshell.
 (cd apps/desktop && unset APPLE_API_KEY_PATH APPLE_API_KEY APPLE_API_ISSUER APPLE_ID APPLE_PASSWORD && "$TAURI" build --bundles app --config tauri.bundle-tools.conf.json --config "$config" -- --locked)
+# Legacy physical installed bundle (old updater/restart contract).
 app="$target/bundle/macos/DevBridge.app"
 [[ -d "$app" ]]
 sign_options=(--timestamp=none)
@@ -145,40 +146,40 @@ fi
 mkdir "$scratch/image"
 ditto "$app" "$scratch/image/DevBridge.app"
 ln -s /Applications "$scratch/image/Applications"
-hdiutil create -volname AgentLink -srcfolder "$scratch/image" -format UDZO "$OUT/DevBridge.dmg" >/dev/null
+hdiutil create -volname AgentLink -srcfolder "$scratch/image" -format UDZO "$OUT/AgentLink.dmg" >/dev/null
 if [[ "$signer" != "-" ]]; then
   stamp=--timestamp=none
   if (( count > 0 )); then stamp=--timestamp; fi
-  codesign --force --sign "$signer" "$stamp" "$OUT/DevBridge.dmg"
-  codesign --verify --strict "$OUT/DevBridge.dmg"
+  codesign --force --sign "$signer" "$stamp" "$OUT/AgentLink.dmg"
+  codesign --verify --strict "$OUT/AgentLink.dmg"
 fi
 if [[ -n "$local_signer" ]]; then
   certificate_requirement="$(printf 'certificate root = H"%s" and certificate leaf = H"%s"' "$local_signer" "$local_signer")"
-  codesign --verify --strict "-R=$certificate_requirement" "$OUT/DevBridge.dmg"
+  codesign --verify --strict "-R=$certificate_requirement" "$OUT/AgentLink.dmg"
 elif (( count > 0 )); then
-  notarize "$OUT/DevBridge.dmg"
-  xcrun stapler staple "$OUT/DevBridge.dmg"
-  xcrun stapler validate "$OUT/DevBridge.dmg"
+  notarize "$OUT/AgentLink.dmg"
+  xcrun stapler staple "$OUT/AgentLink.dmg"
+  xcrun stapler validate "$OUT/AgentLink.dmg"
 fi
-hdiutil verify "$OUT/DevBridge.dmg" >/dev/null
-(cd "$OUT" && shasum -a 256 DevBridge.dmg > SHA256SUMS.txt)
-if [[ -n "${DEVBRIDGE_UPDATE_ENDPOINT:-}" ]]; then
+hdiutil verify "$OUT/AgentLink.dmg" >/dev/null
+(cd "$OUT" && shasum -a 256 AgentLink.dmg > SHA256SUMS.txt)
+if [[ -n "${AGENTLINK_UPDATE_ENDPOINT:-}" ]]; then
   fragment_args=(--out "$OUT")
   if [[ "$channel" = signed-release ]]; then fragment_args+=(--platform-signed); else channel=internal-update; fi
   # The signed desktop updater is internal; the four tools ride inside it.
-  COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$OUT/DevBridge.app.tar.gz" -C "$(dirname "$app")" DevBridge.app
-  version="${DEVBRIDGE_LOCAL_RELEASE_VERSION:-${GITHUB_REF_NAME#v}}"
-  "$TAURI" signer sign --app-version "$version" "$OUT/DevBridge.app.tar.gz"
+  COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$OUT/AgentLink.app.tar.gz" -C "$(dirname "$app")" DevBridge.app
+  version="${AGENTLINK_LOCAL_RELEASE_VERSION:-${GITHUB_REF_NAME#v}}"
+  "$TAURI" signer sign --app-version "$version" "$OUT/AgentLink.app.tar.gz"
   verify_home="$scratch/verify-home"
   mkdir "$verify_home"
-  HOME="$verify_home" CFFIXED_USER_HOME="$verify_home" "$app/Contents/MacOS/agentlink" update verify --artifact "$OUT/DevBridge.app.tar.gz" --signature "$OUT/DevBridge.app.tar.gz.sig" --version "$version"
-  python3 scripts/release/bundled-tools.py archive "$OUT/DevBridge.app.tar.gz" "$app/Contents/MacOS"
+  HOME="$verify_home" CFFIXED_USER_HOME="$verify_home" "$app/Contents/MacOS/agentlink" update verify --artifact "$OUT/AgentLink.app.tar.gz" --signature "$OUT/AgentLink.app.tar.gz.sig" --version "$version"
+  python3 scripts/release/bundled-tools.py archive "$OUT/AgentLink.app.tar.gz" "$app/Contents/MacOS"
   if [[ -n "$local_signer" ]]; then
     python3 scripts/release/verify-local-macos.py --package "$OUT" --signer "$local_signer" --version "$version" --reference "$app" --write-proof
     (cd "$OUT" && shasum -a 256 macos-signer-proof.json >> SHA256SUMS.txt)
   fi
   arch="$(uname -m)"; [[ "$arch" != arm64 ]] || arch=aarch64
-  python3 scripts/release/update-feed.py fragment "${fragment_args[@]}" --platform "darwin-$arch" --artifact DevBridge.app.tar.gz --signature DevBridge.app.tar.gz.sig
-  (cd "$OUT" && shasum -a 256 DevBridge.app.tar.gz DevBridge.app.tar.gz.sig update-fragment.json >> SHA256SUMS.txt)
+  python3 scripts/release/update-feed.py fragment "${fragment_args[@]}" --platform "darwin-$arch" --artifact AgentLink.app.tar.gz --signature AgentLink.app.tar.gz.sig
+  (cd "$OUT" && shasum -a 256 AgentLink.app.tar.gz AgentLink.app.tar.gz.sig update-fragment.json >> SHA256SUMS.txt)
 fi
 printf 'artifact_channel=%s\n' "$channel" >> "${GITHUB_ENV:?}"

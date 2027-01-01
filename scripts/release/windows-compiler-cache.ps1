@@ -37,16 +37,16 @@ if ($Mode -eq 'Enable') {
     exit 0
   }
   "RUSTC_WRAPPER=$exe" >> $env:GITHUB_ENV
-  "DEVBRIDGE_SCCACHE_EXE=$exe" >> $env:GITHUB_ENV
+  "AGENTLINK_SCCACHE_EXE=$exe" >> $env:GITHUB_ENV
   Write-Host 'Compiler-object cache enabled and server confirmed; release binaries will still be built and signed.'
   exit 0
 }
 
-if (-not $env:DEVBRIDGE_SCCACHE_EXE -or -not (Test-Path -LiteralPath $env:DEVBRIDGE_SCCACHE_EXE -PathType Leaf)) {
+if (-not $env:AGENTLINK_SCCACHE_EXE -or -not (Test-Path -LiteralPath $env:AGENTLINK_SCCACHE_EXE -PathType Leaf)) {
   Write-Warning 'Compiler cache was not enabled; no populated cache to publish.'
   exit 0
 }
-$stats = (& $env:DEVBRIDGE_SCCACHE_EXE --show-stats 2>&1 | Out-String)
+$stats = (& $env:AGENTLINK_SCCACHE_EXE --show-stats 2>&1 | Out-String)
 $statsCode = $LASTEXITCODE
 Write-Host $stats
 $requests = [regex]::Match($stats,'(?m)^\s*Compile requests\s+([0-9][0-9,]*)\s*$')

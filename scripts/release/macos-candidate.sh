@@ -4,16 +4,16 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 [[ "$(uname -s)" = Darwin && "$(uname -m)" = arm64 ]]
 [[ "${GITHUB_ACTIONS:-}" = true && "${RUNNER_ENVIRONMENT:-}" = github-hosted && "${GITHUB_EVENT_NAME:-}" = workflow_dispatch && "${GITHUB_REF:-}" = refs/heads/main && "${GITHUB_REPOSITORY:-}" = weimin96/agent-link ]]
-[[ "$GITHUB_SHA" = "$DEVBRIDGE_MACOS_ARTIFACT_COMMIT" && "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]]
-[[ "$DEVBRIDGE_LOCAL_HOST_CERT_SHA1" =~ ^[0-9A-F]{40}$ ]]
+[[ "$GITHUB_SHA" = "$AGENTLINK_MACOS_ARTIFACT_COMMIT" && "$(git rev-parse HEAD)" = "$GITHUB_SHA" ]]
+[[ "$AGENTLINK_LOCAL_HOST_CERT_SHA1" =~ ^[0-9A-F]{40}$ ]]
 [[ -z "${TAURI_SIGNING_PRIVATE_KEY:-}" && -z "${TAURI_SIGNING_PRIVATE_KEY_PATH:-}" && -z "${TAURI_SIGNING_PRIVATE_KEY_PASSWORD:-}" ]]
 unset APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID APPLE_SIGNING_IDENTITY APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_API_KEY APPLE_API_KEY_PATH APPLE_API_ISSUER
-python3 scripts/release/version.py "$DEVBRIDGE_MACOS_ARTIFACT_VERSION"
+python3 scripts/release/version.py "$AGENTLINK_MACOS_ARTIFACT_VERSION"
 config="$(python3 - <<'PY'
 import base64,json,os
-key=os.environ["DEVBRIDGE_UPDATE_PUBLIC_KEY"].strip()
+key=os.environ["AGENTLINK_UPDATE_PUBLIC_KEY"].strip()
 assert base64.b64decode(key,validate=True)
-endpoint=os.environ["DEVBRIDGE_UPDATE_ENDPOINT"]
+endpoint=os.environ["AGENTLINK_UPDATE_ENDPOINT"]
 assert endpoint.startswith("https://") and endpoint.endswith("/updates/latest.json")
 print(json.dumps({"bundle":{"active":True,"createUpdaterArtifacts":False,"macOS":{"signingIdentity":"-"}},
                   "plugins":{"updater":{"pubkey":key,"endpoints":[endpoint]}}}))
@@ -26,12 +26,13 @@ target="$CARGO_TARGET_DIR/release"
 tauri="$root/frontend/node_modules/.bin/tauri"
 [[ -x "$tauri" ]]
 mkdir "$root/release-output"
-cargo build --release --locked -p devbridge-cli --bins
+cargo build --release --locked -p agentlink-cli --bins
 python3 scripts/release/bundled-tools.py stage
-export VITE_DEVBRIDGE_BUNDLED_TOOLS=1
+export VITE_AGENTLINK_BUNDLED_TOOLS=1
 python3 scripts/verify-production-identity.py "$target/agentlink"
 python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
 (cd apps/desktop && "$tauri" build --bundles app --config tauri.bundle-tools.conf.json --config "$config" -- --locked)
+# Legacy physical installed bundle (old updater/restart contract).
 app="$target/bundle/macos/DevBridge.app"
 [[ -d "$app" ]]
 for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp devbridge:dev.devbridge.cli devbridge-mcp:dev.devbridge.mcp; do
@@ -47,9 +48,9 @@ import os,sys,plistlib
 from pathlib import Path
 p=Path(sys.argv[1]);i=plistlib.loads((p/"Contents/Info.plist").read_bytes())
 assert i["CFBundleIdentifier"]=="dev.devbridge.desktop"
-assert i["CFBundleShortVersionString"]==os.environ["DEVBRIDGE_MACOS_ARTIFACT_VERSION"]
-assert os.environ["DEVBRIDGE_LOCAL_HOST_CERT_SHA1"].encode() in (p/"Contents/MacOS/devbridge-desktop").read_bytes()
+assert i["CFBundleShortVersionString"]==os.environ["AGENTLINK_MACOS_ARTIFACT_VERSION"]
+assert os.environ["AGENTLINK_LOCAL_HOST_CERT_SHA1"].encode() in (p/"Contents/MacOS/devbridge-desktop").read_bytes()
 PY
 python3 scripts/release/bundled-tools.py installed "$app/Contents/MacOS"
-COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$root/release-output/DevBridge.app.candidate.tar.gz" -C "$(dirname "$app")" DevBridge.app
-python3 scripts/release/bundled-tools.py archive "$root/release-output/DevBridge.app.candidate.tar.gz" "$app/Contents/MacOS"
+COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$root/release-output/AgentLink.app.candidate.tar.gz" -C "$(dirname "$app")" DevBridge.app
+python3 scripts/release/bundled-tools.py archive "$root/release-output/AgentLink.app.candidate.tar.gz" "$app/Contents/MacOS"
