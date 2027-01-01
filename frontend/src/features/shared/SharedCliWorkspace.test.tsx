@@ -246,6 +246,41 @@ describe('same-user daemon workspace',()=>{
     expect(await screen.findByText(/已取消/)).toBeInTheDocument();
     expect(screen.queryByText('abcdef')).not.toBeInTheDocument();
   });
+  it('suspends background task-page capture in a hidden window while preserving the last exact receipt and resumes without overlap',async()=>{
+    const {api,session,task}=fixture();
+    api.workspace=vi.fn(async()=>[]) as unknown as SharedCliApi['workspace'];
+    const status={task_id:task.task_id,state:'running',exit_code:null};
+    vi.mocked(api.observe).mockResolvedValue({status,logs:{offset:0,next_offset:3,data:'abc',truncated:false,total_output_bytes:3},latest_confirmed:true});
+    type Receipt=import('../../lib/types').SharedCliObservation;
+    let finishFirst:(o:Receipt)=>void=()=>{},finishSecond:(o:Receipt)=>void=()=>{};
+    api.observePage=vi.fn()
+      .mockImplementationOnce(()=>new Promise<Receipt>(resolve=>{finishFirst=resolve;}))
+      .mockImplementationOnce(()=>new Promise<Receipt>(resolve=>{finishSecond=resolve;}))
+      .mockImplementation(async(_sid,_id,cursor)=>({status,logs:{offset:cursor,next_offset:cursor,data:'',truncated:false,total_output_bytes:6},latest_confirmed:true}));
+    let shown=true;
+    const visibility=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>shown?'visible':'hidden');
+    const toggle=(visible:boolean)=>{shown=visible;document.dispatchEvent(new Event('visibilitychange'));};
+    const {unmount}=render(<EmbeddedWorkspace api={api}/>);
+    try{
+      const user=userEvent.setup();
+      await user.click(await screen.findByRole('button',{name:'命令行'}));
+      await user.click(screen.getByRole('button',{name:'命令行工具'}));
+      await user.click(screen.getByRole('menuitemradio',{name:'任务'}));
+      await user.click(await screen.findByRole('button',{name:'build-check'}));
+      act(()=>window.dispatchEvent(new Event('focus')));
+      await waitFor(()=>expect(api.observePage).toHaveBeenCalledTimes(1));
+      await act(async()=>{toggle(false);finishFirst({status,logs:{offset:3,next_offset:6,data:'def',truncated:false,total_output_bytes:9},latest_confirmed:false});await new Promise(resolve=>setTimeout(resolve,100));});
+      expect(api.observePage).toHaveBeenCalledTimes(1);
+      expect(screen.getByText('abcdef')).toBeInTheDocument();
+      act(()=>toggle(true));
+      await waitFor(()=>expect(api.observePage).toHaveBeenCalledTimes(2));
+      expect(api.observePage).toHaveBeenLastCalledWith(session.session_id,task.task_id,6,4096);
+      await act(async()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('pageshow'));await new Promise(resolve=>setTimeout(resolve,40));});
+      expect(api.observePage).toHaveBeenCalledTimes(2);
+      await act(async()=>finishSecond({status,logs:{offset:6,next_offset:6,data:'',truncated:false,total_output_bytes:6},latest_confirmed:true}));
+      await waitFor(()=>expect(api.observePage).toHaveBeenCalledTimes(3));
+    }finally{unmount();visibility.mockRestore();}
+  });
   it('selects the exact preferred daemon session after approval',async()=>{
     const {api,session}=fixture();
     const model=renderHook(({preferred}:{preferred:string|null})=>useSharedSessionModel(api,preferred),{ initialProps:{preferred:null as string|null} });

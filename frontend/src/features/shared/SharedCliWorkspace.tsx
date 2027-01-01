@@ -33,6 +33,7 @@ import {useSharedRefresh} from './sharedEvents';
 import {ReadLifecycle} from './readLifecycle';
 import type {SharedChangeBatch} from '../../lib/types';
 import {appendLogWindow} from '../tasks/logWindow';
+import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 
 const statusLabel=(state:string)=>({pending:'等待',awaiting_approval:'等待目标端批准',accepted:'已受理',running:'运行中',cancelling:'取消中',succeeded:'已完成',failed:'失败',denied:'已拒绝',expired:'已过期',cancelled:'已取消',unknown:'结果待核实'}[state]??state);
 const fileLaneLabel=(kind:SharedCliSession['direct_file_kind'])=>kind?({lan:'局域网 TCP',public_tcp:'公网 TCP',routed_private_tcp:'跨网段直连',p2p:'WebRTC P2P',turn_relay:'TURN 中继'}[kind]??'未识别通道'):'中继';
@@ -196,15 +197,22 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   const queueBusy=!!session.rpc_queue?.active||!!session.rpc_queue?.waiting||!!session.rpc_queue?.bulk_active;
   useEffect(()=>{
     if(!api.workspace||section!=='tasks'||!allowObservation||!selectedTask||!liveTask||queueBusy)return;
-    let closed=false;let timer:number|undefined;
+    let closed=false,ticking=false,wakePending=false;let timer:number|undefined;
+    const schedule=(delay:number)=>{
+      window.clearTimeout(timer);
+      if(!closed&&isWindowVisible())timer=window.setTimeout(()=>void tick(),delay);
+    };
     const tick=async()=>{
+      if(closed||!isWindowVisible())return;
+      if(ticking){wakePending=true;return;}
+      ticking=true;
       if(!inFlight.current&&!backgroundRead.current&&!cancelInFlight.current){
         backgroundRead.current=true;const epoch=++observationEpoch.current;
         try{
           let current=currentObservation.current;
           let budget=8;
           do{
-            if(closed||!alive.current||epoch!==observationEpoch.current||cancelInFlight.current||inFlight.current)break;
+            if(closed||!isWindowVisible()||!alive.current||epoch!==observationEpoch.current||cancelInFlight.current||inFlight.current)break;
             const previous=current?.status.task_id===selectedTask?current:null;
             const fetched:SharedCliObservation=api.observePage&&previous
               ?await api.observePage(session.session_id,selectedTask,previous.logs.next_offset,4096)
@@ -217,15 +225,24 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
             setLogCatchup(next.logs.total_output_bytes!=null&&!next.latest_confirmed&&(!previous||fetched.logs.next_offset>previous.logs.next_offset));
             if(!api.observePage||!previous||fetched.logs.next_offset<=previous.logs.next_offset||next.latest_confirmed)break;
           }while(--budget>0);
-          if(!closed&&alive.current&&epoch===observationEpoch.current&&!api.watchChanges)await refresh();
+          if(!closed&&isWindowVisible()&&alive.current&&epoch===observationEpoch.current&&!api.watchChanges)await refresh();
         }
         catch(e){if(!closed&&alive.current&&epoch===observationEpoch.current)setError('日志观察未确认：'+String(e));}
         finally{backgroundRead.current=false;}
       }
-      if(!closed)timer=window.setTimeout(()=>void tick(),1500);
+      ticking=false;
+      const delay=wakePending?0:1500;wakePending=false;
+      schedule(delay);
     };
-    timer=window.setTimeout(()=>void tick(),1500);
-    return()=>{closed=true;window.clearTimeout(timer);};
+    const unsubscribe=subscribeWindowActivity(activity=>{
+      if(activity==='hidden'){window.clearTimeout(timer);wakePending=false;}
+      else if(activity==='foreground'){
+        if(ticking)wakePending=true;
+        else schedule(0);
+      }
+    });
+    schedule(1500);
+    return()=>{closed=true;unsubscribe();window.clearTimeout(timer);};
   },[api,session.session_id,section,allowObservation,selectedTask,liveTask,queueBusy,refresh]);
   useDeadlineClock([session.expires_at]);
   return <div className="shared-session-body">
