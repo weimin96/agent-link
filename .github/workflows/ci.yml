@@ -45,4 +45,4 @@ jobs:
           cargo fmt --all -- --check
           cargo clippy --locked --workspace --all-targets -- -D warnings
           python3 scripts/check-application-boundary.py
-          cargo test --locked --workspace
+          cargo test --locked --workspace --no-fail-fast

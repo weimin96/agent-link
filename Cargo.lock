@@ -1199,6 +1199,7 @@ dependencies = [
  "devbridge-session-core",
  "devbridge-storage",
  "devbridge-transport",
+ "nix 0.29.0",
  "process-wrap",
  "reqwest 0.12.28",
  "rpassword",

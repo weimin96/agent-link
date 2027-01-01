@@ -1,4 +1,8 @@
 #![cfg(unix)]
+use nix::{
+    sys::signal::{killpg, Signal},
+    unistd::Pid,
+};
 use serde_json::Value;
 use std::{os::unix::process::CommandExt, process::Command};
 
@@ -58,11 +62,11 @@ fn explicit_background_core_survives_launcher_group_and_stops_only_when_idle(
     out.read_line(&mut line)?;
     assert_eq!(line.trim(), "READY");
     assert!(shell.try_wait()?.is_none());
-    assert!(Command::new("/bin/sh")
-        .args(["-c", r#"kill -HUP -- "-$1""#, "test"])
-        .arg(shell.id().to_string())
-        .status()?
-        .success());
+    // Signal exactly the separate launcher process group. The shell builtin
+    // kill does not consistently accept the "-- -PGID" syntax on Unix.
+    let pgid = i32::try_from(shell.id())?;
+    assert!(pgid > 0);
+    killpg(Pid::from_raw(pgid), Signal::SIGHUP)?;
     assert!(!shell.wait()?.success());
     // Probe before using --background again: a fresh core must not mask a crash.
     assert_eq!(call(&["session", "list"])?["ok"], true);
