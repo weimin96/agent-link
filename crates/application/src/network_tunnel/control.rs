@@ -2,6 +2,7 @@
 use super::{
     connection,
     http_proxy::ProxyFrontend,
+    local_rules::{narrow_requested_scope, LocalProxyRules, ProxyBinding},
     mux,
     scope::{ApprovedScope, Destination, Scope},
     socks::LocalAuth,
@@ -119,6 +120,21 @@ impl ControllerSession {
         }
         let (_, prepared) = self.network_start_local(request, true).await?;
         prepared.ok_or_else(disconnected)
+    }
+    /// Select an exact local destination subset BEFORE a new target approval.
+    /// Old bookmarks or broad requests never implicitly permit another route.
+    /// Omitted destinations remain DIRECT; a different selection must use a
+    /// separate explicitly approved grant and its own local lease.
+    pub async fn prepare_system_proxy_with_destinations(
+        &self,
+        mut request: NetworkRequest,
+        selected: Vec<NetworkRule>,
+    ) -> Result<PreparedSystemProxy, DomainError> {
+        let original = scope_for(&request.targets)?;
+        let selected = narrow_requested_scope(&original, scope_for(&selected)?)
+            .map_err(|_| invalid("代理服务超出本次指定范围"))?;
+        request.targets = wire_targets(&selected);
+        self.prepare_system_proxy(request).await
     }
     async fn network_start_local(
         &self,
@@ -300,7 +316,15 @@ impl ControllerSession {
             }
         });
         let live_check = reason.clone();
-        let live = Arc::new(move || live_check().is_none());
+        let live: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || live_check().is_none());
+        let proxy_binding = ProxyBinding {
+            session: self.session_id,
+            grant: opened.grant_id,
+        };
+        let local_rules = scoped_http.then(|| LocalProxyRules::for_grant(proxy_binding, &scope));
+        let prepared_rules = local_rules.clone();
+        let prepared_scope = scope.clone();
+        let prepared_live = live.clone();
         let worker_metrics = metrics.clone();
         let stopped_locally = stop_rx.clone();
         // Even a cancelled/aborted worker must wake the native PAC lease
@@ -322,6 +346,8 @@ impl ControllerSession {
                     scope,
                     mode: request.mode,
                     auth,
+                    proxy_binding,
+                    local_rules,
                 },
                 stop_rx,
                 live,
@@ -335,11 +361,17 @@ impl ControllerSession {
             };
             let _ = worker_metrics.ended.set(ended);
         });
-        let prepared = pac_url.map(|pac_url| PreparedSystemProxy {
-            status: status.clone(),
-            pac_url,
-            stop: stop.clone(),
-        });
+        let prepared = pac_url
+            .zip(prepared_rules)
+            .map(|(pac_url, rules)| PreparedSystemProxy {
+                status: status.clone(),
+                binding: proxy_binding,
+                scope: prepared_scope,
+                rules,
+                live: prepared_live,
+                pac_url,
+                stop: stop.clone(),
+            });
         let mut stored = status.clone();
         stored.socks_password = None;
         stored.socks_username = None;

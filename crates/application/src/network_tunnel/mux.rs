@@ -2,6 +2,7 @@
 //! by the distinct authenticated Noise channel; the relay receives no targets.
 use super::{
     http_proxy::{ProxyConnector, ProxyFrontend, ProxyStream},
+    local_rules::{LocalProxyRules, ProxyBinding},
     scope::{ApprovedScope, Destination, Scope},
     socks::{self, LocalAuth, Reply},
     *,
@@ -242,6 +243,8 @@ pub(super) struct ControllerEndpoint {
     pub scope: Scope,
     pub mode: NetworkMode,
     pub auth: Option<Arc<LocalAuth>>,
+    pub proxy_binding: ProxyBinding,
+    pub local_rules: Option<LocalProxyRules>,
 }
 #[derive(Clone)]
 struct StreamContext {
@@ -678,6 +681,8 @@ pub(super) async fn controller(
         scope,
         mode,
         auth,
+        proxy_binding,
+        local_rules,
     } = endpoint;
     match frontend {
         ControllerFrontend::Socket(listener) => {
@@ -706,7 +711,13 @@ pub(super) async fn controller(
             let proxy_live = Arc::new(AtomicBool::new(true));
             let proxy_check = proxy_live.clone();
             let mux_live = Arc::new(move || proxy_check.load(Ordering::Acquire) && live());
-            let proxy = frontend.serve(Arc::new(MuxProxyConnector(send)), stop.clone());
+            let local_rules = local_rules.ok_or_else(unauthorized)?;
+            let proxy = frontend.serve(
+                proxy_binding,
+                local_rules,
+                Arc::new(MuxProxyConnector(send)),
+                stop.clone(),
+            );
             let lane = run(
                 io,
                 noise,
@@ -819,6 +830,7 @@ mod tests {
     #[tokio::test]
     async fn http_compatibility_frontend_uses_real_noise_mux_and_target_scope(
     ) -> Result<(), Box<dyn std::error::Error>> {
+        use super::super::local_rules::{LocalProxyRule, LocalRouteAction};
         use agentlink_identity::DeviceIdentity;
         let target_listener = TcpListener::bind("127.0.0.1:0").await?;
         let target_addr = target_listener.local_addr()?;
@@ -826,10 +838,16 @@ mod tests {
         let outside_addr = out_of_scope.local_addr()?;
         let actual = Destination::new("127.0.0.1", target_addr.port())?;
         let outside = Destination::new("127.0.0.1", outside_addr.port())?;
-        let controller_scope = Scope::new(vec![actual.clone(), outside.clone()])?;
+        let local_direct_listener = TcpListener::bind("127.0.0.1:0").await?;
+        let local_direct_addr = local_direct_listener.local_addr()?;
+        let local_direct = Destination::new("127.0.0.1", local_direct_addr.port())?;
+        let controller_scope =
+            Scope::new(vec![actual.clone(), outside.clone(), local_direct.clone()])?;
         // Deliberately different test scopes: even if the local frontend has
         // incorrect extra data, the real remote host's approved grant wins.
-        let target_scope = Scope::new(vec![actual])?.pin().await?;
+        let target_scope = Scope::new(vec![actual, local_direct.clone()])?
+            .pin()
+            .await?;
         let listener = TcpListener::bind("127.0.0.1:0").await?;
         let proxy_addr = listener.local_addr()?;
         let frontend = ProxyFrontend::prepare(listener, controller_scope.clone())?;
@@ -838,17 +856,27 @@ mod tests {
         let b = DeviceIdentity::generate()?;
         let request = agentlink_protocol::NetworkOpenBody {
             mode: NetworkMode::BrowserSocks5,
-            targets: vec![NetworkRule {
-                host: "127.0.0.1".into(),
-                port: target_addr.port(),
-            }],
+            targets: vec![
+                NetworkRule {
+                    host: "127.0.0.1".into(),
+                    port: target_addr.port(),
+                },
+                NetworkRule {
+                    host: "127.0.0.1".into(),
+                    port: local_direct_addr.port(),
+                },
+            ],
             allow_lan: false,
             allow_public: false,
         };
+        let proxy_binding = ProxyBinding {
+            session: SessionId::new(),
+            grant: RequestId::new(),
+        };
         let binding = super::super::connection::binding(
-            SessionId::new(),
+            proxy_binding.session,
             RouteId::new(),
-            RequestId::new(),
+            proxy_binding.grant,
             &request,
         )?;
         let (controller_io, target_io) = memory_pair();
@@ -864,14 +892,31 @@ mod tests {
         )?;
         let (controller_stop, controller_rx) = watch::channel(false);
         let (target_stop, target_rx) = watch::channel(false);
+        // Explicit DIRECT takes precedence even though this destination is
+        // genuinely approved on the target. The retained PAC/generic HTTP
+        // listener must not allow a caller to bypass the local rule.
+        let mut ordered = vec![LocalProxyRule {
+            destination: local_direct,
+            application: None,
+            route: LocalRouteAction::Direct,
+        }];
+        ordered.extend(
+            LocalProxyRules::for_grant(proxy_binding, &controller_scope)
+                .rules()
+                .iter()
+                .cloned(),
+        );
+        let local_rules = LocalProxyRules::new(ordered)?;
         let controller_task = tokio::spawn(controller(
             controller_io,
             client_noise,
             ControllerEndpoint {
                 frontend: ControllerFrontend::Http(frontend),
+                local_rules: Some(local_rules),
                 scope: controller_scope,
                 mode: NetworkMode::BrowserSocks5,
                 auth: None,
+                proxy_binding,
             },
             controller_rx,
             Arc::new(|| true),
@@ -901,6 +946,35 @@ mod tests {
             .await
             .is_err());
         drop(forbidden);
+        let mut direct = TcpStream::connect(proxy_addr).await?;
+        direct
+            .write_all(
+                format!(
+                    "CONNECT {local_direct_addr} HTTP/1.1\r\nHost: {local_direct_addr}\r\n\r\n"
+                )
+                .as_bytes(),
+            )
+            .await?;
+        assert!(read_header(&mut direct).await?.starts_with("HTTP/1.1 403"));
+        assert!(
+            timeout(Duration::from_millis(80), local_direct_listener.accept())
+                .await
+                .is_err()
+        );
+        let pac_path = pac_url
+            .strip_prefix(&format!("http://{proxy_addr}"))
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidData))?;
+        let mut pac = TcpStream::connect(proxy_addr).await?;
+        pac.write_all(
+            format!("GET {pac_path} HTTP/1.1\r\nHost: {proxy_addr}\r\nConnection: close\r\n\r\n")
+                .as_bytes(),
+        )
+        .await?;
+        let mut pac_reply = String::new();
+        timeout(Duration::from_secs(3), pac.read_to_string(&mut pac_reply)).await??;
+        assert!(pac_reply.contains("application/x-ns-proxy-autoconfig"));
+        assert!(pac_reply.contains(&format!("[\"127.0.0.1\",{}]", target_addr.port())));
+        assert!(!pac_reply.contains(&format!("[\"127.0.0.1\",{}]", local_direct_addr.port())));
         let echo = tokio::spawn(async move {
             let (mut stream, _) = target_listener.accept().await?;
             let (mut rd, mut wr) = stream.split();

@@ -4,7 +4,10 @@
 //! Merely preparing a PAC/frontend never changes operating system settings.
 //! A compatible local application needs no additional proxy password, so this
 //! frontend must only be used after the existing explicit BrowserSocks5 review.
-use super::scope::{Destination, Scope};
+use super::{
+    local_rules::{LocalProxyRules, ProxyBinding},
+    scope::{Destination, Scope},
+};
 use async_trait::async_trait;
 use http_body_util::{combinators::UnsyncBoxBody, BodyExt, Full};
 use hyper::{
@@ -52,16 +55,15 @@ pub(super) struct ProxyFrontend {
     listener: TcpListener,
     scope: Scope,
     path: String,
-    pac: Arc<String>,
     authority: String,
 }
 
 /// Exact host and port only, no user-controlled script fragments.
-fn pac_script(scope: &Scope, loopback_port: u16) -> io::Result<String> {
-    if loopback_port == 0 || scope.rules().len() > agentlink_protocol::NETWORK_TARGET_LIMIT {
+fn pac_script(targets: &[Destination], loopback_port: u16) -> io::Result<String> {
+    if loopback_port == 0 || targets.len() > agentlink_protocol::NETWORK_TARGET_LIMIT {
         return Err(io::ErrorKind::InvalidInput.into());
     }
-    let services: Vec<_> = scope.rules().iter().map(|d| (&d.host, d.port)).collect();
+    let services: Vec<_> = targets.iter().map(|d| (&d.host, d.port)).collect();
     let services = serde_json::to_string(&services).map_err(io::Error::other)?;
     let proxy = serde_json::to_string(&format!("PROXY 127.0.0.1:{loopback_port}"))
         .map_err(io::Error::other)?;
@@ -84,13 +86,14 @@ impl ProxyFrontend {
             .try_fill_bytes(&mut token)
             .map_err(|_| io::Error::other("PAC token unavailable"))?;
         let path = format!("/agentlink-{}.pac", hex::encode(token));
-        let pac = Arc::new(pac_script(&scope, address.port())?);
+        if scope.rules().len() > agentlink_protocol::NETWORK_TARGET_LIMIT {
+            return Err(io::ErrorKind::InvalidInput.into());
+        }
         let authority = address.to_string();
         Ok(Self {
             listener,
             scope,
             path,
-            pac,
             authority,
         })
     }
@@ -105,6 +108,8 @@ impl ProxyFrontend {
     /// closed owning channel. No independent long-lived proxy remains.
     pub(super) async fn serve(
         self,
+        binding: ProxyBinding,
+        rules: LocalProxyRules,
         connector: Arc<dyn ProxyConnector>,
         mut owner_stop: watch::Receiver<bool>,
     ) -> io::Result<()> {
@@ -112,9 +117,13 @@ impl ProxyFrontend {
             listener,
             scope,
             path,
-            pac,
             authority,
         } = self;
+        // Only a representable, exact subset of this live grant goes into PAC.
+        // The same rules remain in the HTTP handler, so bypassing PAC cannot
+        // reach an approved-but-locally-unselected destination.
+        let selected = rules.project_pac(binding, &scope)?;
+        let pac = Arc::new(pac_script(&selected, listener.local_addr()?.port())?);
         let mut tasks = JoinSet::new();
         let limit = Arc::new(Semaphore::new(MAX_CONNECTIONS));
         let shared = Arc::new(Shared {
@@ -123,6 +132,8 @@ impl ProxyFrontend {
             pac,
             authority,
             connector,
+            binding,
+            rules,
         });
         // Server abort must also signal detached Hyper upgrade/response drivers.
         let (stop_tx, stop_rx) = watch::channel(false);
@@ -174,6 +185,8 @@ struct Shared {
     pac: Arc<String>,
     authority: String,
     connector: Arc<dyn ProxyConnector>,
+    binding: ProxyBinding,
+    rules: LocalProxyRules,
 }
 
 type Body = UnsyncBoxBody<Bytes, hyper::Error>;
@@ -342,7 +355,7 @@ async fn route(
     let Ok(target) = request_target(&req) else {
         return response(StatusCode::BAD_REQUEST, "Invalid proxy destination");
     };
-    if !shared.scope.allows(&target) {
+    if !shared.scope.allows(&target) || !shared.rules.selects_exact_proxy(shared.binding, &target) {
         return response(StatusCode::FORBIDDEN, "Destination not approved");
     }
     let connect = req.method() == Method::CONNECT;
@@ -533,11 +546,21 @@ mod tests {
             Destination::new("api.fixture.invalid", 8080)?,
             Destination::new("secure.fixture.invalid", 443)?,
         ])?;
+        let binding = ProxyBinding {
+            session: agentlink_domain::SessionId::new(),
+            grant: agentlink_domain::RequestId::new(),
+        };
+        let rules = LocalProxyRules::for_grant(binding, &scope);
         let frontend = ProxyFrontend::prepare(listener, scope)?;
         let url = frontend.pac_url();
         let fixture = Arc::new(Fixture::default());
         let (stop, rx) = watch::channel(false);
-        let task = tokio::spawn(frontend.serve(Arc::new(FakeConnector(fixture.clone())), rx));
+        let task = tokio::spawn(frontend.serve(
+            binding,
+            rules,
+            Arc::new(FakeConnector(fixture.clone())),
+            rx,
+        ));
         Ok((addr, url, fixture, stop, task))
     }
     async fn exchange(addr: SocketAddr, request: &str) -> io::Result<String> {

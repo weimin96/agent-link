@@ -2,6 +2,7 @@
 mod connection;
 mod control;
 mod http_proxy;
+pub mod local_rules;
 mod mux;
 pub(crate) mod review;
 pub mod scope;
@@ -69,6 +70,10 @@ pub struct NetworkStatus {
 /// Preparing it never changes operating-system proxy settings.
 pub struct PreparedSystemProxy {
     status: NetworkStatus,
+    binding: local_rules::ProxyBinding,
+    scope: scope::Scope,
+    rules: local_rules::LocalProxyRules,
+    live: Arc<dyn Fn() -> bool + Send + Sync>,
     pac_url: String,
     stop: watch::Sender<bool>,
 }
@@ -79,8 +84,19 @@ impl PreparedSystemProxy {
     pub fn pac_url(&self) -> &str {
         &self.pac_url
     }
+    pub fn binding(&self) -> local_rules::ProxyBinding {
+        self.binding
+    }
+    pub fn rules(&self) -> local_rules::LocalProxyRules {
+        self.rules.clone()
+    }
     pub fn is_live(&self) -> bool {
-        !*self.stop.borrow()
+        !*self.stop.borrow() && (self.live)()
+    }
+    fn permits(&self, destination: &scope::Destination) -> bool {
+        self.is_live()
+            && self.scope.allows(destination)
+            && self.rules.selects_exact_proxy(self.binding, destination)
     }
     pub fn lifecycle(&self) -> watch::Receiver<bool> {
         self.stop.subscribe()
