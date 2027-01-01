@@ -101,7 +101,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待{directory?'文件夹完整校验及最终提交确认':'校验及最终提交确认'}。</p>}
           {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一':'本机已保留下载断点，重新选择同一'}{directory?'文件夹':'文件'}和目录可核对{send?'断点':'继续'}。</p>}
           {row.status==='unknown'&&<p className="transfer-message" data-caution>连接中断后不能确认是否已提交；请核实{send?'目标':'本机'}{directory?'目录':'文件'}，勿盲目重试覆盖。</p>}
-          {row.error&&<p className="transfer-message" data-caution>错误：{row.error}</p>}
+          {row.error&&<p className="transfer-message" data-caution>错误：{directory?desktopMessage(describeDesktopError(row.error,'file')):row.error}</p>}
           <details className="transfer-detail"><summary>传输详情</summary><dl><dt>{directory?'完整目录路径':'完整项目路径'}</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></details>
         </li>;
       })}</ul>}

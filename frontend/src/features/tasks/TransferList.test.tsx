@@ -169,10 +169,11 @@ it('labels a folder task and never displays completion merely because every arch
 });
 
 it('shows a failed folder retry only on an affirmative durable owner retry route',()=>{
- const row:TransferItem={id:'folder',entryKind:'directory',sessionId:'s',direction:'push',targetPath:'src',status:'failed',totalBytes:42,transferredBytes:0,error:'目标目录已存在',ownerControlled:true};
+ const row:TransferItem={id:'folder',entryKind:'directory',sessionId:'s',direction:'push',targetPath:'src',status:'failed',totalBytes:42,transferredBytes:0,error:'RequestConflict: directory destination already exists',ownerControlled:true};
  const control=vi.fn();
  const {rerender}=render(<TransferList transfers={[row]} control={control}/>);
  expect(screen.queryByRole('button',{name:'重试 src'})).toBeNull();
+ expect(screen.getByText(/目标已有同名文件或文件夹.*不会覆盖已有内容/)).toBeVisible();
  expect(screen.getByRole('button',{name:'删除记录 src'})).toBeEnabled();
  rerender(<TransferList transfers={[{...row,canRetry:true}]} control={control}/>);
  expect(screen.getByRole('button',{name:'重试 src'})).toBeEnabled();
