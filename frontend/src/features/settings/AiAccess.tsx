@@ -56,8 +56,8 @@ export function AiAccess({skillAccess=local,toolAccess}:{skillAccess?:SkillAcces
       </div>
       <code className="ai-path-field">~/.agent/skills/agentlink/SKILL.md</code>
       <div className="flex flex-wrap gap-2">
-        <Button variant="primary" size="sm" loading={pending==='link'} disabled={!canLink} onClick={()=>void change('link')}>安装 Skill</Button>
-        <Button size="sm" variant="secondary" loading={pending==='unlink'} disabled={!canUnlink} onClick={()=>void change('unlink')}>删除</Button>
+        <Button variant="primary" loading={pending==='link'} disabled={!canLink} onClick={()=>void change('link')}>安装 Skill</Button>
+        <Button variant="danger" loading={pending==='unlink'} disabled={!canUnlink} onClick={()=>void change('unlink')}>删除</Button>
       </div>
       <OperationNotice source="ai-skill-operation" error={error} context="settings"/>
       <OperationNotice source="ai-skill-receipt" message={notice} tone="success"/>

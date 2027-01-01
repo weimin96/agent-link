@@ -278,13 +278,13 @@ export function SettingsView({
           <OperationNotice source="relay-error" error={saveError} context="settings"/>
           {dirty&&<div className="network-status-line">
             <span role="status" className="network-hint">{savePending?'保存中…':saveReceipt!==null?'等待配置确认':'尚未保存'}</span>
-            <Button variant="ghost" size="sm" disabled={networkBusy} onClick={()=>{
+            <Button variant="ghost" size="xs" disabled={networkBusy} onClick={()=>{
               setDraft(null);setSaveReceipt(null);setRelayValidation('');setSaveError('');setCheckError('');
             }}>放弃修改</Button>
           </div>}
           <div className="network-status-line">
             {resultText&&<span role="status" aria-label="已保存地址的连通性" className="network-test-result" data-tone={resultTone}>{resultText}</span>}
-            <Button className="network-test-action" variant="secondary" size="sm" disabled={!runtimeConnected||networkBusy||dirty||networkPolicy==='offline'} onClick={()=>void check()}>
+            <Button className="network-test-action" variant="secondary" disabled={!runtimeConnected||networkBusy||dirty||networkPolicy==='offline'} onClick={()=>void check()}>
               <Activity size={15} aria-hidden="true"/>{checking?'检测中…':'测试中继连通性'}
             </Button>
           </div>
@@ -330,7 +330,7 @@ export function SettingsView({
             </div>
             {(turnStatus||turnEndpoint)&&<div className="network-status-line">
               {turnStatus&&<span id="turn-endpoint-note" role="status" className="network-hint">{turnStatus}</span>}
-              {turnEndpoint&&<Button type="button" variant="ghost" className="network-test-action" disabled={endpointLocked||networkBusy} onClick={()=>void saveTurn(true)}>关闭 TURN</Button>}
+              {turnEndpoint&&<Button type="button" variant="secondary" className="network-test-action" disabled={endpointLocked||networkBusy} onClick={()=>void saveTurn(true)}>关闭 TURN</Button>}
             </div>}
             {turnValidation&&<p id="turn-endpoint-error" role="alert" className="settings-feedback">{turnValidation}</p>}
             <OperationNotice source="turn-error" error={turnError} context="settings"/>
