@@ -85,3 +85,20 @@ it('uses the UI-only directory grant command for both exact routes without an un
     expect(mock).toHaveBeenCalledTimes(2);
   }finally{vi.resetAllMocks();Reflect.deleteProperty(window,'__TAURI_INTERNALS__');}
 });
+
+it('maps only typed registered receiver facts and exact route deadlines from native snapshots',async()=>{
+  Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+  try{
+    const mock=vi.mocked(invoke);mock.mockReset();
+    const expires='2027-01-01T10:10:00Z';
+    const base={device_id:'fixture',network_policy:'auto',relay_status:'connected',active_session:null,pending_approval:null,pending_fingerprint:null,tasks:[],transfers:[],audit_events:[]};
+    mock
+      .mockResolvedValueOnce({epoch:'receive-legacy',revision:1,changes:base})
+      .mockResolvedValueOnce({epoch:'receive-v2',revision:1,changes:{...base,host_invite_editable:true,host_short_available:true,host_long_available:false,host_invite_expires_at:expires}})
+      .mockResolvedValueOnce({epoch:'receive-v2',revision:2,changes:{host_short_available:'true',host_long_available:'true',host_invite_expires_at:'unknown'}})
+    const bridge=createTauriBridge();
+    expect(await bridge.getAppState()).toMatchObject({hostShortAvailable:null,hostLongAvailable:null,hostInviteExpiresAt:null});
+    expect(await bridge.getAppState()).toMatchObject({hostInviteEditable:true,hostShortAvailable:true,hostLongAvailable:false,hostInviteExpiresAt:expires});
+    expect(await bridge.getAppState()).toMatchObject({hostShortAvailable:null,hostLongAvailable:null,hostInviteExpiresAt:null});
+  }finally{Reflect.deleteProperty(window,'__TAURI_INTERNALS__');}
+});

@@ -1,4 +1,5 @@
 import {disconnectedFacts} from './features/desktop/desktopFacts';
+import {classifyReceiving} from './features/desktop/receivingStatus';
 import {useDesktopSnapshot} from './features/desktop/useDesktopSnapshot';
 import {connectionCommandSettled,type ConnectionCommand} from './features/desktop/connectAttempt';
 import {sessionState,operational,mapSharedSession,operationAllowed} from './lib/sessionReadiness';
@@ -147,7 +148,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const [logCatchup,setLogCatchup]=useState(false);
   const [logNotice,setLogNotice]=useState('');
   const {id:selectedTaskId,mode:taskViewMode,select:setSelectedTaskId,back:backToTasks,retain:retainTask}=useTaskNavigation();
-  const nowMs=useDeadlineClock([activeSession?.expiresAt,...sharedModel.sessions.map(session=>session.expires_at)]);
+  const nowMs=useDeadlineClock([facts.hostInviteExpiresAt,invite?.expiresAt,activeSession?.expiresAt,...sharedModel.sessions.map(session=>session.expires_at)]);
   const directOperational=!!activeSession&&operational(activeSession,runtimeConnected&&networkPolicy!=='offline'&&stopPhase!=='stopping'&&stopPhase!=='unconfirmed',nowMs);
   const directState=activeSession?sessionState(activeSession,directOperational||runtimeConnected&&networkPolicy!=='offline',nowMs):'unavailable';
   const sharedAuthority=sharedCurrent?mapSharedSession(sharedCurrent,sharedModel.available&&!sharedModel.stopPending&&!sharedModel.stopFences.includes(sharedCurrent.session_id)&&networkPolicy!=='offline'):null;
@@ -193,6 +194,11 @@ export function App({ bridge: providedBridge }: AppProps) {
   const updateBlocked = assistancePending || hasSharedWork || sharedConnecting || !!pendingOperation || stopPhase==='stopping';
   const {read:refreshSnapshot, retire:retireSnapshot, error:observationError, events:nativeEvents} = useDesktopSnapshot({
     bridge,apply:applySnapshot,selected:selectedLog,stopping:stoppingRef,connected:runtimeConnected,watching:assistancePending,
+  });
+  const receivingIndicator=classifyReceiving(facts,{
+    observed:facts!==disconnectedFacts,observationFailed:!!observationError,nowMs,sharedRelayConnected,
+    occupied:hasSharedWork||connecting||sharedConnecting||!!uncertainConnection||stopPhase==='stopping'||stopPhase==='unconfirmed',
+    opening:!!invite&&facts.hostInviteEditable!==true,
   });
   // A background reconciliation cannot replace a deliberately initiated operation's error.
   const nativeNotice=facts.connectionError?describeDesktopError(facts.connectionError,'connection'):null;
@@ -535,7 +541,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   </>;
   return <NetworkSessionContext.Provider value={networkSession}><AppShell theme={preference}
     updateBadge={<UpdateBadge update={update} installBlocked={updateBlocked}/>}
-    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={globalSessionControls}/>}
+    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receivingIndicator={receivingIndicator} receiving={liveDirectRole==='host'} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={globalSessionControls}/>}
     sessionControls={sessionNotices} activeTab={activeTab}
     workspace={isWorkspace} internalHeading={activeTab==='assist'&&!activeSession&&!hasSharedWork||activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
     overlays={<>

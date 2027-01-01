@@ -73,7 +73,7 @@ it('provides functional history and refresh without a redundant global search',a
  const f=fixture();const toolbar=within(screen.getByRole('banner',{name:'状态栏'}));
  expect(toolbar.queryByRole('searchbox')).toBeNull();
  expect(screen.queryByText('本机就绪')).toBeNull();
- expect(await toolbar.findByText('在线')).toBeVisible();
+ expect(await toolbar.findByLabelText('接收状态：未开放')).toBeVisible();
  expect(toolbar.getByText('本机测试')).toBeVisible();
  const common=within(await screen.findByRole('region',{name:'常用设备'}));
  await common.findByText('测试电脑');
