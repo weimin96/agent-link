@@ -579,7 +579,6 @@ export function App({ bridge: providedBridge }: AppProps) {
               onInitialDraftConsumed={consumeFavoriteDraft}
               favoritesApi={runtimeConnected?bridge.shared:undefined}
               refreshRevision={refreshRevision}
-              onAllFavorites={()=>setActiveTab('favorites')}
               onInspectFavorite={inspectFavorite}
               onConnectFavorite={bridge.shared?.favoriteConnect?handleHomeFavoriteConnect:undefined}
             />

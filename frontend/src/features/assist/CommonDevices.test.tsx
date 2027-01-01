@@ -75,7 +75,8 @@ it('provides functional history and refresh without a redundant global search',a
  expect(toolbar.getByText('本机测试')).toBeVisible();
  const common=within(await screen.findByRole('region',{name:'常用设备'}));
  await common.findByText('测试电脑');
- await f.user.click(common.getByRole('button',{name:'全部收藏'}));
+ expect(common.queryByText('全部收藏')).toBeNull();
+ await f.user.click(screen.getByRole('button',{name:'收藏设备'}));
  expect(await screen.findByRole('heading',{name:'收藏设备管理'})).toBeVisible();
  await f.user.click(toolbar.getByRole('button',{name:'返回上一页'}));expect(screen.getByRole('heading',{name:'远程协助'})).toBeVisible();
  await f.user.click(toolbar.getByRole('button',{name:'前进一页'}));expect(screen.getByRole('heading',{name:'收藏设备管理'})).toBeVisible();

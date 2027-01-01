@@ -16,13 +16,12 @@ interface Props {
   api?:SharedCliApi;
   disabled:boolean;
   refreshRevision?:number;
-  onAllFavorites?:()=>void;
   onSelect:(row:FavoriteDevice)=>void;
   onSelectRecent:(deviceId:string)=>void;
   onConnect:(row:FavoriteDevice)=>void;
   onInspect?:(sessionId:string)=>void;
 }
-export function CommonDevices({api,disabled,refreshRevision,onAllFavorites,onSelect,onSelectRecent,onConnect,onInspect}:Props){
+export function CommonDevices({api,disabled,refreshRevision,onSelect,onSelectRecent,onConnect,onInspect}:Props){
   const [rows,setRows]=useState<FavoriteDevice[]|null>(null);
   const [error,setError]=useState<unknown>(null);
   const [savingId,setSavingId]=useState<string|null>(null);
@@ -91,7 +90,7 @@ export function CommonDevices({api,disabled,refreshRevision,onAllFavorites,onSel
   };
   const removalFeedback=pendingRemoval&&mutationError?describeDesktopError(mutationError,'settings'):null;
   return <Card.Root padding="none" gap="none" role="region" className="common-devices" aria-label="常用设备">
-    <header className="common-devices-header"><h2>常用设备</h2>{onAllFavorites&&<Button variant="ghost" size="sm" onClick={onAllFavorites}>全部收藏</Button>}</header>
+    <header className="common-devices-header"><h2>常用设备</h2></header>
     <OperationNotice source="common-favorites-read" error={error} context="settings" snapshot/>
     <OperationNotice source="common-favorite-save" error={pendingRemoval?null:mutationError} context="settings"/>
     {!api?.favoriteList?<div className="common-devices-empty"><Star size={18} aria-hidden="true"/>暂无可读取的收藏</div>:error?<div className="common-devices-empty">暂时无法读取收藏 <Button size="sm" onClick={()=>void refresh()}>重试</Button></div>:rows===null?<div className="common-devices-empty" role="status">读取收藏中…</div>:!combined.length?<div className="common-devices-empty"><Star size={18} aria-hidden="true"/>暂无常用设备</div>:<>

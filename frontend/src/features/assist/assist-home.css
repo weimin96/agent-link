@@ -35,9 +35,8 @@
 .launch-peer-field{display:grid;gap:4px;min-width:0;--wii-field-height:36px;--wii-surface:var(--surface-well);font-size:var(--wii-type-label);color:var(--text-primary);font-weight:var(--wii-weight-medium)}
 .assist-launcher .connect-cta[data-wii-button]{height:36px;min-height:36px;width:100%}
 .assist-launcher .common-devices{display:flex;flex-direction:column;min-width:0;flex:1;min-height:180px;--wii-radius-container:10px;border-color:var(--border-default);overflow:hidden}
-.common-devices-header{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:34px;padding:5px 14px;background:var(--surface-well,var(--surface-raised));border-bottom:1px solid var(--border-default);flex:none}
+.common-devices-header{display:flex;align-items:center;min-height:34px;padding:5px 14px;background:var(--surface-well,var(--surface-raised));border-bottom:1px solid var(--border-default);flex:none}
 .common-devices-header h2{font-size:var(--wii-type-body);font-weight:var(--wii-weight-strong)}
-[data-wii] .common-devices-header>.ui-button[data-wii-button]{font-size:var(--wii-type-caption);min-height:24px;height:24px;padding-inline:3px;color:var(--accent-primary)}
 .common-device-list{margin:0;padding:0;list-style:none;overflow-y:auto;min-height:0;flex:1}
 .common-device-row{display:grid;grid-template-columns:minmax(135px,1.5fr) minmax(97px,.92fr) minmax(66px,.8fr) max-content;gap:10px;align-items:center;min-height:52px;padding:9px 14px;border-bottom:1px solid var(--border-subtle);min-width:0}
 .common-device-row:last-child{border-bottom:0}

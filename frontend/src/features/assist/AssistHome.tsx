@@ -35,7 +35,6 @@ interface AssistHomeProps {
   onInitialDraftConsumed?:(draft:FavoriteConnectionDraft)=>void;
   favoritesApi?:SharedCliApi;
   refreshRevision?:number;
-  onAllFavorites?:()=>void;
   onInspectFavorite?:(sessionId:string)=>void;
   onConnectFavorite?:(row:FavoriteDevice,code?:string)=>void|Promise<void>;
 }
@@ -44,7 +43,7 @@ type RequestKind = 'generate' | 'copy' | 'connect';
 
 export function AssistHome({
   runtimeConnected, localDeviceId, publicAddress,numericAddressSupported,longTermControl, onStopWaiting, busy = false, connecting=false, canEditHostInvite=false, relayStatus, invite, remainingSeconds: fixedSeconds, actionError,
-  onGenerateInvite, onCopyInvite, onManageLongTermCode, onConnectCode,initialFavoriteDraft,onInitialDraftConsumed,favoritesApi,refreshRevision,onAllFavorites,onInspectFavorite,onConnectFavorite,
+  onGenerateInvite, onCopyInvite, onManageLongTermCode, onConnectCode,initialFavoriteDraft,onInitialDraftConsumed,favoritesApi,refreshRevision,onInspectFavorite,onConnectFavorite,
 }: AssistHomeProps) {
   const now = useDisplayClock(!!invite && fixedSeconds===undefined);
   const remainingSeconds = fixedSeconds ?? until(invite?.expiresAt, now) ?? 0;
@@ -160,6 +159,6 @@ export function AssistHome({
         </div>
       </form>
     </Card.Root>
-    <CommonDevices api={favoritesApi} disabled={disabled||!onConnectFavorite} refreshRevision={refreshRevision} onSelect={selectFavorite} onSelectRecent={selectRecent} onConnect={connectFavorite} onInspect={onInspectFavorite} onAllFavorites={onAllFavorites}/>
+    <CommonDevices api={favoritesApi} disabled={disabled||!onConnectFavorite} refreshRevision={refreshRevision} onSelect={selectFavorite} onSelectRecent={selectRecent} onConnect={connectFavorite} onInspect={onInspectFavorite}/>
   </div>;
 }
