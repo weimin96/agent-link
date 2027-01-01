@@ -1,0 +1,178 @@
+name: Build Windows desktop candidate
+on:
+  workflow_dispatch:
+    inputs:
+      source_commit:
+        description: Reviewed main commit (full SHA)
+        required: true
+        type: string
+      version:
+        description: Embedded client version (X.Y.Z)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: windows-desktop-${{ inputs.source_commit }}
+  cancel-in-progress: false
+env:
+  CARGO_INCREMENTAL: '0'
+  DEVBRIDGE_UPDATE_CHANNEL: internal-update
+  DEVBRIDGE_UPDATE_ENDPOINT: https://dev.wiblog.cn/updates/latest.json
+jobs:
+  guard:
+    if: github.repository == 'weimin96/agent-link' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify requested checkout and metadata
+        shell: bash
+        env:
+          SOURCE: ${{ inputs.source_commit }}
+          VERSION: ${{ inputs.version }}
+          PUBLIC_KEY: ${{ vars.DEVBRIDGE_UPDATE_PUBLIC_KEY }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE" =~ ^[0-9a-f]{40}$ && "$SOURCE" == "$GITHUB_SHA" && "$SOURCE" == "$(git rev-parse HEAD)" ]]
+          [[ -n "$PUBLIC_KEY" ]] || { echo "Missing public updater verification key"; exit 1; }
+          python3 scripts/release/version.py "$VERSION"
+  native:
+    needs: guard
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      CARGO_BUILD_JOBS: '2'
+      DEVBRIDGE_UPDATE_PUBLIC_KEY: ${{ vars.DEVBRIDGE_UPDATE_PUBLIC_KEY }}
+      SCCACHE_CACHE_SIZE: '2G'
+      SCCACHE_GHA_ENABLED: 'off'
+      SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
+      DEVBRIDGE_WINDOWS_ARTIFACT_VERSION: ${{ inputs.version }}
+      DEVBRIDGE_WINDOWS_ARTIFACT_COMMIT: ${{ inputs.source_commit }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1 (Node 24)
+        with:
+          ref: ${{ inputs.source_commit }}
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0 (Node 24)
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1 (Node 24)
+        with:
+          package_json_file: frontend/package.json
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.98.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Install locked frontend and native Tauri CLI (one build only)
+        run: pnpm --dir frontend install --frozen-lockfile
+      - name: Size Windows Rust parallelism to this runner
+        shell: pwsh
+        run: |
+          $logical = [Environment]::ProcessorCount
+          $memoryGiB = (Get-CimInstance Win32_ComputerSystem -ErrorAction Stop).TotalPhysicalMemory / 1GB
+          # Reserve 2 GiB for the OS/linker, allow about 2 GiB per Cargo worker.
+          $memoryCap = [Math]::Max(1, [int][Math]::Floor(($memoryGiB - 2) / 2))
+          $workers = [Math]::Min(4, [Math]::Min($logical, $memoryCap))
+          "CARGO_BUILD_JOBS=$workers" >> $env:GITHUB_ENV
+          Write-Host ("Native build budget: {0} logical processors, {1:N1} GiB, {2} Rust worker(s)" -f $logical, $memoryGiB, $workers)
+      # Never restore target/, generated frontend, installer, signatures, or
+      # release-output. Only compiler objects on the exact trusted main
+      # artifact-only dispatch; PR jobs do not read/write this cache namespace.
+      - name: Derive cache key from locked external dependencies
+        id: cache_key
+        continue-on-error: true
+        shell: pwsh
+        run: |
+          $fingerprint = (python scripts/release/dependency-cache.py Cargo.lock).Trim()
+          if ($fingerprint -notmatch '^[a-f0-9]{64}$') { throw 'Invalid dependency fingerprint' }
+          "dependencies=$fingerprint" >> $env:GITHUB_OUTPUT
+          $key = "devbridge-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$fingerprint"
+          "key=$key" >> $env:GITHUB_OUTPUT
+          "checkpoint_key=$key-cli-checkpoint" >> $env:GITHUB_OUTPUT
+          $cacheDir = Join-Path $env:RUNNER_TEMP 'devbridge-rustc-objects'
+          New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
+          "SCCACHE_DIR=$cacheDir" >> $env:GITHUB_ENV
+      - name: Restore bounded Windows compiler-object cache
+        id: cache_restore
+        if: steps.cache_key.outcome == 'success'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/devbridge-rustc-objects
+          key: ${{ steps.cache_key.outputs.key }}
+          restore-keys: |
+            ${{ steps.cache_key.outputs.checkpoint_key }}
+            devbridge-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
+      - name: Install pinned compiler cache
+        id: compiler_cache
+        if: steps.cache_key.outcome == 'success'
+        continue-on-error: true
+        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11 (Node 24)
+        with:
+          version: v0.23.0
+          disable_annotations: true
+      - name: Enable compiler cache when healthy
+        if: steps.compiler_cache.outcome == 'success'
+        continue-on-error: true
+        shell: pwsh
+        run: pwsh -NoProfile -File scripts/release/windows-compiler-cache.ps1 -Mode Enable
+      - name: Windows native owner-private audit regression
+        shell: pwsh
+        run: python scripts/worktree-build.py run cargo test --release --locked -p devbridge-storage --test private_directory dedicated_owner_audit_directory_is_reusable_and_rejects_unsafe_existing_path
+      # The first expensive release build is a separate, reusable Cargo step.
+      # Its trusted object cache is saved before the longer Tauri/NSIS work;
+      # a later runner timeout cannot erase an already saved checkpoint.
+      - name: Build version-matched CLI and MCP before desktop packaging
+        shell: pwsh
+        env:
+          DEVBRIDGE_UPDATE_PUBLIC_KEY: ${{ vars.DEVBRIDGE_UPDATE_PUBLIC_KEY }}
+        run: python scripts/worktree-build.py run cargo build --release --locked -p devbridge-cli --bins
+      - name: Confirm compiler objects for CLI checkpoint
+        id: cache_checkpoint_report
+        if: success() && steps.compiler_cache.outcome == 'success'
+        shell: pwsh
+        continue-on-error: true
+        run: pwsh -NoProfile -File scripts/release/windows-compiler-cache.ps1 -Mode Report
+      - name: Save compiler cache checkpoint before desktop build
+        if: success() && steps.cache_checkpoint_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.cache_restore.outputs.cache-matched-key != steps.cache_key.outputs.checkpoint_key
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/devbridge-rustc-objects
+          key: ${{ steps.cache_key.outputs.checkpoint_key }}
+      # windows.ps1 still asks Cargo to validate the exact release binaries
+      # before signing/staging. The same checkout, key and target reuse the
+      # fresh prebuild's artifacts; no cached executable or signature is trusted.
+      # Tauri's beforeBuildCommand builds frontend once; no target/dist cache.
+      - name: Build and exercise the unsigned NSIS candidate
+        shell: pwsh
+        run: python scripts/worktree-build.py package windows
+      - name: Report compiler cache results
+        id: cache_report
+        if: always() && steps.compiler_cache.outcome == 'success'
+        shell: pwsh
+        continue-on-error: true
+        run: pwsh -NoProfile -File scripts/release/windows-compiler-cache.ps1 -Mode Report
+      - name: Transfer verified packages to publisher (artifact only)
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2 (Node 24)
+        with:
+          name: unreleased-windows-${{ github.run_id }}-${{ github.run_attempt }}
+          path: release-output/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0
+      # A failed/empty cache never consumes cache quota. Only compiler
+      # objects, never release outputs, are saved after a verified package.
+      - name: Save confirmed compiler-object cache
+        if: success() && steps.cache_key.outcome == 'success' && steps.cache_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
+        continue-on-error: true
+        with:
+          path: ${{ runner.temp }}/devbridge-rustc-objects
+          key: ${{ steps.cache_key.outputs.key }}
