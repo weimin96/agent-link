@@ -9,7 +9,7 @@
    the optional Terminal viewport owns raw rendering and selection. */
 .remote-console{display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;container-type:inline-size}
 .remote-console-surface{position:relative;display:flex;flex:1;min-width:0;min-height:0;flex-direction:column;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:var(--radius-panel);overflow:hidden;color:var(--text-primary)}
-.remote-console-toolbar{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-height:42px;padding:6px 16px;background:var(--surface-well);border-bottom:1px solid var(--border-default)}
+.remote-console-toolbar{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-height:42px;padding:6px 16px;background:var(--surface-raised);border-bottom:1px solid var(--border-subtle)}
 .remote-console-state,.remote-console-controls{display:flex;align-items:center;gap:4px;min-width:0}
 .remote-console-state{font-size:var(--wii-type-label);white-space:nowrap;gap:6px}
 .remote-console-status-label{font-size:var(--wii-type-caption);color:var(--text-secondary)}

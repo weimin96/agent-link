@@ -40,7 +40,7 @@
 }
 .transfer-head>svg{color:var(--accent-primary)}
 .transfer-row{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:10px 14px;font-size:var(--wii-type-label);min-width:0}
-.transfer-row+.transfer-row{border-top:1px solid var(--border-default)}
+.transfer-row+.transfer-row{border-top:1px solid var(--border-subtle)}
 .transfer-direction,.transfer-state{display:flex;align-items:center}
 .transfer-direction{color:var(--text-secondary)}
 .transfer-path{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}.transfer-state[data-state=completed]{color:var(--success-text)}
@@ -67,7 +67,7 @@
 /* Updated transfer queue: the actual byte receipt stays adjacent to its file;
    progress and verified state have independent right-hand columns. */
 .transfer-workspace[data-wii-card]{display:flex;flex-direction:column}
-.transfer-head{flex-wrap:wrap;justify-content:flex-start;gap:8px 12px}
+.transfer-head{flex-wrap:wrap;justify-content:flex-start;gap:8px 12px;--wii-card-section-surface:var(--surface-raised);--wii-border:var(--border-subtle)}
 .transfer-head h2{min-width:0}
 .transfer-count{margin-inline-start:auto;font-size:var(--wii-type-caption);color:var(--accent-primary)}
 .transfer-direction-filter{flex:none;max-width:100%}

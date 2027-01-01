@@ -1,6 +1,9 @@
 .db-transfer{container-type:inline-size;color:var(--text-primary);min-width:0}
 .db-file-panes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
 .db-file-pane[data-wii-card]{display:flex;flex-direction:column;min-width:0;min-height:270px}
+/* A quiet header uses the raised surface; the outline Card remains the single outer boundary. */
+.db-pane-heading{--wii-card-section-surface:var(--surface-raised);--wii-border:var(--border-subtle)}
+.db-pane-footer{--wii-border:var(--border-subtle)}
 .db-pane-icon{color:var(--text-secondary);flex:none}
 .db-pane-identity{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:2px}
 .db-pane-identity>strong{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading);white-space:nowrap}
