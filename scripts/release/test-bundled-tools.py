@@ -49,6 +49,8 @@ class BundleTests(unittest.TestCase):
         for name in ("AGENTLINK_UPDATE_PUBLIC_KEY","AGENTLINK_MAC_CERT_SHA1","-p agentlink-cli","-p agentlink-storage"):
             self.assertIn(name,workflow)
         self.assertNotIn("DEVBRIDGE_",workflow)
+        self.assertNotIn("SCCACHE_DIR: ${{ runner.temp }}",workflow)
+        self.assertIn("Join-Path $env:RUNNER_TEMP 'devbridge-rustc-objects'",workflow)
         for name,artifact in (("macos.sh","AgentLink.dmg"),("macos-candidate.sh","AgentLink.app.candidate.tar.gz"),("windows.ps1","AgentLink-setup.exe")):
             script=(ROOT/"scripts/release"/name).read_text(encoding="utf-8")
             self.assertIn(artifact,script)

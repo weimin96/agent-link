@@ -59,9 +59,6 @@ jobs:
     env:
       CARGO_BUILD_JOBS: '2'
       AGENTLINK_UPDATE_PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
-      # Keep the existing object-cache archive path for v1 cache compatibility.
-      # The key namespace and all published output names are now AgentLink.
-      SCCACHE_DIR: ${{ runner.temp }}/devbridge-rustc-objects
       SCCACHE_CACHE_SIZE: '2G'
       SCCACHE_GHA_ENABLED: 'off'
       SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
@@ -111,7 +108,9 @@ jobs:
           $key = "agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$fingerprint"
           "key=$key" >> $env:GITHUB_OUTPUT
           "checkpoint_key=$key-cli-checkpoint" >> $env:GITHUB_OUTPUT
-          $cacheDir = $env:SCCACHE_DIR
+          # Runner context is available only after a job starts. Preserve the
+          # archive path to restore old compiler-object cache versions.
+          $cacheDir = Join-Path $env:RUNNER_TEMP 'devbridge-rustc-objects'
           New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
           "SCCACHE_DIR=$cacheDir" >> $env:GITHUB_ENV
       - name: Restore bounded Windows compiler-object cache
