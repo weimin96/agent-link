@@ -8,10 +8,12 @@ import {describeDesktopError} from '../../lib/desktopFeedback';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {TerminalState} from '../../lib/types';
 import type {TerminalHandle} from '@weimin96/wiui/terminal';
+import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
+import {TerminalReadPolicy,TERMINAL_MAX_READ} from './terminalReadPolicy';
 
 const NativeTerminalViewport=lazy(()=>import('./NativeTerminalViewport'));
 const MAX_INPUT=8192;
-const MAX_READ=24576;
+const MAX_READ=TERMINAL_MAX_READ;
 // Retain attempts, never credentials or input/output, across workbench remounts.
 const attemptedSessions=new Set<string>();
 const encode=(bytes:Uint8Array)=>btoa(Array.from(bytes,b=>String.fromCharCode(b)).join(''));
@@ -49,6 +51,8 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
   const flight=useRef<Flight|null>(null);
   const alive=useRef(false);
   const cursor=useRef(0);
+  const readFlight=useRef(false);
+  const wakeRead=useRef<()=>void>(()=>{});
   const decoder=useRef(new TextDecoder());
   const failed=useRef(false);
   const pending=useRef<Uint8Array[]>([]);
@@ -100,7 +104,11 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       try{
         const result=await scope.bridge.remoteTerminal({operation:'input',body:{terminal_id:id,data_b64:encode(bytes)}});
         if(!('accepted_bytes' in result)||result.terminal_id!==id||result.accepted_bytes!==bytes.length)throw new Error('输入队列回执不匹配');
-        if(alive.current&&owned.current?.id===id&&owned.current.state==='running')setNotice(previous=>previous.startsWith('粘贴内容')?'':previous);
+        if(alive.current&&owned.current?.id===id&&owned.current.state==='running'){
+          setNotice(previous=>previous.startsWith('粘贴内容')?'':previous);
+          // The confirmed input may now be echoed or produce output.
+          wakeRead.current();
+        }
       }catch(e){
         if(alive.current&&owned.current?.id===id){
           failed.current=true;discardPending();cancelResize();
@@ -142,7 +150,7 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       setInputFailure('输入队列已满（8 KiB），后续按键未发送。请核实输出并重新连接终端。');
       return;
     }
-    pending.current.push(bytes);pendingBytes.current+=bytes.length;scheduleInput();
+    pending.current.push(bytes);pendingBytes.current+=bytes.length;scheduleInput();wakeRead.current();
   },[permitted,scheduleInput,discardPending,cancelResize]);
   const resized=useCallback((dims:Dimensions)=>{
     if(!latest.current.visible||!validSize(dims))return;
@@ -197,7 +205,23 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
     if(!visible||!connected||!id||state!=='running'||!ready)return;
     let cancelled=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
+    let urgent=false;
+    const policy=new TerminalReadPolicy();
+    const allowed=()=>!cancelled&&latest.current.visible&&latest.current.connected&&owned.current?.id===id&&owned.current.state==='running';
+    const schedule=(delay:number)=>{
+      if(timer!==undefined)clearTimeout(timer);
+      timer=allowed()?setTimeout(()=>{timer=undefined;void poll();},delay):undefined;
+    };
+    const wake=()=>{
+      if(!allowed())return;
+      policy.wake();
+      if(readFlight.current){urgent=true;return;}
+      schedule(0);
+    };
     const poll=async()=>{
+      if(!allowed()||readFlight.current)return;
+      readFlight.current=true;
+      let delay:number|null=null;
       try{
         const result=await latest.current.bridge.remoteTerminal({operation:'read',body:{terminal_id:id,cursor:cursor.current,limit:MAX_READ}});
         if(cancelled||owned.current?.id!==id||owned.current.state!=='running')return;
@@ -229,15 +253,36 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
           else if(result.state==='exited'&&result.exit_code!==null&&result.exit_code!==0)setNotice('退出码 '+result.exit_code);
           return;
         }
-        timer=setTimeout(()=>void poll(),bytes.length===MAX_READ?0:125);
+        delay=policy.next(bytes.length,bytes.length===MAX_READ||result.next_offset<result.produced_offset,isWindowVisible());
       }catch(e){
         if(!cancelled&&owned.current?.id===id){
           discardPending();cancelResize();updateOwned({id,state:'cleanup_unknown'});setNotice('输出未确认 · '+errorTitle(e));
         }
+      }finally{
+        readFlight.current=false;
+        // When the tab/session visibility changed during an outstanding
+        // read/write, the new effect may be waiting for this exact operation.
+        // Never issue overlapping reads or outrun xterm's bounded write queue.
+        if(cancelled)wakeRead.current();
+        else if(delay!==null&&allowed()){
+          schedule(urgent?0:delay);urgent=false;
+        }
       }
     };
-    timer=setTimeout(()=>void poll(),0);
-    return ()=>{cancelled=true;if(timer)clearTimeout(timer);};
+    wakeRead.current=wake;
+    const stopActivity=subscribeWindowActivity(activity=>{
+      if(activity==='foreground')wake();
+      // Minimized terminals retain bounded output and gap detection. An
+      // already scheduled/active read can complete; subsequent idle reads
+      // use 1s while hidden, backlogged output still drains without delay.
+    });
+    wake();
+    return ()=>{
+      cancelled=true;
+      if(timer!==undefined)clearTimeout(timer);
+      stopActivity();
+      if(wakeRead.current===wake)wakeRead.current=()=>{};
+    };
   },[id,state,connected,visible,ready,discardPending,cancelResize,updateOwned]);
 
   const open=useCallback(async()=>{
@@ -316,7 +361,7 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
           {id?<>{(state==='exited'||state==='closed')&&<IconButton size="sm" tooltip="重新连接终端" aria-label="重新连接终端" disabled={!canOpen||closeDisabled} onClick={()=>void close().then(confirmed=>{if(confirmed)void open();})}><RefreshCw size={16}/></IconButton>}<IconButton size="sm" tooltip={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} aria-label={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} className="remote-console-stop" disabled={!!busy||closeDisabled} onClick={()=>void close()}><Power size={16}/></IconButton></>:viewportFailure?<IconButton size="sm" tooltip="重新加载终端" aria-label="重新加载终端" disabled={!visible} onClick={()=>{setReady(false);setMeasured(false);setViewportFailure(false);setNotice('');setViewportEpoch(epoch=>epoch+1);}}><RefreshCw size={16}/></IconButton>:(attempted.current||!autoOpenAllowed)&&<IconButton size="sm" tooltip={attempted.current?'重新连接终端':'连接终端'} aria-label={attempted.current?'重新连接终端':'连接终端'} disabled={!canOpen} onClick={()=>void open()}><RefreshCw size={16}/></IconButton>}
         </div>
       </header>
-      <div className="remote-console-output" aria-label="真实终端输出">
+      <div className="remote-console-output" aria-label="真实终端输出" onFocus={()=>wakeRead.current()}>
         {mounted&&<Suspense fallback={<div role="status" className="remote-console-loading">正在加载终端…</div>}>
           <NativeTerminalViewport key={viewportEpoch} ref={emulator} aria-label="终端输入" fontSize={fontSize} scrollback={1000}
             theme="dark" readOnly={!canInput} onReady={onReady} onResize={resized} onData={queueInput}

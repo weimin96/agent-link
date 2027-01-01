@@ -392,3 +392,66 @@ it('invalidates an old dimensions epoch on read loss, waits for a fresh ACK and 
   expect(newDisplay).toHaveTextContent(/^80 × 24$/);
   expect(remote).toHaveBeenCalledWith({operation:'close',body:{terminal_id:id}});
 });
+
+it('backs off an idle read-only observer, wakes for input/focus and does not read a hidden tab',async()=>{
+  vi.useFakeTimers();
+  let shown=true;
+  const visibility=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>shown?'visible':'hidden');
+  const remote=vi.fn(async(r:TerminalRequest):Promise<TerminalResponse>=>{
+    if(r.operation==='open')return openReply(r);
+    if(r.operation==='read')return {terminal_id:r.body.terminal_id,start_offset:0,next_offset:0,produced_offset:0,gap:false,data_b64:'',state:'running',exit_code:null};
+    if(r.operation==='input')return {terminal_id:r.body.terminal_id,accepted_bytes:atob(r.body.data_b64).length};
+    if(r.operation==='close')return {terminal_id:r.body.terminal_id,state:'closed',exit_code:0};
+    return {terminal_id:r.body.terminal_id,cols:r.body.cols,rows:r.body.rows};
+  });
+  const reads=()=>remote.mock.calls.filter(([request])=>request.operation==='read').length;
+  const bridge={remoteTerminal:remote};
+  const advance=(ms:number)=>act(async()=>{await vi.advanceTimersByTimeAsync(ms);});
+  const view=render(<TerminalWorkspace bridge={bridge} disabled={false}/>);
+  try{
+    await act(async()=>{await vi.dynamicImportSettled();});
+    await advance(1);await advance(1);await advance(3500);expect(reads()).toBeGreaterThan(0);
+    const idle=reads();await advance(3000);expect(reads()-idle).toBe(3);
+    const beforeInput=reads();fireEvent.keyDown(screen.getByLabelText('终端输入'),{key:'Enter'});
+    await advance(30);expect(reads()).toBeGreaterThan(beforeInput);
+    expect(remote.mock.calls.some(([r])=>r.operation==='input')).toBe(true);
+    shown=false;fireEvent(document,new Event('visibilitychange'));await advance(2000);
+    const hidden=reads();await advance(3000);expect(reads()-hidden).toBe(3);
+    window.dispatchEvent(new Event('focus'));await advance(1);expect(reads()-hidden).toBe(3);
+    shown=true;fireEvent(document,new Event('visibilitychange'));await advance(1);
+    expect(reads()-hidden).toBeGreaterThan(3);
+    view.rerender(<TerminalWorkspace bridge={bridge} disabled={false} visible={false}/>);
+    const hiddenTab=reads();await advance(5000);expect(reads()).toBe(hiddenTab);
+    view.rerender(<TerminalWorkspace bridge={bridge} disabled={false} visible/>);
+    await advance(1);expect(reads()).toBeGreaterThan(hiddenTab);
+  }finally{view.unmount();visibility.mockRestore();vi.useRealTimers();}
+});
+
+it('a slow outstanding read cannot overlap after hiding and restoring the terminal tab',async()=>{
+  let fulfill!:(reply:TerminalResponse)=>void;
+  let firstId='';
+  let readCalls=0;
+  const first=new Promise<TerminalResponse>(resolve=>{fulfill=resolve;});
+  const remote=vi.fn(async(r:TerminalRequest):Promise<TerminalResponse>=>{
+    if(r.operation==='open')return openReply(r);
+    if(r.operation==='read'){
+      firstId=r.body.terminal_id;
+      readCalls++;
+      if(readCalls===1)return first;
+      return {terminal_id:firstId,start_offset:r.body.cursor,next_offset:r.body.cursor,produced_offset:r.body.cursor,gap:false,data_b64:'',state:'running',exit_code:null};
+    }
+    if(r.operation==='close')return {terminal_id:r.body.terminal_id,state:'closed',exit_code:0};
+    if(r.operation==='input')return {terminal_id:r.body.terminal_id,accepted_bytes:atob(r.body.data_b64).length};
+    return {terminal_id:r.body.terminal_id,cols:r.body.cols,rows:r.body.rows};
+  });
+  const bridge={remoteTerminal:remote};
+  const view=render(<TerminalWorkspace bridge={bridge} visible disabled={false}/>);
+  await waitFor(()=>expect(readCalls).toBe(1));
+  view.rerender(<TerminalWorkspace bridge={bridge} visible={false} disabled={false}/>);
+  view.rerender(<TerminalWorkspace bridge={bridge} visible disabled={false}/>);
+  window.dispatchEvent(new Event('focus'));
+  await tick();expect(readCalls).toBe(1);
+  await act(async()=>fulfill({terminal_id:firstId,start_offset:0,next_offset:0,produced_offset:0,gap:false,data_b64:'',state:'running',exit_code:null}));
+  await waitFor(()=>expect(readCalls).toBeGreaterThan(1));
+  view.unmount();
+});
