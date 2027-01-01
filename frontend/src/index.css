@@ -197,6 +197,7 @@
   --wii-border-subtle: var(--border-subtle);
   --wii-border-strong: var(--border-strong);
   --wii-field-height-md: 32px;
+  --wii-button-height-md: 32px;
   --wii-control-border: var(--border-default);
   --wii-control-border-hover: var(--border-strong);
   --wii-primary: var(--accent-primary);
