@@ -119,7 +119,7 @@ export function AssistHome({
     <ConnectionNotice source="assist-local" error={failure??''}/>
     <ConnectionNotice error={actionError??''}/>
 
-    <Card.Root className="assist-identity-grid" aria-label="本机设备和协助码">
+    <Card.Root padding="none" gap="none" className="assist-identity-grid" aria-label="本机设备和协助码">
       <section className="assist-identity-cell assist-id-cell" aria-labelledby="accept-assist-heading">
         <header className="assist-cell-heading"><h2 id="accept-assist-heading">本机设备 ID</h2>{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}</header>
         <div className="assist-well launch-local-id">
@@ -138,25 +138,25 @@ export function AssistHome({
         <div className="assist-well launch-code-field" data-state={activeInvite?'ready':'idle'}>
           {activeInvite&&!hideTemporary?<code data-testid="invite-code-value" className="launch-code">{activeInvite.code.replace(/^(\d{3})(\d{3})$/,'$1 $2')}</code>:<span className="launch-code-placeholder" aria-hidden="true">{activeInvite?'••••••':'—'}</span>}
           <div className="launch-code-actions">
-            <IconButton type="button" className="launch-icon-button" aria-label={hideTemporary?'显示临时协助码':'隐藏临时协助码'} tooltip={hideTemporary?'显示':'隐藏'} disabled={!activeInvite} onClick={()=>setHideTemporary(v=>!v)}>{hideTemporary?<Eye size={16}/>:<EyeOff size={16}/>}</IconButton>
-            <IconButton type="button" className="launch-icon-button" aria-label="复制临时连接信息" tooltip={activeInvite?.copied?'已复制':'复制 ID 和协助码'} disabled={!activeInvite||blocked||pending!==null} onClick={()=>void run('copy',onCopyInvite)}>{activeInvite?.copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
+            <IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" aria-label={hideTemporary?'显示临时协助码':'隐藏临时协助码'} tooltip={hideTemporary?'显示':'隐藏'} disabled={!activeInvite} onClick={()=>setHideTemporary(v=>!v)}>{hideTemporary?<Eye size={16}/>:<EyeOff size={16}/>}</IconButton>
+            <IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" aria-label="复制临时连接信息" tooltip={activeInvite?.copied?'已复制':'复制 ID 和协助码'} disabled={!activeInvite||blocked||pending!==null} onClick={()=>void run('copy',onCopyInvite)}>{activeInvite?.copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
           </div>
         </div>
         {!longTermControl&&onManageLongTermCode&&<Button type="button" variant="ghost" size="sm" className="launch-link" onClick={onManageLongTermCode}>管理长期协助码 <ArrowRight size={14} aria-hidden="true"/></Button>}
       </section>
       {longTermControl??<section className="assist-identity-cell launch-longterm" aria-label={runtimeConnected?'本机长期协助码':'长期协助码状态'}><header className="assist-cell-heading"><h2>长期协助码</h2><Badge variant="plain" dot size="sm" tone="neutral">不可用</Badge></header><div className="assist-well launch-code-field"><span className="launch-code-placeholder" aria-hidden="true">—</span><Button size="sm" variant="secondary" disabled aria-label="长期码不可用">启用</Button></div></section>}
     </Card.Root>
-    <Card.Root className="assist-connect-panel" aria-labelledby="start-assist-heading">
+    <Card.Root padding="md" gap="md" className="assist-connect-panel" aria-labelledby="start-assist-heading">
       <header className="assist-connect-heading"><h2 id="start-assist-heading">连接伙伴设备</h2></header>
       <form className="launch-form" onPaste={e=>{const pair=parseDeviceInvite(e.clipboardData.getData('text/plain'));if(pair&&!disabled){e.preventDefault();setDeviceId(pair.deviceId);if(selectedFavorite&&normalizeDeviceId(pair.deviceId).toLowerCase()!==normalizeDeviceId(selectedFavorite.address).toLowerCase())setSelectedFavorite(null);setInputCode(pair.inviteCode);setShowPeerCode(false);setInvalidId(false);setInvalid(false);}}} onSubmit={event=>{event.preventDefault();connect();}}>
         <div className="launch-peer-fields">
           <div className="launch-peer-field form-field"><label htmlFor="peer-device-input" className="sr-only">对方设备 ID</label><Input id="peer-device-input" ref={idField} value={deviceId} disabled={disabled} autoComplete="off" spellCheck={false} placeholder="对方 9 位设备 ID" aria-invalid={invalidId} aria-describedby={invalidId?'connect-id-error':undefined} onChange={e=>{setDeviceId(e.target.value);if(selectedFavorite&&normalizeDeviceId(e.target.value).toLowerCase()!==normalizeDeviceId(selectedFavorite.address).toLowerCase()){setSelectedFavorite(null);setInputCode('');}setInvalidId(false);}}/>
             {invalidId&&<p id="connect-id-error" role="alert" className="launch-error">请输入 9 位设备 ID 或完整 UUID。</p>}
           </div>
-          <div className="launch-peer-field form-field"><label htmlFor="peer-invite-input" className="sr-only">对方协助码</label><Input id="peer-invite-input" ref={field} type={showPeerCode?'text':'password'} autoComplete="off" spellCheck={false} value={inputCode} disabled={disabled} placeholder="临时或长期协助码" aria-invalid={invalid} aria-describedby={invalid?'connect-code-error':undefined} onChange={event=>{setInputCode(event.target.value);setInvalid(false);}} suffix={<IconButton type="button" className="launch-icon-button" aria-label={showPeerCode?'隐藏对方协助码':'显示对方协助码'} disabled={disabled||!inputCode} onClick={()=>setShowPeerCode(v=>!v)}>{showPeerCode?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
+          <div className="launch-peer-field form-field"><label htmlFor="peer-invite-input" className="sr-only">对方协助码</label><Input id="peer-invite-input" ref={field} type={showPeerCode?'text':'password'} autoComplete="off" spellCheck={false} value={inputCode} disabled={disabled} placeholder="临时或长期协助码" aria-invalid={invalid} aria-describedby={invalid?'connect-code-error':undefined} onChange={event=>{setInputCode(event.target.value);setInvalid(false);}} suffix={<IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" aria-label={showPeerCode?'隐藏对方协助码':'显示对方协助码'} disabled={disabled||!inputCode} onClick={()=>setShowPeerCode(v=>!v)}>{showPeerCode?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
             {invalid&&<p id="connect-code-error" role="alert" className="launch-error">请输入对方提供的协助码。</p>}
           </div>
-          <Button size="md" variant="primary" type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} loading={pending==='connect'||connecting}><Zap size={15} aria-hidden="true"/>{pending==='connect'||connecting?'正在连接':'连接'}</Button>
+          <Button size="md" variant="primary" tone="neutral" fullWidth type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} loading={pending==='connect'||connecting}><Zap size={15} aria-hidden="true"/>{pending==='connect'||connecting?'正在连接':'连接'}</Button>
         </div>
       </form>
     </Card.Root>

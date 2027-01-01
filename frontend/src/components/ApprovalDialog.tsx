@@ -1,4 +1,4 @@
-import { type ReactNode } from 'react';
+import { type CSSProperties,type ReactNode } from 'react';
 import {Dialog} from '@weimin96/wiui';
 import { Power, ShieldCheck, X } from 'lucide-react';
 import { Button,IconButton } from './ui';
@@ -27,7 +27,7 @@ export function ApprovalDialog({ requestKey, title, children, footer, verificati
   // a dismissal cannot approve, or interrupt an in-flight decision.
   return <Dialog.Root key={requestKey} open closeOnOutsideClick={false}
     onOpenChange={open=>{if(!open&&!submitting&&!stopping)onDeny();}}>
-    <Dialog.Content className="agentlink-approval-dialog" initialFocus="[data-default-deny]:not(:disabled)" animateSize={false}>
+    <Dialog.Content size={compact?"sm":"md"} style={{"--wii-dialog-width":compact?"480px":"560px"} as CSSProperties} backdropClassName="agentlink-approval-backdrop" className={compact?"agentlink-approval-dialog agentlink-approval-dialog--compact":"agentlink-approval-dialog"} initialFocus="[data-default-deny]:not(:disabled)" animateSize={false}>
     <section className={compact?"approval-panel approval-panel--compact":"approval-panel"}>
       <header className="approval-header">
         <ShieldCheck aria-hidden="true" size={20} />

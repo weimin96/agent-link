@@ -14,9 +14,7 @@
 .favorite-table-identity .favorite-device-text strong{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium);overflow-wrap:anywhere}
 .favorite-table-actions{display:grid;grid-template-columns:repeat(3,68px);align-items:center;gap:6px;width:max-content;max-width:100%;margin-inline:auto}
 .favorite-table-actions>.ui-button[data-wii-button]{width:68px;min-width:0;padding-inline:2px;justify-content:center}
-[data-wii] .favorite-table-actions .favorite-connect-action[data-wii-button]{--wii-primary:#1f242d;--wii-primary-hover:#343a45;--wii-primary-active:#171a21;--wii-on-primary:#fff;box-shadow:none}
 [data-wii] .favorite-table-actions .favorite-remove-action[data-wii-button]{color:var(--danger-ink)}
-:root.dark [data-wii] .favorite-table-actions .favorite-connect-action[data-wii-button]{--wii-primary:#d9e2ec;--wii-primary-hover:#edf3f9;--wii-primary-active:#bfccd9;--wii-on-primary:#1f242d}
 @media(min-width:1100px){.favorite-device-page{gap:20px}.favorites-table tbody tr{height:62px}}
 @container favorites(max-width:620px){.favorite-toolbar-actions{width:100%;flex:1 1 100%;justify-content:space-between}.favorite-search{width:auto;flex:1}}
 /* Layout only; focus, overlays, transitions and semantics come from WiUI. */

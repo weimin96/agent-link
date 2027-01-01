@@ -90,7 +90,7 @@ export function CommonDevices({api,disabled,refreshRevision,onAllFavorites,onSel
     finally{if(active()){owner.saving=false;setSavingId(null);}}
   };
   const removalFeedback=pendingRemoval&&mutationError?describeDesktopError(mutationError,'settings'):null;
-  return <Card.Root role="region" className="common-devices" aria-label="常用设备">
+  return <Card.Root padding="none" gap="none" role="region" className="common-devices" aria-label="常用设备">
     <header className="common-devices-header"><h2>常用设备</h2>{onAllFavorites&&<Button variant="ghost" size="sm" onClick={onAllFavorites}>全部收藏</Button>}</header>
     <OperationNotice source="common-favorites-read" error={error} context="settings" snapshot/>
     <OperationNotice source="common-favorite-save" error={pendingRemoval?null:mutationError} context="settings"/>
@@ -112,7 +112,7 @@ export function CommonDevices({api,disabled,refreshRevision,onAllFavorites,onSel
               if(favorite.has_code){event.currentTarget.focus({preventScroll:true});setMutationError(null);setPendingRemoval(favorite);}
               else void removeLocalFavorite(favorite,false);
             }}><Star size={21} fill={favorite?'currentColor':'none'} aria-hidden="true"/></IconButton>
-            <Button className="common-device-action" variant={active?'secondary':'primary'} size="sm" aria-label={(active?'查看协助：':'连接：')+name} disabled={active?!onInspect:disabled||!!savingId} onClick={()=>active?onInspect?.(activeSessions[0]!):favorite?favorite.has_code?onConnect(favorite):onSelect(favorite):onSelectRecent(device!.device_id)}>{active?'查看协助':'连接'}</Button>
+            <Button className="common-device-action" variant={active?'secondary':'primary'} tone="neutral" size="sm" aria-label={(active?'查看协助：':'连接：')+name} disabled={active?!onInspect:disabled||!!savingId} onClick={()=>active?onInspect?.(activeSessions[0]!):favorite?favorite.has_code?onConnect(favorite):onSelect(favorite):onSelectRecent(device!.device_id)}>{active?'查看协助':'连接'}</Button>
           </div>
         </li>;
       })}</ul></>}

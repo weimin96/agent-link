@@ -1,6 +1,6 @@
-import {Card,Collapsible} from '@weimin96/wiui';
+import {Card,Collapsible,SettingsGroup,SettingsRow} from '@weimin96/wiui';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
-import { Activity, ChevronDown, Lock } from 'lucide-react';
+import { Activity, Lock } from 'lucide-react';
 import { Button,Input,Select} from '../../components/ui';
 import {OperationNotice} from '../../components/OperationNotice';
 import {HelpPopover} from '../../components/HelpPopover';
@@ -243,17 +243,15 @@ export function SettingsView({
       {locked&&<p id="settings-lock-reason" className={'settings-notice'+(enterpriseLocked?' settings-note-lock':'')}>
         <Lock size={16} aria-hidden="true"/>{enterpriseLocked?(enterpriseLockReason||'企业策略已锁定网络配置。'):'桌面核心未连接，网络设置只读。'}
       </p>}
-      <div className="settings-row">
-        <div className="settings-label-help"><label htmlFor="network-policy-select">网络模式</label>
-          <HelpPopover label="了解网络模式" title="网络模式说明"><dl>
+      <SettingsGroup density="compact" dividers>
+      <SettingsRow label="网络模式" htmlFor="network-policy-select" controlWidth="min(68%, 580px)" labelAdornment={<HelpPopover label="了解网络模式" title="网络模式说明"><dl>
             <dt>自动</dt><dd>优先实时中继（WSS），允许的技术性断连可回退 HTTPS 轮询，不主动直连。</dd>
             <dt>局域网直连优先</dt><dd>经认证的同网段数据优先直连，不可用时使用中继。</dd>
             <dt>P2P 直连优先</dt><dd>依次尝试局域网、公网 TCP、P2P；不可用时回退中继。</dd>
             <dt>企业策略</dt><dd>遵守企业网络策略；认证、证书或策略错误时停止，不绕行。</dd>
             <dt>仅中继</dt><dd>禁止直连和局域网发现。</dd>
             <dt>离线</dt><dd>停止协助，不建立新连接。</dd>
-          </dl></HelpPopover>
-        </div>
+          </dl></HelpPopover>}>
         <div className="network-field-group">
           <Select id="network-policy-select" value={networkPolicy}
             disabled={locked||networkBusy} aria-describedby={lockDescription}
@@ -268,11 +266,10 @@ export function SettingsView({
           {(policyPending||policyReceipt!==null)&&<p role="status" className="network-hint">{policyPending?'保存中…':'等待配置确认'}</p>}
           <OperationNotice source="network-policy" error={policyError} context="settings"/>
         </div>
-      </div>
+      </SettingsRow>
       {connectionActive&&!locked&&<p id="settings-endpoint-lock" className="settings-notice">协助期间不可修改服务器地址。</p>}
-      <form className="settings-row" onSubmit={e=>{e.preventDefault();void saveRelay();}} onBlur={e=>{if(leavesGroup(e))void saveRelay();}}>
-        <label htmlFor="relay-url-input">中继地址</label>
-        <div className="network-field-group">
+      <SettingsRow label="中继地址" htmlFor="relay-url-input" controlWidth="min(68%, 580px)">
+        <form className="network-field-group" onSubmit={e=>{e.preventDefault();void saveRelay();}} onBlur={e=>{if(leavesGroup(e))void saveRelay();}}>
           <Input id="relay-url-input" type="url" autoComplete="off" spellCheck={false}
             value={draftUrl} disabled={endpointLocked||networkBusy} aria-invalid={!!relayValidation} aria-describedby={[endpointLockDescription,relayValidation?'settings-relay-error':null].filter(Boolean).join(' ')||undefined}
             onKeyDown={e=>enterCompletes(e,()=>void saveRelay())}
@@ -292,15 +289,15 @@ export function SettingsView({
             </Button>
           </div>
           <OperationNotice source="network-check" error={checkError} context="settings"/>
-        </div>
-      </form>
+        </form>
+      </SettingsRow>
+      </SettingsGroup>
     </Card.Root>
     {(onUpdateStunEndpoint||onUpdateTurnEndpoint)&&<Card.Root role="region" className="network-advanced settings-section form-panel" aria-labelledby="network-advanced-button">
-      <Collapsible.Root open={advanced} disabled={turnSaving||stunSaving} onOpenChange={setAdvancedOpen}>
-      <Collapsible.Trigger id="network-advanced-button" className="network-advanced-toggle"
+      <Collapsible.Root density="compact" open={advanced} disabled={turnSaving||stunSaving} onOpenChange={setAdvancedOpen}>
+      <Collapsible.Trigger indicator id="network-advanced-button"
         onPointerDown={e=>{if(advanced&&document.activeElement?.closest('#turn-settings-form'))e.preventDefault();}}>
         <span className="network-advanced-title">高级设置</span>
-        <ChevronDown size={17} aria-hidden="true" className="network-advanced-caret"/>
       </Collapsible.Trigger>
       <Collapsible.Content className="network-advanced-grid">
         {onUpdateStunEndpoint&&<form className="settings-row" onSubmit={e=>{e.preventDefault();void saveStun();}} onBlur={e=>{if(leavesGroup(e))void saveStun();}}>

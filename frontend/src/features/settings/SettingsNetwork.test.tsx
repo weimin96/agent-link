@@ -12,13 +12,13 @@ const base={
 it('keeps an edited relay and forbids testing the previous address after a failed save',async()=>{
   const save=vi.fn(async()=>{throw Error('地址未获准');});
   const {rerender}=render(<SettingsView {...base} onUpdateRelayUrl={save}/>);
-  const address=screen.getByLabelText(/中继地址/);
+  const address=screen.getByRole('textbox',{name:'中继地址'});
   fireEvent.change(address,{target:{value:'https://draft.example.test'}});
   expect(screen.getByText('尚未保存')).toBeVisible();
   rerender(<SettingsView {...base} relayUrl="https://other.example.test" onUpdateRelayUrl={save}/>);
   expect(address).toHaveValue('https://draft.example.test');
   expect(screen.getByRole('button',{name:'测试中继连通性'})).toBeDisabled();
-  commit(screen.getByLabelText(/中继地址/));
+  commit(screen.getByRole('textbox',{name:'中继地址'}));
   expect(await screen.findByRole('alert')).toHaveTextContent('设置操作未完成');
   expect(address).toHaveValue('https://draft.example.test');
   expect(screen.queryByText('地址已保存')).toBeNull();
@@ -27,24 +27,24 @@ it('keeps an edited relay and forbids testing the previous address after a faile
 });
 it('exposes the enforced reason on both fields',()=>{
   render(<SettingsView {...base} enterpriseLocked enterpriseLockReason="企业策略指定中继" onUpdateRelayUrl={vi.fn()}/>);
-  expect(screen.getByLabelText(/中继地址/)).toHaveAccessibleDescription(/企业策略指定中继/);
-  expect(screen.getByLabelText('网络模式')).toHaveAccessibleDescription(/企业策略指定中继/);
+  expect(screen.getByRole('textbox',{name:'中继地址'})).toHaveAccessibleDescription(/企业策略指定中继/);
+  expect(screen.getByRole('combobox',{name:'网络模式'})).toHaveAccessibleDescription(/企业策略指定中继/);
 });
 
 it('does not infer successful persistence from a resolved callback without matching host state',async()=>{
   const save=vi.fn(async()=>{});
   const {rerender}=render(<SettingsView {...base} onUpdateRelayUrl={save}/>);
-  fireEvent.change(screen.getByLabelText(/中继地址/),{target:{value:'https://pending.example.test'}});
-  commit(screen.getByLabelText(/中继地址/));
+  fireEvent.change(screen.getByRole('textbox',{name:'中继地址'}),{target:{value:'https://pending.example.test'}});
+  commit(screen.getByRole('textbox',{name:'中继地址'}));
   expect(await screen.findByText('等待配置确认')).toBeVisible();
   expect(screen.queryByText(/地址已保存/)).toBeNull();
   rerender(<SettingsView {...base} relayUrl="https://pending.example.test" onUpdateRelayUrl={save}/>);
   expect(screen.queryByText(/地址已保存/)).toBeNull();
   expect(screen.queryByText('等待配置确认')).toBeNull();
-  expect(screen.getByLabelText(/中继地址/)).toHaveValue('https://pending.example.test');
+  expect(screen.getByRole('textbox',{name:'中继地址'})).toHaveValue('https://pending.example.test');
   expect(screen.getByRole('button',{name:'测试中继连通性'})).toBeEnabled();
   rerender(<SettingsView {...base} relayUrl="https://new-authoritative.example.test" onUpdateRelayUrl={save}/>);
-  expect(screen.getByLabelText(/中继地址/)).toHaveValue('https://new-authoritative.example.test');
+  expect(screen.getByRole('textbox',{name:'中继地址'})).toHaveValue('https://new-authoritative.example.test');
 });
 
 it('saves a manually entered STUN endpoint, then clears the optional override',async()=>{
@@ -156,7 +156,7 @@ it('keeps the relay check disabled by offline policy and omits diagnostics from 
   const check=vi.fn();
   render(<SettingsView {...base} networkPolicy="offline" enterpriseLocked relayStatus="offline" onUpdateRelayUrl={vi.fn()} onCheckRelayHealth={check}/>);
   expect(screen.getByRole('button',{name:'测试中继连通性'})).toBeDisabled();
-  expect(screen.getByLabelText(/中继地址/)).toBeDisabled();
+  expect(screen.getByRole('textbox',{name:'中继地址'})).toBeDisabled();
   expect(screen.queryByText('本机诊断')).toBeNull();
   expect(screen.queryByRole('button',{name:'预览本机状态'})).toBeNull();
   expect(check).not.toHaveBeenCalled();
@@ -167,7 +167,7 @@ it('ignores a delayed relay result when the saved address changes before complet
   const check=vi.fn(()=>new Promise<'disconnected'>(resolve=>{finish=resolve;}));
   const {rerender}=render(<SettingsView {...base} onUpdateRelayUrl={vi.fn()} onCheckRelayHealth={check}/>);
   fireEvent.click(screen.getByRole('button',{name:'测试中继连通性'}));
-  expect(screen.getByLabelText(/中继地址/)).toBeDisabled();
+  expect(screen.getByRole('textbox',{name:'中继地址'})).toBeDisabled();
   rerender(<SettingsView {...base} relayUrl="https://new.example.test" onUpdateRelayUrl={vi.fn()} onCheckRelayHealth={check}/>);
   await act(async()=>finish('disconnected'));
   expect(screen.queryByText('未检测',{exact:true})).toBeNull();
@@ -193,14 +193,14 @@ it('does not write incomplete relay syntax or partial keystrokes, then commits o
   let finish!:(v:string)=>void;
   const save=vi.fn(()=>new Promise<string>(resolve=>{finish=resolve;}));
   render(<SettingsView {...base} onUpdateRelayUrl={save}/>);
-  const address=screen.getByLabelText(/中继地址/);
+  const address=screen.getByRole('textbox',{name:'中继地址'});
   fireEvent.change(address,{target:{value:'https://'}});
   commit(address);
   expect(save).not.toHaveBeenCalled();
   expect(screen.getByText('请输入完整的 HTTP 或 HTTPS 地址。')).toBeVisible();
   fireEvent.change(address,{target:{value:'https://valid.example.test'}});
   expect(save).not.toHaveBeenCalled();
-  fireEvent.blur(address,{relatedTarget:screen.getByLabelText('网络模式')});
+  fireEvent.blur(address,{relatedTarget:screen.getByRole('combobox',{name:'网络模式'})});
   expect(save).toHaveBeenCalledOnce();
   commit(address);
   expect(save).toHaveBeenCalledOnce();
@@ -244,7 +244,7 @@ it('does not commit TURN while moving between fields, nor on empty or partial cr
   expect(save).not.toHaveBeenCalled();
   fireEvent.change(password,{target:{value:'fixture-password'}});
   expect(save).not.toHaveBeenCalled();
-  await act(async()=>fireEvent.blur(password,{relatedTarget:screen.getByLabelText('网络模式')}));
+  await act(async()=>fireEvent.blur(password,{relatedTarget:screen.getByRole('combobox',{name:'网络模式'})}));
   expect(save).toHaveBeenCalledExactlyOnceWith('1.2.3.5:3478','fixture','fixture-password');
   expect(password).toHaveValue('');
 });
@@ -252,9 +252,9 @@ it('does not commit TURN while moving between fields, nor on empty or partial cr
 it('blocks endpoint auto-save in active assistance while allowing explicit policy and diagnostic controls',()=>{
   const save=vi.fn(),stun=vi.fn(),turn=vi.fn();
   render(<SettingsView {...base} connectionActive onUpdateRelayUrl={save} onUpdateStunEndpoint={stun} onUpdateTurnEndpoint={turn}/>);
-  const address=screen.getByLabelText(/中继地址/);
+  const address=screen.getByRole('textbox',{name:'中继地址'});
   expect(address).toBeDisabled();
-  expect(screen.getByLabelText('网络模式')).toBeEnabled();
+  expect(screen.getByRole('combobox',{name:'网络模式'})).toBeEnabled();
   expect(screen.getByRole('button',{name:'测试中继连通性'})).toBeEnabled();
   fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
   expect(screen.getByLabelText('STUN 服务器')).toBeDisabled();

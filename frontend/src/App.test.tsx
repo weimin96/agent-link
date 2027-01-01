@@ -914,7 +914,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     });
 
     await user.click(screen.getByRole('button', { name: '设置' }));
-    const relayInput = screen.getByLabelText(/中继地址/);
+    const relayInput = screen.getByRole('textbox',{name:'中继地址'});
     await user.clear(relayInput);
     await user.type(relayInput, 'http://127.0.0.1:8443');
     expect(screen.queryByRole('button', { name: '保存地址' })).toBeNull();
@@ -932,7 +932,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.queryByText('连接诊断',{exact:true})).not.toBeInTheDocument();
     expect(screen.queryByRole('button',{name:'离线诊断'})).not.toBeInTheDocument();
 
-    await user.selectOptions(screen.getByLabelText('网络模式'), 'offline');
+    await user.selectOptions(screen.getByRole('combobox',{name:'网络模式'}), 'offline');
     await waitFor(() => {
       expect(bridge.updateNetworkPolicy).toHaveBeenCalledWith('offline');
     });
