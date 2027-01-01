@@ -4,6 +4,8 @@ import importlib.util
 import io
 import json
 import os
+import shutil
+import subprocess
 from pathlib import Path
 import tarfile
 import tempfile
@@ -159,6 +161,74 @@ class BundleTests(unittest.TestCase):
         self.assertNotIn("secrets.", workflow)
         self.assertNotIn("pull_request", workflow)
         self.assertNotIn("push:", workflow)
+
+    def test_macos_cache_contract_is_native_object_only_and_private_data_free(self):
+        workflow=(ROOT/".github/workflows/release.yml").read_text(encoding="utf-8")
+        mac=workflow.split("  macos:\n",1)[1]
+        self.assertIn("SCCACHE_CACHE_SIZE: '2G'",mac)
+        self.assertIn("SCCACHE_GHA_ENABLED: 'off'",mac)
+        self.assertIn('cache_dir="$RUNNER_TEMP/agentlink-rustc-objects"',mac)
+        self.assertIn("dependency-cache.py Cargo.lock",mac)
+        self.assertIn("xcrun --sdk macosx --show-sdk-build-version",mac)
+        self.assertIn("hashFiles('rust-toolchain.toml')",mac)
+        self.assertIn("runner.arch",mac)
+        self.assertIn("steps.cache_enable.outputs.enabled == 'true'",mac)
+        self.assertEqual(mac.count("path: ${{ env.SCCACHE_DIR }}"),3)
+        self.assertEqual(mac.count("actions/cache/"),3)
+        self.assertNotIn("secrets.",mac)
+        self.assertNotIn("pull_request",workflow)
+        self.assertLess(mac.index("Save compiler cache checkpoint before desktop build"),
+                        mac.index("Build native ARM64 application candidate"))
+
+        spec=importlib.util.spec_from_file_location("dependency_cache",ROOT/"scripts/release/dependency-cache.py")
+        key=importlib.util.module_from_spec(spec);spec.loader.exec_module(key)
+        with tempfile.TemporaryDirectory() as tmp:
+            lock=Path(tmp)/"Cargo.lock"
+            def fingerprint(own,dep):
+                lock.write_text(f'[[package]]\nname = "agentlink"\nversion = "{own}"\n\n'
+                                f'[[package]]\nname = "external"\nversion = "{dep}"\nsource = "registry+https://example.invalid"\n',
+                                encoding="utf-8")
+                return key.dependency_fingerprint(lock)
+            self.assertEqual(fingerprint("0.2.1","1.0.0"),fingerprint("0.2.2","1.0.0"))
+            self.assertNotEqual(fingerprint("0.2.1","1.0.0"),fingerprint("0.2.1","1.0.1"))
+
+    @unittest.skipIf(os.name=="nt" or not shutil.which("bash"),"Bash cache helper")
+    def test_macos_cache_helper_rejects_unhealthy_unpopulated_or_linked_objects(self):
+        script=ROOT/"scripts/release/macos-compiler-cache.sh"
+        with tempfile.TemporaryDirectory() as tmp:
+            root=Path(tmp).resolve()
+            cache=root/"agentlink-rustc-objects";cache.mkdir()
+            exe=root/"sccache"
+            exe.write_text("""#!/bin/sh
+case "$1" in
+ --start-server|--zero-stats) exit 0 ;;
+ --show-stats)
+  printf 'Compile requests %s\\nCache location Local disk: "%s"\\nMax cache size %s\\n' "$REQUESTS" "$LOCATION" "$MAX_SIZE" ;;
+ *) exit 2 ;;
+esac
+""",encoding="utf-8")
+            exe.chmod(0o755)
+            env_file=root/"env";out=root/"output"
+            env={"PATH":os.environ["PATH"],"RUNNER_TEMP":str(root),"SCCACHE_DIR":str(cache),
+                 "SCCACHE_GHA_ENABLED":"off","SCCACHE_PATH":str(exe),"GITHUB_ENV":str(env_file),
+                 "GITHUB_OUTPUT":str(out),"LOCATION":str(cache),"MAX_SIZE":"2 GiB","REQUESTS":"1",
+                 "AGENTLINK_SCCACHE_EXE":str(exe)}
+            def run(mode,**overrides):
+                env_file.unlink(missing_ok=True);out.unlink(missing_ok=True)
+                subprocess.run(["bash",str(script),mode],env={**env,**overrides},capture_output=True,check=True)
+                return out.read_text(encoding="utf-8") if out.exists() else ""
+            self.assertEqual(run("Enable"),"enabled=true\n")
+            self.assertIn("RUSTC_WRAPPER="+str(exe),env_file.read_text(encoding="utf-8"))
+            self.assertEqual(run("Enable",LOCATION=str(root)),"")
+            self.assertEqual(run("Enable",MAX_SIZE="4 GiB"),"")
+            self.assertEqual(run("Enable",SCCACHE_GHA_ENABLED="on"),"")
+            self.assertEqual(run("Report"),"")
+            (cache/"object").write_bytes(b"synthetic cached compiler object")
+            self.assertEqual(run("Report"),"populated=true\n")
+            self.assertEqual(run("Report",REQUESTS="0"),"")
+            (cache/"link").symlink_to(root)
+            self.assertEqual(run("Enable"),"")
+            self.assertEqual(run("Report"),"")
 
     def test_win_x64_arch_rejects_wrong_or_truncated_machine(self):
         with tempfile.TemporaryDirectory() as tmp:

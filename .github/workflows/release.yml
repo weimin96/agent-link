@@ -201,6 +201,9 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: '3'
+      SCCACHE_CACHE_SIZE: '2G'
+      SCCACHE_GHA_ENABLED: 'off'
+      SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
       AGENTLINK_UPDATE_PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
       AGENTLINK_LOCAL_HOST_CERT_SHA1: ${{ vars.AGENTLINK_MAC_CERT_SHA1 }}
       AGENTLINK_MACOS_ARTIFACT_VERSION: ${{ inputs.version }}
@@ -225,8 +228,83 @@ jobs:
           python-version: '3.12'
       - name: Install locked frontend
         run: pnpm --dir frontend install --frozen-lockfile
+      # Scope the bounded compiler-object cache to this owner-reviewed native
+      # release workflow, actual ARM64 toolchain and Xcode/SDK. Never cache
+      # target/, frontend builds, package files, signing material or private data.
+      - name: Derive macOS compiler-object cache key
+        id: cache_key
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          fingerprint="$(python3 scripts/release/dependency-cache.py Cargo.lock)"
+          [[ "$fingerprint" =~ ^[0-9a-f]{64}$ && "$(uname -m)" = arm64 ]]
+          [[ "$(rustc -vV | sed -n 's/^host: //p')" = aarch64-apple-darwin ]]
+          # The hosted runner image can change Xcode and native dependency
+          # headers independently of Cargo.lock. Do not restore across SDKs.
+          sdk="$(xcrun --sdk macosx --show-sdk-build-version)"
+          xcode="$(xcodebuild -version)"
+          [[ -n "$sdk" && -n "$xcode" ]]
+          platform="$(printf '%s\n' "$sdk" "$xcode" | shasum -a 256 | cut -d' ' -f1)"
+          [[ "$platform" =~ ^[0-9a-f]{64}$ ]]
+          prefix="agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$platform-"
+          key="$prefix$fingerprint"
+          cache_dir="$RUNNER_TEMP/agentlink-rustc-objects"
+          mkdir -p "$cache_dir"
+          printf 'prefix=%s\nkey=%s\ncheckpoint_key=%s\n' "$prefix" "$key" "$key-cli-checkpoint" >> "$GITHUB_OUTPUT"
+          printf 'SCCACHE_DIR=%s\n' "$cache_dir" >> "$GITHUB_ENV"
+      - name: Restore bounded macOS compiler-object cache
+        id: cache_restore
+        if: steps.cache_key.outcome == 'success'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
+        continue-on-error: true
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ steps.cache_key.outputs.key }}
+          restore-keys: |
+            ${{ steps.cache_key.outputs.checkpoint_key }}
+            ${{ steps.cache_key.outputs.prefix }}
+      - name: Install pinned compiler cache
+        id: compiler_cache
+        if: steps.cache_key.outcome == 'success'
+        continue-on-error: true
+        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba # v0.0.11 (Node 24)
+        with:
+          version: v0.23.0
+          disable_annotations: true
+      - name: Enable macOS compiler cache when healthy
+        id: cache_enable
+        if: steps.compiler_cache.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: bash scripts/release/macos-compiler-cache.sh Enable
+      # The second cargo build inside macos-candidate.sh uses the same fresh,
+      # isolated target. This early checkpoint never reuses a cached executable.
+      - name: Build version-matched CLI and MCP before desktop packaging
+        if: steps.cache_enable.outputs.enabled == 'true'
+        shell: bash
+        run: python3 scripts/worktree-build.py run cargo build --release --locked -p agentlink-cli --bins
+      - name: Confirm compiler objects for CLI checkpoint
+        id: cache_checkpoint_report
+        if: success() && steps.cache_enable.outputs.enabled == 'true'
+        shell: bash
+        continue-on-error: true
+        run: bash scripts/release/macos-compiler-cache.sh Report
+      - name: Save compiler cache checkpoint before desktop build
+        if: success() && steps.cache_checkpoint_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true' && steps.cache_restore.outputs.cache-matched-key != steps.cache_key.outputs.checkpoint_key
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
+        continue-on-error: true
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ steps.cache_key.outputs.checkpoint_key }}
       - name: Build native ARM64 application candidate and exercise bundled tools
         run: python3 scripts/worktree-build.py package macos-candidate
+      - name: Report macOS compiler cache results
+        id: cache_report
+        if: always() && steps.cache_enable.outputs.enabled == 'true'
+        shell: bash
+        continue-on-error: true
+        run: bash scripts/release/macos-compiler-cache.sh Report
       - name: Transfer reviewed candidate (no DMG or updater signature)
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
         with:
@@ -235,3 +313,10 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+      - name: Save confirmed macOS compiler-object cache
+        if: success() && steps.cache_key.outcome == 'success' && steps.cache_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
+        continue-on-error: true
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ steps.cache_key.outputs.key }}
