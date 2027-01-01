@@ -108,3 +108,17 @@ it('accepts grouped nine-digit IDs and six-digit temporary codes without the obs
   expect(connect).toHaveBeenCalledWith({deviceId:'123456789',inviteCode:'001234',requestFullTerminal:true,requestedTools:['browser','network_forward','computer']});
 
 });
+
+it('offers the real full device ID when a short numeric address is unavailable',async()=>{
+ const device='11111111-2222-4333-8444-555555555555';
+ const user=userEvent.setup();
+ const write=vi.spyOn(navigator.clipboard,'writeText').mockResolvedValue(undefined);
+ render(<AssistHome {...defaults} localDeviceId={device} numericAddressSupported/>);
+ const id=screen.getByLabelText('本设备 ID');
+ expect(id).toHaveTextContent(device);
+ expect(id).toHaveAttribute('title',device);
+ expect(id).toHaveAttribute('data-full-id','true');
+ await user.click(screen.getByRole('button',{name:'复制 ID'}));
+ expect(write).toHaveBeenCalledExactlyOnceWith(device);
+ write.mockRestore();
+});

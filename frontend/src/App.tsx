@@ -492,7 +492,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   </>;
   return <NetworkSessionContext.Provider value={networkSession}><AppShell theme={preference}
     updateBadge={<UpdateBadge update={update} installBlocked={updateBlocked}/>}
-    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={liveDirectRole==='controller'||liveSharedRole} preference={preference} onTheme={setPreference} onIdentity={showIdentity} sessionControls={activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed'?sessionControls:undefined}/>}
+    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={liveDirectRole==='controller'||liveSharedRole} preference={preference} onTheme={setPreference} sessionControls={activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed'?sessionControls:undefined}/>}
     sessionControls={sessionNotices} activeTab={activeTab}
     workspace={isWorkspace} internalHeading={activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
     overlays={<>

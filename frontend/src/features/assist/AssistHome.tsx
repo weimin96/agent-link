@@ -57,6 +57,8 @@ export function AssistHome({
   const expired = !!invite && !activeInvite;
   const localId=runtimeConnected?(publicAddress??localDeviceId??activeInvite?.deviceId):null;
   const receiving=!!activeInvite||canEditHostInvite;
+  const displayLocalId=localId?displayDeviceId(localId):'尚未连接';
+  const longLocalId=!!localId&&displayLocalId.length>16;
   const run = async (kind: RequestKind, action: () => void | Promise<void>) => {
     if (request.current !== null) return;
     request.current = kind;
@@ -76,17 +78,17 @@ export function AssistHome({
   };
 
   return <div className="assist-launcher">
-    {!runtimeConnected && <p role="status" className="launch-notice">浏览器预览模式，未连接桌面核心。请在桌面应用中连接。</p>}
+    {!runtimeConnected && <p role="status" className="launch-notice">未连接桌面核心，请在桌面应用中连接。</p>}
     {relayStatus === 'policy_blocked' && <p role="alert" className="launch-error">当前网络策略不允许连接，请联系管理员。</p>}
-    {runtimeConnected && relayStatus === 'offline' && <p role="status" className="launch-notice">当前处于离线策略，已禁止新建连接与创建邀请。</p>}
+    {runtimeConnected && relayStatus === 'offline' && <p role="status" className="launch-notice">当前处于离线策略，无法连接或生成协助码。</p>}
     <ConnectionNotice source="assist-local" error={failure??''}/>
     <ConnectionNotice error={actionError??''}/>
 
     <Card.Root className="launch-device-strip" aria-labelledby="accept-assist-heading">
         <header className="launch-header">
-          <div className="launch-icon"><MonitorDown size={21} strokeWidth={1.75} aria-hidden="true"/></div>
+          <div className="launch-icon"><MonitorDown size={18} strokeWidth={1.75} aria-hidden="true"/></div>
           <div className="launch-title"><h2 id="accept-assist-heading" title={localDeviceName??undefined}>设备 ID</h2>
-            <div className="launch-local-id">{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}<code aria-label="本设备 ID" title={numericAddressSupported&&!publicAddress?'数字 ID 尚未分配，当前使用完整 ID':undefined}>{localId?displayDeviceId(localId):'尚未连接'}</code>{localId&&<IconButton type="button" className="launch-icon-button launch-id-copy" aria-label="复制 ID" title={idCopied?'已复制':'复制 ID'} onClick={async()=>{try{await navigator.clipboard.writeText(localId);setIdCopied(true);setFailure(null);}catch{setFailure('无法自动复制，请手动复制设备 ID。');}}}>
+            <div className="launch-local-id">{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}<code aria-label="本设备 ID" data-full-id={longLocalId||undefined} title={localId??undefined}>{displayLocalId}</code>{localId&&<IconButton type="button" className="launch-icon-button launch-id-copy" aria-label="复制 ID" title={idCopied?'已复制':'复制 ID'} onClick={async()=>{try{await navigator.clipboard.writeText(localId);setIdCopied(true);setFailure(null);}catch{setFailure('无法自动复制，请手动复制设备 ID。');}}}>
               {idCopied?<Check size={14} aria-hidden="true"/>:<Copy size={14} aria-hidden="true"/>}
             </IconButton>}</div>
           </div>
@@ -96,7 +98,7 @@ export function AssistHome({
     </Card.Root>
     <div className="launch-directions">
       <Card.Root className="launch-side launch-accept" aria-label="接收协助">
-        <header className="launch-header launch-card-heading"><div className="launch-icon"><MonitorDown size={20} strokeWidth={1.75} aria-hidden="true"/></div><div className="launch-title"><h2>接收协助</h2></div></header>
+        <header className="launch-header launch-card-heading"><div className="launch-icon"><MonitorDown size={17} strokeWidth={1.75} aria-hidden="true"/></div><div className="launch-title"><h2>接收协助</h2></div></header>
         <div className="launch-code-grid">
           <section className="launch-code-tile launch-temporary" aria-label="临时协助码">
             <div className="launch-code-heading"><h3>临时协助码</h3>
@@ -122,7 +124,7 @@ export function AssistHome({
       </Card.Root>
       <Card.Root className="launch-side" aria-labelledby="start-assist-heading">
         <header className="launch-header">
-          <div className="launch-icon"><MonitorUp size={21} strokeWidth={1.75} aria-hidden="true"/></div>
+          <div className="launch-icon"><MonitorUp size={18} strokeWidth={1.75} aria-hidden="true"/></div>
           <div className="launch-title"><h2 id="start-assist-heading">连接伙伴设备</h2><span>需对方确认</span></div>
         </header>
         <form className="launch-form" onPaste={e=>{const pair=parseDeviceInvite(e.clipboardData.getData('text/plain'));if(pair&&!disabled){e.preventDefault();setDeviceId(pair.deviceId);setInputCode(pair.inviteCode);setShowPeerCode(false);setInvalidId(false);setInvalid(false);}}} onSubmit={event=>{event.preventDefault();connect();}}>
@@ -136,7 +138,7 @@ export function AssistHome({
               </div>
               {invalid&&<p id="connect-code-error" role="alert" className="launch-error">请输入对方提供的协助码。</p>}
             </div>
-            <div className="launch-connect-actions"><Button size="lg" variant="primary" type="submit" disabled={disabled} aria-busy={pending==='connect'}>{pending==='connect'?<LoaderCircle className="launch-pending" size={16} aria-hidden="true"/>:<ArrowRight size={16} aria-hidden="true"/>}{pending==='connect'?'正在连接':'连接设备'}</Button>
+            <div className="launch-connect-actions"><Button size="md" variant="primary" type="submit" disabled={disabled} aria-busy={pending==='connect'}>{pending==='connect'?<LoaderCircle className="launch-pending" size={16} aria-hidden="true"/>:<ArrowRight size={16} aria-hidden="true"/>}{pending==='connect'?'正在连接':'连接设备'}</Button>
 </div>
           </div>
         </form>

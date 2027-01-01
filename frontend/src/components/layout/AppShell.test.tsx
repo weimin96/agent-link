@@ -1,4 +1,5 @@
-import {fireEvent,render,screen} from '@testing-library/react';
+import {fireEvent,render,screen,within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import {AppShell} from './AppShell';
 it('allows keyboard navigation without exposing global tasks or intercepting form input/approval',()=>{
@@ -43,4 +44,20 @@ it('places the plugin center in main navigation with the free Alt+3 shortcut',()
   fireEvent.click(plugin);expect(onNavigate).toHaveBeenLastCalledWith('plugins');
   onNavigate.mockClear();
   fireEvent.keyDown(nav,{altKey:true,code:'Digit3',key:'3'});expect(onNavigate).toHaveBeenCalledExactlyOnceWith('plugins');
+});
+
+it('uses the fixed compact rail in the requested order, with the identity action in its footer',async()=>{
+ const identity=vi.fn(),navigate=vi.fn();
+ const user=userEvent.setup();
+ render(<AppShell onIdentity={identity} toolbar={null} sessionControls={null} activeTab="assist" workspace={false} onNavigate={navigate} overlays={null}>工作台</AppShell>);
+ const rail=screen.getByRole('complementary',{name:'AgentLink'});
+ const nav=within(rail).getByRole('navigation',{name:'主导航'});
+ expect(within(nav).getAllByRole('button').map(button=>button.textContent)).toEqual(['协助','收藏','记录','插件','AI 接入','设置']);
+ const button=within(rail).getByRole('button',{name:'本机身份'});
+ expect(button).toHaveAttribute('aria-keyshortcuts','Alt+2');
+ await user.hover(button);button.focus();expect(identity).not.toHaveBeenCalled();
+ await user.click(button);expect(identity).toHaveBeenCalledOnce();
+ expect(within(rail).queryByRole('button',{name:/收起|展开/})).toBeNull();
+ within(nav).getByRole('button',{name:'插件中心'}).focus();await user.keyboard('{ArrowDown}{Enter}');
+ expect(navigate).toHaveBeenLastCalledWith('ai');
 });

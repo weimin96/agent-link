@@ -74,7 +74,7 @@
    can reveal additional controls. */
 .plugin-center {display:grid; gap:10px; min-width:0; container:plugins / inline-size;}
 .plugin-center-header {display:flex; justify-content:flex-end; align-items:center;}
-.plugin-list-item {min-width:0; padding:15px; border:1px solid var(--border-default); border-radius:9px; background:var(--bg-surface); overflow-wrap:anywhere;}
+.plugin-list-item {min-width:0; padding:12px; border:1px solid var(--border-default); border-radius:9px; background:var(--bg-surface); overflow-wrap:anywhere;}
 .plugin-summary {display:flex; align-items:flex-start; justify-content:space-between; gap:12px;}
 .plugin-identity {display:flex; min-width:0; flex:1; gap:10px;}
 .plugin-icon {display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:9px; background:var(--accent-soft); color:var(--accent-soft-ink);}
@@ -152,7 +152,7 @@
 
 .ai-access-workbench{max-width:1120px;margin-inline:auto;width:100%}
 .ai-access-workbench [aria-label="MCP 配置"]{min-height:220px;line-height:1.55;background:var(--surface-raised)}
-.ai-access-workbench .form-panel{padding:20px;border-radius:var(--radius-panel)}
+.ai-access-workbench .form-panel{padding:14px;border-radius:var(--radius-panel)}
 
 /* Reference _6: settings navigation forms a single horizontal rail above the panels. */
 .settings-layout--horizontal{display:flex;flex-direction:column;gap:12px;border:0;border-radius:0;background:transparent}
@@ -163,8 +163,8 @@
 .settings-layout--horizontal .settings-rail button:hover{background:var(--bg-subtle)}
 .settings-layout--horizontal .settings-content{display:block;flex:1;min-height:0;min-width:0}
 .settings-layout--horizontal .settings-pane:not([hidden]){padding:0;overflow:visible}
-.settings-layout--horizontal .settings-section.form-panel{padding:18px 20px}
-.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(140px,1fr) minmax(200px,2.2fr);align-items:start;gap:12px;margin-block:0;padding-block:14px;border-bottom:1px solid var(--border-default)}
+.settings-layout--horizontal .settings-section.form-panel{padding:14px 16px}
+.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(140px,1fr) minmax(200px,2.2fr);align-items:start;gap:10px;margin-block:0;padding-block:10px;border-bottom:1px solid var(--border-default)}
 .settings-layout--horizontal .settings-section .settings-row:last-child{border-bottom:0}
 .settings-layout--horizontal .settings-section .settings-row>label{padding-block:8px}
 .settings-layout--horizontal .settings-section .network-field-group>.ui-field{max-width:580px}
@@ -173,7 +173,7 @@
 @container settings (max-width:520px){.settings-layout--horizontal .settings-navigation .settings-rail{display:flex;gap:2px}.settings-layout--horizontal .settings-rail button{padding-inline:8px;font-size:12px}.settings-layout--horizontal .settings-picker{display:none}.settings-layout--horizontal .settings-section.form-panel{padding:14px}}
 @container settings-content (max-width:520px){.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(0,1fr);gap:4px}.settings-layout--horizontal .settings-section .settings-row>label{padding:0}}
 
-.ai-access-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.ai-access-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:stretch}
 .ai-access-grid .ai-skill-card,.ai-access-grid .ai-cli-card{display:flex;flex-direction:column;gap:15px;min-width:0}
 .ai-access-grid .ai-mcp-card{grid-column:1/-1;min-width:0}
 .ai-card-heading{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650}

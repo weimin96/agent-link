@@ -52,9 +52,9 @@
   --text-disabled: #86909c;
   --disabled-bg: #f1f2f5;
   --disabled-border: #e5e8ef;
-  --radius-control: 8px;
-  --radius-panel: 12px;
-  --radius-dialog: 12px;
+  --radius-control: 6px;
+  --radius-panel: 8px;
+  --radius-dialog: 10px;
   --space-1: 4px;
   --space-2: 8px;
   --space-3: 12px;
@@ -178,7 +178,7 @@ code, pre, .font-mono {
 :where(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea).ui-field,
 :where(.desk-shell input:not([type=checkbox],[type=radio],[type=range],[type=file],[data-wii-input]),.desk-shell select:not([data-wii-native-select]),.desk-shell textarea:not([data-wii-textarea])) {
   border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--surface-panel);color:var(--text-primary);font-size:14px;
-  min-height:36px;min-width:0;max-width:100%;padding:6px 10px;transition:border-color var(--motion-fast),background var(--motion-fast);
+  min-height:32px;min-width:0;max-width:100%;padding:5px 9px;transition:border-color var(--motion-fast),background var(--motion-fast);
 }
 :where(.desk-shell textarea,.ui-field:is(textarea)){resize:vertical;min-height:72px}
 :where(.desk-shell input,.desk-shell select,.desk-shell textarea,.ui-field):disabled {opacity:1;background:var(--disabled-bg);color:var(--text-disabled);border-color:var(--disabled-border);cursor:not-allowed}
@@ -193,7 +193,7 @@ code, pre, .font-mono {
   background:var(--bg-surface);
   padding:clamp(12px,1.8vw,16px);
 }
-.form-stack {display:grid;gap:12px;min-inline-size:0;align-content:start}
+.form-stack {display:grid;gap:10px;min-inline-size:0;align-content:start}
 .form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;min-inline-size:0;align-items:start}
 .form-field,.field-group {display:grid;gap:6px;min-inline-size:0;color:var(--text-primary);font-size:13px;font-weight:550;align-content:start}
 .form-field :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea),

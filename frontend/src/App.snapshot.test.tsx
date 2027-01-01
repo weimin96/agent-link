@@ -80,7 +80,8 @@ it('records shows only authenticated inbound operations, not controller task or 
 it.each([['connected','在线'],['disconnected','离线'],['reconnecting','连接中'],['offline','离线'],['unverified','中继旧版 · 传输未核验']] as const)('shows verified toolbar status %s without a logo or duplicate product title',async(status,label)=>{
   const bridge={getAppState:vi.fn(async()=>({...base,relayStatus:status,localDeviceName:'本机测试'}))} as unknown as DesktopBridge;
   render(<App bridge={bridge}/>);
-  const toolbar=screen.getByRole('button',{name:'本机身份'}).closest('header')!;
+  const toolbar=screen.getByRole('banner',{name:'状态栏'});
+  expect(within(toolbar).queryByRole('button',{name:'本机身份'})).toBeNull();
   expect(await within(toolbar).findByLabelText('本机协助名称')).toHaveTextContent('本机测试');
   expect(within(toolbar).getByLabelText('中继连接状态：'+label)).toHaveTextContent(label);
   expect(within(toolbar).queryByText('AgentLink')).toBeNull();
@@ -92,7 +93,8 @@ it.each([['host','active','connected','接受协助'],['controller','active','co
   const activeSession={sessionId:'fixture-session',peerDeviceId:'device',peerAlias:'对方设备',role,state,capabilities:['diagnostics' as const],expiresAt:new Date(Date.now()+60_000).toISOString()};
   const bridge={getAppState:vi.fn(async()=>({...base,relayStatus,activeSession}))} as unknown as DesktopBridge;
   render(<App bridge={bridge}/>);
-  const toolbar=screen.getByRole('button',{name:'本机身份'}).closest('header')!;
+  const toolbar=screen.getByRole('banner',{name:'状态栏'});
+  expect(within(toolbar).queryByRole('button',{name:'本机身份'})).toBeNull();
   await within(toolbar).findByLabelText('本机协助名称');
   if(label)expect(within(toolbar).getByRole('img',{name:label})).toBeVisible();
   else {expect(within(toolbar).queryByRole('img',{name:'接受协助'})).toBeNull();expect(within(toolbar).queryByRole('img',{name:'协助对方'})).toBeNull();}

@@ -1,19 +1,20 @@
 import {useEffect,useRef,type ReactNode} from 'react';
 import './navigation-motion.css';
 import {NotificationProvider} from '../NotificationProvider';
+import {IconButton} from '../ui';
 import {UIProvider,Sidebar} from '@weimin96/wiui';
 import type {ThemePreference} from '../../lib/theme';
-import {Bot, Cable, History, Puzzle, Settings2, Star} from 'lucide-react';
+import {Bot, Cable, Fingerprint, History, Puzzle, Settings2, Star} from 'lucide-react';
 import {navigateButtonGroup} from '../navKeys';
 import type {NavTab} from '../../lib/types';
 
 export const NAV_ITEMS = [
-  {id:'assist',label:'远程协助',icon:Cable,shortcut:1},
-  {id:'favorites',label:'收藏设备',icon:Star,shortcut:7},
-  {id:'audit',label:'记录',icon:History,shortcut:4},
-  {id:'plugins',label:'插件中心',icon:Puzzle,shortcut:3},
-  {id:'settings',label:'设置',icon:Settings2,shortcut:5},
-  {id:'ai',label:'AI 接入',icon:Bot,shortcut:6},
+  {id:'assist',label:'远程协助',shortLabel:'协助',icon:Cable,shortcut:1},
+  {id:'favorites',label:'收藏设备',shortLabel:'收藏',icon:Star,shortcut:7},
+  {id:'audit',label:'记录',shortLabel:'记录',icon:History,shortcut:4},
+  {id:'plugins',label:'插件中心',shortLabel:'插件',icon:Puzzle,shortcut:3},
+  {id:'ai',label:'AI 接入',shortLabel:'AI 接入',icon:Bot,shortcut:6},
+  {id:'settings',label:'设置',shortLabel:'设置',icon:Settings2,shortcut:5},
 ] as const;
 
 interface AppShellProps {
@@ -55,15 +56,13 @@ export function AppShell({theme="system",updateBadge,toolbar,sessionControls,act
   }}>
     <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:z-50 focus:rounded focus:bg-[var(--bg-surface)] focus:px-3 focus:py-2" onClick={event=>{event.preventDefault();document.getElementById('main-content')?.focus();}}>跳转到主内容</a>
     <div className="desk-body">
-      <Sidebar.Root className="desk-rail desk-rail--compact" aria-label="AgentLink">
-        <div className="desk-brand" title="AgentLink"><img src="/favicon.png" alt="AgentLink" width={32} height={32}/></div>
+      <Sidebar.Root className="desk-rail" aria-label="AgentLink">
+        <Sidebar.Header className="desk-rail-header"><div className="desk-brand" title="AgentLink"><img src="/favicon.png" alt="AgentLink" width={34} height={34}/></div></Sidebar.Header>
         <Sidebar.Nav aria-label="主导航" onKeyDown={navigateButtonGroup} className="desk-nav">
-        {NAV_ITEMS.map(({id,label,icon:Icon,shortcut})=>
-          <Sidebar.Item key={id} data-nav={id} active={activeTab===id} type="button" className="desk-nav-item" aria-label={label} title={label+' · Alt+'+shortcut} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}>
-            <Icon size={18} strokeWidth={1.8} aria-hidden="true"/><span>{label}</span>
-          </Sidebar.Item>)}
+        {NAV_ITEMS.map(({id,label,shortLabel,icon:Icon,shortcut})=>
+          <Sidebar.Item key={id} data-nav={id} active={activeTab===id} type="button" className="desk-nav-item" aria-label={label} title={label+' · Alt+'+shortcut} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/><span>{shortLabel}</span></Sidebar.Item>)}
         </Sidebar.Nav>
-        <div className="desk-rail-footer">{updateBadge}</div>
+        <div className="desk-rail-footer">{updateBadge}{onIdentity&&<IconButton className="desk-rail-identity" aria-label="本机身份" title="本机身份 · Alt+2" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={19} strokeWidth={1.8} aria-hidden="true"/></IconButton>}</div>
       </Sidebar.Root>
       <div className="desk-stage">
       {toolbar}
