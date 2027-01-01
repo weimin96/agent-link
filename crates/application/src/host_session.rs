@@ -606,7 +606,9 @@ pub async fn serve_host_session_with_services(
                 && (offered_lane.is_some() || p2p_stun.is_some() || public_file_allowed);
             negotiated_bursts = negotiated_wide && req_body.direct_file_bursts_v1;
             negotiated_directories = req_body.directory_transfers_v1
-                && services.file_scope.is_some()
+                && services.file_scope.as_ref().is_some_and(|scope| {
+                    scope.allows_directory_tree_transfers() && scope.root_id == "PROJECT"
+                })
                 && (effective.contains(&Capability::FileRead)
                     || effective.contains(&Capability::FileWrite));
             let approve = InnerMessage {

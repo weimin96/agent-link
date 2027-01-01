@@ -463,7 +463,9 @@ impl TransferManager {
                 FORMAT_VERSION | LEGACY_FORMAT_VERSION
             )
             || record.reservation() > self.max_temp_bytes
-            || record.directory && record.expected_existing_sha256.is_some()
+            || record.directory
+                && (record.expected_existing_sha256.is_some()
+                    || !self.scope.allows_directory_tree_transfers())
             || record.confirmed_offset > record.expected_size
             || !active(record.state)
             || !valid_sha(&record.expected_sha256)
@@ -571,6 +573,12 @@ impl TransferManager {
         offer: &TransferOffer,
         directory: bool,
     ) -> Result<OverwritePreview, DomainError> {
+        if directory && !self.scope.allows_directory_tree_transfers() {
+            return Err(DomainError::new(
+                ErrorCode::PermissionDenied,
+                "directory transfer is unavailable in extension-restricted scope",
+            ));
+        }
         if offer
             .expected_size
             .saturating_mul(if directory { 2 } else { 1 })
@@ -1046,6 +1054,12 @@ impl TransferManager {
             ));
         }
         if tx.record.directory {
+            if !self.scope.allows_directory_tree_transfers() {
+                return Err(DomainError::new(
+                    ErrorCode::PermissionDenied,
+                    "directory transfer is unavailable in extension-restricted scope",
+                ));
+            }
             if reviewed.is_some() {
                 return Err(unsafe_artifact());
             }

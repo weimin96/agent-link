@@ -53,7 +53,10 @@ impl SessionTransfers {
     }
     fn check_root(&self, scope: &FileScope, root: &str) -> Result<bool, DomainError> {
         if root == agentlink_protocol::DIRECTORY_TRANSFER_ROOT {
-            if !self.directory_transfers || scope.root_id != "PROJECT" {
+            if !self.directory_transfers
+                || scope.root_id != "PROJECT"
+                || !scope.allows_directory_tree_transfers()
+            {
                 return Err(DomainError::new(
                     ErrorCode::CapabilityUnavailable,
                     "directory transfer not negotiated",
@@ -271,6 +274,12 @@ mod directory_negotiation_tests {
         let dir = tempfile::tempdir().expect("synthetic scope");
         let scope = FileScope::new("PROJECT", dir.path(), None).expect("scope");
         let unrelated = FileScope::new("OTHER", dir.path(), None).expect("scope");
+        let restricted = FileScope::new(
+            "PROJECT",
+            dir.path(),
+            Some(std::collections::BTreeSet::from(["txt".to_owned()])),
+        )
+        .expect("scope");
         let session = || {
             SessionTransfers::new(
                 None,
@@ -291,6 +300,13 @@ mod directory_negotiation_tests {
             ErrorCode::CapabilityUnavailable
         );
         let negotiated = session().with_directory_transfers(true);
+        assert_eq!(
+            negotiated
+                .check_root(&restricted, agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
+                .expect_err("extension permission may not expand")
+                .code(),
+            ErrorCode::CapabilityUnavailable
+        );
         assert!(negotiated
             .check_root(&scope, agentlink_protocol::DIRECTORY_TRANSFER_ROOT)
             .expect("negotiated Project folder"));

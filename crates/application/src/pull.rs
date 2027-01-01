@@ -184,6 +184,7 @@ impl PullReader {
     ) -> Result<Self, DomainError> {
         if request.root_id != agentlink_protocol::DIRECTORY_TRANSFER_ROOT
             || scope.root_id != "PROJECT"
+            || !scope.allows_directory_tree_transfers()
         {
             return Err(changed());
         }

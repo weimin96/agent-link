@@ -74,6 +74,13 @@ impl FileScope {
         Ok(hex::encode(Sha256::digest(bytes)))
     }
 
+    /// Whole-tree snapshots must not bypass a per-extension scope. Keep
+    /// directory streams unavailable for a restricted extension policy.
+    #[must_use]
+    pub fn allows_directory_tree_transfers(&self) -> bool {
+        self.allowed_extensions.is_none()
+    }
+
     /// Whether the selected filesystem supplies the platform's verified local
     /// file identity, independently of any staged-transfer recovery state.
     #[must_use]
