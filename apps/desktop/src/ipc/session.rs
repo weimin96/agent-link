@@ -57,6 +57,7 @@ impl DesktopAppCore {
                 if enable {
                     self.remembered_listening.store(true, Ordering::Release);
                 }
+                self.live_invite.changed();
                 return Ok(DesktopInviteDto {
                     target_device_id: self.identity.device_id,
                     invite_code: code.expose().clone(),
@@ -184,6 +185,7 @@ impl DesktopAppCore {
         let live_slot = self.live_invite.clone();
         let listening = self.remembered_listening.clone();
         listening.store(remembered.is_some(), Ordering::Release);
+        live_slot.changed();
         let approval_slot = Arc::clone(&self.pending_approval);
         let active_session = Arc::clone(&self.active_session);
         let host_revoke_tx = Arc::clone(&self.host_revoke_tx);
@@ -278,6 +280,7 @@ impl DesktopAppCore {
                 }
             };
             listening.store(false, Ordering::Release);
+            live_slot.changed();
             if let Err(err) = result {
                 if let Ok(mut e) = error.lock() {
                     *e = Some(format!("{:?}: {}", err.code(), err.message()));
@@ -821,6 +824,37 @@ impl DesktopAppCore {
                     if let Ok(mut sess) = active_session.lock() {
                         *sess = Some(dto);
                     }
+                    let state_changes = active_session.changes();
+                    let observed_session = Arc::downgrade(&session);
+                    let mut signal = session.subscribe_state_changes();
+                    // A direct controller can close or renew independently of
+                    // any desktop IPC command. Watch its exact local authority.
+                    tokio::spawn(async move {
+                        state_changes.mark(Section::Connection);
+                        loop {
+                            let Some(current) = observed_session.upgrade() else {
+                                break;
+                            };
+                            if current.is_closed() {
+                                state_changes.mark(Section::Connection);
+                                break;
+                            }
+                            let until = (current.live_until() - Utc::now())
+                                .to_std()
+                                .unwrap_or_default();
+                            drop(current);
+                            let critical = tokio::select! { biased;
+                                _ = tokio::time::sleep(until) => true,
+                                critical = signal.changed() => critical,
+                            };
+                            state_changes.mark(if critical {
+                                Section::Connection
+                            } else {
+                                Section::ControllerMetrics
+                            });
+                        }
+                    });
+
                     let _ = audit_clone.record_scoped(
                         AuditEvent {
                             event_id: Uuid::new_v4(),
@@ -984,6 +1018,7 @@ impl DesktopAppCore {
             }
             Err(_) => uncertain = true,
         }
+        self.state_changes.mark(Section::Connection);
         if reason == "immediate_disconnect"
             && self
                 .current_config()

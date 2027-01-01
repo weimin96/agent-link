@@ -916,30 +916,20 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                 }
             });
             tauri::async_runtime::spawn(async move {
-                let mut epoch = None;
-                let mut revision = None;
-                // The sampler observes only compact sections; it never copies
-                // task log bodies or resends unchanged audit rows.
-                loop {
-                    tokio::time::sleep(std::time::Duration::from_millis(500)).await;
-                    if app.get_webview_window("main").is_none() {
-                        break;
-                    }
-                    if let Ok(delta) = core.get_app_state_delta(core.owner_user(), epoch, revision)
-                    {
-                        epoch = Some(delta.epoch);
-                        revision = Some(delta.revision);
-                        if !delta.changes.is_empty() {
-                            // Revision notification, not a second source of truth.
-                            // A missed event is recovered by the next cursor read.
-                            let _ = app.emit_to(
-                                "main",
-                                "desktop-state-changed",
-                                serde_json::json!({"epoch":delta.epoch,"revision":delta.revision}),
-                            );
-                        }
-                    }
-                }
+                core.publish_state_changes(
+                    |epoch, revision| {
+                        // Only emit the cursor. The journal is already updated, so
+                        // the renderer reads the committed fields without rebuilding.
+                        let _ = app.emit_to(
+                            "main",
+                            "desktop-state-changed",
+                            serde_json::json!({"epoch":epoch,"revision":revision}),
+                        );
+                        app.get_webview_window("main").is_some()
+                    },
+                    || app.get_webview_window("main").is_some(),
+                )
+                .await;
             });
             Ok(())
         })

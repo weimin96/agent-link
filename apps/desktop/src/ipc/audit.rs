@@ -49,6 +49,7 @@ pub struct PersistentAuditSink {
     state: Mutex<AuditState>,
     incoming: Option<Box<PersistentAuditSink>>,
     incomplete: AtomicBool,
+    state_changes: Option<StateChanges>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -310,11 +311,16 @@ impl PersistentAuditSink {
         )
     }
 
+    pub(super) fn with_state_changes(mut self, changes: StateChanges) -> Self {
+        self.state_changes = Some(changes);
+        self
+    }
     fn open_file(path: PathBuf, incoming: Option<Box<Self>>) -> Self {
         let sink = Self {
             path,
             incoming,
             incomplete: AtomicBool::new(false),
+            state_changes: None,
             state: Mutex::new(AuditState {
                 events: VecDeque::new(),
                 version: Uuid::new_v4(),
@@ -584,6 +590,10 @@ impl PersistentAuditSink {
         result.map_err(|_| audit_unavailable())?;
         push_recent(&mut guard.events, event);
         guard.version = Uuid::new_v4();
+        drop(guard);
+        if let Some(changes) = &self.state_changes {
+            changes.mark(Section::Audit);
+        }
         Ok(())
     }
 }

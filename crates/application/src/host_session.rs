@@ -159,6 +159,7 @@ pub async fn serve_host_session_with_services(
     };
     if let Some(used) = &services.invitation_used {
         used.store(true, std::sync::atomic::Ordering::Release);
+        prompt.invitation_consumed();
     }
     // 同步通过 HTTP 确认移除 env1，避免切换连接前 WS 异步 ack 尚未落盘导致重投
     let _ = client

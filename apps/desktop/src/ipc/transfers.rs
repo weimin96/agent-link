@@ -31,7 +31,7 @@ pub struct DesktopTransferDto {
     pub can_retry: Option<bool>,
 }
 struct TransferObservation {
-    rows: Arc<Mutex<Vec<DesktopTransferDto>>>,
+    rows: Arc<StateCell<Vec<DesktopTransferDto>>>,
     id: Uuid,
 }
 impl TransferObservation {

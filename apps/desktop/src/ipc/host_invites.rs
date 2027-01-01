@@ -34,17 +34,20 @@ impl InviteView {
 /// Desktop polling must not contend with alias writes or relay cleanup.
 pub(super) struct InviteSlot {
     writer: tokio::sync::Mutex<Option<LiveInvite>>,
+    changes: StateChanges,
     view: watch::Sender<Option<Arc<InviteView>>>,
 }
-impl Default for InviteSlot {
-    fn default() -> Self {
+impl InviteSlot {
+    pub fn new(changes: StateChanges) -> Self {
         Self {
             writer: Default::default(),
+            changes,
             view: watch::Sender::new(None),
         }
     }
-}
-impl InviteSlot {
+    pub fn changed(&self) {
+        self.changes.mark(Section::Connection);
+    }
     pub async fn lock(&self) -> tokio::sync::MutexGuard<'_, Option<LiveInvite>> {
         self.writer.lock().await
     }
@@ -58,7 +61,9 @@ impl InviteSlot {
     ) -> Option<LiveInvite> {
         self.view
             .send_replace(next.as_ref().map(|invite| invite.view.clone()));
-        std::mem::replace(&mut **writer, next)
+        let previous = std::mem::replace(&mut **writer, next);
+        self.changed();
+        previous
     }
 }
 pub(super) fn temporary_code(input: Option<&str>) -> Result<Redacted<String>, DomainError> {

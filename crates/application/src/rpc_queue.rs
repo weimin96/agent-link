@@ -7,7 +7,7 @@ use std::{
     sync::atomic::{AtomicU64, AtomicUsize, Ordering},
     time::Instant,
 };
-use tokio::sync::{MutexGuard, Notify};
+use tokio::sync::{watch, MutexGuard, Notify};
 
 const MAX_NORMAL_WAITERS: usize = 32;
 const MAX_CONTROL_WAITERS: usize = 8;
@@ -50,8 +50,15 @@ pub(super) struct RpcQueueStats {
     last_wait_us: AtomicU64,
     max_wait_us: AtomicU64,
     control_changed: Notify,
+    changed: watch::Sender<()>,
 }
 impl RpcQueueStats {
+    pub(super) fn subscribe(&self) -> watch::Receiver<()> { self.changed.subscribe() }
+    // CLI/daemon sessions without a desktop observer do no publication work.
+    fn notify(&self) {
+        if self.changed.receiver_count() > 0 { self.changed.send_replace(()); }
+    }
+
     pub(super) fn snapshot(&self) -> RpcQueueSnapshot {
         RpcQueueSnapshot {
             waiting: self.waiting.load(Ordering::Relaxed),
@@ -96,6 +103,7 @@ impl RpcQueueStats {
             .map_err(|_| DomainError::new(ErrorCode::RateLimited, "session request queue full"))?;
         let count = self.waiting.fetch_add(1, Ordering::Relaxed) + 1;
         self.max_waiting.fetch_max(count, Ordering::Relaxed);
+        self.notify();
         Ok(QueueWait {
             stats: self,
             started: Instant::now(),
@@ -153,6 +161,7 @@ impl Drop for QueueWait<'_> {
         if !self.acquired {
             self.stats.cancelled_waiters.fetch_add(1, Ordering::Relaxed);
         }
+        self.stats.notify();
     }
 }
 pub(super) struct RpcPermit<'a> {
@@ -163,6 +172,7 @@ pub(super) struct RpcPermit<'a> {
 impl Drop for RpcPermit<'_> {
     fn drop(&mut self) {
         self.stats.active.fetch_sub(1, Ordering::Relaxed);
+        self.stats.notify();
     }
 }
 pub(super) struct BulkPermit<'a> {
@@ -172,6 +182,7 @@ pub(super) struct BulkPermit<'a> {
 impl Drop for BulkPermit<'_> {
     fn drop(&mut self) {
         self.stats.bulk_active.fetch_sub(1, Ordering::Relaxed);
+        self.stats.notify();
     }
 }
 

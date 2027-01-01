@@ -19,6 +19,7 @@ pub use rpc_queue::RpcQueueSnapshot;
 mod connection_watch;
 mod controller_session;
 pub use controller_registry::ControllerRegistry;
+pub use controller_session::ControllerStateSubscription;
 mod controller_tasks;
 pub use controller_tasks::TaskSubmissionReceipt;
 mod host_files;
@@ -263,6 +264,8 @@ pub trait ApprovalPrompt: Send + Sync {
         Ok(())
     }
     fn pairing_finished(&self, _route_id: RouteId) {}
+    /// The registered route is spent before decoding the first handshake.
+    fn invitation_consumed(&self) {}
 
     /// Host UI may supply a real local gate. CLI hosts default to unpaused.
     fn operation_gate(&self) -> Option<&HostOperationGate> {

@@ -64,21 +64,42 @@ impl HostOperationGate {
 /// client permanently paused, nor claim an old open gate is still open.
 #[derive(Default)]
 #[cfg(any(test, feature = "native-adapters"))]
-pub(crate) struct PeerAdmission(std::sync::Mutex<Option<(std::time::Instant, bool)>>);
+pub(crate) struct PeerAdmission {
+    sample: std::sync::Mutex<Option<(std::time::Instant, bool)>>,
+    #[cfg(feature = "native-adapters")]
+    changes: tokio::sync::watch::Sender<()>,
+}
 #[cfg(any(test, feature = "native-adapters"))]
 impl PeerAdmission {
+    const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(35);
     pub(crate) fn observe(&self, value: Option<bool>) {
-        if let Ok(mut sample) = self.0.lock() {
+        if let Ok(mut sample) = self.sample.lock() {
             *sample = value.map(|v| (std::time::Instant::now(), v));
         }
+        #[cfg(feature = "native-adapters")]
+        if self.changes.receiver_count() > 0 {
+            self.changes.send_replace(());
+        }
     }
-    pub(crate) fn state(&self) -> agentlink_domain::readiness::Admission {
-        const MAX_AGE: std::time::Duration = std::time::Duration::from_secs(35);
-        self.0
+    #[cfg(feature = "native-adapters")]
+    pub(crate) fn subscribe(&self) -> tokio::sync::watch::Receiver<()> {
+        self.changes.subscribe()
+    }
+    #[cfg(feature = "native-adapters")]
+    pub(crate) fn remaining(&self) -> Option<std::time::Duration> {
+        self.sample
             .lock()
             .ok()
             .and_then(|sample| *sample)
-            .filter(|(time, _)| time.elapsed() <= MAX_AGE)
+            .and_then(|(time, _)| Self::MAX_AGE.checked_sub(time.elapsed()))
+            .filter(|remaining| !remaining.is_zero())
+    }
+    pub(crate) fn state(&self) -> agentlink_domain::readiness::Admission {
+        self.sample
+            .lock()
+            .ok()
+            .and_then(|sample| *sample)
+            .filter(|(time, _)| time.elapsed() < Self::MAX_AGE)
             .map_or(agentlink_domain::readiness::Admission::Unknown, |(_, v)| {
                 v.into()
             })
@@ -99,7 +120,10 @@ mod tests {
         fact.observe(None);
         assert_eq!(fact.state(), Unknown);
         let old = std::time::Instant::now() - std::time::Duration::from_secs(36);
-        let fact = PeerAdmission(std::sync::Mutex::new(Some((old, true))));
+        let fact = PeerAdmission {
+            sample: std::sync::Mutex::new(Some((old, true))),
+            ..Default::default()
+        };
         assert_eq!(fact.state(), Unknown);
     }
     #[test]

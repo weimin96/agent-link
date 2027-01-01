@@ -1,5 +1,56 @@
 //! Desktop snapshots and selected-field deltas.
 use super::*;
+use crate::state_delta::{StateJournal, StateVersions, PUBLISH_WINDOW, RECOVERY_INTERVAL};
+use std::time::{Duration as StdDuration, Instant};
+
+#[derive(Serialize)]
+struct ConnectionProjection {
+    relay_status: String,
+    host_short_available: Option<bool>,
+    host_long_available: Option<bool>,
+    host_invite_expires_at: Option<DateTime<Utc>>,
+    host_invite_editable: bool,
+    active_session: Option<DesktopSessionDto>,
+    preferred_shared_session: Option<SessionId>,
+    shared_connect_pending: bool,
+    pending_approval: Option<PendingApprovalDto>,
+    pending_fingerprint: Option<PendingFingerprintDto>,
+    pending_pairing: Option<PendingPairingDto>,
+    pending_operation: Option<OperationApprovalDto>,
+    busy: bool,
+    connection_error: Option<String>,
+}
+#[derive(Serialize)]
+struct SettingsProjection {
+    device_id: DeviceId,
+    local_device_name: String,
+    local_fingerprint: String,
+    network_policy: NetworkPolicy,
+    relay_url: String,
+    stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
+    turn_endpoint: Option<std::net::SocketAddr>,
+    resources: LocalHostResources,
+}
+
+fn encode_fields(
+    value: impl Serialize,
+) -> Result<serde_json::Map<String, serde_json::Value>, DomainError> {
+    // Move the Map out of the Value. No second deep copy.
+    let serde_json::Value::Object(fields) = serde_json::to_value(value)
+        .map_err(|_| DomainError::new(ErrorCode::InternalError, "desktop state encoding failed"))?
+    else {
+        return Err(DomainError::new(
+            ErrorCode::InternalError,
+            "desktop state not an object",
+        ));
+    };
+    Ok(fields)
+}
+
+fn encode<T: Serialize>(value: T) -> Result<serde_json::Value, DomainError> {
+    serde_json::to_value(value)
+        .map_err(|_| DomainError::new(ErrorCode::InternalError, "desktop state encoding failed"))
+}
 
 // The desktop's non-secret receiving projection describes the *registered
 // route*, not the existence of a saved credential or transport health.
@@ -25,11 +76,41 @@ fn observe_invite(
 
 impl DesktopAppCore {
     pub fn get_app_state(&self, caller_user: &str) -> Result<AppStateDto, DomainError> {
-        self.get_app_state_internal(caller_user, true, true)
+        self.guard.verify_caller(caller_user)?;
+        let settings = self.settings_projection()?;
+        let (connection, _) = self.connection_projection(caller_user)?;
+        Ok(AppStateDto {
+            device_id: settings.device_id,
+            local_device_name: settings.local_device_name,
+            local_fingerprint: settings.local_fingerprint,
+            network_policy: settings.network_policy,
+            relay_url: settings.relay_url,
+            stun_endpoint: settings.stun_endpoint,
+            turn_endpoint: settings.turn_endpoint,
+            resources: settings.resources,
+            relay_status: connection.relay_status,
+            host_short_available: connection.host_short_available,
+            host_long_available: connection.host_long_available,
+            host_invite_expires_at: connection.host_invite_expires_at,
+            host_invite_editable: connection.host_invite_editable,
+            active_session: connection.active_session,
+            preferred_shared_session: connection.preferred_shared_session,
+            shared_connect_pending: connection.shared_connect_pending,
+            pending_approval: connection.pending_approval,
+            pending_fingerprint: connection.pending_fingerprint,
+            pending_pairing: connection.pending_pairing,
+            pending_operation: connection.pending_operation,
+            busy: connection.busy,
+            connection_error: connection.connection_error,
+            tasks: self.task_projection(true)?,
+            transfers: self.transfer_projection()?,
+            audit_events: self.audit.redacted_snapshot()?.into_iter().rev().collect(),
+        })
     }
 
-    /// Compact deltas intentionally exclude all log bytes. The selected log
-    /// window is read via its own cursor, independently of approval polling.
+    /// Incremental journal: only changed sections are materialized. A low-rate
+    /// repair catches externally written audit data, clock jumps and missed hints.
+    /// Both native notifications and independent cursor reads use this journal.
     pub fn get_app_state_delta(
         &self,
         caller_user: &str,
@@ -37,42 +118,179 @@ impl DesktopAppCore {
         since: Option<u64>,
     ) -> Result<crate::state_delta::AppStateDelta, DomainError> {
         self.guard.verify_caller(caller_user)?;
-        // Serial journal updates ensure old snapshots cannot receive a newer revision.
-        let mut journal = self.state_journal.lock().map_err(|_| {
-            DomainError::new(ErrorCode::StateUnknown, "desktop state journal unavailable")
-        })?;
-        let state = self.get_app_state_internal(caller_user, false, false)?;
-        let mut fields = serde_json::to_value(state)
-            .map_err(|_| {
-                DomainError::new(ErrorCode::InternalError, "desktop state encoding failed")
-            })?
-            .as_object()
-            .cloned()
-            .ok_or_else(|| {
-                DomainError::new(ErrorCode::InternalError, "desktop state not an object")
-            })?;
-        fields.remove("audit_events");
-        if let Some((cursor, audit)) = self.audit.delta_snapshot(journal.audit_cursor)? {
-            fields.insert(
-                "audit_events".to_owned(),
-                serde_json::to_value(audit).map_err(|_| {
-                    DomainError::new(ErrorCode::InternalError, "audit encoding failed")
-                })?,
-            );
-            journal.audit_cursor = Some(cursor);
-        }
-        journal.update(fields, epoch, since)
+        let mut journal = self.lock_state_journal()?;
+        self.refresh_state(&mut journal, caller_user)?;
+        Ok(journal.read(epoch, since))
     }
 
-    /// Cached log observer: only locally retained data from the explicitly
-    /// selected task/session, never a remote read or implicit new grant.
-    fn get_app_state_internal(
+    fn lock_state_journal(&self) -> Result<std::sync::MutexGuard<'_, StateJournal>, DomainError> {
+        self.state_journal.lock().map_err(|_| {
+            DomainError::new(ErrorCode::StateUnknown, "desktop state journal unavailable")
+        })
+    }
+    fn refresh_state(&self, journal: &mut StateJournal, caller: &str) -> Result<(), DomainError> {
+        // Capture before reads. Mutations during materialization are never
+        // acknowledged by this commit; the next pass observes their versions.
+        let observed = self.state_changes.current();
+        let recover = journal.observed.is_none() || Instant::now() >= journal.next_recovery;
+        let previous = journal.observed.unwrap_or_default();
+        let dirty = |section| recover || observed.differs(previous, section);
+        let mut fields = serde_json::Map::new();
+        let connection_due = journal
+            .connection_deadline
+            .is_some_and(|at| at <= Utc::now());
+        // A critical expiry/close gets an authoritative fresh read even if its
+        // asynchronous watcher has not yet executed.
+        let controller_closed = self
+            .active_controller
+            .current_single()?
+            .is_some_and(|c| c.is_closed());
+        let refresh_connection = connection_due
+            || controller_closed
+            || dirty(Section::Connection)
+            || dirty(Section::Settings)
+            || dirty(Section::ControllerMetrics);
+        let mut connection_deadline = journal.connection_deadline;
+        if refresh_connection {
+            #[cfg(test)]
+            {
+                journal.materializations[Section::Connection as usize] += 1;
+            }
+            let (projection, deadline) = self.connection_projection(caller)?;
+            fields.extend(encode_fields(projection)?);
+            connection_deadline = deadline;
+        }
+        if dirty(Section::Settings) {
+            #[cfg(test)]
+            {
+                journal.materializations[Section::Settings as usize] += 1;
+            }
+            fields.extend(encode_fields(self.settings_projection()?)?);
+        }
+        if dirty(Section::Tasks) {
+            #[cfg(test)]
+            {
+                journal.materializations[Section::Tasks as usize] += 1;
+            }
+            fields.insert("tasks".into(), encode(self.task_projection(false)?)?);
+        }
+        if dirty(Section::Transfers) {
+            #[cfg(test)]
+            {
+                journal.materializations[Section::Transfers as usize] += 1;
+            }
+            fields.insert("transfers".into(), encode(self.transfer_projection()?)?);
+        }
+        let mut audit_cursor = journal.audit_cursor;
+        if dirty(Section::Audit) {
+            #[cfg(test)]
+            {
+                journal.materializations[Section::Audit as usize] += 1;
+            }
+            if let Some((cursor, audit)) = self.audit.delta_snapshot(journal.audit_cursor)? {
+                fields.insert("audit_events".into(), encode(audit)?);
+                audit_cursor = Some(cursor);
+            }
+        }
+        journal.commit(fields)?;
+        journal.audit_cursor = audit_cursor;
+        journal.connection_deadline = connection_deadline;
+        journal.observed = Some(observed);
+        if recover {
+            journal.next_recovery = Instant::now() + RECOVERY_INTERVAL;
+        }
+        Ok(())
+    }
+
+    fn settings_projection(&self) -> Result<SettingsProjection, DomainError> {
+        let cfg = self.current_config()?;
+        Ok(SettingsProjection {
+            device_id: self.identity.device_id,
+            local_device_name: cfg.alias,
+            local_fingerprint: self.identity.fingerprint(),
+            network_policy: cfg.network_policy,
+            relay_url: cfg.relay_url,
+            stun_endpoint: cfg.stun_endpoint,
+            turn_endpoint: cfg.turn_endpoint,
+            resources: cfg.resources,
+        })
+    }
+    fn task_projection(&self, logs: bool) -> Result<Vec<DesktopTaskDto>, DomainError> {
+        Ok(self
+            .tasks
+            .lock()
+            .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "task state unavailable"))?
+            .iter()
+            .map(|task| if logs { task.clone() } else { task.metadata() })
+            .collect())
+    }
+    fn transfer_projection(&self) -> Result<Vec<DesktopTransferDto>, DomainError> {
+        self.transfers
+            .lock()
+            .map(|rows| rows.clone())
+            .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "transfer state unavailable"))
+    }
+
+    /// Watches a versioned source rather than constructing a payload every
+    /// half second. Notifications contain just the committed cursor.
+    pub(crate) async fn publish_state_changes(
+        &self,
+        mut publish: impl FnMut(Uuid, u64) -> bool,
+        still_open: impl Fn() -> bool,
+    ) {
+        let mut versions = self.state_changes.subscribe();
+        let mut last_cursor = None;
+        let mut failed = false;
+        while still_open() {
+            let result = self.lock_state_journal().and_then(|mut journal| {
+                self.refresh_state(&mut journal, self.owner_user())?;
+                let observed = journal.observed.unwrap_or_default();
+                let repair = journal
+                    .next_recovery
+                    .saturating_duration_since(Instant::now());
+                let expiry = journal
+                    .connection_deadline
+                    .map(|at| (at - Utc::now()).to_std().unwrap_or_default());
+                Ok((
+                    journal.cursor(),
+                    observed,
+                    expiry.map_or(repair, |until| until.min(repair)),
+                ))
+            });
+            let (cursor, observed, wait) = match result {
+                Ok(value) => value,
+                Err(_) => {
+                    // A poisoned or unavailable source must not publish a false
+                    // fresh revision. The previous cursor is only a hint
+                    // to read and surface the authoritative error immediately.
+                    if !failed {
+                        if let Some((epoch, revision)) = last_cursor {
+                            if !publish(epoch, revision) {
+                                return;
+                            }
+                        }
+                    }
+                    failed = true;
+                    tokio::time::sleep(StdDuration::from_secs(1)).await;
+                    continue;
+                }
+            };
+            if failed || last_cursor != Some(cursor) {
+                if !publish(cursor.0, cursor.1) {
+                    return;
+                }
+                last_cursor = Some(cursor);
+                failed = false;
+            }
+            let deadline = tokio::time::Instant::now() + wait;
+            wait_for_projection_change(&mut versions, observed, deadline).await;
+        }
+    }
+
+    fn connection_projection(
         &self,
         caller_user: &str,
-        include_logs: bool,
-        include_audit: bool,
-    ) -> Result<AppStateDto, DomainError> {
-        self.guard.verify_caller(caller_user)?;
+    ) -> Result<(ConnectionProjection, Option<DateTime<Utc>>), DomainError> {
         let closed = self
             .active_controller
             .current_single()?
@@ -80,10 +298,32 @@ impl DesktopAppCore {
         if closed {
             self.revoke_active_session(caller_user, "session_expired_or_closed")?;
         }
-        let cfg = self.current_config()?;
+        let long_registered = self
+            .config
+            .lock()
+            .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "config unavailable"))?
+            .long_invite_device
+            == Some(self.identity.device_id)
+            && self.remembered_listening.load(Ordering::Acquire);
+        let now = Utc::now();
+        let mut deadline = None;
+        let mut consider = |end: Option<DateTime<Utc>>| {
+            if let Some(end) = end.filter(|end| *end > now) {
+                deadline = Some(deadline.map_or(end, |previous: DateTime<Utc>| previous.min(end)));
+            }
+        };
         let relay_status =
             self.relay_status.lock().map(|g| g.clone()).map_err(|_| {
                 DomainError::new(ErrorCode::StateUnknown, "relay state unavailable")
+            })?;
+        // The owner already closed the native gate even if transport cleanup
+        // is still pending. Never publish the old open host projection.
+        let (busy, host_stopping) = self
+            .host_revoke_tx
+            .lock()
+            .map(|slot| (slot.is_some(), slot.as_ref().is_some_and(|tx| *tx.borrow())))
+            .map_err(|_| {
+                DomainError::new(ErrorCode::StateUnknown, "connection state unavailable")
             })?;
         let mut active_session = self
             .active_session
@@ -91,6 +331,7 @@ impl DesktopAppCore {
             .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "session state unavailable"))?
             .clone();
         if let Some(session) = active_session.as_mut() {
+            consider(session.command_policy_expires_at);
             if session
                 .command_policy_expires_at
                 .is_some_and(|end| Utc::now() >= end)
@@ -108,6 +349,7 @@ impl DesktopAppCore {
                 session.rpc_queue = current.as_ref().map(|active| active.rpc_queue());
                 if let Some(active) = current {
                     session.expires_at = active.live_until();
+                    consider(active.admission_projection_deadline());
                     agentlink_session_core::daemon::SessionSummary::controller_readiness(&active)
                 } else {
                     SessionReadiness::project(
@@ -118,6 +360,9 @@ impl DesktopAppCore {
                 }
             } else if session.role == "host" {
                 // This locally published gate value was copied under this exact session's lock.
+                if host_stopping {
+                    session.state = SessionState::Revoked;
+                }
                 let state = if Utc::now() >= session.expires_at {
                     Availability::Expired
                 } else {
@@ -133,13 +378,14 @@ impl DesktopAppCore {
                 )
             };
             session.readiness = Some(readiness);
+            consider(Some(session.expires_at));
         }
         let pending_approval = self
             .pending_approval
             .lock()
             .map(|g| {
                 g.as_ref()
-                    .filter(|s| !s.tx.is_closed())
+                    .filter(|s| !host_stopping && !s.tx.is_closed())
                     .map(|s| s.dto.clone())
             })
             .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "approval state unavailable"))?;
@@ -148,122 +394,120 @@ impl DesktopAppCore {
             .lock()
             .map(|g| {
                 g.as_ref()
-                    .filter(|s| !s.tx.is_closed())
+                    .filter(|s| {
+                        !host_stopping
+                            && !s.tx.is_closed()
+                            && s.dto.verification_expires_at.is_none_or(|end| end > now)
+                    })
                     .map(|s| s.dto.clone())
             })
             .map_err(|_| {
                 DomainError::new(ErrorCode::StateUnknown, "fingerprint state unavailable")
             })?;
+        consider(
+            pending_fingerprint
+                .as_ref()
+                .and_then(|pending| pending.verification_expires_at),
+        );
         let pending_pairing = self
             .pending_pairing
             .lock()
             .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "pairing state unavailable"))?
             .as_ref()
-            .filter(|pending| pending.expires_at > Utc::now())
+            .filter(|pending| !host_stopping && pending.expires_at > now)
             .cloned();
-        let tasks = self
-            .tasks
-            .lock()
-            .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "task state unavailable"))?
-            .iter()
-            .map(|task| {
-                if include_logs {
-                    task.clone()
-                } else {
-                    task.metadata()
-                }
-            })
-            .collect();
-        let audit_events = if include_audit {
-            self.audit.redacted_snapshot()?.into_iter().rev().collect()
-        } else {
-            Vec::new()
-        };
+        consider(pending_pairing.as_ref().map(|pending| pending.expires_at));
         let invite_view = self.live_invite.observe();
-        let invite = observe_invite(
-            invite_view.as_deref(),
-            Utc::now(),
-            cfg.long_invite_device == Some(self.identity.device_id)
-                && self.remembered_listening.load(Ordering::Acquire),
-        );
-        Ok(AppStateDto {
-            device_id: self.identity.device_id,
-            local_device_name: cfg.alias,
-            local_fingerprint: self.identity.fingerprint(),
-            network_policy: cfg.network_policy,
-            relay_url: cfg.relay_url,
-            stun_endpoint: cfg.stun_endpoint,
-            turn_endpoint: cfg.turn_endpoint,
-            relay_status,
-            host_short_available: invite.short,
-            host_long_available: invite.long,
-            host_invite_expires_at: invite.expires_at,
-            host_invite_editable: active_session.is_none()
-                && pending_approval.is_none()
-                && pending_pairing.is_none()
-                && invite.available,
-            active_session,
-            preferred_shared_session: *self.preferred_shared_session.lock().map_err(|_| {
-                DomainError::new(ErrorCode::StateUnknown, "shared selection unavailable")
-            })?,
-            shared_connect_pending: self
-                .shared_connect_attempt
-                .lock()
-                .map_err(|_| {
-                    DomainError::new(
-                        ErrorCode::StateUnknown,
-                        "shared connection state unavailable",
-                    )
-                })?
-                .is_some(),
-            pending_approval,
-            pending_fingerprint,
-            pending_pairing,
-            tasks,
-            transfers: self
-                .transfers
-                .lock()
-                .map_err(|_| {
-                    DomainError::new(ErrorCode::StateUnknown, "transfer state unavailable")
-                })?
-                .clone(),
-            resources: cfg.resources,
-            pending_operation: self
-                .pending_operation
-                .lock()
-                .map_err(|_| {
-                    DomainError::new(
-                        ErrorCode::StateUnknown,
-                        "operation approval state unavailable",
-                    )
-                })?
-                .as_ref()
-                .and_then(|p| {
-                    if p.tx.is_closed() {
-                        None
-                    } else {
-                        Some(p.dto.clone())
-                    }
-                }),
-            busy: self
-                .host_revoke_tx
-                .lock()
-                .map(|g| g.is_some())
-                .map_err(|_| {
-                    DomainError::new(ErrorCode::StateUnknown, "connection state unavailable")
+        let invite = observe_invite(invite_view.as_deref(), now, long_registered);
+        consider(invite.expires_at);
+        Ok((
+            ConnectionProjection {
+                relay_status,
+                host_short_available: invite.short,
+                host_long_available: invite.long,
+                host_invite_expires_at: invite.expires_at,
+                host_invite_editable: active_session.is_none()
+                    && pending_approval.is_none()
+                    && pending_pairing.is_none()
+                    && invite.available,
+                active_session,
+                preferred_shared_session: *self.preferred_shared_session.lock().map_err(|_| {
+                    DomainError::new(ErrorCode::StateUnknown, "shared selection unavailable")
                 })?,
-            connection_error: self
-                .connection_error
-                .lock()
-                .map_err(|_| {
-                    DomainError::new(
-                        ErrorCode::StateUnknown,
-                        "connection error state unavailable",
-                    )
-                })?
-                .clone(),
-            audit_events,
-        })
+                shared_connect_pending: self
+                    .shared_connect_attempt
+                    .lock()
+                    .map_err(|_| {
+                        DomainError::new(
+                            ErrorCode::StateUnknown,
+                            "shared connection state unavailable",
+                        )
+                    })?
+                    .is_some(),
+                pending_approval,
+                pending_fingerprint,
+                pending_pairing,
+                pending_operation: self
+                    .pending_operation
+                    .lock()
+                    .map_err(|_| {
+                        DomainError::new(
+                            ErrorCode::StateUnknown,
+                            "operation approval state unavailable",
+                        )
+                    })?
+                    .as_ref()
+                    .and_then(|p| {
+                        if host_stopping || p.tx.is_closed() {
+                            None
+                        } else {
+                            Some(p.dto.clone())
+                        }
+                    }),
+                busy,
+                connection_error: self
+                    .connection_error
+                    .lock()
+                    .map_err(|_| {
+                        DomainError::new(
+                            ErrorCode::StateUnknown,
+                            "connection error state unavailable",
+                        )
+                    })?
+                    .clone(),
+            },
+            deadline,
+        ))
+    }
+}
+
+async fn wait_for_projection_change(
+    versions: &mut watch::Receiver<StateVersions>,
+    observed: StateVersions,
+    deadline: tokio::time::Instant,
+) {
+    loop {
+        let current = *versions.borrow_and_update();
+        if current.urgent_since(observed) {
+            return;
+        }
+        if current != observed {
+            let publish_at = (tokio::time::Instant::now() + PUBLISH_WINDOW).min(deadline);
+            // Do not let a sustained burst extend the first event's deadline.
+            loop {
+                if versions.borrow_and_update().urgent_since(observed) {
+                    return;
+                }
+                tokio::select! {
+                    _ = tokio::time::sleep_until(publish_at) => return,
+                    changed = versions.changed() => if changed.is_err() { return; },
+                }
+            }
+        }
+        tokio::select! {
+            _ = tokio::time::sleep_until(deadline) => return,
+            changed = versions.changed() => if changed.is_err() { return; },
+        }
     }
 }
 
@@ -315,5 +559,204 @@ mod invite_projection_tests {
             (stopped.available, stopped.short, stopped.long),
             (false, Some(false), Some(false))
         );
+    }
+}
+
+#[cfg(test)]
+mod event_journal_tests {
+    use super::*;
+    use std::sync::atomic::AtomicUsize;
+
+    type TestResult = Result<(), Box<dyn std::error::Error>>;
+    fn fixture(dir: &tempfile::TempDir) -> Result<DesktopAppCore, DomainError> {
+        DesktopAppCore::with_store_and_dir(
+            SameUserIpcGuard::with_owner("owner"),
+            dir.path().join("desktop"),
+            &agentlink_identity::MemoryCredentialStore::new(),
+        )
+    }
+
+    #[test]
+    fn idle_reads_and_transfer_write_only_materialize_dirty_sections() -> TestResult {
+        let dir = tempfile::TempDir::new()?;
+        let core = fixture(&dir)?;
+        let initial = core.get_app_state_delta("owner", None, None)?;
+        let full = serde_json::to_value(core.get_app_state("owner")?)?;
+        assert_eq!(
+            initial.changes,
+            full.as_object().ok_or("snapshot object")?.clone()
+        );
+        let counts = core.lock_state_journal()?.materializations;
+        for _ in 0..200 {
+            assert!(core
+                .get_app_state_delta("owner", Some(initial.epoch), Some(initial.revision))?
+                .changes
+                .is_empty());
+        }
+        assert_eq!(core.lock_state_journal()?.materializations, counts);
+        let transfer_id = Uuid::new_v4();
+        core.transfers
+            .lock()
+            .map_err(|_| "state lock")?
+            .push(DesktopTransferDto {
+                transfer_request_id: None,
+                id: transfer_id,
+                session_id: SessionId::new(),
+                direction: "push".into(),
+                target_path: "synthetic-directory".into(),
+                state: "running".into(),
+                transferred_bytes: 4096,
+                sent_bytes: Some(4096),
+                data_path: None,
+                total_bytes: Some(8192),
+                error: None,
+                owner_controlled: true,
+                can_continue: false,
+                entry_kind: Some("directory".into()),
+                can_retry: None,
+            });
+        let delta =
+            core.get_app_state_delta("owner", Some(initial.epoch), Some(initial.revision))?;
+        assert_eq!(delta.changes.len(), 1);
+        assert_eq!(delta.changes["transfers"][0]["id"], transfer_id.to_string());
+        let mut expected = counts;
+        expected[Section::Transfers as usize] += 1;
+        assert_eq!(core.lock_state_journal()?.materializations, expected);
+
+        // A lost renderer event and an independent older cursor do not lose data.
+        let missed =
+            core.get_app_state_delta("owner", Some(initial.epoch), Some(initial.revision))?;
+        assert_eq!(delta.changes, missed.changes);
+        let reset =
+            core.get_app_state_delta("owner", Some(Uuid::new_v4()), Some(delta.revision))?;
+        assert_eq!(reset.changes.len(), initial.changes.len());
+        assert_eq!(core.lock_state_journal()?.materializations, expected);
+        // Low-frequency reconciliation also repairs a missed external hint.
+        core.lock_state_journal()?.next_recovery = Instant::now();
+        let recovered =
+            core.get_app_state_delta("owner", Some(delta.epoch), Some(delta.revision))?;
+        assert!(recovered.changes.is_empty());
+        for section in [
+            Section::Connection,
+            Section::Settings,
+            Section::Tasks,
+            Section::Transfers,
+            Section::Audit,
+        ] {
+            expected[section as usize] += 1;
+        }
+        assert_eq!(core.lock_state_journal()?.materializations, expected);
+        assert!(core
+            .get_app_state_delta("another-user", None, None)
+            .is_err());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn notifier_idle_then_coalesces_and_preempts_for_approval_and_deadline() -> TestResult {
+        let dir = tempfile::TempDir::new()?;
+        let core = Arc::new(fixture(&dir)?);
+        let (send, mut events) = tokio::sync::mpsc::unbounded_channel();
+        let publications = Arc::new(AtomicUsize::new(0));
+        let worker = tokio::spawn({
+            let core = core.clone();
+            let publications = publications.clone();
+            async move {
+                core.publish_state_changes(
+                    |epoch, revision| {
+                        publications.fetch_add(1, Ordering::Relaxed);
+                        send.send((epoch, revision)).is_ok()
+                    },
+                    || true,
+                )
+                .await
+            }
+        });
+        let first = tokio::time::timeout(StdDuration::from_secs(2), events.recv())
+            .await?
+            .ok_or("initial event")?;
+        let counts = core.lock_state_journal()?.materializations;
+        tokio::time::sleep(StdDuration::from_millis(1600)).await;
+        assert_eq!(
+            core.lock_state_journal()?.materializations,
+            counts,
+            "no 500ms materialization"
+        );
+        assert_eq!(publications.load(Ordering::Relaxed), 1);
+
+        // Rapid ordinary progress changes share the first deadline and do
+        // not generate a series of redundant reads or notifications.
+        for _ in 0..100 {
+            core.state_changes.mark(Section::Transfers);
+        }
+        tokio::time::sleep(PUBLISH_WINDOW + StdDuration::from_millis(50)).await;
+        assert_eq!(
+            core.lock_state_journal()?.materializations[Section::Transfers as usize],
+            counts[Section::Transfers as usize] + 1
+        );
+        assert_eq!(
+            publications.load(Ordering::Relaxed),
+            1,
+            "identical data does not emit"
+        );
+
+        // Exact pending-pairing write bypasses the coalescing window, even
+        // while a normal transfer hint is pending.
+        core.state_changes.mark(Section::Transfers);
+        tokio::time::sleep(StdDuration::from_millis(15)).await;
+        *core.pending_pairing.lock().map_err(|_| "pairing lock")? = Some(PendingPairingDto {
+            route_id: agentlink_domain::RouteId::new(),
+            peer_device_id: DeviceId::new(),
+            peer_name: Some("Synthetic peer".into()),
+            peer_public_address: None,
+            peer_fingerprint: "synthetic-peer".into(),
+            local_fingerprint: "synthetic-local".into(),
+            verification_code: "test-only".into(),
+            expires_at: Utc::now() + chrono::Duration::milliseconds(450),
+        });
+        let approval =
+            tokio::time::timeout(PUBLISH_WINDOW - StdDuration::from_millis(50), events.recv())
+                .await?
+                .ok_or("approval event")?;
+        let delta = core.get_app_state_delta("owner", Some(first.0), Some(first.1))?;
+        assert!(!delta.changes["pending_pairing"].is_null());
+        let expired = tokio::time::timeout(StdDuration::from_secs(2), events.recv())
+            .await?
+            .ok_or("deadline event")?;
+        assert!(expired.1 > approval.1);
+        let delta = core.get_app_state_delta("owner", Some(approval.0), Some(approval.1))?;
+        assert!(
+            delta.changes["pending_pairing"].is_null(),
+            "backend deadline retirement"
+        );
+        worker.abort();
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dropped_prompt_receiver_is_not_cached_as_pending() -> TestResult {
+        let dir = tempfile::TempDir::new()?;
+        let core = fixture(&dir)?;
+        let (tx, rx) = oneshot::channel();
+        let id = Uuid::new_v4();
+        *core
+            .pending_operation
+            .lock()
+            .map_err(|_| "operation lock")? = Some(OperationSlot {
+            session_id: None,
+            dto: OperationApprovalDto {
+                id,
+                kind: "test".into(),
+                details: serde_json::json!({}),
+            },
+            tx,
+        });
+        let before = core.get_app_state_delta("owner", None, None)?;
+        assert_eq!(before.changes["pending_operation"]["id"], id.to_string());
+        let waiting = PromptWait::new(rx, core.pending_operation.changes());
+        drop(waiting); // mirrors timeout/cancellation of the actual approval future
+        let after = core.get_app_state_delta("owner", Some(before.epoch), Some(before.revision))?;
+        assert_eq!(after.changes["pending_operation"], serde_json::Value::Null);
+        Ok(())
     }
 }

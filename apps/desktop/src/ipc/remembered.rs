@@ -169,6 +169,7 @@ impl DesktopAppCore {
                     {
                         live.long = None;
                         self.remembered_listening.store(false, Ordering::Release);
+                        self.live_invite.changed();
                         self.revoke_active_session(caller, "host_code_disable_unconfirmed")?;
                         return Err(DomainError::new(
                             reason.code(),
@@ -181,6 +182,7 @@ impl DesktopAppCore {
                 }
             }
             self.remembered_listening.store(false, Ordering::Release);
+            self.live_invite.changed();
             stored
         };
         let has_code = match action {
@@ -652,7 +654,7 @@ mod tests {
         server.abort();
         Ok(())
     }
-    fn poison<T: Send>(lock: &Mutex<T>) {
+    fn poison<T: Send>(lock: &StateCell<T>) {
         std::thread::scope(|scope| {
             assert!(scope
                 .spawn(|| {
@@ -670,6 +672,7 @@ mod tests {
     async fn snapshot_reports_unknown_instead_of_empty_transfers() -> TestResult {
         let dir = TempDir::new()?;
         let core = fixture(&dir, "http://127.0.0.1:1")?;
+        let previous = core.get_app_state_delta("owner", None, None)?;
         poison(&core.transfers);
         assert_eq!(
             core.get_app_state("owner")
@@ -679,9 +682,9 @@ mod tests {
             ErrorCode::StateUnknown
         );
         assert_eq!(
-            core.get_app_state_delta("owner", None, None)
+            core.get_app_state_delta("owner", Some(previous.epoch), Some(previous.revision))
                 .err()
-                .ok_or("false empty delta")?
+                .ok_or("false cached delta")?
                 .code(),
             ErrorCode::StateUnknown
         );

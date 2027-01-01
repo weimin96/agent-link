@@ -13,7 +13,48 @@ fn valid_live_until(until: chrono::DateTime<Utc>) -> bool {
 fn matches_target_id(id: DeviceId, peer_id: &[u8]) -> bool {
     peer_id == id.to_string().as_bytes()
 }
+/// Only a local projection invalidation; never conveys a grant or opens a
+/// remote operation. Receivers follow this exact controller connection.
+pub struct ControllerStateSubscription {
+    closing: watch::Receiver<bool>,
+    live_until: watch::Receiver<chrono::DateTime<Utc>>,
+    loss: Option<watch::Receiver<bool>>,
+    admission: watch::Receiver<()>,
+    queue: watch::Receiver<()>,
+}
+impl ControllerStateSubscription {
+    /// true denotes a critical lifetime/admission transition, false metrics.
+    pub async fn changed(&mut self) -> bool {
+        let loss = &mut self.loss;
+        tokio::select! { biased;
+            _ = self.closing.changed() => true,
+            _ = async {
+                if let Some(rx) = loss { let _ = rx.changed().await; }
+                else { std::future::pending::<()>().await; }
+            } => true,
+            _ = self.live_until.changed() => true,
+            _ = self.admission.changed() => true,
+            _ = self.queue.changed() => false,
+        }
+    }
+}
 impl ControllerSession {
+    pub fn subscribe_state_changes(&self) -> ControllerStateSubscription {
+        ControllerStateSubscription {
+            closing: self.closing.subscribe(),
+            live_until: self.live_until.subscribe(),
+            loss: if self.until_disconnect { self.transport_loss.clone() } else { None },
+            admission: self.peer_admission.subscribe(),
+            queue: self.rpc_stats.subscribe(),
+        }
+    }
+    /// Convert the monotonic freshness budget into the desktop's UTC
+    /// deadline solely for projection scheduling. Admission itself remains
+    /// controlled by the original monotonic observation.
+    pub fn admission_projection_deadline(&self) -> Option<chrono::DateTime<Utc>> {
+        self.peer_admission.remaining().and_then(|remaining| chrono::Duration::from_std(remaining).ok())
+            .map(|remaining| Utc::now() + remaining)
+    }
     pub fn direct_file_kind(&self) -> Option<agentlink_transport::DirectFileKind> {
         self.transport.direct_file_kind()
     }

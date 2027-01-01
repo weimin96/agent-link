@@ -3,9 +3,9 @@
 use super::*;
 use agentlink_session_core::shared_daemon::{SharedConnectOptions, SharedDaemonClient};
 
-type Busy = Arc<Mutex<Option<watch::Sender<bool>>>>;
-type Attempt = Arc<Mutex<Option<RequestId>>>;
-type ConnectionError = Arc<Mutex<Option<String>>>;
+type Busy = Arc<StateCell<Option<watch::Sender<bool>>>>;
+type Attempt = Arc<StateCell<Option<RequestId>>>;
+type ConnectionError = Arc<StateCell<Option<String>>>;
 
 fn finish(
     busy: &Busy,

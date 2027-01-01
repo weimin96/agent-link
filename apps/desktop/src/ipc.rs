@@ -25,6 +25,7 @@ mod transfers;
 pub use tasks::{CachedTaskLogDelta, DesktopTaskDto, TaskRefreshDto};
 pub use transfers::DesktopTransferDto;
 
+use crate::state_delta::{PromptWait, Section, StateCell, StateChanges};
 use agentlink_application::{
     ensure_network_allowed, load_local_host_resources, prepare_host_invite,
     serve_host_session_with_services, ActionRegistry, ApprovalPrompt, ControllerRegistry,
@@ -300,14 +301,14 @@ struct OperationSlot {
 }
 
 struct DesktopApprovalPrompt {
-    config: Arc<Mutex<DesktopConfig>>,
+    config: Arc<StateCell<DesktopConfig>>,
     incoming_peers: Arc<agentlink_session_core::IncomingPeerBook>,
-    connection_error: Arc<Mutex<Option<String>>>,
+    connection_error: Arc<StateCell<Option<String>>>,
     admission: Arc<agentlink_application::HostOperationGate>,
-    slot: Arc<Mutex<Option<PendingApprovalSlot>>>,
-    pairing: Arc<Mutex<Option<PendingPairingDto>>>,
-    operation: Arc<Mutex<Option<OperationSlot>>>,
-    active: Arc<Mutex<Option<DesktopSessionDto>>>,
+    slot: Arc<StateCell<Option<PendingApprovalSlot>>>,
+    pairing: Arc<StateCell<Option<PendingPairingDto>>>,
+    operation: Arc<StateCell<Option<OperationSlot>>>,
+    active: Arc<StateCell<Option<DesktopSessionDto>>>,
     revoke: watch::Receiver<bool>,
     directory: Option<PathBuf>,
     registry: Option<Arc<ActionRegistry>>,
@@ -343,7 +344,10 @@ impl DesktopApprovalPrompt {
         } else {
             return ReadDecision::Deny;
         }
-        rx.await.unwrap_or(ReadDecision::Deny)
+        PromptWait::new(rx, self.operation.changes())
+            .wait()
+            .await
+            .unwrap_or(ReadDecision::Deny)
     }
 }
 #[async_trait]
@@ -368,6 +372,9 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
     }
     fn operation_gate(&self) -> Option<&agentlink_application::HostOperationGate> {
         Some(self.admission.as_ref())
+    }
+    fn invitation_consumed(&self) {
+        self.active.changes().mark(Section::Connection);
     }
     fn pairing_started(&self, pending: &PendingPairing) -> Result<(), DomainError> {
         // Check existing target-owned full static pin before showing a pairing
@@ -449,7 +456,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
                 reason: "approval slot lock poisoned".to_owned(),
             };
         }
-        match rx.await {
+        match PromptWait::new(rx, self.slot.changes()).wait().await {
             Ok(decision) => decision,
             Err(_) => OwnerDecision::Deny {
                 reason: "approval request cancelled".to_owned(),
@@ -661,7 +668,7 @@ struct DesktopFingerprintVerifier {
     // The user-entered label was independently resolved to this exact UUID
     // before the claim; retain for an older relay that omits mapping metadata.
     resolved_address: Option<(DeviceId, u32)>,
-    slot: Arc<Mutex<Option<PendingFingerprintSlot>>>,
+    slot: Arc<StateCell<Option<PendingFingerprintSlot>>>,
     remember: Option<Arc<AtomicBool>>,
     revoke: watch::Receiver<bool>,
 }
@@ -720,7 +727,10 @@ impl DesktopFingerprintVerifier {
         } else {
             return false;
         }
-        let (confirmed, remember) = rx.await.unwrap_or((false, false));
+        let (confirmed, remember) = PromptWait::new(rx, self.slot.changes())
+            .wait()
+            .await
+            .unwrap_or((false, false));
         let confirmed = confirmed
             && !*self.revoke.borrow()
             && !expires_at.is_some_and(|deadline| deadline <= Utc::now());
@@ -917,39 +927,40 @@ pub struct DesktopAppCore {
     fixture_actions: AtomicBool,
     pub(crate) plugins: crate::plugins::PluginManager,
     identity: DeviceIdentity,
-    config: Arc<Mutex<DesktopConfig>>,
+    config: Arc<StateCell<DesktopConfig>>,
     incoming_peers: Arc<agentlink_session_core::IncomingPeerBook>,
     favorite_cache: Mutex<device_profile::FavoriteCache>,
     favorite_session_code: Arc<Mutex<Option<favorites::FavoriteSessionCode>>>,
-    relay_status: Arc<Mutex<String>>,
+    relay_status: Arc<StateCell<String>>,
     audit: Arc<PersistentAuditSink>,
     peer_registry: Arc<PeerRegistry>,
-    active_session: Arc<Mutex<Option<DesktopSessionDto>>>,
+    active_session: Arc<StateCell<Option<DesktopSessionDto>>>,
     active_controller: Arc<ControllerRegistry>,
     shared_daemon: agentlink_session_core::shared_daemon::SharedDaemonClient,
-    shared_connect_attempt: Arc<Mutex<Option<RequestId>>>,
+    shared_connect_attempt: Arc<StateCell<Option<RequestId>>>,
     host_invite_epoch: std::sync::atomic::AtomicU64,
     remembered_change: tokio::sync::Mutex<()>,
     remembered_listening: Arc<AtomicBool>,
     live_invite: Arc<host_invites::InviteSlot>,
     remembered_vault: Arc<dyn remembered::SavedStore>,
-    preferred_shared_session: Arc<Mutex<Option<SessionId>>>,
-    shared_stop_target: Arc<Mutex<Option<SessionId>>>,
+    preferred_shared_session: Arc<StateCell<Option<SessionId>>>,
+    shared_stop_target: Arc<StateCell<Option<SessionId>>>,
     shared_daemon_spawn_allowed: bool,
     #[cfg(debug_assertions)]
     shared_fixture_identity: bool,
-    host_revoke_tx: Arc<Mutex<Option<watch::Sender<bool>>>>,
+    host_revoke_tx: Arc<StateCell<Option<watch::Sender<bool>>>>,
     updating: AtomicBool,
     host_admission: Arc<agentlink_application::HostOperationGate>,
-    pending_approval: Arc<Mutex<Option<PendingApprovalSlot>>>,
-    pending_fingerprint: Arc<Mutex<Option<PendingFingerprintSlot>>>,
-    pending_pairing: Arc<Mutex<Option<PendingPairingDto>>>,
-    tasks: Arc<Mutex<Vec<DesktopTaskDto>>>,
+    pending_approval: Arc<StateCell<Option<PendingApprovalSlot>>>,
+    pending_fingerprint: Arc<StateCell<Option<PendingFingerprintSlot>>>,
+    pending_pairing: Arc<StateCell<Option<PendingPairingDto>>>,
+    tasks: Arc<StateCell<Vec<DesktopTaskDto>>>,
     state_journal: Mutex<crate::state_delta::StateJournal>,
-    transfers: Arc<Mutex<Vec<DesktopTransferDto>>>,
+    state_changes: StateChanges,
+    transfers: Arc<StateCell<Vec<DesktopTransferDto>>>,
     owner_transfer_controls: agentlink_application::OwnerTransferControls,
-    pending_operation: Arc<Mutex<Option<OperationSlot>>>,
-    connection_error: Arc<Mutex<Option<String>>>,
+    pending_operation: Arc<StateCell<Option<OperationSlot>>>,
+    connection_error: Arc<StateCell<Option<String>>>,
 }
 
 pub use agentlink_session_core::daemon::{
@@ -1132,7 +1143,10 @@ impl DesktopAppCore {
             &data_dir,
             identity.device_id,
         )?);
-        let audit = Arc::new(PersistentAuditSink::open(&data_dir));
+        let state_changes = StateChanges::default();
+        let audit = Arc::new(
+            PersistentAuditSink::open(&data_dir).with_state_changes(state_changes.clone()),
+        );
         let _ = audit.record(AuditEvent {
             event_id: Uuid::new_v4(),
             actor: "local-owner".to_owned(),
@@ -1156,41 +1170,98 @@ impl DesktopAppCore {
             #[cfg(debug_assertions)]
             fixture_actions: AtomicBool::new(false),
             identity,
-            config: Arc::new(Mutex::new(config)),
+            config: Arc::new(StateCell::new(
+                config,
+                state_changes.clone(),
+                Section::Settings,
+            )),
             incoming_peers,
             favorite_cache: Mutex::default(),
             favorite_session_code: Arc::new(Mutex::new(None)),
-            relay_status: Arc::new(Mutex::new(initial_status)),
+            relay_status: Arc::new(StateCell::new(
+                initial_status,
+                state_changes.clone(),
+                Section::Connection,
+            )),
             audit,
             peer_registry: Arc::new(PeerRegistry::new()),
-            active_session: Arc::new(Mutex::new(None)),
+            active_session: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
             active_controller: Arc::new(ControllerRegistry::new(1)),
             shared_daemon: fixture_daemon,
-            shared_connect_attempt: Arc::new(Mutex::new(None)),
+            shared_connect_attempt: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
             host_invite_epoch: Default::default(),
             remembered_change: tokio::sync::Mutex::new(()),
             remembered_listening: Arc::new(AtomicBool::new(false)),
-            live_invite: Default::default(),
+            live_invite: Arc::new(host_invites::InviteSlot::new(state_changes.clone())),
             remembered_vault: Arc::new(SqliteCredentialStore::new(
                 "devbridge-remembered-assistance-v1",
             )),
-            preferred_shared_session: Arc::new(Mutex::new(None)),
-            shared_stop_target: Arc::new(Mutex::new(None)),
+            preferred_shared_session: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
+            shared_stop_target: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
             shared_daemon_spawn_allowed: false,
             #[cfg(debug_assertions)]
             shared_fixture_identity: false,
-            host_revoke_tx: Arc::new(Mutex::new(None)),
+            host_revoke_tx: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
             updating: AtomicBool::new(false),
             host_admission: Arc::new(agentlink_application::HostOperationGate::default()),
-            pending_approval: Arc::new(Mutex::new(None)),
-            pending_fingerprint: Arc::new(Mutex::new(None)),
-            pending_pairing: Arc::new(Mutex::new(None)),
-            tasks: Arc::new(Mutex::new(Vec::new())),
+            pending_approval: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
+            pending_fingerprint: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
+            pending_pairing: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
+            tasks: Arc::new(StateCell::new(
+                Vec::new(),
+                state_changes.clone(),
+                Section::Tasks,
+            )),
             state_journal: Mutex::new(crate::state_delta::StateJournal::default()),
-            transfers: Arc::new(Mutex::new(Vec::new())),
+            state_changes: state_changes.clone(),
+            transfers: Arc::new(StateCell::new(
+                Vec::new(),
+                state_changes.clone(),
+                Section::Transfers,
+            )),
             owner_transfer_controls: agentlink_application::OwnerTransferControls::default(),
-            pending_operation: Arc::new(Mutex::new(None)),
-            connection_error: Arc::new(Mutex::new(None)),
+            pending_operation: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
+            connection_error: Arc::new(StateCell::new(
+                None,
+                state_changes.clone(),
+                Section::Connection,
+            )),
         })
     }
 
