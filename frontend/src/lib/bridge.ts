@@ -382,7 +382,13 @@ export function createTauriBridge(): DesktopBridge {
             peerPublicAddress: raw.pending_fingerprint.peer_public_address,
           }
         : null;
-      const tasks: TaskItem[] = (raw.tasks ?? []).map((t) => ({
+      // Delta application preserves the raw reference of every unchanged
+      // section. Reuse the corresponding immutable observer arrays too:
+      // one transfer progress update must not remap task history or audit.
+      // The selected log has independent cursor/error/reset identity.
+      const tasks: TaskItem[] = previousMapped && previousRaw?.tasks === raw.tasks && previousWindow === windowCache
+        ? previousMapped.tasks
+        : (raw.tasks ?? []).map((t) => ({
         id: t.id,
         sessionId: t.session_id,
         deviceId: t.peer_device_id,
@@ -404,7 +410,12 @@ export function createTauriBridge(): DesktopBridge {
         logs: windowCache?.key===t.session_id+':'+t.id?windowCache.logs:[],
         logCacheError:windowCache?.key===t.session_id+':'+t.id?windowCache.error:undefined,
       }));
-      const transfers: TransferItem[] = (raw.transfers ?? []).map(mapTransferReceipt);
+      const transfers: TransferItem[] = previousMapped && previousRaw?.transfers === raw.transfers
+        ? previousMapped.transfers
+        : (raw.transfers ?? []).map(mapTransferReceipt);
+      const auditEvents = previousMapped && previousRaw?.audit_events === raw.audit_events
+        ? previousMapped.auditEvents
+        : mapAudit(raw.audit_events);
       const mapped:AppStateSnapshot = {
         runtimeConnected: true,
         deviceId: raw.device_id,
@@ -432,7 +443,7 @@ export function createTauriBridge(): DesktopBridge {
         }:null,
         tasks,
         transfers,
-        auditEvents: mapAudit(raw.audit_events),
+        auditEvents,
         enterpriseLocked: false,
         enterpriseLockReason: '由企业策略锁定',
         resources: raw.resources, pendingOperation: raw.pending_operation, busy: raw.busy, hostInviteEditable:raw.host_invite_editable===true,hostShortAvailable:typeof raw.host_short_available==='boolean'?raw.host_short_available:null,

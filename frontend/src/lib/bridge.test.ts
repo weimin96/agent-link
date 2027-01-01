@@ -21,6 +21,42 @@ describe('native state and output cursors',()=>{
     }});
     expect((await bridge.getAppState()).localDeviceName).toBe('studio-mac');
   });
+  it('reuses unchanged task, transfer and audit projections across deltas, never across an epoch reset',async()=>{
+    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+    const task={id:'task',session_id:'sess',peer_device_id:'peer',device_alias:'peer',name:'build',state:'running',exit_code:null,truncated:false,log_start_offset:0,next_offset:3,total_output_bytes:3,logs:[]};
+    const transfer={id:'transfer',session_id:'sess',direction:'push',target_path:'synthetic',state:'streaming',transferred_bytes:4096,total_bytes:8192,error:null};
+    const audit={event_id:'audit',actor:'local-owner',action:'session.approve',decision:'approved',result:'ok',at:'2027-01-01T00:00:00Z'};
+    const base={device_id:'device',local_fingerprint:'fp',network_policy:'auto',relay_url:'https://relay',relay_status:'connected',active_session:null,pending_approval:null,pending_fingerprint:null,pending_operation:null,busy:false,connection_error:null,resources:{project_root:null,allow_file_write:false,actions_file:null,task_db:null},tasks:[task],transfers:[transfer],audit_events:[audit]};
+    const mocked=vi.mocked(invoke);
+    mocked
+      .mockResolvedValueOnce({epoch:'sections-1',revision:1,changes:base})
+      .mockResolvedValueOnce({epoch:'sections-1',revision:2,changes:{transfers:[{...transfer,transferred_bytes:8192,state:'completed'}]}})
+      .mockResolvedValueOnce({epoch:'sections-1',revision:3,changes:{audit_events:[{...audit,event_id:'new-audit'}]}})
+      .mockResolvedValueOnce({epoch:'sections-1',revision:4,changes:{tasks:[{...task,state:'succeeded'}]}})
+      .mockResolvedValueOnce({epoch:'sections-2',revision:1,changes:base});
+    const bridge=createTauriBridge();
+    const first=await bridge.getAppState();
+    const progress=await bridge.getAppState();
+    expect(progress.tasks).toBe(first.tasks);
+    expect(progress.auditEvents).toBe(first.auditEvents);
+    expect(progress.transfers).not.toBe(first.transfers);
+    expect(progress.transfers[0]?.transferredBytes).toBe(8192);
+    const audited=await bridge.getAppState();
+    expect(audited.tasks).toBe(progress.tasks);
+    expect(audited.transfers).toBe(progress.transfers);
+    expect(audited.auditEvents).not.toBe(progress.auditEvents);
+    const finished=await bridge.getAppState();
+    expect(finished.auditEvents).toBe(audited.auditEvents);
+    expect(finished.transfers).toBe(audited.transfers);
+    expect(finished.tasks).not.toBe(audited.tasks);
+    expect(finished.tasks[0]?.state).toBe('succeeded');
+    const restarted=await bridge.getAppState();
+    expect(restarted.tasks).not.toBe(finished.tasks);
+    expect(restarted.transfers).not.toBe(finished.transfers);
+    expect(restarted.auditEvents).not.toBe(finished.auditEvents);
+    expect(restarted.transfers[0]?.transferredBytes).toBe(4096);
+    expect(mocked.mock.calls.every(([name])=>name==='get_app_state_delta')).toBe(true);
+  });
   it('maps the core connection instant independently of the grant deadline',async()=>{
     Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
     const connectedAt=new Date(Date.now()-65_000).toISOString();
