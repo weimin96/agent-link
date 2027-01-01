@@ -1,4 +1,4 @@
-import {Card} from '@weimin96/wiui';
+import {Card,SettingsGroup,SettingsRow} from '@weimin96/wiui';
 import {useEffect,useId,useRef,useState} from 'react';
 import {Button,Input} from '../../components/ui';
 import {Notification} from '../../components/NotificationProvider';
@@ -15,6 +15,7 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
   const [edit,setEdit]=useState(false),[draft,setDraft]=useState(''),[busy,setBusy]=useState(false),[error,setError]=useState('');
   const [receipt,setReceipt]=useState<{previous:string;saved:string}|null>(null);
   const hintId=useId();
+  const inputId=hintId+'-name';
   const flight=useRef(false),baseline=useRef(''),mounted=useRef(true),editing=useRef(false);
   useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
   // Parent retires stale snapshots after a confirmed mutation. Until that
@@ -44,11 +45,9 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
     finally{flight.current=false;if(mounted.current)setBusy(false);}
   };
   return <Card.Root role="region" className="settings-section form-panel identity-settings" aria-label="本机身份信息">
-    <dl>
-      <div className="settings-row">
-        <dt className="identity-label">本机设备名</dt>
-        <dd className="identity-detail">
-          {onSave&&edit?<form
+    <SettingsGroup density="compact" dividers>
+      <SettingsRow label="本机设备名" htmlFor={edit?inputId:undefined} controlWidth="min(68%, 580px)">
+          {onSave&&edit?<form className="w-full min-w-0"
             onSubmit={e=>{e.preventDefault();void commit();}}
             onBlur={e=>{if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget)))void commit();}}
             onKeyDown={e=>{
@@ -56,7 +55,7 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
               if(e.key==='Enter'&&(e.nativeEvent.isComposing||e.keyCode===229))e.preventDefault();
             }}>
             <div className="settings-input-line">
-              <Input autoFocus aria-label="新设备名" aria-invalid={!!formError} aria-describedby={formError?hintId:undefined} maxLength={80} disabled={busy} value={draft} onChange={e=>{setDraft(e.target.value);setError('');}}/>
+              <Input id={inputId} autoFocus aria-label="新设备名" aria-invalid={!!formError} aria-describedby={formError?hintId:undefined} maxLength={80} disabled={busy} value={draft} onChange={e=>{setDraft(e.target.value);setError('');}}/>
               <div className="identity-actions">
                 <Button type="button" variant="secondary" disabled={busy}
                   onPointerDown={e=>e.preventDefault()} onMouseDown={e=>e.preventDefault()} onClick={cancel}>取消</Button>
@@ -65,17 +64,15 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
             {formError&&<p id={hintId} className="settings-feedback" role="alert">{formError}</p>}
             {busy&&<p role="status" className="settings-feedback">正在保存…</p>}
             <Notification source="device-name-error" content={error?{...describeDesktopError(error,'settings'),title:'设备名称保存未确认'}:null}/>
-          </form>:<div className="settings-readout identity-readout">
+          </form>:<div className="settings-readout identity-readout w-full">
             <strong className="identity-name">{displayed}</strong>
             {onSave&&<Button variant="secondary" onClick={()=>{baseline.current=displayed;editing.current=true;setDraft(displayed);setError('');setEdit(true);}}>编辑设备名</Button>}
           </div>}
-        </dd>
-      </div>
-      <div className="settings-row">
-        <dt className="identity-label">本机设备指纹</dt>
-        <dd className="identity-detail settings-readout"><code>{fingerprint??'未获取设备指纹'}</code></dd>
-      </div>
-    </dl>
+      </SettingsRow>
+      <SettingsRow label="本机设备指纹" controlWidth="min(68%, 580px)">
+        <div className="settings-readout w-full"><code>{fingerprint??'未获取设备指纹'}</code></div>
+      </SettingsRow>
+    </SettingsGroup>
   </Card.Root>;
 }
 export function RememberController({sessionId,known,onRemember}:{sessionId:string;known:boolean;onRemember:(id:string)=>Promise<void>}){

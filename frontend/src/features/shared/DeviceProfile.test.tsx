@@ -6,7 +6,12 @@ import {isLongTermReaderCode} from '../../lib/assistanceCode';
 describe('owner device profile',()=>{
   it('edits the visible name without changing identity or disconnecting',async()=>{
     const save=vi.fn(async(value:string)=>value);render(<DeviceNameEditor name="旧名称" fingerprint="AAAA-BBBB-CCCC-DDDD" onSave={save}/>);
-    const user=userEvent.setup();await user.click(screen.getByRole('button',{name:'编辑设备名'}));
+    const user=userEvent.setup();
+    expect(screen.getByRole('group',{name:'本机设备名'})).toContainElement(screen.getByRole('button',{name:'编辑设备名'}));
+    expect(screen.getByRole('group',{name:'本机设备指纹'})).toHaveTextContent('AAAA-BBBB-CCCC-DDDD');
+    await user.click(screen.getByRole('button',{name:'编辑设备名'}));
+    const input=screen.getByLabelText('新设备名');
+    expect(screen.getByText('本机设备名',{selector:'label'})).toHaveAttribute('for',input.id);
     expect(screen.getByRole('region',{name:'本机身份信息'})).toHaveTextContent('AAAA-BBBB-CCCC-DDDD');
     expect(screen.getByLabelText('新设备名')).toHaveFocus();
     await user.clear(screen.getByLabelText('新设备名'));expect(screen.getByLabelText('新设备名')).toHaveAttribute('aria-invalid','true');await user.keyboard('{Enter}');expect(save).not.toHaveBeenCalled();

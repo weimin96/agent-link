@@ -1,4 +1,4 @@
-import {Card,Progress} from '@weimin96/wiui';
+import {Card,Progress,SettingsGroup,SettingsRow} from '@weimin96/wiui';
 import {CircleCheck,Download,RefreshCw} from 'lucide-react';
 import {version} from '../../../package.json';
 import {Button} from '../../components/ui';
@@ -10,13 +10,17 @@ export function UpdatePanel({update:u,disabled,policy,unavailableReason}:{update
   const available=u.result?.status==='available',ready=u.phase==='ready',downloading=u.phase==='downloading';
   return <Card.Root className="settings-section form-panel form-stack text-sm">
     <h2>软件更新</h2>
-    <div className="flex flex-wrap items-center justify-between gap-3"><div className="space-y-1">
-      <p className="font-medium">AgentLink · 当前版本 {u.result?.current_version??version}{u.result?.channel==='internal-update'&&' · 内部更新渠道'}</p>
+    <SettingsGroup density="compact" dividers={false}>
+      <SettingsRow label="当前版本" controlWidth="min(68%, 580px)">
+    <div className="flex w-full flex-wrap items-center justify-between gap-3"><div className="min-w-0 space-y-1 [overflow-wrap:anywhere]">
+      <p className="font-medium">AgentLink · {u.result?.current_version??version}{u.result?.channel==='internal-update'&&' · 内部更新渠道'}</p>
       {u.checkedAt&&<p>上次检查 {u.checkedAt.toLocaleString('zh-CN')}</p>}
     </div>
     {(u.phase==='idle'||u.phase==='checking')&&<Button variant="secondary" disabled={!u.enabled||u.phase==='checking'} loading={u.phase==='checking'} feedback="rotate" aria-label={u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'} onClick={u.check}>
       <RefreshCw size={16} aria-hidden="true" data-wii-feedback-icon=""/>{u.phase==='checking'?'检查中…':u.error&&!available?'重新检查':'检查更新'}</Button>}
     </div>
+      </SettingsRow>
+    </SettingsGroup>
     {!u.enabled&&<p role="status">{unavailableReason??(policy==='offline'?'离线模式':'当前网络模式')+'下无法更新。'}</p>}
     {u.result?.status==='not_configured'&&<p role="status">当前安装包未配置在线更新，请使用官网安装包升级。</p>}
     {u.result?.status==='up_to_date'&&<p role="status" className="flex items-center gap-2"><CircleCheck size={18}/>当前已是最新版本。</p>}
