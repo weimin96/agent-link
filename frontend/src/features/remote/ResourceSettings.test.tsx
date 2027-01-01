@@ -12,6 +12,7 @@ describe('shared folder settings',()=>{
     const user=userEvent.setup();
     const {rerender}=render(<ResourceSettings resources={initial} disabled={false} onSave={save} pickLocalPath={pick}/>);
     expect(screen.getByRole('heading',{name:'工作目录'})).toBeVisible();
+    expect(screen.getByRole('group',{name:'本机路径'})).toBeVisible();
     expect(screen.getByLabelText('工作目录')).toHaveValue(String.raw`D:\project`);
     expect(screen.getByLabelText('工作目录').closest('.field-group')?.querySelector('label')).toHaveClass('sr-only');
     expect(screen.queryByRole('button',{name:'保存'})).toBeNull();

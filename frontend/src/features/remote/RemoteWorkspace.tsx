@@ -1,5 +1,5 @@
 import {Disclosure} from '../../components/Disclosure';
-import {Card,Radio} from '@weimin96/wiui';
+import {Card,Radio,SettingsGroup,SettingsRow} from '@weimin96/wiui';
 import {operational,operationAllowed,type SessionOperation} from '../../lib/sessionReadiness';
 import type {TaskLinks} from '../tasks/LinkedTask';
 import {WorkflowWorkspace} from './WorkflowWorkspace';
@@ -51,9 +51,11 @@ export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {res
     }catch(e){setError(String(e));}
     finally{flight.current=false;setSaving(false);}
   };
-  return <Card.Root className="form-panel form-stack">
+  return <Card.Root className="settings-section form-panel form-stack">
     <h2 className="font-semibold">工作目录</h2>
-    <form onSubmit={e=>{e.preventDefault();void save();}} onBlur={e=>{
+    <SettingsGroup density="compact" dividers={false}>
+      <SettingsRow label="本机路径" controlWidth="min(68%, 580px)">
+    <form className="w-full min-w-0" onSubmit={e=>{e.preventDefault();void save();}} onBlur={e=>{
       if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget)))void save();
     }} onKeyDown={e=>{
       if(e.target instanceof HTMLInputElement&&e.key==='Enter'&&!e.nativeEvent.isComposing&&e.keyCode!==229){e.preventDefault();void save();}
@@ -67,6 +69,8 @@ export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {res
         {saving?'保存中…':receipt?'等待配置确认':'尚未保存'}
       </p>}
     </form>
+      </SettingsRow>
+    </SettingsGroup>
     <OperationNotice source="work-directory-error" error={error} context="settings"/>
   </Card.Root>;
 }
