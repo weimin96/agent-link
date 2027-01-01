@@ -1,4 +1,4 @@
-import {useRef,useEffect,type ReactNode} from 'react';
+import {useRef,useEffect,useMemo,type ReactNode} from 'react';
 import type {TaskViewMode} from './useTaskNavigation';
 import {TaskDetailTabs} from './TaskDetailTabs';
 import {ArrowLeft,Ban, CheckCircle2, CircleHelp, CircleStop, Clock, ListChecks, Loader2, XCircle} from 'lucide-react';
@@ -45,6 +45,7 @@ type DetailProps=Pick<TasksAndTransfersViewProps,'logCatchup'|'logNotice'|'onJum
   task:TaskItem; back:ReactNode;
 };
 function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier,onReadAt,onSearchLogs,onCancelTask,canCancel=true}:DetailProps){
+  const logText=useMemo(()=>task.logs.join(''),[task.logs]);
   const cancellable=!task.historyReadOnly&&(task.state==='running'||task.state==='awaiting_approval');
   return <div className="task-detail">
     <header className="task-detail-heading">
@@ -58,7 +59,7 @@ function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier
     </div>
     <TaskDetailTabs logs={<>
       {task.logCacheError&&<p role="alert">本机日志读取失败：{task.logCacheError}</p>}
-      <TaskLogReader label="任务增量日志输出" page={{offset:task.logStartOffset??0,next_offset:task.nextOffset??0,data:task.logs.join(''),truncated:!!task.remoteTruncated||!!task.truncated&&!task.cacheTruncated,total_output_bytes:task.totalOutputBytes}}
+      <TaskLogReader label="任务增量日志输出" page={{offset:task.logStartOffset??0,next_offset:task.nextOffset??0,data:logText,truncated:!!task.remoteTruncated||!!task.truncated&&!task.cacheTruncated,total_output_bytes:task.totalOutputBytes}}
         cacheTruncated={task.cacheTruncated} remoteTruncated={task.remoteTruncated}
         catchup={logCatchup} notice={logNotice} readEarlier={onReadEarlier?before=>onReadEarlier(task,before):undefined}
         readNext={onReadAt?offset=>onReadAt(task,offset):undefined}
