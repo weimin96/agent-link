@@ -114,7 +114,7 @@ it('saves only service configuration, never credentials or authority; reopening 
  const b={remoteNetworkStart,remoteNetworkList:async()=>active?[row]:[],remoteNetworkStop:async()=>{active=false;}} as unknown as RemoteWorkspaceBridge;
  const view=render(<NetworkWorkspace deviceId="peer-a" bridge={b} disabled={false}/>);
  const u=userEvent.setup();await u.selectOptions(screen.getByLabelText('模式'),'socks5');await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');await u.click(screen.getByRole('button',{name:'开启转发'}));
- await u.click(await screen.findByRole('button',{name:'保存为常用转发'}));
+ await u.type(screen.getByLabelText('本机监听端口'),'23001');await u.click(screen.getByRole('button',{name:'保存服务组'}));
  const value=JSON.parse(localStorage.getItem('devbridge.network-presets.v1.peer-a')!);
  expect(value).toEqual([{mode:'socks5',targets:row.targets,local_port:23001}]);
  expect(screen.getByRole('button',{name:'开启服务组'})).toBeDisabled();
@@ -261,7 +261,7 @@ it('revocation during an unmounted view cannot disclose a stale secret before re
  await act(async()=>finish([{...r,state:'stopped'}]));
  expect(screen.queryByRole('button',{name:'显示本次代理凭据'})).toBeNull();expect(screen.getByRole('button',{name:'重新申请'})).toBeEnabled();
  // Even a stale active-list record cannot recreate a destroyed one-time credential.
- held=false;await u.click(screen.getByRole('button',{name:'刷新'}));expect(await screen.findByRole('button',{name:'复制本地地址'})).toBeVisible();
+ held=false;await u.click(screen.getByRole('button',{name:'刷新'}));expect(await screen.findByText('127.0.0.1:23456')).toBeVisible();
  expect(screen.queryByRole('button',{name:'显示本次代理凭据'})).toBeNull();
 });
 
@@ -281,18 +281,13 @@ it('consumes backend per-operation admission, keeping network stop available whi
  expect(start).not.toHaveBeenCalled();
 });
 
-it('confirms regular clipboard copy on its own control without a toast but keeps clipboard errors',async()=>{
+it('keeps rule actions focused on forwarding and never exposes redundant copy or bookmark actions',async()=>{
  const row={...rule('copy-a',24001),targets:[{host:'fixture.invalid',port:443}]};
  const bridge={remoteNetworkList:vi.fn(async()=>[row]),remoteNetworkStart:vi.fn(),remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
- render(<NetworkWorkspace bridge={bridge} disabled={false}/>);
- const copy=await screen.findByRole('button',{name:'复制本地地址'});
- const u=userEvent.setup();const clip=vi.fn().mockResolvedValue(undefined);
- Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:clip}});
- await u.click(copy);
- expect(clip).toHaveBeenCalledExactlyOnceWith('127.0.0.1:24001');
- expect(copy).toHaveAttribute('data-state','copied');
- expect(screen.queryByRole('complementary',{name:'通知'})).toBeNull();
- clip.mockRejectedValueOnce(new Error('fixture-denied'));
- await u.click(copy);
- expect(await screen.findByText('复制失败，请手动复制。')).toBeVisible();
+ render(<NetworkWorkspace deviceId="fixture-device" bridge={bridge} disabled={false}/>);
+ expect(await screen.findByText('127.0.0.1:24001')).toBeVisible();
+ expect(screen.getByRole('button',{name:'关闭转发'})).toBeVisible();
+ expect(screen.queryByRole('button',{name:'复制本地地址'})).toBeNull();
+ expect(screen.queryByRole('button',{name:'保存为常用转发'})).toBeNull();
+ expect(screen.getByRole('button',{name:'保存服务组'})).toBeVisible();
 });

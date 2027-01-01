@@ -1,4 +1,4 @@
-import {Badge,Card,CopyButton,DataTable,Dialog} from '@weimin96/wiui';
+import {Badge,Card,DataTable,Dialog} from '@weimin96/wiui';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
@@ -13,7 +13,7 @@ import type {NetworkMode,NetworkRequest,NetworkRule,NetworkStatus} from '../../l
 const input='ui-field';
 function pathLabel(path:string){return ({lan:'局域网直连',public_tcp:'公网直连',routed_private_tcp:'跨网段直连',p2p:'点对点直连',turn:'TURN 中继',relay:'实时中继'} as Record<string,string>)[path]??'未知路径';}
 function knownMode(value:unknown):value is NetworkMode{return value==='tcp'||value==='socks5'||value==='browser_socks5';}
-function modeLabel(mode:NetworkMode){return mode==='tcp'?'TCP':mode==='socks5'?'SOCKS5（认证）':'浏览器代理（免密）';}
+function modeLabel(mode:NetworkMode){return mode==='tcp'?'TCP':mode==='socks5'?'远端网络（SOCKS5）':'浏览器代理（免密）';}
 function sameTargets(a:NetworkRule[],b:NetworkRule[]){
   const keys=new Set(a.map(represent));return keys.size===b.length&&b.every(rule=>keys.has(represent(rule)));
 }
@@ -131,14 +131,9 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   const connections=activeRows.reduce((n,r)=>n+Math.max(0,r.active_connections),0);
   const paths=[...new Set(activeRows.map(r=>pathLabel(r.path)))];
   const actions=(row:NetworkStatus)=><div className="network-row-actions">
-    {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&session.hasCredential(row.id)&&<Button size="sm" variant="ghost" onClick={()=>reveal(row.id)}>显示本次代理凭据</Button>}
-    {confirmed&&row.state==='active'&&!stopping.has(row.id)&&<CopyButton key={row.local_port} variant="ghost" size="sm" aria-label="复制本地地址" label="复制地址" copiedLabel="已复制" value={'127.0.0.1:'+row.local_port} onCopy={()=>setNotice('')} onError={()=>setNotice('复制失败，请手动复制。')}/>}
-    {peerKey&&confirmed&&!stopping.has(row.id)&&row.state==='active'&&<Button size="sm" variant="ghost" aria-label="保存为常用转发" disabled={presets.length>=12} onClick={()=>{
-      const preset:NetworkRequest={mode:row.mode,targets:row.targets.map(({host,port})=>({host,port})),local_port:row.local_port};
-      if(presets.some(p=>JSON.stringify(p)===JSON.stringify(preset))){setNotice('');return;}persist([...presets,preset]);
-    }}>收藏</Button>}
-    {row.state==='stopped'?confirmed&&<Button size="sm" variant="primary" disabled={startDisabled} onClick={()=>reapply(row)}>{row.mode==='browser_socks5'?'重新申请免密代理':'重新申请'}</Button>:
-     row.state!=='pending'&&<Button size="sm" variant="ghost" className="network-stop" aria-label="关闭转发" disabled={disabled||stopping.has(row.id)||!bridge.remoteNetworkStop} onClick={()=>void session.stop(row.id)}>{stopping.has(row.id)?'关闭中…':'关闭转发'}</Button>}
+    {row.state==='stopped'?confirmed&&<Button size="sm" variant="primary" className="network-rule-action" disabled={startDisabled} onClick={()=>reapply(row)}>{row.mode==='browser_socks5'?'重新申请免密代理':'重新申请'}</Button>:
+     row.state!=='pending'&&<Button size="sm" variant="danger" className="network-rule-action" aria-label="关闭转发" disabled={disabled||stopping.has(row.id)||!bridge.remoteNetworkStop} onClick={()=>void session.stop(row.id)}>{stopping.has(row.id)?'关闭中…':'关闭转发'}</Button>}
+    {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&session.hasCredential(row.id)&&<Button size="sm" variant="secondary" className="network-rule-credential-action" onClick={()=>reveal(row.id)}>显示本次代理凭据</Button>}
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&shown.has(row.id)&&<div className="network-credential">用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button size="sm" variant="secondary" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
   </div>;
   return <section aria-label="网络转发" className="network-workbench"><h2 className="sr-only">网络转发</h2>
@@ -157,7 +152,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
               onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
               suffix={mode!=='tcp'?<IconButton type="button" className="network-group-trigger" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
         </div>
-        <label className="form-field">模式<Select className={input} aria-label="模式" value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}><option value="socks5">SOCKS5（认证）</option><option value="tcp">TCP（单服务）</option><option value="browser_socks5">浏览器代理（本机免密）</option></Select></label>
+        <label className="form-field">模式<Select className={input} aria-label="模式" value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}><option value="socks5">远端网络（授权服务组）</option><option value="tcp">TCP（单服务）</option><option value="browser_socks5">浏览器代理（本机免密）</option></Select></label>
         <div className="network-form-actions">
           {peerKey&&!editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
           {editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="取消编辑" tooltip="取消编辑" onClick={()=>{setEditing(null);setServices('');setMode('socks5');setPort('');}}><X size={16} aria-hidden="true"/></IconButton>}
@@ -194,7 +189,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         {id:'mode',header:'转发模式',minWidth:116,cell:row=><div className="network-rule-mode"><span>{modeLabel(row.mode)}</span><small>{pathLabel(row.path)}</small></div>},
         {id:'traffic',header:'连接 / 流量',minWidth:130,cell:row=><div className="network-rule-traffic"><span>{row.active_connections} 个连接</span><small>发送 {formatBytes(row.bytes_sent)} · 接收 {formatBytes(row.bytes_received)}</small></div>},
         {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><Badge tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'}>{confirmed?stateLabel(row.state):'状态待核实'}</Badge>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
-        {id:'actions',header:'操作',minWidth:230,cell:actions},
+        {id:'actions',header:'操作',minWidth:176,width:176,cell:actions},
       ]}/>
     </Card.Root>
   </section>;

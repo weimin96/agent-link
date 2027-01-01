@@ -27,13 +27,15 @@
 .network-panel-heading h3{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading)}
 .network-panel-heading>div{display:flex;gap:8px;align-items:center;color:var(--text-secondary);font-size:var(--wii-type-caption)}
 .network-rule-mapping{display:flex;gap:5px;align-items:center;flex-wrap:wrap;min-width:0;color:var(--text-primary)}
-.network-rule-mapping code{font-size:var(--wii-type-caption);overflow-wrap:anywhere}
+.network-rule-mapping code{font-size:var(--wii-type-caption);overflow-wrap:anywhere;user-select:text}
 .network-rule-mapping>small{flex-basis:100%;font-size:var(--wii-type-caption);color:var(--text-secondary)}
 .network-rule-mode,.network-rule-traffic,.network-rule-status{display:grid;gap:4px;min-width:0}
 .network-rule-mode small,.network-rule-traffic small,.network-rule-status small{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow-wrap:anywhere}
-.network-row-actions{display:flex;gap:4px;align-items:center;justify-content:flex-start;flex-wrap:wrap;min-width:0}
-[data-wii] .network-row-actions .network-stop[data-wii-button]{color:var(--danger-ink)}
-.network-credential{flex-basis:100%;overflow-wrap:anywhere;font-size:var(--wii-type-caption);border-top:1px solid var(--border-subtle);padding-top:6px}
+.network-rules-panel thead th:last-child .wii-table-th-inner{justify-content:center;text-align:center}
+.network-row-actions{display:grid;gap:6px;justify-items:center;min-width:0}
+.network-row-actions>.network-rule-action[data-wii-button]{width:142px;min-width:0;height:32px;min-height:32px;padding-inline:4px;justify-content:center;white-space:nowrap}
+.network-row-actions>.network-rule-credential-action[data-wii-button]{width:142px;min-width:0;height:32px;min-height:32px;padding-inline:4px;justify-content:center;white-space:nowrap}
+.network-credential{width:100%;overflow-wrap:anywhere;font-size:var(--wii-type-caption);border-top:1px solid var(--border-subtle);padding-top:6px}
 .network-list-error{padding:10px 16px;color:var(--warning-text);font-size:var(--wii-type-caption)}
 .network-presets{margin:0;padding:0;list-style:none}
 .network-presets li{display:flex;align-items:center;gap:5px;padding:10px 16px;border-bottom:1px solid var(--border-subtle)}
