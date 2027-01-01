@@ -14,10 +14,10 @@ const relayDescriptions:Record<RelayStatus,string>={offline:'当前处于离线�
 const themeLabels:Record<ThemePreference,string>={system:'跟随系统',light:'浅色',dark:'深色'};
 interface Props {
  runtimeConnected:boolean;localDeviceName?:string|null;relayStatus:RelayStatus;preference:ThemePreference;onTheme:(theme:ThemePreference)=>void;
- sessionControls?:ReactNode;receiving?:boolean;assisting?:boolean;
+ sessionControls?:ReactNode;receiving?:boolean;assisting?:boolean;onReturnSession?:()=>void;
  canGoBack?:boolean;canGoForward?:boolean;onBack?:()=>void;onForward?:()=>void;onRefresh?:()=>void;refreshing?:boolean;
 }
-export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,preference,onTheme,sessionControls,receiving=false,assisting=false,canGoBack,canGoForward,onBack,onForward,onRefresh,refreshing}:Props) {
+export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,preference,onTheme,sessionControls,receiving=false,assisting=false,onReturnSession,canGoBack,canGoForward,onBack,onForward,onRefresh,refreshing}:Props) {
   const name=runtimeConnected?localDeviceName?.trim():undefined;
   const tone=runtimeConnected&&relayStatus==='connected'?'success':runtimeConnected&&['offline','policy_blocked','unverified','reconnecting'].includes(relayStatus)?'warning':'neutral';
   const RelayIcon=runtimeConnected&&['unverified','connected','reconnecting'].includes(relayStatus)?Wifi:WifiOff;
@@ -28,10 +28,10 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
       {onRefresh&&<IconButton aria-label="刷新当前页" tooltip="刷新当前页" disabled={refreshing} onClick={onRefresh}>{refreshing?<LoaderCircle className="toolbar-refreshing" size={15} aria-hidden="true"/>:<RefreshCw size={15} aria-hidden="true"/>}</IconButton>}
     </nav>}
     {(receiving||assisting||sessionControls)&&<div className="toolbar-session-zone">
-      {(receiving||assisting)&&<div className="toolbar-role-status">
+      {(receiving||assisting)&&(onReturnSession?<IconButton className="toolbar-return-session" aria-label="返回当前协助会话" tooltip="返回当前协助会话" onClick={onReturnSession}>{assisting?<MonitorUp size={17} aria-hidden="true"/>:<MonitorDown size={17} aria-hidden="true"/>}</IconButton>:<div className="toolbar-role-status">
         {receiving&&<span role="img" aria-label="接受协助"><MonitorDown size={17} aria-hidden="true"/></span>}
         {assisting&&<span role="img" aria-label="协助对方"><MonitorUp size={17} aria-hidden="true"/></span>}
-      </div>}
+      </div>)}
       {sessionControls&&<div className="toolbar-sessions">{sessionControls}</div>}
     </div>}
     <div className="toolbar-actions">

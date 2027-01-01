@@ -89,7 +89,7 @@ it.each([['connected','在线'],['disconnected','离线'],['reconnecting','连�
 });
 
 
-it.each([['host','active','connected','接受协助'],['controller','active','connected','协助对方'],['host','pending','connected',null],['controller','active','disconnected',null]] as const)('only marks real connected session roles (%s/%s/%s)',async(role,state,relayStatus,label)=>{
+it.each([['host','active','connected','接受协助'],['controller','active','connected',null],['host','pending','connected',null],['controller','active','disconnected',null]] as const)('only marks real connected session roles (%s/%s/%s)',async(role,state,relayStatus,label)=>{
   const activeSession={sessionId:'fixture-session',peerDeviceId:'device',peerAlias:'对方设备',role,state,capabilities:['diagnostics' as const],expiresAt:new Date(Date.now()+60_000).toISOString()};
   const bridge={getAppState:vi.fn(async()=>({...base,relayStatus,activeSession}))} as unknown as DesktopBridge;
   render(<App bridge={bridge}/>);
@@ -98,6 +98,17 @@ it.each([['host','active','connected','接受协助'],['controller','active','co
   await within(toolbar).findByLabelText('本机协助名称');
   if(label)expect(within(toolbar).getByRole('img',{name:label})).toBeVisible();
   else {expect(within(toolbar).queryByRole('img',{name:'接受协助'})).toBeNull();expect(within(toolbar).queryByRole('img',{name:'协助对方'})).toBeNull();}
+});
+
+it('omits the redundant toolbar role in the workbench and returns from another page without losing session controls',async()=>{
+ const activeSession={sessionId:'fixture-session',peerDeviceId:'device',peerAlias:'对方设备',role:'controller' as const,state:'active' as const,capabilities:['diagnostics' as const],expiresAt:new Date(Date.now()+60_000).toISOString()};
+ const bridge={getAppState:vi.fn(async()=>({...base,relayStatus:'connected' as const,activeSession}))} as unknown as DesktopBridge;
+ render(<App bridge={bridge}/>);const u=userEvent.setup();
+ const toolbar=screen.getByRole('banner',{name:'状态栏'});await screen.findByRole('region',{name:'工程协助概览'});
+ expect(within(toolbar).queryByRole('img',{name:'协助对方'})).toBeNull();expect(toolbar.querySelector('.toolbar-session-zone')).toBeNull();
+ expect(screen.getByRole('button',{name:'断开连接'})).toBeVisible();
+ await u.click(screen.getByRole('button',{name:'设置'}));const back=within(toolbar).getByRole('button',{name:'返回当前协助会话'});expect(back).toBeVisible();expect(within(toolbar).getByRole('button',{name:'断开连接'})).toBeVisible();expect(within(toolbar).getByLabelText('本次授权范围')).toBeVisible();
+ await u.click(back);await screen.findByRole('region',{name:'工程协助概览'});expect(toolbar.querySelector('.toolbar-session-zone')).toBeNull();expect(screen.getByRole('button',{name:'断开连接'})).toBeVisible();
 });
 
 it('opens the current inbound records without the retired recovery panels',async()=>{

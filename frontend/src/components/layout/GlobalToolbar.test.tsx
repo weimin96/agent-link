@@ -19,6 +19,13 @@ it('does not duplicate the sidebar identity action or show a fingerprint in the 
  expect(screen.getByLabelText('外观主题：跟随系统')).toBeVisible();
 });
 
+it('makes the off-workbench session indicator a real return action without a duplicated status icon',async()=>{
+ const user=userEvent.setup(),onReturnSession=vi.fn();
+ render(<GlobalToolbar runtimeConnected relayStatus="connected" preference="system" onTheme={vi.fn()} assisting onReturnSession={onReturnSession}/>);
+ expect(screen.queryByRole('img',{name:'协助对方'})).not.toBeInTheDocument();
+ await user.click(screen.getByRole('button',{name:'返回当前协助会话'}));expect(onReturnSession).toHaveBeenCalledOnce();
+});
+
 it('uses the shared radio menu for actual theme choices, with Escape and focus restoration',async()=>{
  const onTheme=vi.fn();const user=userEvent.setup();
  const props={runtimeConnected:true,relayStatus:'connected' as const,preference:'system' as const,onTheme};
