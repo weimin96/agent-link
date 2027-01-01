@@ -1,6 +1,28 @@
 //! Desktop snapshots and selected-field deltas.
 use super::*;
 
+// The desktop's non-secret receiving projection describes the *registered
+// route*, not the existence of a saved credential or transport health.
+struct InviteObservation {
+    available: bool,
+    short: Option<bool>,
+    long: Option<bool>,
+    expires_at: Option<DateTime<Utc>>,
+}
+fn observe_invite(
+    view: Option<&host_invites::InviteView>,
+    now: DateTime<Utc>,
+    long_registered: bool,
+) -> InviteObservation {
+    let available = view.is_some_and(|view| view.available(now));
+    InviteObservation {
+        available,
+        short: view.map(|view| available && view.short.load(Ordering::Acquire)),
+        long: view.map(|_| available && long_registered),
+        expires_at: view.map(|view| view.expires_at),
+    }
+}
+
 impl DesktopAppCore {
     pub fn get_app_state(&self, caller_user: &str) -> Result<AppStateDto, DomainError> {
         self.get_app_state_internal(caller_user, true, true)
@@ -158,11 +180,12 @@ impl DesktopAppCore {
             Vec::new()
         };
         let invite_view = self.live_invite.observe();
-        let now = Utc::now();
-        let invite_available = invite_view.as_ref().is_some_and(|view| view.available(now));
-        let host_short_available = invite_view
-            .as_ref()
-            .map(|view| invite_available && view.short.load(Ordering::Acquire));
+        let invite = observe_invite(
+            invite_view.as_deref(),
+            Utc::now(),
+            cfg.long_invite_device == Some(self.identity.device_id)
+                && self.remembered_listening.load(Ordering::Acquire),
+        );
         Ok(AppStateDto {
             device_id: self.identity.device_id,
             local_device_name: cfg.alias,
@@ -172,11 +195,13 @@ impl DesktopAppCore {
             stun_endpoint: cfg.stun_endpoint,
             turn_endpoint: cfg.turn_endpoint,
             relay_status,
-            host_short_available,
+            host_short_available: invite.short,
+            host_long_available: invite.long,
+            host_invite_expires_at: invite.expires_at,
             host_invite_editable: active_session.is_none()
                 && pending_approval.is_none()
                 && pending_pairing.is_none()
-                && invite_available,
+                && invite.available,
             active_session,
             preferred_shared_session: *self.preferred_shared_session.lock().map_err(|_| {
                 DomainError::new(ErrorCode::StateUnknown, "shared selection unavailable")
@@ -239,5 +264,56 @@ impl DesktopAppCore {
                 .clone(),
             audit_events,
         })
+    }
+}
+
+#[cfg(test)]
+mod invite_projection_tests {
+    use super::*;
+
+    #[test]
+    fn projects_only_registered_unspent_unexpired_routes() {
+        let now = Utc::now();
+        let (stop, receiver) = watch::channel(false);
+        let mut view = host_invites::InviteView {
+            expires_at: now + chrono::Duration::seconds(20),
+            short: AtomicBool::new(false),
+            used: Arc::new(AtomicBool::new(false)),
+            stop: receiver,
+        };
+        let no_route = observe_invite(None, now, true);
+        assert!(!no_route.available);
+        assert_eq!(no_route.short, None);
+        assert_eq!(no_route.long, None);
+        assert_eq!(no_route.expires_at, None);
+        let saved_only = observe_invite(Some(&view), now, false);
+        assert_eq!(saved_only.long, Some(false));
+        assert_eq!(saved_only.short, Some(false));
+        let listening = observe_invite(Some(&view), now, true);
+        assert!(listening.available);
+        assert_eq!(listening.long, Some(true));
+        assert_eq!(listening.expires_at, Some(view.expires_at));
+        view.short.store(true, Ordering::Release);
+        assert_eq!(observe_invite(Some(&view), now, false).short, Some(true));
+        view.used.store(true, Ordering::Release);
+        let spent = observe_invite(Some(&view), now, true);
+        assert_eq!(
+            (spent.available, spent.short, spent.long),
+            (false, Some(false), Some(false))
+        );
+        view.used.store(false, Ordering::Release);
+        view.expires_at = now;
+        let expired = observe_invite(Some(&view), now, true);
+        assert_eq!(
+            (expired.available, expired.short, expired.long),
+            (false, Some(false), Some(false))
+        );
+        view.expires_at = now + chrono::Duration::seconds(20);
+        stop.send(true).expect("invite stop");
+        let stopped = observe_invite(Some(&view), now, true);
+        assert_eq!(
+            (stopped.available, stopped.short, stopped.long),
+            (false, Some(false), Some(false))
+        );
     }
 }

@@ -228,6 +228,9 @@ export interface AppStateSnapshot {
   busy?: boolean;
   hostInviteEditable?: boolean;
   hostShortAvailable?:boolean|null;
+  /** Exact registered receiving route, never presence of a stored code. */
+  hostLongAvailable?:boolean|null;
+  hostInviteExpiresAt?:string|null;
   connectionError?: string | null;
 }
 

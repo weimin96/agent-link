@@ -185,7 +185,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
   it('shows honest disconnected state without fake fingerprint in plain browser preview', async () => {
     render(<App />);
     await waitFor(() => {
-      expect(screen.getByText('未连接桌面核心')).toBeInTheDocument();
+      expect(screen.getByLabelText('接收状态：离线')).toBeInTheDocument();
     });
     expect(screen.queryByText('无设备指纹')).not.toBeInTheDocument();
     expect(screen.getByRole('button', { name: /生成一次性协助码/ })).toBeDisabled();
@@ -198,8 +198,8 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     const snap=await bridge.getAppState();
     vi.mocked(bridge.getAppState).mockResolvedValue({...snap,relayStatus:'unverified'});
     render(<App bridge={bridge}/>);
-    expect(await screen.findByText('中继旧版 · 传输未核验')).toBeInTheDocument();
-    expect(screen.queryByText('在线')).not.toBeInTheDocument();
+    expect(await screen.findByLabelText('接收状态：离线')).toBeInTheDocument();
+    expect(screen.queryByLabelText('接收状态：可连接')).not.toBeInTheDocument();
   });
 
   it('generates real invite from Rust bridge and copies cleanly', async () => {
@@ -209,7 +209,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     render(<App bridge={bridge} />);
 
     await waitFor(() => {
-      expect(screen.getByText('在线')).toBeInTheDocument();
+      expect(screen.getByLabelText('接收状态：未开放')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: /生成一次性协助码/ }));
@@ -232,7 +232,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     render(<App bridge={bridge} />);
 
     await waitFor(() => {
-      expect(screen.getByText('在线')).toBeInTheDocument();
+      expect(screen.getByLabelText('接收状态：未开放')).toBeInTheDocument();
     });
 
     await user.type(screen.getByLabelText('对方设备 ID'),'11111111-2222-4333-8444-555555555555');
@@ -270,7 +270,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     };
     render(<App bridge={bridge}/>);
     const user=userEvent.setup();
-    await screen.findByText('在线');
+    await screen.findByLabelText('接收状态：未开放');
     await user.type(screen.getByLabelText('对方设备 ID'),'11111111-2222-4333-8444-555555555555');
     await user.type(screen.getByLabelText('对方协助码'),'ABCD-EF01-2345');
     await user.click(screen.getByRole('button',{name:'连接设备'}));
@@ -282,7 +282,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
 
   it('preserves direct input on rejection and retires the draft only after an observed successful session',async()=>{
     const bridge=createMockBridge();vi.mocked(bridge.startConnect).mockRejectedValueOnce(Error('PERMISSION_DENIED'));
-    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByText('在线');
+    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByLabelText('接收状态：未开放');
     const id=screen.getByLabelText('对方设备 ID'),code=screen.getByLabelText('对方协助码'),connect=screen.getByRole('button',{name:'连接设备'});
     await u.type(id,'123456789');await u.type(code,'654321');await u.click(connect);
     await waitFor(()=>expect(connect).toBeEnabled());expect(id).toHaveValue('123456789');expect(code).toHaveValue('654321');expect(code).toHaveAttribute('type','password');
@@ -297,7 +297,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     bridge.subscribeStateChanges=vi.fn(async cb=>{notify=cb;return ()=>{}});vi.mocked(bridge.getAppState).mockImplementation(async()=>current);
     bridge.startSharedConnect=vi.fn(async()=>{current={...base,busy:true,sharedConnectPending:true};});
     bridge.shared={workspace:async<T,>()=>[] as T,sessions:vi.fn(async()=>({sessions:[]})),tasks:vi.fn(async()=>({tasks:[],omitted:0}))} as unknown as NonNullable<DesktopBridge['shared']>;
-    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByText('在线');
+    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByLabelText('接收状态：未开放');
     const id=screen.getByLabelText('对方设备 ID'),code=screen.getByLabelText('对方协助码'),connect=screen.getByRole('button',{name:'连接设备'});
     await u.type(id,'123456789');await u.type(code,'654321');await u.click(connect);await waitFor(()=>expect(bridge.startSharedConnect).toHaveBeenCalledOnce());expect(code).toHaveValue('654321');
     current={...base,busy:false,sharedConnectPending:false,connectionError:'PERMISSION_DENIED: owner rejected'};await act(async()=>{notify()});await waitFor(()=>expect(connect).toBeEnabled());
@@ -312,7 +312,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     const row={id:'favorite-test',address:'123456789',device_id:null,label:'收藏测试',has_code:false,verified:false,bound:false,active_sessions:[]};
     const favoriteConnect=vi.fn(async()=>{current={...base,busy:true,sharedConnectPending:true};});const favoriteSave=vi.fn();
     bridge.shared={sessions:vi.fn(async()=>({sessions:[]})),devices:vi.fn(async()=>({devices:[],manager_running:true})),favoriteList:vi.fn(async()=>[row]),favoriteSave,favoriteRemove:vi.fn(),favoriteConnect} as unknown as NonNullable<DesktopBridge['shared']>;
-    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByText('在线');await u.click(screen.getByRole('button',{name:'收藏设备'}));
+    const u=userEvent.setup();render(<App bridge={bridge}/>);await screen.findByLabelText('接收状态：未开放');await u.click(screen.getByRole('button',{name:'收藏设备'}));
     await u.click(await screen.findByRole('button',{name:'连接'}));await u.type(screen.getByLabelText('协助码'),'001234');await u.click(screen.getByRole('button',{name:'连接设备'}));
     const id=await screen.findByLabelText('对方设备 ID'),code=screen.getByLabelText('对方协助码');expect(id).toHaveValue('123456789');expect(code).toHaveValue('001234');expect(code).toHaveAttribute('type','password');
     current={...base,busy:false,sharedConnectPending:false,connectionError:'PERMISSION_DENIED: owner rejected'};await act(async()=>{notify()});const connect=screen.getByRole('button',{name:'连接设备'});await waitFor(()=>expect(connect).toBeEnabled());
@@ -333,7 +333,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     vi.mocked(bridge.startConnect).mockImplementation(async()=>{readFailure=true;current={...base,busy:true};});
     render(<App bridge={bridge}/>);
     const user=userEvent.setup();
-    await screen.findByText('在线');
+    await screen.findByLabelText('接收状态：未开放');
     await user.click(screen.getByRole('button',{name:'生成一次性协助码'}));
     await screen.findByText('网络连接异常');
     await user.type(screen.getByLabelText('对方设备 ID'),peer);
@@ -360,7 +360,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     vi.mocked(bridge.startConnect).mockRejectedValueOnce(Error('TIMEOUT'));
     render(<App bridge={bridge}/>);
     const user=userEvent.setup();
-    await screen.findByText('在线');await user.type(screen.getByLabelText('对方设备 ID'),peer);
+    await screen.findByLabelText('接收状态：未开放');await user.type(screen.getByLabelText('对方设备 ID'),peer);
     await user.type(screen.getByLabelText('对方协助码'),'123456');
     await user.click(screen.getByRole('button',{name:'连接设备'}));
     expect(await screen.findByText('连接结果待核实')).toBeVisible();
@@ -527,7 +527,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.getByLabelText('连接时长').textContent).toMatch(/^00:01:0[5-9]$/);
     expect(overview.querySelector('dt')).not.toBeNull();
     expect(within(overview).getByRole('button',{name:'断开连接'})).toBeVisible();
-    expect(screen.getByText('在线')).toBeVisible();
+    expect(screen.getByLabelText('接收状态：未开放')).toBeVisible();
     expect(within(overview).getByRole('button',{name:'断开连接'})).toBeVisible();
     expect(screen.queryByRole('heading',{name:'正在协助另一台设备'})).toBeNull();
     expect(screen.queryByText('离线')).not.toBeInTheDocument();
@@ -850,7 +850,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     vi.mocked(bridge.getAppState).mockResolvedValue({...snap,resources:{project_root:null,allow_file_write:false,actions_file:null,task_db:null}});
     render(<App bridge={bridge}/>);
     const user=userEvent.setup();
-    await screen.findByText('在线');
+    await screen.findByLabelText('接收状态：未开放');
     await user.click(screen.getByRole('button',{name:'记录'}));
     expect(await screen.findByText('联想电脑')).toBeVisible();
     expect(screen.getByText('测试电脑')).toBeVisible();
@@ -910,7 +910,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     render(<App bridge={bridge} />);
 
     await waitFor(() => {
-      expect(screen.getByText('在线')).toBeInTheDocument();
+      expect(screen.getByLabelText('接收状态：未开放')).toBeInTheDocument();
     });
 
     await user.click(screen.getByRole('button', { name: '设置' }));

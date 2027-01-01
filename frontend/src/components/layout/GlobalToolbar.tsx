@@ -4,13 +4,9 @@ import {IconButton} from '../ui';
 import {Badge,DropdownMenu,Spinner} from '@weimin96/wiui';
 import {type CSSProperties,type ReactNode} from 'react';
 import type {RelayStatus} from '../../lib/types';
+import {classifyReceiving,type ReceivingIndicator} from '../../features/desktop/receivingStatus';
 import type {ThemePreference} from '../../lib/theme';
 
-const relayLabels:Record<RelayStatus,string> = {
-  offline:'离线',unverified:'中继旧版 · 传输未核验',connected:'在线',
-  disconnected:'离线',reconnecting:'连接中',policy_blocked:'网络策略阻止',
-};
-const relayDescriptions:Record<RelayStatus,string>={offline:'当前处于离线策略',unverified:'中继旧版，协议未核验',connected:'中继连接已核验',disconnected:'尚未连接中继',reconnecting:'中继正在重新连接',policy_blocked:'网络策略阻止中继连接'};
 const themeLabels:Record<ThemePreference,string>={system:'跟随系统',light:'浅色',dark:'深色'};
 // The existing Lucide Wi-Fi geometry (ISC license) in semantic bottom-to-top
 // order. WiUI owns all stagger timing, reduced-motion and animation styling.
@@ -22,13 +18,17 @@ function OnlineWifi(){
 }
 interface Props {
  runtimeConnected:boolean;localDeviceName?:string|null;relayStatus:RelayStatus;preference:ThemePreference;onTheme:(theme:ThemePreference)=>void;
- sessionControls?:ReactNode;receiving?:boolean;
+ sessionControls?:ReactNode;receiving?:boolean;receivingIndicator?:ReceivingIndicator;
  canGoBack?:boolean;canGoForward?:boolean;onBack?:()=>void;onForward?:()=>void;onRefresh?:()=>void;refreshing?:boolean;
 }
-export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,preference,onTheme,sessionControls,receiving=false,canGoBack,canGoForward,onBack,onForward,onRefresh,refreshing}:Props) {
+export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,preference,onTheme,sessionControls,receiving=false,receivingIndicator,canGoBack,canGoForward,onBack,onForward,onRefresh,refreshing}:Props) {
   const name=runtimeConnected?localDeviceName?.trim():undefined;
-  const tone=runtimeConnected&&relayStatus==='connected'?'success':runtimeConnected&&['offline','policy_blocked','unverified','reconnecting'].includes(relayStatus)?'warning':'neutral';
-  const RelayIcon=runtimeConnected&&['unverified','connected','reconnecting'].includes(relayStatus)?Wifi:WifiOff;
+  // Older/standalone hosts without receiving facts never advertise a live
+  // incoming route merely because a transport is connected.
+  const status=receivingIndicator??classifyReceiving({runtimeConnected,networkPolicy:'auto',relayStatus,activeSession:null,pendingApproval:null,pendingFingerprint:null},{nowMs:Date.now()});
+  const connectable=status.state==='connectable';
+  const connecting=status.state==='connecting';
+  const RelayIcon=status.state==='closed'?Wifi:WifiOff;
   return <header className="desk-toolbar" aria-label="状态栏">
     {(onBack||onForward||onRefresh)&&<nav className="toolbar-history" aria-label="页面浏览">
       {onBack&&<IconButton size="sm" aria-label="返回上一页" tooltip="返回上一页" disabled={!canGoBack} onClick={onBack}><ArrowLeft size={17} aria-hidden="true"/></IconButton>}
@@ -41,7 +41,7 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
     </div>}
     <div className="toolbar-actions">
       <div className="toolbar-status-pill">
-        <AppTooltip content={runtimeConnected?relayDescriptions[relayStatus]:'未连接桌面核心'}><div className="relay-indicator" aria-label={runtimeConnected?`中继连接状态：${relayLabels[relayStatus]}`:'未连接桌面核心'}><Badge variant="plain" size="sm" className="toolbar-relay-badge" tone={tone} pulse={runtimeConnected&&relayStatus==='connected'} pulsePattern={runtimeConnected&&relayStatus==='connected'?'stagger':undefined} indicator={runtimeConnected&&relayStatus==='connected'?<OnlineWifi/>:runtimeConnected&&relayStatus==='reconnecting'?<Spinner size="sm" label="连接中"/>:<RelayIcon size={14}/>}><span className="toolbar-status-label">{runtimeConnected?relayLabels[relayStatus]:'未连接桌面核心'}</span></Badge></div></AppTooltip>
+        <AppTooltip content={status.tooltip}><div className="relay-indicator" aria-label={`接收状态：${status.label}`}><Badge variant="plain" size="sm" className="toolbar-relay-badge" tone={connectable?'success':'neutral'} pulse={connectable} pulsePattern={connectable?'stagger':undefined} indicator={connectable?<OnlineWifi/>:connecting?<Spinner size="sm" label="连接中"/>:<RelayIcon size={14}/>}><span className="toolbar-status-label">{status.label}</span></Badge></div></AppTooltip>
         {name&&<AppTooltip content={name}><span className="toolbar-device" aria-label="本机协助名称"><bdi>{name}</bdi></span></AppTooltip>}
       </div>
       <DropdownMenu.Root>

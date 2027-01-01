@@ -705,6 +705,21 @@ mod tests {
         let saved = created.code.ok_or("missing created code")?;
         let status = core.host_code("owner", HostCodeAction::Status).await?;
         assert!(status.has_code && !status.listening);
+        // A saved code without an actual alias is not a receiving route.
+        let snapshot = core.get_app_state("owner")?;
+        assert!(!snapshot.host_invite_editable);
+        assert_ne!(snapshot.host_long_available, Some(true));
+        assert_eq!(snapshot.host_invite_expires_at, None);
+        let mut old_wire = serde_json::to_value(&snapshot)?;
+        assert!(old_wire.get("host_long_available").is_some());
+        assert!(old_wire.get("host_invite_expires_at").is_some());
+        if let Some(object) = old_wire.as_object_mut() {
+            object.remove("host_long_available");
+            object.remove("host_invite_expires_at");
+        }
+        let old_snapshot: AppStateDto = serde_json::from_value(old_wire)?;
+        assert_eq!(old_snapshot.host_long_available, None);
+        assert_eq!(old_snapshot.host_invite_expires_at, None);
         assert!(status.code.is_none());
         assert!(serde_json::to_value(&status)?.get("code").is_none());
         let revealed = core.host_code("owner", HostCodeAction::Reveal).await?;

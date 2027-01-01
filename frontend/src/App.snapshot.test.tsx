@@ -17,7 +17,7 @@ describe('App snapshot authority',()=>{
     render(<App bridge={bridge}/>);
     await userEvent.setup().click(await screen.findByRole('button',{name:'生成一次性协助码'}));
     await waitFor(()=>expect(bridge.createInvite).toHaveBeenCalledOnce());
-    expect(screen.queryByText('在线')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('接收状态：可连接')).not.toBeInTheDocument();
   });
   it('drops a pending approval as soon as its native snapshot disappears',async()=>{
     let notify=()=>{};
@@ -77,13 +77,13 @@ it('records shows only authenticated inbound operations, not controller task or 
   expect(cancel).not.toHaveBeenCalled();
 });
 
-it.each([['connected','在线'],['disconnected','离线'],['reconnecting','连接中'],['offline','离线'],['unverified','中继旧版 · 传输未核验']] as const)('shows verified toolbar status %s without a logo or duplicate product title',async(status,label)=>{
+it.each([['connected','未开放'],['disconnected','离线'],['reconnecting','连接中'],['offline','离线'],['unverified','离线']] as const)('shows verified toolbar status %s without a logo or duplicate product title',async(status,label)=>{
   const bridge={getAppState:vi.fn(async()=>({...base,relayStatus:status,localDeviceName:'本机测试'}))} as unknown as DesktopBridge;
   render(<App bridge={bridge}/>);
   const toolbar=screen.getByRole('banner',{name:'状态栏'});
   expect(within(toolbar).queryByRole('button',{name:'本机身份'})).toBeNull();
   expect(await within(toolbar).findByLabelText('本机协助名称')).toHaveTextContent('本机测试');
-  expect(within(toolbar).getByLabelText('中继连接状态：'+label)).toHaveTextContent(label);
+  expect(within(toolbar).getByLabelText('接收状态：'+label)).toHaveTextContent(label);
   expect(within(toolbar).queryByText('AgentLink')).toBeNull();
   expect(toolbar.querySelector('img')).toBeNull();
 });

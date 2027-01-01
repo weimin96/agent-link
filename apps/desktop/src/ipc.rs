@@ -268,6 +268,10 @@ pub struct AppStateDto {
     pub host_invite_editable: bool,
     #[serde(default)]
     pub host_short_available: Option<bool>,
+    #[serde(default)]
+    pub host_long_available: Option<bool>,
+    #[serde(default)]
+    pub host_invite_expires_at: Option<DateTime<Utc>>,
     pub connection_error: Option<String>,
     pub audit_events: Vec<RedactedAuditDto>,
 }

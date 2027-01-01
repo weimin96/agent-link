@@ -43,10 +43,14 @@ it('uses the shared radio menu for actual theme choices, with Escape and focus r
  await user.keyboard('{Escape}');expect(screen.queryByRole('menu')).toBeNull();expect(darkTrigger).toHaveFocus();
 });
 
-it('animates only the actual online/reconnecting and active refresh states without duplicating the status marker',()=>{
+it('animates only the actual accepting/reconnecting and active refresh states without duplicating the status marker',()=>{
  const props={runtimeConnected:true,relayStatus:'connected' as const,preference:'system' as const,onTheme:vi.fn(),onRefresh:vi.fn()};
  const {rerender}=render(<GlobalToolbar {...props}/>);
- const online=screen.getByText('在线').closest('[data-wii-badge]')!;
+ const closed=screen.getByText('未开放').closest('[data-wii-badge]')!;
+ expect(closed).not.toHaveAttribute('data-pulse');
+ expect(closed).toHaveAttribute('data-tone','neutral');
+ rerender(<GlobalToolbar {...props} receivingIndicator={{state:'connectable',label:'可连接',tooltip:'临时协助码可用 · 中继连接已核验'}}/>);
+ const online=screen.getByText('可连接').closest('[data-wii-badge]')!;
  expect(online).toHaveAttribute('data-pulse');
  expect(online).toHaveAttribute('data-pulse-pattern','stagger');
  const segments=[...online.querySelectorAll<SVGPathElement>('[data-wii-motion-segment]')];

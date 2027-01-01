@@ -208,6 +208,8 @@ interface RawAppStateDto {
   busy: boolean;
   host_invite_editable?:boolean;
   host_short_available?:boolean|null;
+  host_long_available?:boolean|null;
+  host_invite_expires_at?:string|null;
   connection_error: string | null;
   transfers?: SharedTransferReceipt[];
   audit_events: {
@@ -441,7 +443,9 @@ export function createTauriBridge(): DesktopBridge {
         auditEvents: mapAudit(raw.audit_events),
         enterpriseLocked: false,
         enterpriseLockReason: '由企业策略锁定',
-        resources: raw.resources, pendingOperation: raw.pending_operation, busy: raw.busy, hostInviteEditable:raw.host_invite_editable===true,hostShortAvailable:raw.host_short_available, connectionError: raw.connection_error,
+        resources: raw.resources, pendingOperation: raw.pending_operation, busy: raw.busy, hostInviteEditable:raw.host_invite_editable===true,hostShortAvailable:typeof raw.host_short_available==='boolean'?raw.host_short_available:null,
+        hostLongAvailable:typeof raw.host_long_available==='boolean'?raw.host_long_available:null,
+        hostInviteExpiresAt:typeof raw.host_invite_expires_at==='string'&&Number.isFinite(Date.parse(raw.host_invite_expires_at))?raw.host_invite_expires_at:null, connectionError: raw.connection_error,
       };
       previousRaw=raw;previousWindow=windowCache;previousMapped=mapped;
       return mapped;
