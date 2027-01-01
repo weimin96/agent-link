@@ -603,16 +603,10 @@ impl DesktopAppCore {
             }
             Op::Terminal(operation) => self.remote_terminal_for(caller, expected, operation).await,
             Op::Change(operation) => self.remote_change_for(caller, expected, operation).await,
-            Op::Transfers => {
-                // Local observations are scoped to the explicitly selected session.
-                self.controller_for(caller, expected)?;
-                let rows = self.transfers.lock().map_err(|_| {
-                    DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
-                })?;
-                Ok(serde_json::json!(rows
-                    .iter()
-                    .filter(|row| row.session_id == sid)
-                    .collect::<Vec<_>>()))
+            Op::Transfers => self.remote_transfer_list_for(caller, expected).await,
+            Op::TransferControl(operation) => {
+                self.remote_transfer_control_for(caller, expected, operation)
+                    .await
             }
         }
     }

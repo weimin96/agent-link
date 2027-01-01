@@ -1,6 +1,9 @@
 //! Bounded, same-user observations of actual transfers. Never infer a commit.
 use crate::events::{ChangeKind, EventJournal};
-use agentlink_application::{TransferPhase, TransferProgress};
+use agentlink_application::{
+    OwnerTransferControls, OwnerTransferDirection, OwnerTransferTask, TransferPhase,
+    TransferProgress,
+};
 use agentlink_domain::{DomainError, ErrorCode, RequestId, SessionId};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
@@ -20,6 +23,8 @@ pub struct TransferReceipt {
     pub data_path: Option<agentlink_application::TransferDataPath>,
     pub total_bytes: Option<u64>,
     pub error: Option<String>,
+    pub owner_controlled: bool,
+    pub can_continue: bool,
 }
 fn prunable(state: &str) -> bool {
     matches!(state, "completed" | "failed" | "cancelled")
@@ -63,13 +68,57 @@ impl TransferIndex {
         path: &str,
         transfer: Option<RequestId>,
     ) -> Result<Observation, DomainError> {
+        self.start_inner(session, direction, path, transfer, false, None)
+    }
+    pub fn start_owner(
+        &self,
+        session: SessionId,
+        direction: &'static str,
+        path: &str,
+        id: RequestId,
+        controls: &OwnerTransferControls,
+    ) -> Result<Observation, DomainError> {
+        self.start_inner(session, direction, path, Some(id), true, Some(controls))
+    }
+    fn start_inner(
+        &self,
+        session: SessionId,
+        direction: &'static str,
+        path: &str,
+        transfer: Option<RequestId>,
+        owner_controlled: bool,
+        controls: Option<&OwnerTransferControls>,
+    ) -> Result<Observation, DomainError> {
         let mut rows = self.0.lock().map_err(|_| unavailable())?;
+        let id = if owner_controlled {
+            transfer.ok_or_else(unavailable)?
+        } else {
+            RequestId::new()
+        };
+        if owner_controlled {
+            if let Some(pos) = rows.iter().position(|r| r.id == id) {
+                let old = &rows[pos];
+                if old.direction != direction
+                    || old.target_path != path
+                    || !matches!(old.state, "paused" | "unknown" | "suspended" | "failed")
+                {
+                    return Err(DomainError::new(
+                        ErrorCode::RequestConflict,
+                        "transfer task is not resumable",
+                    ));
+                }
+                rows.remove(pos);
+            }
+        }
         // A revoke may race registration, so cap the entire observer cache too.
         while rows.len() >= 6400 {
             let pos = rows.iter().position(|r| prunable(r.state)).ok_or_else(|| {
                 DomainError::new(ErrorCode::RequestConflict, "too many active transfers")
             })?;
-            rows.remove(pos);
+            let old = rows.remove(pos);
+            if let Some(controls) = controls {
+                let _ = controls.forget(old.session_id, old.id);
+            }
         }
         while rows.iter().filter(|r| r.session_id == session).count() >= 100 {
             let pos = rows
@@ -78,9 +127,11 @@ impl TransferIndex {
                 .ok_or_else(|| {
                     DomainError::new(ErrorCode::RequestConflict, "too many active transfers")
                 })?;
-            rows.remove(pos);
+            let old = rows.remove(pos);
+            if let Some(controls) = controls {
+                let _ = controls.forget(old.session_id, old.id);
+            }
         }
-        let id = RequestId::new();
         let row = TransferReceipt {
             transfer_request_id: transfer,
             id,
@@ -93,6 +144,8 @@ impl TransferIndex {
             data_path: None,
             total_bytes: None,
             error: None,
+            owner_controlled,
+            can_continue: false,
         };
         rows.push(row.clone());
         drop(rows);
@@ -102,6 +155,105 @@ impl TransferIndex {
             id,
             last: Mutex::new(row),
         })
+    }
+    pub fn get(&self, session: SessionId, id: RequestId) -> Result<TransferReceipt, DomainError> {
+        self.0
+            .lock()
+            .map_err(|_| unavailable())?
+            .iter()
+            .find(|r| r.session_id == session && r.id == id)
+            .cloned()
+            .ok_or_else(|| {
+                DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "selected transfer no longer exists",
+                )
+            })
+    }
+    pub fn sync_owner_stops(
+        &self,
+        session: SessionId,
+        tasks: Vec<OwnerTransferTask>,
+        controls: &OwnerTransferControls,
+    ) -> Result<(), DomainError> {
+        let mut rows = self.0.lock().map_err(|_| unavailable())?;
+        for task in tasks {
+            if controls.active(session, task.transfer_id) {
+                continue;
+            }
+            let row = TransferReceipt {
+                transfer_request_id: Some(task.transfer_id),
+                id: task.transfer_id,
+                session_id: session,
+                direction: match task.direction {
+                    OwnerTransferDirection::Push => "push",
+                    OwnerTransferDirection::Pull => "pull",
+                },
+                target_path: task.target_path,
+                state: if task.stop.confirmed {
+                    "paused"
+                } else {
+                    "unknown"
+                },
+                transferred_bytes: task.confirmed_offset,
+                sent_bytes: None,
+                data_path: None,
+                total_bytes: Some(task.size_bytes),
+                error: None,
+                owner_controlled: true,
+                can_continue: task.stop.confirmed && !task.expired,
+            };
+            if let Some(old) = rows.iter_mut().find(|old| old.id == row.id) {
+                if old.session_id != session
+                    || matches!(old.state, "paused" | "unknown" | "suspended")
+                {
+                    *old = row;
+                }
+            } else if rows.iter().filter(|r| r.session_id == session).count() < 100
+                && rows.len() < 6400
+            {
+                rows.push(row);
+            }
+        }
+        Ok(())
+    }
+    pub fn mark_paused_cancelled(
+        &self,
+        session: SessionId,
+        id: RequestId,
+    ) -> Result<(), DomainError> {
+        let mut rows = self.0.lock().map_err(|_| unavailable())?;
+        let row = rows
+            .iter_mut()
+            .find(|r| r.id == id && r.session_id == session && r.state == "paused")
+            .ok_or_else(|| {
+                DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "paused transfer no longer exists",
+                )
+            })?;
+        row.state = "cancelled";
+        row.can_continue = false;
+        row.error = None;
+        drop(rows);
+        self.changed(session);
+        Ok(())
+    }
+    pub fn delete_terminal(&self, session: SessionId, id: RequestId) -> Result<(), DomainError> {
+        let mut rows = self.0.lock().map_err(|_| unavailable())?;
+        let pos = rows
+            .iter()
+            .position(|r| r.id == id && r.session_id == session && prunable(r.state))
+            .ok_or_else(|| {
+                DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "selected transfer is not terminal",
+                )
+            })?;
+        rows.remove(pos);
+        drop(rows);
+        self.changed(session);
+        Ok(())
     }
 }
 fn unavailable() -> DomainError {
@@ -144,6 +296,7 @@ impl Observation {
                 row.data_path = Some(path);
             }
             row.total_bytes = p.total_bytes;
+            row.can_continue = p.phase == TransferPhase::Paused;
             row.state = match p.phase {
                 TransferPhase::Preparing => "preparing",
                 TransferPhase::AwaitingApproval => "awaiting_approval",

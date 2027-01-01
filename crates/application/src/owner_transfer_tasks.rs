@@ -30,6 +30,21 @@ pub struct OwnerTransferTask {
     #[serde(skip)]
     local: PathBuf,
 }
+impl OwnerTransferTask {
+    pub fn descriptor(
+        &self,
+        session_id: agentlink_domain::SessionId,
+    ) -> super::OwnerTransferDescriptor {
+        super::OwnerTransferDescriptor {
+            session_id,
+            transfer_id: self.transfer_id,
+            direction: self.direction,
+            local_path: self.local.clone(),
+            target_path: self.target_path.clone(),
+        }
+    }
+}
+
 fn conflict() -> DomainError {
     DomainError::new(
         ErrorCode::RequestConflict,

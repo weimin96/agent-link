@@ -5,7 +5,7 @@ use crate::{
     daemon::{
         default_socket_path, send_daemon_connect, send_daemon_request, ChangeDaemonOperation,
         ConnectCredential, DaemonRequest, EnvironmentBaselineOperation, SessionSummary,
-        TerminalDaemonOperation,
+        TerminalDaemonOperation, TransferDaemonOperation,
     },
     DaemonTaskList,
 };
@@ -152,6 +152,7 @@ pub enum SharedWorkspaceOperation {
     Terminal(TerminalDaemonOperation),
     Change(ChangeDaemonOperation),
     Transfers,
+    TransferControl(TransferDaemonOperation),
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
@@ -1163,6 +1164,10 @@ impl SharedDaemonClient {
                 operation,
             },
             Transfers => DaemonRequest::TransferList { session_id },
+            TransferControl(operation) => DaemonRequest::TransferControl {
+                session_id,
+                operation,
+            },
         };
         self.request(request).await
     }

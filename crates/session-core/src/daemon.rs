@@ -301,6 +301,10 @@ pub enum DaemonRequest {
     TransferList {
         session_id: SessionId,
     },
+    TransferControl {
+        session_id: SessionId,
+        operation: TransferDaemonOperation,
+    },
     LocalPullReceipts,
     DiscardLocalPull {
         transfer_id: RequestId,
@@ -313,6 +317,26 @@ pub enum DaemonRequest {
     ShutdownIdle,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case", deny_unknown_fields)]
+pub enum TransferDaemonOperation {
+    Pause { transfer_id: RequestId },
+    Continue { transfer_id: RequestId },
+    Cancel { transfer_id: RequestId },
+    Retry { transfer_id: RequestId },
+    Delete { transfer_id: RequestId },
+}
+impl TransferDaemonOperation {
+    pub fn transfer_id(self) -> RequestId {
+        match self {
+            Self::Pause { transfer_id }
+            | Self::Continue { transfer_id }
+            | Self::Cancel { transfer_id }
+            | Self::Retry { transfer_id }
+            | Self::Delete { transfer_id } => transfer_id,
+        }
+    }
+}
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "operation", content = "body", rename_all = "snake_case")]
 pub enum TerminalDaemonOperation {
@@ -422,6 +446,7 @@ struct DaemonState {
     events: EventJournal,
     event_wait_slots: tokio::sync::Semaphore,
     transfers: TransferIndex,
+    owner_transfer_controls: agentlink_application::OwnerTransferControls,
     connect_attempts: Mutex<ConnectAttempts>,
     peer_registry: PeerRegistry,
     device_book: Arc<DeviceBook>,
@@ -449,6 +474,7 @@ impl DaemonState {
             sessions: ControllerRegistry::new(MAX_SESSIONS),
             tasks: Mutex::new(TaskIndex::default()),
             transfers: TransferIndex::with_events(events.clone()),
+            owner_transfer_controls: agentlink_application::OwnerTransferControls::default(),
             events,
             event_wait_slots: tokio::sync::Semaphore::new(8),
             connect_attempts: Mutex::new(ConnectAttempts::default()),
@@ -681,31 +707,38 @@ impl DaemonState {
         observation: &crate::daemon_transfer_index::Observation,
     ) {
         if let Some(r) = observation.receipt() {
-            let relative_path = if r.target_path.starts_with('/')
-                || r.target_path.starts_with('\\')
-                || r.target_path.contains(':')
-                || r.target_path.split(['/', '\\']).any(|p| p == "..")
-            {
-                "<invalid relative path>".into()
-            } else {
-                r.target_path
-            };
-            self.record_history(
-                session.session_id,
-                session.target_device_id,
-                HistoryPayload::Transfer {
-                    id: r.id,
-                    transfer_id: r.transfer_request_id,
-                    direction: r.direction.into(),
-                    relative_path,
-                    state: r.state.into(),
-                    transferred_bytes: r.transferred_bytes,
-                    total_bytes: r.total_bytes,
-                    error: r.error,
-                },
-            )
-            .await;
+            self.transfer_history_row(session, r).await;
         }
+    }
+    async fn transfer_history_row(
+        &self,
+        session: &ControllerSession,
+        r: crate::daemon_transfer_index::TransferReceipt,
+    ) {
+        let relative_path = if r.target_path.starts_with('/')
+            || r.target_path.starts_with('\\')
+            || r.target_path.contains(':')
+            || r.target_path.split(['/', '\\']).any(|p| p == "..")
+        {
+            "<invalid relative path>".into()
+        } else {
+            r.target_path
+        };
+        self.record_history(
+            session.session_id,
+            session.target_device_id,
+            HistoryPayload::Transfer {
+                id: r.id,
+                transfer_id: r.transfer_request_id,
+                direction: r.direction.into(),
+                relative_path,
+                state: r.state.into(),
+                transferred_bytes: r.transferred_bytes,
+                total_bytes: r.total_bytes,
+                error: r.error,
+            },
+        )
+        .await;
     }
     async fn start_transfer(
         &self,
@@ -740,6 +773,7 @@ impl DaemonState {
         let id = session.session_id;
         self.tasks.lock().await.clear(id);
         self.transfers.clear(id);
+        self.owner_transfer_controls.retire_session(id);
         self.session_history(&session, "local_stopped").await;
         let reason = match stop {
             LocalStop::Requested(reason) => {
@@ -818,6 +852,7 @@ impl DaemonState {
             if let Some(removed) = self.sessions.remove(session_id)? {
                 self.tasks.lock().await.clear(session_id);
                 self.transfers.clear(session_id);
+                self.owner_transfer_controls.retire_session(session_id);
                 self.session_history(&removed, "local_closed").await;
                 close_session(removed, "session_expired_or_closed").await;
             }
@@ -1077,6 +1112,7 @@ pub async fn run_daemon(socket_path: &Path) -> Result<(), DomainError> {
                 for session in match state.sessions.take_closed(){Ok(sessions)=>sessions,Err(error)=>break Err(error)} {
                     state.tasks.lock().await.clear(session.session_id);
                     state.transfers.clear(session.session_id);
+                    state.owner_transfer_controls.retire_session(session.session_id);
                     state.session_history(&session,"local_closed").await;
                     workers.spawn(async move{close_session(session,"session_expired_or_closed").await;});
                 }
@@ -1293,6 +1329,9 @@ async fn handle_client(
                     state.tasks.lock().await.clear(session.session_id);
                     state.transfers.clear(session.session_id);
                     state
+                        .owner_transfer_controls
+                        .retire_session(session.session_id);
+                    state
                         .session_history(&session, "receipt_lost_local_stopped")
                         .await;
                     if locally_stopped {
@@ -1383,6 +1422,9 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
                     if let Some(session) = stopped {
                         state.tasks.lock().await.clear(session.session_id);
                         state.transfers.clear(session.session_id);
+                        state
+                            .owner_transfer_controls
+                            .retire_session(session.session_id);
                         state.session_history(&session, "local_stopped").await;
                         // Revoked locally above; notification must not delay the
                         // cancellation acknowledgment or allow new publication.
@@ -1600,6 +1642,10 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
         DaemonRequest::TransferList { session_id } => {
             dispatch_files::transfer_list(state, session_id).await
         }
+        DaemonRequest::TransferControl {
+            session_id,
+            operation,
+        } => dispatch_files::transfer_control(state, session_id, operation).await,
         DaemonRequest::LocalPullReceipts => dispatch_files::local_pull_receipts(state).await,
         DaemonRequest::DiscardLocalPull { transfer_id } => {
             dispatch_files::discard_local_pull(state, transfer_id).await

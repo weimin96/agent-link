@@ -154,3 +154,156 @@ mod tests {
         Ok(())
     }
 }
+
+use super::OwnerTransferDirection;
+use agentlink_domain::{RequestId, SessionId};
+use std::{collections::BTreeMap, path::PathBuf, sync::Mutex};
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OwnerTransferDescriptor {
+    pub session_id: SessionId,
+    pub transfer_id: RequestId,
+    pub direction: OwnerTransferDirection,
+    pub local_path: PathBuf,
+    pub target_path: String,
+}
+struct ControlledTask {
+    descriptor: OwnerTransferDescriptor,
+    control: Option<TransferControl>,
+    retired: bool,
+}
+/// Common same-user task registry for direct desktop and shared daemon. The
+/// caller scopes each operation to its selected authenticated session. No
+/// renderer-provided replacement paths are used for a later retry.
+#[derive(Clone, Default)]
+pub struct OwnerTransferControls(Arc<Mutex<BTreeMap<RequestId, ControlledTask>>>);
+fn registry_error() -> DomainError {
+    DomainError::new(
+        ErrorCode::RequestConflict,
+        "selected transfer control unavailable",
+    )
+}
+impl OwnerTransferControls {
+    pub fn begin(
+        &self,
+        descriptor: OwnerTransferDescriptor,
+    ) -> Result<OwnerTransferLease, DomainError> {
+        let id = descriptor.transfer_id;
+        let mut entries = self.0.lock().map_err(|_| registry_error())?;
+        if let Some(existing) = entries.get(&id) {
+            if existing.control.is_some()
+                || existing.descriptor.direction != descriptor.direction
+                || existing.descriptor.local_path != descriptor.local_path
+                || existing.descriptor.target_path != descriptor.target_path
+            {
+                return Err(registry_error());
+            }
+        } else if entries.len() >= 512 {
+            return Err(registry_error());
+        }
+        let control = TransferControl::default();
+        entries.insert(
+            id,
+            ControlledTask {
+                descriptor,
+                control: Some(control.clone()),
+                retired: false,
+            },
+        );
+        Ok(OwnerTransferLease {
+            owner: self.clone(),
+            id,
+            control,
+        })
+    }
+    pub fn request(
+        &self,
+        session: SessionId,
+        id: RequestId,
+        intent: TransferStopIntent,
+    ) -> Result<TransferControlReceipt, DomainError> {
+        let entries = self.0.lock().map_err(|_| registry_error())?;
+        let control = entries
+            .get(&id)
+            .filter(|entry| entry.descriptor.session_id == session && !entry.retired)
+            .and_then(|entry| entry.control.as_ref())
+            .ok_or_else(registry_error)?;
+        Ok(match intent {
+            TransferStopIntent::Pause => control.request_pause(),
+            TransferStopIntent::Cancel => control.request_cancel(),
+        })
+    }
+    pub fn descriptor(&self, session: SessionId, id: RequestId) -> Option<OwnerTransferDescriptor> {
+        self.0
+            .lock()
+            .ok()?
+            .get(&id)
+            .filter(|e| e.descriptor.session_id == session && !e.retired)
+            .map(|e| e.descriptor.clone())
+    }
+    pub fn active(&self, session: SessionId, id: RequestId) -> bool {
+        self.0.lock().is_ok_and(|entries| {
+            entries
+                .get(&id)
+                .is_some_and(|e| e.descriptor.session_id == session && !e.retired && e.control.is_some())
+        })
+    }
+    pub fn forget(&self, session: SessionId, id: RequestId) -> Result<(), DomainError> {
+        let mut entries = self.0.lock().map_err(|_| registry_error())?;
+        if let Some(entry) = entries.get(&id) {
+            if entry.descriptor.session_id != session || entry.control.is_some() {
+                return Err(registry_error());
+            }
+            entries.remove(&id);
+        }
+        Ok(())
+    }
+    pub fn retire_other_sessions(&self, session: SessionId) {
+        if let Ok(mut entries) = self.0.lock() {
+            entries.retain(|_, entry| {
+                if entry.descriptor.session_id != session {
+                    entry.retired = true;
+                    entry.control.is_some()
+                } else {
+                    true
+                }
+            });
+        }
+    }
+    pub fn retire_session(&self, session: SessionId) {
+        if let Ok(mut entries) = self.0.lock() {
+            entries.retain(|_, entry| {
+                if entry.descriptor.session_id == session {
+                    entry.retired = true;
+                    entry.control.is_some()
+                } else {
+                    true
+                }
+            });
+        }
+    }
+}
+pub struct OwnerTransferLease {
+    owner: OwnerTransferControls,
+    id: RequestId,
+    control: TransferControl,
+}
+impl OwnerTransferLease {
+    pub fn control(&self) -> &TransferControl {
+        &self.control
+    }
+}
+impl Drop for OwnerTransferLease {
+    fn drop(&mut self) {
+        if let Ok(mut entries) = self.owner.0.lock() {
+            // A new attempt cannot start while this lease owns the entry.
+            if let Some(entry) = entries.get_mut(&self.id) {
+                if entry.retired {
+                    entries.remove(&self.id);
+                } else {
+                    entry.control = None;
+                }
+            }
+        }
+    }
+}

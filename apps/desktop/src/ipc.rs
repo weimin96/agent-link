@@ -943,6 +943,7 @@ pub struct DesktopAppCore {
     tasks: Arc<Mutex<Vec<DesktopTaskDto>>>,
     state_journal: Mutex<crate::state_delta::StateJournal>,
     transfers: Arc<Mutex<Vec<DesktopTransferDto>>>,
+    owner_transfer_controls: agentlink_application::OwnerTransferControls,
     pending_operation: Arc<Mutex<Option<OperationSlot>>>,
     connection_error: Arc<Mutex<Option<String>>>,
 }
@@ -1183,6 +1184,7 @@ impl DesktopAppCore {
             tasks: Arc::new(Mutex::new(Vec::new())),
             state_journal: Mutex::new(crate::state_delta::StateJournal::default()),
             transfers: Arc::new(Mutex::new(Vec::new())),
+            owner_transfer_controls: agentlink_application::OwnerTransferControls::default(),
             pending_operation: Arc::new(Mutex::new(None)),
             connection_error: Arc::new(Mutex::new(None)),
         })

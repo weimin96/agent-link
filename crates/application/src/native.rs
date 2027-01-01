@@ -6,7 +6,10 @@ mod owner_transfer_tasks;
 mod transfer_control;
 pub use auto_transfer::{auto_push_journal, PreparedAutoPush};
 pub use owner_transfer_tasks::{OwnerTransferDirection, OwnerTransferTask};
-pub use transfer_control::{TransferControl, TransferControlReceipt, TransferStopIntent};
+pub use transfer_control::{
+    OwnerTransferControls, OwnerTransferDescriptor, OwnerTransferLease, TransferControl,
+    TransferControlReceipt, TransferStopIntent,
+};
 mod controller_registry;
 mod file_io;
 mod file_window;

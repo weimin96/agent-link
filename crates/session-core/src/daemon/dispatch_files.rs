@@ -1,4 +1,8 @@
 use super::*;
+use agentlink_application::{
+    OwnerTransferDescriptor, OwnerTransferDirection, OwnerTransferLease, TransferControlReceipt,
+    TransferStopIntent,
+};
 
 pub(super) async fn file_list(
     state: &DaemonState,
@@ -20,14 +24,243 @@ pub(super) async fn file_list(
 }
 
 pub(super) async fn transfer_list(state: &DaemonState, session_id: SessionId) -> DaemonMessage {
-    match state.get_session(session_id).await {
-        Ok(_) => match state.transfers.list(session_id) {
-            Ok(rows) => DaemonMessage::Ok {
-                data: serde_json::json!(rows),
-            },
-            Err(err) => err_msg(err),
+    let session = match state.get_session(session_id).await {
+        Ok(v) => v,
+        Err(e) => return err_msg(e),
+    };
+    match session.owner_transfer_tasks(&state.pull_journal).await {
+        Ok(tasks) => {
+            if let Err(e) =
+                state
+                    .transfers
+                    .sync_owner_stops(session_id, tasks, &state.owner_transfer_controls)
+            {
+                return err_msg(e);
+            }
+        }
+        Err(e) => {
+            if state
+                .transfers
+                .list(session_id)
+                .is_ok_and(|rows| rows.is_empty())
+            {
+                return err_msg(e);
+            }
+        }
+    }
+    match state.transfers.list(session_id) {
+        Ok(rows) => DaemonMessage::Ok {
+            data: serde_json::json!(rows),
         },
-        Err(err) => err_msg(err),
+        Err(e) => err_msg(e),
+    }
+}
+
+async fn start_owner_task(
+    state: &DaemonState,
+    session: &ControllerSession,
+    id: RequestId,
+    direction: OwnerTransferDirection,
+    local: PathBuf,
+    remote: &str,
+) -> Result<
+    (
+        crate::daemon_transfer_index::Observation,
+        OwnerTransferLease,
+    ),
+    DomainError,
+> {
+    let lease = state
+        .owner_transfer_controls
+        .begin(OwnerTransferDescriptor {
+            session_id: session.session_id,
+            transfer_id: id,
+            direction,
+            local_path: local,
+            target_path: remote.to_owned(),
+        })?;
+    let dir = match direction {
+        OwnerTransferDirection::Push => "push",
+        OwnerTransferDirection::Pull => "pull",
+    };
+    let observation = state.transfers.start_owner(
+        session.session_id,
+        dir,
+        remote,
+        id,
+        &state.owner_transfer_controls,
+    )?;
+    state.transfer_history(session, &observation).await;
+    Ok((observation, lease))
+}
+
+pub(super) async fn transfer_control(
+    state: &DaemonState,
+    session_id: SessionId,
+    operation: TransferDaemonOperation,
+) -> DaemonMessage {
+    let session = match state.get_session(session_id).await {
+        Ok(v) => v,
+        Err(e) => return err_msg(e),
+    };
+    let id = operation.transfer_id();
+    let row = match state.transfers.get(session_id, id) {
+        Ok(v) => v,
+        Err(e) => return err_msg(e),
+    };
+    let direction = if row.direction == "push" {
+        OwnerTransferDirection::Push
+    } else {
+        OwnerTransferDirection::Pull
+    };
+    let not_available = || {
+        DomainError::new(
+            ErrorCode::RequestConflict,
+            "selected transfer action unavailable",
+        )
+    };
+    if matches!(operation, TransferDaemonOperation::Retry { .. })
+        && row.owner_controlled
+        && row.state == "failed"
+    {
+        let Some(descriptor) = state.owner_transfer_controls.descriptor(session_id, id) else {
+            return err_msg(not_available());
+        };
+        return match descriptor.direction {
+            OwnerTransferDirection::Push => {
+                file_push_auto(
+                    state,
+                    session_id,
+                    descriptor.local_path,
+                    "PROJECT".into(),
+                    descriptor.target_path,
+                )
+                .await
+            }
+            OwnerTransferDirection::Pull => {
+                file_pull_auto(
+                    state,
+                    session_id,
+                    "PROJECT".into(),
+                    descriptor.target_path,
+                    descriptor.local_path,
+                )
+                .await
+            }
+        };
+    }
+    let result: Result<serde_json::Value, DomainError> = async {
+        match operation {
+            TransferDaemonOperation::Pause { .. } | TransferDaemonOperation::Cancel { .. }
+                if row.owner_controlled
+                    && matches!(row.state, "preparing" | "awaiting_approval" | "streaming") =>
+            {
+                let intent = if matches!(operation, TransferDaemonOperation::Pause { .. }) {
+                    if row.state != "streaming" {
+                        return Err(not_available());
+                    }
+                    TransferStopIntent::Pause
+                } else {
+                    TransferStopIntent::Cancel
+                };
+                match state
+                    .owner_transfer_controls
+                    .request(session_id, id, intent)?
+                {
+                    TransferControlReceipt::TooLate => Err(DomainError::new(
+                        ErrorCode::RequestConflict,
+                        "transfer is already finalizing",
+                    )),
+                    _ => Ok(serde_json::json!({"requested":true})),
+                }
+            }
+            TransferDaemonOperation::Cancel { .. }
+                if row.owner_controlled && row.state == "paused" =>
+            {
+                let result = session
+                    .cancel_paused_owner_transfer(&state.pull_journal, id, direction)
+                    .await?;
+                state.transfers.mark_paused_cancelled(session_id, id)?;
+                if let Ok(cancelled) = state.transfers.get(session_id, id) {
+                    state.transfer_history_row(&session, cancelled).await;
+                }
+                Ok(serde_json::json!({"cancelled":true,"confirmed_offset":result.confirmed_offset}))
+            }
+            TransferDaemonOperation::Continue { .. }
+                if row.owner_controlled && row.state == "paused" && row.can_continue =>
+            {
+                let task = session
+                    .owner_transfer_tasks(&state.pull_journal)
+                    .await?
+                    .into_iter()
+                    .find(|r| r.transfer_id == id && r.direction == direction)
+                    .ok_or_else(not_available)?;
+                let descriptor = task.descriptor(session_id);
+                match direction {
+                    OwnerTransferDirection::Push => {
+                        let prepared = session
+                            .prepare_paused_owner_push(&state.pull_journal, id)
+                            .await?;
+                        let (observation, lease) = start_owner_task(
+                            state,
+                            &session,
+                            id,
+                            direction,
+                            descriptor.local_path,
+                            &descriptor.target_path,
+                        )
+                        .await?;
+                        let result = session
+                            .push_auto_observed_controlled(prepared, lease.control(), &|p| {
+                                observation.observe(p)
+                            })
+                            .await;
+                        if let Err(e) = &result {
+                            observation.fail(e);
+                        }
+                        state.transfer_history(&session, &observation).await;
+                        result
+                    }
+                    OwnerTransferDirection::Pull => {
+                        let prepared = session
+                            .prepare_paused_owner_pull(&state.pull_journal, id)
+                            .await?;
+                        let (observation, lease) = start_owner_task(
+                            state,
+                            &session,
+                            id,
+                            direction,
+                            descriptor.local_path,
+                            &descriptor.target_path,
+                        )
+                        .await?;
+                        let result = session
+                            .pull_auto_observed_controlled(prepared, lease.control(), &|p| {
+                                observation.observe(p)
+                            })
+                            .await;
+                        if let Err(e) = &result {
+                            observation.fail(e);
+                        }
+                        state.transfer_history(&session, &observation).await;
+                        result
+                    }
+                }
+            }
+            TransferDaemonOperation::Delete { .. }
+                if matches!(row.state, "completed" | "failed" | "cancelled") =>
+            {
+                state.owner_transfer_controls.forget(session_id, id)?;
+                state.transfers.delete_terminal(session_id, id)?;
+                Ok(serde_json::json!({"deleted_record":true}))
+            }
+            _ => Err(not_available()),
+        }
+    }
+    .await;
+    match result {
+        Ok(data) => DaemonMessage::Ok { data },
+        Err(e) => err_msg(e),
     }
 }
 
@@ -246,15 +479,21 @@ pub(super) async fn file_push_auto(
             }
         }
     }
-    let observation = match state
-        .start_transfer(&s, "push", &remote, Some(prepared.transfer_id()))
-        .await
+    let (observation, lease) = match start_owner_task(
+        state,
+        &s,
+        prepared.transfer_id(),
+        OwnerTransferDirection::Push,
+        local,
+        &remote,
+    )
+    .await
     {
         Ok(v) => v,
         Err(e) => return err_msg(e),
     };
     let result = s
-        .push_auto_observed(prepared, &|p| observation.observe(p))
+        .push_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p))
         .await;
     if let Err(e) = &result {
         observation.fail(e);
@@ -283,15 +522,21 @@ pub(super) async fn file_pull_auto(
         Ok(p) => p,
         Err(e) => return err_msg(e),
     };
-    let observation = match state
-        .start_transfer(&s, "pull", &remote, Some(prepared.transfer_id()))
-        .await
+    let (observation, lease) = match start_owner_task(
+        state,
+        &s,
+        prepared.transfer_id(),
+        OwnerTransferDirection::Pull,
+        local,
+        &remote,
+    )
+    .await
     {
         Ok(v) => v,
         Err(e) => return err_msg(e),
     };
     let result = s
-        .pull_auto_observed(prepared, &|p| observation.observe(p))
+        .pull_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p))
         .await;
     if let Err(e) = &result {
         observation.fail(e);
@@ -321,14 +566,14 @@ fn unresolved_legacy_upload(view: &crate::controller_history::HistoryView, path:
                 continue;
             }
             let key = transfer_id.unwrap_or(*id);
-            if state == "completed" {
+            if matches!(state.as_str(), "completed" | "cancelled") {
                 resolved.insert(key);
                 continue;
             }
             if resolved.contains(&key) {
                 continue;
             }
-            if !matches!(state.as_str(), "completed" | "failed") {
+            if !matches!(state.as_str(), "completed" | "failed" | "cancelled") {
                 return true;
             }
         }

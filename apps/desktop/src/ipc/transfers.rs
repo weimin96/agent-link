@@ -1,5 +1,10 @@
 //! Desktop transfer observation, retained downloads, and file operations.
 use super::*;
+use agentlink_application::{
+    OwnerTransferDescriptor, OwnerTransferDirection, OwnerTransferLease, TransferControlReceipt,
+    TransferStopIntent,
+};
+use agentlink_session_core::daemon::TransferDaemonOperation;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DesktopTransferDto {
@@ -16,6 +21,10 @@ pub struct DesktopTransferDto {
     pub data_path: Option<agentlink_application::TransferDataPath>,
     pub total_bytes: Option<u64>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub owner_controlled: bool,
+    #[serde(default)]
+    pub can_continue: bool,
 }
 struct TransferObservation {
     rows: Arc<Mutex<Vec<DesktopTransferDto>>>,
@@ -44,6 +53,7 @@ impl TransferObservation {
                     row.data_path = Some(path);
                 }
                 row.total_bytes = progress.total_bytes;
+                row.can_continue = progress.phase == Paused;
                 row.state = match progress.phase {
                     Preparing => "preparing",
                     AwaitingApproval => "awaiting_approval",
@@ -156,11 +166,370 @@ impl DesktopAppCore {
             data_path: None,
             total_bytes: None,
             error: None,
+            owner_controlled: false,
+            can_continue: false,
         });
         Ok(TransferObservation {
             rows: self.transfers.clone(),
             id,
         })
+    }
+
+    fn start_owner_transfer(
+        &self,
+        controller: &ControllerSession,
+        transfer_id: RequestId,
+        direction: OwnerTransferDirection,
+        local: PathBuf,
+        remote: &str,
+    ) -> Result<(TransferObservation, OwnerTransferLease), DomainError> {
+        let id = transfer_id.as_uuid();
+        self.owner_transfer_controls
+            .retire_other_sessions(controller.session_id);
+        let lease = self
+            .owner_transfer_controls
+            .begin(OwnerTransferDescriptor {
+                session_id: controller.session_id,
+                transfer_id,
+                direction,
+                local_path: local,
+                target_path: remote.to_owned(),
+            })?;
+        let dir = match direction {
+            OwnerTransferDirection::Push => "push",
+            OwnerTransferDirection::Pull => "pull",
+        };
+        let mut rows = self.transfers.lock().map_err(|_| {
+            DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
+        })?;
+        let index = rows.iter().position(|row| row.id == id);
+        if let Some(index) = index {
+            let row = &rows[index];
+            if row.direction != dir
+                || row.target_path != remote
+                || !matches!(
+                    row.state.as_str(),
+                    "paused" | "suspended" | "failed" | "unknown"
+                )
+            {
+                return Err(DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "transfer task is not resumable",
+                ));
+            }
+            rows.remove(index);
+        }
+        while rows.len() >= 100 {
+            let pos = rows
+                .iter()
+                .position(|r| matches!(r.state.as_str(), "completed" | "failed" | "cancelled"))
+                .ok_or_else(|| {
+                    DomainError::new(ErrorCode::RequestConflict, "too many retained transfers")
+                })?;
+            let old = rows.remove(pos);
+            let _ = self
+                .owner_transfer_controls
+                .forget(old.session_id, RequestId::from_uuid(old.id));
+        }
+        rows.push(DesktopTransferDto {
+            transfer_request_id: Some(transfer_id.to_string()),
+            id,
+            session_id: controller.session_id,
+            direction: dir.to_owned(),
+            target_path: remote.to_owned(),
+            state: "preparing".into(),
+            transferred_bytes: 0,
+            sent_bytes: None,
+            data_path: None,
+            total_bytes: None,
+            error: None,
+            owner_controlled: true,
+            can_continue: false,
+        });
+        Ok((
+            TransferObservation {
+                rows: self.transfers.clone(),
+                id,
+            },
+            lease,
+        ))
+    }
+
+    async fn list_owned_transfers(
+        &self,
+        controller: &ControllerSession,
+    ) -> Result<Vec<DesktopTransferDto>, DomainError> {
+        let journal = self.data_dir.join("controller-pulls.sqlite");
+        let durable = controller.owner_transfer_tasks(&journal).await;
+        let mut rows = self.transfers.lock().map_err(|_| {
+            DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
+        })?;
+        let durable = match durable {
+            Ok(tasks) => tasks,
+            Err(_) if rows.iter().any(|r| r.session_id == controller.session_id) => Vec::new(),
+            Err(err) => return Err(err),
+        };
+        for task in durable {
+            let id = task.transfer_id.as_uuid();
+            if self
+                .owner_transfer_controls
+                .active(controller.session_id, task.transfer_id)
+            {
+                continue;
+            }
+            let row = DesktopTransferDto {
+                transfer_request_id: Some(task.transfer_id.to_string()),
+                id,
+                session_id: controller.session_id,
+                direction: match task.direction {
+                    OwnerTransferDirection::Push => "push",
+                    OwnerTransferDirection::Pull => "pull",
+                }
+                .into(),
+                target_path: task.target_path,
+                state: if task.stop.confirmed {
+                    "paused"
+                } else {
+                    "unknown"
+                }
+                .into(),
+                transferred_bytes: task.confirmed_offset,
+                sent_bytes: None,
+                data_path: None,
+                total_bytes: Some(task.size_bytes),
+                error: None,
+                owner_controlled: true,
+                can_continue: task.stop.confirmed && !task.expired,
+            };
+            if let Some(existing) = rows.iter_mut().find(|old| old.id == id) {
+                // A concurrent resume may have completed after we inspected
+                // the journal. Never regress its actual terminal receipt.
+                if existing.session_id != controller.session_id
+                    || matches!(existing.state.as_str(), "paused" | "unknown" | "suspended")
+                {
+                    *existing = row;
+                }
+            } else if rows.len() < 100 {
+                rows.push(row)
+            }
+        }
+        Ok(rows
+            .iter()
+            .filter(|r| r.session_id == controller.session_id)
+            .cloned()
+            .collect())
+    }
+    pub(super) async fn remote_transfer_list_for(
+        &self,
+        caller: &str,
+        expected: Option<SessionId>,
+    ) -> Result<serde_json::Value, DomainError> {
+        let controller = self.controller_for(caller, expected)?;
+        Ok(serde_json::json!(
+            self.list_owned_transfers(&controller).await?
+        ))
+    }
+
+    pub(super) async fn remote_transfer_control_for(
+        &self,
+        caller: &str,
+        expected: Option<SessionId>,
+        operation: TransferDaemonOperation,
+    ) -> Result<serde_json::Value, DomainError> {
+        let controller = self.controller_for(caller, expected)?;
+        let transfer_id = operation.transfer_id();
+        let id = transfer_id.as_uuid();
+        let session = controller.session_id;
+        let row = {
+            let rows = self.transfers.lock().map_err(|_| {
+                DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
+            })?;
+            rows.iter()
+                .find(|r| r.session_id == session && r.id == id)
+                .cloned()
+                .ok_or_else(|| {
+                    DomainError::new(
+                        ErrorCode::RequestConflict,
+                        "selected transfer no longer exists",
+                    )
+                })?
+        };
+        let journal = self.data_dir.join("controller-pulls.sqlite");
+        let direction = if row.direction == "push" {
+            OwnerTransferDirection::Push
+        } else {
+            OwnerTransferDirection::Pull
+        };
+        match operation {
+            TransferDaemonOperation::Pause { .. } | TransferDaemonOperation::Cancel { .. }
+                if matches!(
+                    row.state.as_str(),
+                    "streaming" | "preparing" | "awaiting_approval"
+                ) && row.owner_controlled =>
+            {
+                if matches!(operation, TransferDaemonOperation::Pause { .. })
+                    && row.state != "streaming"
+                {
+                    return Err(DomainError::new(
+                        ErrorCode::RequestConflict,
+                        "transfer has not reached a pauseable data window",
+                    ));
+                }
+                let intent = if matches!(operation, TransferDaemonOperation::Pause { .. }) {
+                    TransferStopIntent::Pause
+                } else {
+                    TransferStopIntent::Cancel
+                };
+                match self
+                    .owner_transfer_controls
+                    .request(session, transfer_id, intent)?
+                {
+                    TransferControlReceipt::TooLate => Err(DomainError::new(
+                        ErrorCode::RequestConflict,
+                        "transfer is already finalizing",
+                    )),
+                    _ => Ok(serde_json::json!({"requested":true})),
+                }
+            }
+            TransferDaemonOperation::Cancel { .. }
+                if row.owner_controlled && row.state == "paused" =>
+            {
+                let stopped = controller
+                    .cancel_paused_owner_transfer(&journal, transfer_id, direction)
+                    .await?;
+                let mut rows = self.transfers.lock().map_err(|_| {
+                    DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
+                })?;
+                if let Some(r) = rows
+                    .iter_mut()
+                    .find(|r| r.session_id == session && r.id == id && r.state == "paused")
+                {
+                    r.state = "cancelled".into();
+                    r.can_continue = false;
+                    r.error = None;
+                }
+                Ok(
+                    serde_json::json!({"cancelled":true,"confirmed_offset":stopped.confirmed_offset}),
+                )
+            }
+            TransferDaemonOperation::Continue { .. }
+                if row.owner_controlled && row.state == "paused" && row.can_continue =>
+            {
+                let task = controller
+                    .owner_transfer_tasks(&journal)
+                    .await?
+                    .into_iter()
+                    .find(|r| r.transfer_id == transfer_id && r.direction == direction)
+                    .ok_or_else(|| {
+                        DomainError::new(
+                            ErrorCode::RequestConflict,
+                            "paused transfer receipt unavailable",
+                        )
+                    })?;
+                let descriptor = task.descriptor(session);
+                match direction {
+                    OwnerTransferDirection::Push => {
+                        let prepared = controller
+                            .prepare_paused_owner_push(&journal, transfer_id)
+                            .await?;
+                        let (observation, lease) = self.start_owner_transfer(
+                            &controller,
+                            transfer_id,
+                            direction,
+                            descriptor.local_path,
+                            &descriptor.target_path,
+                        )?;
+                        let result = controller
+                            .push_auto_observed_controlled(prepared, lease.control(), &|p| {
+                                observation.observe(p)
+                            })
+                            .await;
+                        if let Err(e) = &result {
+                            observation.fail(e);
+                        }
+                        result
+                    }
+                    OwnerTransferDirection::Pull => {
+                        let prepared = controller
+                            .prepare_paused_owner_pull(&journal, transfer_id)
+                            .await?;
+                        let (observation, lease) = self.start_owner_transfer(
+                            &controller,
+                            transfer_id,
+                            direction,
+                            descriptor.local_path,
+                            &descriptor.target_path,
+                        )?;
+                        let result = controller
+                            .pull_auto_observed_controlled(prepared, lease.control(), &|p| {
+                                observation.observe(p)
+                            })
+                            .await;
+                        if let Err(e) = &result {
+                            observation.fail(e);
+                        }
+                        result
+                    }
+                }
+            }
+            TransferDaemonOperation::Retry { .. }
+                if row.owner_controlled && row.state == "failed" =>
+            {
+                let descriptor = self
+                    .owner_transfer_controls
+                    .descriptor(session, transfer_id)
+                    .ok_or_else(|| {
+                        DomainError::new(
+                            ErrorCode::RequestConflict,
+                            "original transfer selection unavailable",
+                        )
+                    })?;
+                match descriptor.direction {
+                    OwnerTransferDirection::Push => {
+                        self.remote_push_auto_for(
+                            caller,
+                            expected,
+                            descriptor.local_path,
+                            &descriptor.target_path,
+                        )
+                        .await
+                    }
+                    OwnerTransferDirection::Pull => {
+                        self.remote_pull_auto_for(
+                            caller,
+                            expected,
+                            &descriptor.target_path,
+                            descriptor.local_path,
+                        )
+                        .await
+                    }
+                }
+            }
+            TransferDaemonOperation::Delete { .. }
+                if matches!(row.state.as_str(), "completed" | "failed" | "cancelled") =>
+            {
+                self.owner_transfer_controls.forget(session, transfer_id)?;
+                let mut rows = self.transfers.lock().map_err(|_| {
+                    DomainError::new(ErrorCode::StateUnknown, "transfer observations unavailable")
+                })?;
+                let pos = rows
+                    .iter()
+                    .position(|r| {
+                        r.id == id
+                            && r.session_id == session
+                            && matches!(r.state.as_str(), "completed" | "failed" | "cancelled")
+                    })
+                    .ok_or_else(|| {
+                        DomainError::new(ErrorCode::RequestConflict, "transfer is not terminal")
+                    })?;
+                rows.remove(pos);
+                Ok(serde_json::json!({"deleted_record":true}))
+            }
+            _ => Err(DomainError::new(
+                ErrorCode::RequestConflict,
+                "transfer action is unavailable in the current state",
+            )),
+        }
     }
 
     pub async fn remote_push(
@@ -236,7 +605,8 @@ impl DesktopAppCore {
                     completed.insert(id);
                     continue;
                 }
-                if !completed.contains(&id) && !matches!(row.state.as_str(), "failed" | "completed")
+                if !completed.contains(&id)
+                    && !matches!(row.state.as_str(), "failed" | "completed" | "cancelled")
                 {
                     return Err(DomainError::new(
                         ErrorCode::StateUnknown,
@@ -245,10 +615,15 @@ impl DesktopAppCore {
                 }
             }
         }
-        let observation =
-            self.start_transfer(&controller, "push", remote, Some(prepared.transfer_id()))?;
+        let (observation, lease) = self.start_owner_transfer(
+            &controller,
+            prepared.transfer_id(),
+            OwnerTransferDirection::Push,
+            local,
+            remote,
+        )?;
         let result = controller
-            .push_auto_observed(prepared, &|p| observation.observe(p))
+            .push_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p))
             .await;
         if let Err(e) = &result {
             observation.fail(e);
@@ -271,10 +646,15 @@ impl DesktopAppCore {
                 &self.data_dir.join("controller-pulls.sqlite"),
             )
             .await?;
-        let observation =
-            self.start_transfer(&controller, "pull", remote, Some(prepared.transfer_id()))?;
+        let (observation, lease) = self.start_owner_transfer(
+            &controller,
+            prepared.transfer_id(),
+            OwnerTransferDirection::Pull,
+            local,
+            remote,
+        )?;
         let result = controller
-            .pull_auto_observed(prepared, &|p| observation.observe(p))
+            .pull_auto_observed_controlled(prepared, lease.control(), &|p| observation.observe(p))
             .await;
         if let Err(e) = &result {
             observation.fail(e);
