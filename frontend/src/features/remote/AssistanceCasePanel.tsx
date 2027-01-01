@@ -100,7 +100,7 @@ export function AssistanceCasePanel({bridge,current,history,sessionId,deviceId,t
      <option value="">仅检查基线</option>{evidenceOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</Select></label>
    <Disclosure label="关联历史操作计划"><label className="text-sm">原计划 ID<Input value={workflow} className={field} placeholder="仅同会话的受管计划" onChange={e=>setWorkflow(e.target.value.trim())}/></label>
     {!validWorkflow&&<p role="status" className="text-sm">请输入完整计划 ID。</p>}</Disclosure>
-   <div><Button disabled={!valid||disabled||busy} onClick={()=>void inspect()}>{busy?'正在核实…':'核实协助单'}</Button></div>
+   <div><Button size="md" variant="primary" disabled={!valid||disabled||busy} onClick={()=>void inspect()}>{busy?'正在核实…':'核实协助单'}</Button></div>
   </fieldset>
   {error&&<p role="alert" className="text-sm">{error}</p>}
   {report&&!disabled&&<section aria-label="故障协助单核实结果" className="space-y-2 text-sm">

@@ -25,9 +25,9 @@ export function WorkflowHistory({bridge,disabled,onDraft,taskLinks,sessionId}:{s
  return <Disclosure className="remote-tool-slice text-sm" label="历史记录与跨会话交接">
   <p className="py-2 text-xs">查看过去的记录不会执行步骤；跨会话接力需要目标端重新授权。</p>
   <div className="flex flex-wrap gap-2">
-  {bridge.remoteListWorkflowJournals&&<Button variant="secondary" disabled={working} onClick={()=>void query(async()=>{setRows(null);setRows(await bridge.remoteListWorkflowJournals!())})}>加载本机手册历史</Button>}
-  {bridge.pickLocalPath&&<Button variant="secondary" disabled={working} onClick={()=>void query(async()=>{const path=await bridge.pickLocalPath!('file');if(path)await read(path)})}>打开历史日志</Button>}</div>
-  {rows&&<><ul className="space-y-1">{rows.entries.map(row=><li key={row.journal}><Button variant="secondary" disabled={working} onClick={()=>void query(()=>read(row.journal,row.plan_id))}>{row.title||'未命名手册'} · 查看</Button></li>)}</ul>
+  {bridge.remoteListWorkflowJournals&&<Button size="md" variant="secondary" disabled={working} onClick={()=>void query(async()=>{setRows(null);setRows(await bridge.remoteListWorkflowJournals!())})}>加载本机手册历史</Button>}
+  {bridge.pickLocalPath&&<Button size="md" variant="secondary" disabled={working} onClick={()=>void query(async()=>{const path=await bridge.pickLocalPath!('file');if(path)await read(path)})}>打开历史日志</Button>}</div>
+  {rows&&<><ul className="space-y-1">{rows.entries.map(row=><li key={row.journal}><Button size="sm" variant="secondary" disabled={working} onClick={()=>void query(()=>read(row.journal,row.plan_id))}>{row.title||'未命名手册'} · 查看</Button></li>)}</ul>
    {rows.entries.length===0&&<p>尚无应用保存的手册。</p>}{rows.truncated&&<p>仅列出最近一部分记录。</p>}</>}
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}
   {record&&<section aria-label="历史日志结果" className="rounded border p-2 my-2"><h4>历史记录（不代表本次运行）</h4>

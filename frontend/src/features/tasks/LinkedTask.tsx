@@ -36,7 +36,7 @@ export function LinkedTask({links,reference,disabled=false}:{links?:TaskLinks;re
   finally{lock.current=false;setBusy(false)}
  };
  return <div className="space-y-1 text-xs">
-  <Button variant="secondary" disabled={disabled||busy} onClick={()=>void perform()}>{task?'查看关联任务与日志':'申请只读查看关联任务'}</Button>
+  <Button size="sm" variant="secondary" disabled={disabled||busy} onClick={()=>void perform()}>{task?'查看关联任务与日志':'申请只读查看关联任务'}</Button>
   {notice&&<p role="status" className="break-all">{notice}</p>}
  </div>
 }

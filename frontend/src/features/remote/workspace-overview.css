@@ -8,8 +8,6 @@
    metadata value must use the caption role directly, not inherit it. */
 .workspace-peer-header .workspace-peer-meta>dd{font-size:var(--wii-type-caption);font-weight:var(--wii-weight-body);color:color-mix(in srgb,var(--wii-muted) 86%,var(--bg-surface));line-height:var(--wii-leading-label)}
 .workspace-peer-actions{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
-[data-wii] .workspace-peer-actions .session-stop[data-wii-button]{background:color-mix(in srgb,var(--danger) 9%,var(--bg-surface));border-color:transparent;color:var(--danger-ink);box-shadow:none}
-[data-wii] .workspace-peer-actions .session-stop[data-wii-button]:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 16%,var(--bg-surface))}
 .workspace-tab-time{display:flex;align-items:center;gap:6px;white-space:nowrap;flex:none;margin-inline-start:auto;color:var(--text-secondary);font-size:var(--wii-type-caption);padding:4px 0 4px 12px}
 .workspace-tab-time code{font-variant-numeric:tabular-nums}
 .workspace-dashboard{display:flex;flex-direction:column;gap:24px;min-height:0;min-width:0;flex:1}

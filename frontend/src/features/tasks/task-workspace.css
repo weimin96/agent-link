@@ -10,7 +10,6 @@
 .task-list-heading {padding:.65rem .8rem;border-bottom:1px solid var(--border-subtle);background:var(--surface-panel);position:sticky;top:0;z-index:1}
 .task-list-heading h2,.task-detail-heading h3 {font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-strong);line-height:var(--al-leading-heading)}
 .task-list-heading span,.task-read-only {color:var(--text-secondary);font-size:var(--wii-type-caption)}
-.task-back,.task-search-nav button,.task-log-copy button {color:var(--accent-soft-ink);cursor:pointer;min-height:30px;border-radius:5px}
 [data-wii] .task-back[data-wii-button] {display:none;align-items:center;gap:.3rem;font-size:var(--wii-type-label)}
 .task-detail {padding:.7rem .9rem;display:flex;flex-direction:column;gap:.5rem}
 .task-detail-heading h3 {min-width:0;overflow-wrap:anywhere;margin-right:auto}
@@ -26,12 +25,11 @@
 .task-log-reader [role=alert] {color:var(--danger-ink,var(--danger))}
 .task-log-reader input:not([type=checkbox]) {height:32px}
 .task-log-output {position:relative;overflow:auto;overscroll-behavior:contain;min-height:6rem;height:clamp(9rem,calc(100dvh - 28rem),60rem);padding:.65rem .8rem;border-radius:6px;background:var(--bg-subtle);white-space:pre-wrap;overflow-wrap:anywhere;font-family:var(--wii-font-mono);font-size:var(--wii-type-label);line-height:var(--wii-leading-prose);tab-size:4}
+.task-log-output:focus-visible {outline:2px solid var(--accent-primary);outline-offset:-2px}
 .task-log-output mark {background:var(--warning-bg);color:var(--warning-text)}
 .task-log-output mark[data-current=true] {outline:1px solid currentColor}
 .task-log-copy,.task-search-nav {font-size:var(--wii-type-label);display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap}
-.task-search-nav button {min-width:30px;background:var(--bg-subtle)}
 .task-log-copy {color:var(--text-secondary)}
-.task-split button:focus-visible,.task-log-reader :focus-visible {outline:2px solid var(--accent-primary);outline-offset:-2px}
 @container taskdesk (max-width:700px) {
 
   [data-wii] .task-back[data-wii-button] {display:inline-flex}

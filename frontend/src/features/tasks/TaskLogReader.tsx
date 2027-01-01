@@ -164,7 +164,7 @@ export function TaskLogReader({page,label,enabled=true,cacheTruncated,remoteTrun
     <div className="log-tools" role="group" aria-label="日志阅读工具">
       {searchOpen?<div className="log-find"><Input className="filled-field" ref={searchRef} aria-label="查找当前日志" placeholder="查找日志" maxLength={256} value={search}
           prefix={<Search size={14} aria-hidden="true"/>}
-          suffix={<IconButton aria-label="关闭查找" tooltip="关闭查找（Esc）" onClick={closeSearch}><X size={14}/></IconButton>}
+          suffix={<IconButton size="xs" aria-label="关闭查找" tooltip="关闭查找（Esc）" onClick={closeSearch}><X size={14}/></IconButton>}
           onChange={e=>{cancelSearch();setGlobal(null);setSearchError('');setMatchIndex(0);setSearch(e.target.value);}}/></div>:<IconButton aria-label="查找当前日志" aria-keyshortcuts="Control+f Meta+f" tooltip="查找日志（Ctrl / ⌘ + F）" onClick={openSearch}><Search size={16}/></IconButton>}
       {readEarlier&&<IconButton aria-label={loading?'加载中…':'加载更早日志'} tooltip="加载更早日志" disabled={!enabled||loading||current.offset<=0} onClick={()=>void load(()=>readEarlier(current.offset))}><ArrowUpFromLine size={16}/></IconButton>}
       {jumpLatest&&<IconButton aria-label="跳到最新" tooltip="跳到最新" disabled={!enabled} onClick={()=>{goLive();jumpLatest();}}><ArrowDownToLine size={16}/></IconButton>}
@@ -189,8 +189,8 @@ export function TaskLogReader({page,label,enabled=true,cacheTruncated,remoteTrun
         <span>{activeMatch+1}/{positions.length}</span>
         <IconButton type="button" aria-label="下一处匹配" disabled={positions.length<2} onClick={()=>setMatchIndex((activeMatch+1)%positions.length)}>↓</IconButton>
       </span>}
-      {searchAll&&<Button size="sm" variant="secondary" disabled={!enabled||searching} onClick={()=>void runSearch()}>查找完整已保存日志</Button>}
-      {searching&&<Button size="sm" variant="secondary" onClick={cancelSearch}>停止搜索</Button>}
+      {searchAll&&<Button size="sm" variant="primary" disabled={!enabled||searching} onClick={()=>void runSearch()}>查找完整已保存日志</Button>}
+      {searching&&<Button size="sm" variant="ghost" onClick={cancelSearch}>停止搜索</Button>}
     </div>}
     {searchError&&<p role={feedbackRole(searchError)} className="text-xs break-all">{searchError}</p>}
     {global&&<div className="space-y-1 text-xs">

@@ -57,7 +57,7 @@ export function CandidateComparePanel({bridge,current,sessionId,deviceId,changes
    const blocked=!checked&&(selected.length>=4||!!first&&c.base_commit!==first.base_commit);
    return <Checkbox key={c.change_id} className="flex items-start gap-2 border-t border-[var(--border-default)] py-2" disabled={blocked} checked={checked} onChange={e=>{reset();setSelected(old=>e.target.checked?[...old,c.change_id]:old.filter(id=>id!==c.change_id))}} label={<><span>候选 {i+1} · {c.file_count} 个文件 · {stateNames[c.state]??c.state}<span className="block text-[var(--text-secondary)]">{formatDate(c.application_recorded_at)}</span>{blocked&&c.base_commit!==first?.base_commit&&<span className="block">与已选 Git 基线不同</span>}</span></>}/>
   })}</fieldset>}
-  <Button disabled={unavailable||!ready} onClick={()=>void inspect()}>比较候选方案证据</Button>
+  <Button size="md" variant="primary" disabled={unavailable||!ready} onClick={()=>void inspect()}>比较候选方案证据</Button>
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}
   {report&&sameCandidateStillSelected&&<section aria-label="候选修复方案比较结果" className="space-y-2 text-xs">
    <p>{report.same_action_names?'候选的登记验证动作名称一致。动作定义、运行环境与结果仍需分别核对。':'候选验证动作不一致，不能直接按通过数判断优劣。'}</p>
@@ -68,7 +68,7 @@ export function CandidateComparePanel({bridge,current,sessionId,deviceId,changes
    </Accordion.Content></Accordion.Item>)}</Accordion.Root>
    <p>尚未验证引入依赖、配置变化、全部测试通过或根因；恢复能力只是一项当前前置检查。</p>
    {onReviewCandidate&&<label className="block">我想进一步审阅的候选<Select aria-label="进一步审阅候选" className="block w-full filled-field" value={choice} disabled={unavailable} onChange={e=>setChoice(e.target.value)}><option value="">请选择</option>{report.observations.map((o,i)=><option value={o.current_change.change_id} key={o.current_change.change_id}>候选 {i+1}</option>)}</Select></label>}
-   {onReviewCandidate&&<Button variant="secondary" disabled={!focus||unavailable} onClick={()=>{if(focus)onReviewCandidate(focus.current_change)}}>前往变更审阅（不应用）</Button>}
+   {onReviewCandidate&&<Button size="sm" variant="secondary" disabled={!focus||unavailable} onClick={()=>{if(focus)onReviewCandidate(focus.current_change)}}>前往变更审阅（不应用）</Button>}
   </section>}
  </Disclosure>
 }

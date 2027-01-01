@@ -77,7 +77,7 @@ export function WorkspaceDashboard({session,facts={},transfers,tasks,events,onNa
       <Card.Root variant="plain" className="workspace-dashboard-panel" padding="none" gap="none" role="region" aria-label="对端设备与授权范围">
         <Card.Header padding="md" divider className="workspace-panel-heading"><h2>对端设备与边界</h2><Badge variant="plain" dot size="sm" tone={allowed?'success':'neutral'}>{allowed?'会话已确认':'待确认'}</Badge></Card.Header>
         <dl className="workspace-boundary-list">{rows.map(row=><div key={row.label}><dt>{row.label}</dt><dd className={row.mono?'font-mono':undefined}>{row.value}</dd></div>)}</dl>
-        <Card.Footer padding="sm" className="workspace-panel-actions"><Button variant="secondary" size="sm" disabled={!operationAllowed(session,'terminal.read',available,nowMs)} onClick={()=>onNavigate('terminal')}>打开命令行</Button><Button variant="primary" size="sm" disabled={!session.capabilities.some(c=>c==='file_read'||c==='file_write')||!allowed} onClick={()=>onNavigate('transfers')}>打开文件传输</Button></Card.Footer>
+        <Card.Footer padding="sm" className="workspace-panel-actions"><Button variant="secondary" size="md" disabled={!operationAllowed(session,'terminal.read',available,nowMs)} onClick={()=>onNavigate('terminal')}>打开命令行</Button><Button variant="primary" size="md" disabled={!session.capabilities.some(c=>c==='file_read'||c==='file_write')||!allowed} onClick={()=>onNavigate('transfers')}>打开文件传输</Button></Card.Footer>
       </Card.Root>
       <Card.Root variant="plain" className="workspace-dashboard-panel" padding="none" gap="none" role="region" aria-label="当前活动与通道">
         <Card.Header padding="md" divider className="workspace-panel-heading"><h2>当前活动与通道</h2><Button size="sm" variant="ghost" onClick={()=>onNavigate('tasks')}>任务详情<ArrowRight size={14} aria-hidden="true"/></Button></Card.Header>
@@ -85,7 +85,7 @@ export function WorkspaceDashboard({session,facts={},transfers,tasks,events,onNa
           {activeTransfers.map(t=><li key={'transfer:'+t.id}><span className="workspace-activity-icon">{t.direction==='push'?<ArrowUpFromLine size={17}/>:<ArrowDownToLine size={17}/>}</span><div><AppTooltip content={t.targetPath}><strong>{t.targetPath}</strong></AppTooltip><small>{byteLabel(t.transferredBytes)}{t.totalBytes!==null?' / '+byteLabel(t.totalBytes):''}</small></div><Badge variant="plain" dot pulse={['preparing','streaming','verifying'].includes(t.status)} tone="primary" size="sm">{TRANSFER_STATUS_LABELS[t.status]}</Badge></li>)}
           {activeTasks.map(t=><li key={'task:'+t.id}><span className="workspace-activity-icon"><Terminal size={17}/></span><div><AppTooltip content={t.name}><strong>{t.name}</strong></AppTooltip><small>{statusText(t.state)}</small></div><Badge variant="plain" dot pulse={t.state==='running'} tone={eventTone(t.state)} size="sm">{statusText(t.state)}</Badge></li>)}
         </ul>}
-        <Card.Footer padding="sm" className="workspace-panel-actions"><Button variant="secondary" size="sm" disabled={!allowed} onClick={()=>onNavigate('network')}>管理网络转发</Button></Card.Footer>
+        <Card.Footer padding="sm" className="workspace-panel-actions"><Button variant="secondary" size="md" disabled={!allowed} onClick={()=>onNavigate('network')}>管理网络转发</Button></Card.Footer>
       </Card.Root>
     </div>
     <Card.Root variant="outline" role="region" aria-label="本次会话操作" className="workspace-dashboard-panel workspace-session-events" padding="none" gap="none">

@@ -72,7 +72,7 @@ export function SupportPackagePanel({bridge,current,sessionId,health,candidates,
    {canLogs&&includeLogs&&<p className="rounded bg-[var(--warning-bg)] p-2 text-[var(--warning-text)]">即使日志已脱敏，仍可能含业务信息。请在保存前查看预览，后续共享须另行决定。</p>}
    <Checkbox className="flex gap-1" checked={confirmScope} onChange={e=>{setConfirmedScopeKey(e.target.checked?inputKey:'');setPreview(null);setConfirmedDigest('');setSaved(null)}} label={<>确认上述导出范围</>}/>
   </fieldset>
-  <Button disabled={unavailable||!confirmScope||!validSelection||!validCandidates||!validRepair} onClick={()=>void create()}>生成诊断包预览</Button>
+  <Button size="md" variant="primary" disabled={unavailable||!confirmScope||!validSelection||!validCandidates||!validRepair} onClick={()=>void create()}>生成诊断包预览</Button>
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}
   {active&&<section aria-label="工程诊断包预览" className="space-y-2 text-xs border rounded p-2">
    <h4 className="text-sm font-medium">待保存预览（本机）</h4><p>基线快照 {active.package.content.snapshots.length} 份 · 日志片段 {active.package.content.redacted_log_excerpts.length} 项 · 未解决记录 {active.package.content.unresolved.length} 项</p>
@@ -80,7 +80,7 @@ export function SupportPackagePanel({bridge,current,sessionId,health,candidates,
    <Disclosure keepMounted={false} label="查看完整脱敏内容与校验摘要"><EvidenceCode value={active.package}/></Disclosure>
    {active.package.content.redacted_log_excerpts.length>0&&<Disclosure label="查看随包日志片段（可能含敏感内容）">{active.package.content.redacted_log_excerpts.map((row,i)=><pre key={i} className="whitespace-pre-wrap break-all max-h-40 overflow-auto">{row.excerpt}</pre>)}</Disclosure>}
    <Checkbox className="flex gap-1" checked={confirmedDigest===active.package.content_sha256} disabled={unavailable||!!expire} onChange={e=>setConfirmedDigest(e.target.checked?active.package.content_sha256:'')} label={<>我已核对上述预览，确认仅保存这份诊断包</>}/>
-   <Button disabled={unavailable||!canSave} onClick={()=>void save()}>选择新文件并保存诊断包</Button>
+   <Button size="md" variant="primary" disabled={unavailable||!canSave} onClick={()=>void save()}>选择新文件并保存诊断包</Button>
    {!bridge.remoteExportEngineeringSupport&&<p>当前桌面核心不支持保存，需要升级。</p>}
    {saved?.digest===active.package.content_sha256&&<p role="status">已确认保存到本机。<span className="block break-all">{saved.path}</span></p>}
   </section>}

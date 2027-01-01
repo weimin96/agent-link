@@ -145,7 +145,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     {row.state==='stopped'?confirmed&&<Button size="sm" variant="primary" className="network-rule-action" disabled={startDisabled} onClick={()=>reapply(row)}>{row.mode==='browser_socks5'?'重新申请免密代理':'重新申请'}</Button>:
      row.state!=='pending'&&<Button size="sm" variant="danger" className="network-rule-action" loading={stopping.has(row.id)} aria-label="关闭转发" disabled={disabled||stopping.has(row.id)||!bridge.remoteNetworkStop} onClick={()=>void session.stop(row.id)}>{stopping.has(row.id)?'关闭中…':'关闭转发'}</Button>}
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&session.hasCredential(row.id)&&<Button size="sm" variant="secondary" className="network-rule-credential-action" onClick={()=>reveal(row.id)}>显示本次代理凭据</Button>}
-    {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&shown.has(row.id)&&<div className="network-credential">用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button size="sm" variant="secondary" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
+    {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&shown.has(row.id)&&<div className="network-credential">用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button size="xs" variant="ghost" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
   </div>;
   return <section aria-label="网络转发" className="network-workbench"><h2 className="sr-only">网络转发</h2>
     <Card.Root variant="plain" className="network-metrics" padding="none" gap="none" aria-label="转发概况">
@@ -158,7 +158,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         <label className="form-field">本机监听端口<Input className="filled-field" type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
         <div className="form-field network-target-field" ref={targetField}>
           <label htmlFor={grouped?undefined:fieldId}>对端目标地址</label>
-          {grouped?<Button className="network-group-value" variant="outline" align="start" fullWidth aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
+          {grouped?<Button className="network-group-value" size="md" variant="outline" align="start" fullWidth aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
             <Input className="filled-field" id={fieldId} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
               onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
               suffix={mode!=='tcp'?<IconButton type="button" size="xs" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
@@ -168,9 +168,9 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
           <Select className="filled-field" id={modeId} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}>{(['socks5','tcp','browser_socks5'] as const).map(value=><option key={value} value={value}>{modeLabel(value)}</option>)}</Select>
         </div>
         <div className="network-form-actions">
-          {peerKey&&!editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
-          {editing&&<IconButton className="network-form-secondary" variant="outline" aria-label="取消编辑" tooltip="取消编辑" onClick={()=>{setEditing(null);setServices('');setMode('socks5');setPort('');}}><X size={16} aria-hidden="true"/></IconButton>}
-          {editing?<Button variant="primary" disabled={!valid||startDisabled} onClick={saveGroup}>保存修改</Button>:<Button variant="primary" aria-label={requestOnly?'申请网络转发':'开启转发'} loading={pending} disabled={!valid||startDisabled} onClick={()=>start()}><Plus size={16} aria-hidden="true"/>{requestOnly?'申请网络转发':'开启转发'}</Button>}
+          {peerKey&&!editing&&<IconButton className="network-form-secondary" size="sm" variant="secondary" aria-label="保存服务组" tooltip="保存服务组" disabled={!valid||presets.length>=12} onClick={saveGroup}><BookmarkPlus size={16} aria-hidden="true"/></IconButton>}
+          {editing&&<IconButton className="network-form-secondary" size="sm" variant="secondary" aria-label="取消编辑" tooltip="取消编辑" onClick={()=>{setEditing(null);setServices('');setMode('socks5');setPort('');}}><X size={16} aria-hidden="true"/></IconButton>}
+          {editing?<Button size="md" variant="primary" disabled={!valid||startDisabled} onClick={saveGroup}>保存修改</Button>:<Button size="md" variant="primary" aria-label={requestOnly?'申请网络转发':'开启转发'} loading={pending} disabled={!valid||startDisabled} onClick={()=>start()}><Plus size={16} aria-hidden="true"/>{requestOnly?'申请网络转发':'开启转发'}</Button>}
         </div>
         {mode==='browser_socks5'&&<p className="network-form-hint">{browserRisk}</p>}
         {!portValid&&<p role="status" className="network-form-hint network-form-error">本机端口须为 0–65535，留空由本机自动分配。</p>}
@@ -189,9 +189,9 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
       </Dialog.Content>
     </Dialog.Root>}
     {presets.length>0&&<Card.Root variant="outline" role="region" aria-label="此设备的服务组" className="network-preset-panel" padding="none" gap="none"><Card.Header padding="md" divider className="network-panel-heading"><h3>常用服务组</h3></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
-      <Button size="sm" variant="secondary" disabled={startDisabled||rows.some(r=>r.state==='active'&&(p.local_port?r.local_port===p.local_port:r.mode===p.mode&&sameTargets(r.targets,p.targets)))} onClick={()=>start(p)}>{requestOnly?'申请服务组':p.mode==='browser_socks5'?'开启免密代理':'开启服务组'}</Button>
+      <Button size="sm" variant="primary" disabled={startDisabled||rows.some(r=>r.state==='active'&&(p.local_port?r.local_port===p.local_port:r.mode===p.mode&&sameTargets(r.targets,p.targets)))} onClick={()=>start(p)}>{requestOnly?'申请服务组':p.mode==='browser_socks5'?'开启免密代理':'开启服务组'}</Button>
       <Button size="sm" variant="ghost" disabled={startDisabled} onClick={()=>edit(p)}>编辑服务组</Button>
-      <Button size="sm" variant="ghost" onClick={()=>{if(persist(presets.filter((_,n)=>n!==i))&&editing===p)setEditing(null);}}>移除预设</Button></li>)}</ul></Card.Root>}
+      <Button size="sm" variant="danger" onClick={()=>{if(persist(presets.filter((_,n)=>n!==i))&&editing===p)setEditing(null);}}>移除预设</Button></li>)}</ul></Card.Root>}
     {session.credentialsFull&&<p role="status">已保留 8 条凭据。请先查看凭据或停止不再使用的转发。</p>}
     <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="error"/>
     {pending&&<p role="status">待确认…</p>}<OperationNotice source={'network-operation:'+(session.key??'none')} message={error} tone="error"/>

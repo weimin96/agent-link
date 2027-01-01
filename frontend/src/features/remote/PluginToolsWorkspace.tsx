@@ -79,12 +79,12 @@ export function BrowserToolsWorkspace({bridge,disabled,acquire,readDisabled=fals
     {bridge.remoteBrowserOperate&&<ManagedBrowserPanel bridge={bridge} disabled={disabled||operateDisabled} closeDisabled={disabled||closeDisabled} pending={pending} run={run} onStart={clearResult} invalidate={managedEpoch}/>}
     <Disclosure defaultOpen={!bridge.remoteBrowserOperate} label="无需插件的匿名网页静态读取">
     <p className="text-sm text-[var(--text-secondary)]">可直接读取目标端已选定或本次协助中已审阅的网页，无需手动输入地址。也可申请访问 HTTPS 或目标端 127.0.0.1 开发页面、跟随同源链接和提交普通公开 GET 搜索。每次请求需目标端确认；不接管现有登录会话或密码框。</p>
-    <Button disabled={disabled||readDisabled||pending||!bridge.remoteBrowserRead} onClick={()=>read({action:{kind:'current'}})}>申请读取当前网页</Button>
+    <Button size="md" variant="primary" disabled={disabled||readDisabled||pending||!bridge.remoteBrowserRead} onClick={()=>read({action:{kind:'current'}})}>申请读取当前网页</Button>
     <form className="remote-tool-slice form-stack" onSubmit={event=>{event.preventDefault();read({url,action:{kind:'inspect'}});}}>
       <label htmlFor="browser-exact-url" className="form-label">目标网页地址</label>
       <Input className="filled-field" id="browser-exact-url" type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/" value={url} disabled={disabled||readDisabled||pending} onChange={e=>setUrl(e.target.value)}/>
       <div className="flex flex-wrap gap-2">
-        <Button disabled={disabled||readDisabled||pending||!bridge.remoteBrowserRead||!parseBrowserDocumentUrl(url)} type="submit">申请打开网页</Button>
+        <Button size="md" variant="primary" disabled={disabled||readDisabled||pending||!bridge.remoteBrowserRead||!parseBrowserDocumentUrl(url)} type="submit">申请打开网页</Button>
         <Button variant="secondary" disabled={disabled||readDisabled||pending||!bridge.remoteBrowserRead||!parseBrowserDocumentUrl(url)} type="button" onClick={()=>read({url})}>申请读取网页静态正文</Button>
       </div>
     </form>
@@ -99,8 +99,8 @@ export function BrowserToolsWorkspace({bridge,disabled,acquire,readDisabled=fals
       {search&&<form className="remote-tool-slice form-stack" onSubmit={event=>{event.preventDefault();if(pageUrl&&validSearchText(search.text))read({url:pageUrl,action:{kind:'search',target:search.control.target,field:search.control.field,text:search.text}});}}>
         <label htmlFor="browser-public-search" className="form-label">公开搜索词（不填写密码、令牌或私密信息）</label>
         <Input className="filled-field" id="browser-public-search" autoComplete="off" maxLength={256} value={search.text} disabled={disabled||readDisabled||pending} onChange={e=>setSearch({...search,text:e.target.value})}/>
-        <Button type="submit" disabled={disabled||readDisabled||pending||!validSearchText(search.text)}>申请提交搜索</Button>
-        <Button variant="ghost" type="button" disabled={pending} onClick={()=>setSearch(null)}>取消</Button>
+        <Button size="md" variant="primary" type="submit" disabled={disabled||readDisabled||pending||!validSearchText(search.text)}>申请提交搜索</Button>
+        <Button size="md" variant="ghost" type="button" disabled={pending} onClick={()=>setSearch(null)}>取消</Button>
       </form>}
     </section>}
     </Disclosure>
@@ -149,7 +149,7 @@ export function ComputerToolsWorkspace({bridge,disabled,acquire}:Props){
     {bridge.remoteComputerOperate&&<VisualComputerPanel bridge={bridge} disabled={disabled} pending={pending} run={run} onStart={clearSemantic} invalidate={visualEpoch}/>}
     <h3 className="font-semibold text-sm">原生语义控件</h3>
     <p className="text-sm text-[var(--text-secondary)]">按目标端核验的原生控件操作。不读取密码、剪贴板或未授权窗口，不操作系统授权界面。</p>
-    <Button disabled={disabled||pending||!bridge.remoteComputerOperate} onClick={()=>operate({kind:'inspect'})}>申请识别窗口控件</Button>
+    <Button size="md" variant="primary" disabled={disabled||pending||!bridge.remoteComputerOperate} onClick={()=>operate({kind:'inspect'})}>申请识别窗口控件</Button>
     {controls.length>0&&<ul aria-label="获准的窗口控件" className="space-y-2">{controls.map(control=><li className="flex flex-wrap gap-2 items-center remote-tool-row" key={control.control_id}>
       <span className="break-all">{computerControlLabel(control.name)}</span>
       {control.role==='observation'&&<span className="text-sm text-[var(--text-secondary)]">只读</span>}
@@ -159,7 +159,7 @@ export function ComputerToolsWorkspace({bridge,disabled,acquire}:Props){
     {field&&<form className="remote-tool-slice form-stack" onSubmit={event=>{event.preventDefault();if(text&&new TextEncoder().encode(text).length<=512)operate({kind:'fill',control_id:field,text});}}>
       <label htmlFor="computer-plain-input" className="form-label">普通文本（不要输入密码或令牌）</label>
       <Input className="filled-field" id="computer-plain-input" autoComplete="off" disabled={disabled||pending} maxLength={512} value={text} onChange={e=>setText(e.target.value)}/>
-      <Button type="submit" disabled={disabled||pending||!text||new TextEncoder().encode(text).length>512}>提交填写申请</Button>
+      <Button size="md" variant="primary" type="submit" disabled={disabled||pending||!text||new TextEncoder().encode(text).length>512}>提交填写申请</Button>
     </form>}
     {notice&&<p role="status" className="text-sm break-words">{notice}</p>}
   </Card.Root>;

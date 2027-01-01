@@ -70,16 +70,16 @@ export function WorkflowTemplates({bridge,actions,working,disabled,draftTitle,dr
    <Button variant="secondary" disabled={unavailable} onClick={()=>void action(list)}>加载模板历史</Button>
    <Button variant="secondary" disabled={unavailable} onClick={()=>void action(reloadActions)}>读取当前目标动作</Button>
   </div>
-  {items&&<div className="space-y-1">{items.length===0&&<p className="text-xs">暂无保留模板。</p>}{items.map(r=><div key={r.template_id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-xs"><strong>{r.draft.title} · 最新 v{r.revision}</strong><Button variant="secondary" disabled={unavailable} onClick={()=>void action(()=>open(r.template_id,r.revision))}>查看 {r.draft.title}</Button></div>)}</div>}
+  {items&&<div className="space-y-1">{items.length===0&&<p className="text-xs">暂无保留模板。</p>}{items.map(r=><div key={r.template_id} className="flex flex-wrap items-center justify-between gap-2 rounded border p-2 text-xs"><strong>{r.draft.title} · 最新 v{r.revision}</strong><Button size="sm" variant="secondary" disabled={unavailable} onClick={()=>void action(()=>open(r.template_id,r.revision))}>查看 {r.draft.title}</Button></div>)}</div>}
   {manifest&&<section aria-label="所选模板版本" className="rounded border p-2 space-y-2">
    <h4 className="font-medium text-sm">{manifest.draft.title} · v{manifest.revision}</h4>
    <label className="text-xs">历史版本 <Input aria-label="模板版本" className="w-20 filled-field" type="number" min={1} max={items?.find(r=>r.template_id===manifest.template_id)?.revision??manifest.revision} value={revisionNumber||''} disabled={unavailable} onChange={e=>setRevisionNumber(Number(e.target.value))}/></label>
-   <Button variant="secondary" disabled={unavailable||!Number.isSafeInteger(revisionNumber)||revisionNumber<1} onClick={()=>void action(()=>open(manifest.template_id,revisionNumber))}>读取指定版本</Button>
+   <Button size="sm" variant="secondary" disabled={unavailable||!Number.isSafeInteger(revisionNumber)||revisionNumber<1} onClick={()=>void action(()=>open(manifest.template_id,revisionNumber))}>读取指定版本</Button>
    <ol className="space-y-2">{manifest.draft.steps.map((step,i)=><li key={i} className="space-y-1 text-xs"><p className="font-medium">{i+1}. {step.label}</p>
     <label>当前动作<Select aria-label={'模板步骤 '+(i+1)+' 动作'} className={field} disabled={unavailable} value={selections[i]?.action_name??''} onChange={e=>setSelections(list=>list.map((v,j)=>j===i?{...v,action_name:e.target.value||null}:v))}><option value="">选择动作</option>{step.action_choices.map(a=><option key={a} value={a}>{a}{registered.includes(a)?'':'（尚未确认当前目标支持）'}</option>)}</Select></label>
     <label>观察秒数（{step.wait.min_seconds}–{step.wait.max_seconds}）<Input aria-label={'模板步骤 '+(i+1)+' 观察秒数'} className={field} type="number" min={step.wait.min_seconds} max={step.wait.max_seconds} value={Number.isFinite(selections[i]?.wait_seconds)?selections[i]!.wait_seconds??'':''} disabled={unavailable} onChange={e=>setSelections(list=>list.map((v,j)=>j===i?{...v,wait_seconds:e.target.valueAsNumber}:v))}/></label>
    </li>)}</ol>
-   <Button disabled={unavailable||!compilable} onClick={()=>void action(instantiate)}>生成待审批草案</Button>
+   <Button size="md" variant="primary" disabled={unavailable||!compilable} onClick={()=>void action(instantiate)}>生成待审批草案</Button>
    <Button variant="secondary" disabled={unavailable} onClick={()=>setEditor({base:manifest,draft:clone(manifest.draft)})}>修订该版本</Button>
   </section>}
   {editor&&<section aria-label="模板编辑" className="rounded border p-2 space-y-2 text-xs">
@@ -92,7 +92,7 @@ export function WorkflowTemplates({bridge,actions,working,disabled,draftTitle,dr
     <div className="grid grid-cols-3 gap-2">{(['min_seconds','default_seconds','max_seconds'] as const).map((k,j)=><label key={k} className="min-w-0">{['最短','默认','最长'][j]} 秒<Input aria-label={'编辑步骤 '+(i+1)+' '+['最短','默认','最长'][j]+' 秒'} className={field} min={1} max={3600} type="number" disabled={unavailable} value={Number.isFinite(step.wait[k])?step.wait[k]:''} onChange={e=>editStep(i,s=>({...s,wait:{...s.wait,[k]:e.target.valueAsNumber}}))}/></label>)}</div>
    </section>)}
    {!validTemplate(editor.draft)&&<p role="alert">请核对名称、允许动作及整数观察时限；最短≤默认≤最长（1–3600秒）。</p>}
-   <Button disabled={unavailable||!validTemplate(editor.draft)} onClick={()=>void action(save)}>保存模板版本</Button><Button variant="secondary" disabled={unavailable} onClick={()=>setEditor(null)}>放弃编辑</Button>
+   <Button size="md" variant="primary" disabled={unavailable||!validTemplate(editor.draft)} onClick={()=>void action(save)}>保存模板版本</Button><Button size="md" variant="ghost" disabled={unavailable} onClick={()=>setEditor(null)}>放弃编辑</Button>
   </section>}
   {notice&&<p role="status" className="text-xs break-all">{notice}</p>}
  </Disclosure>

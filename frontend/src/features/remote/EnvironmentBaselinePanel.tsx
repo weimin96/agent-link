@@ -109,12 +109,12 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
  const repairSelection:RepairSelection|null=report&&selection&&chosen&&proof&&criterion&&report.current_change.change_id===chosen.change_id&&report.current_change.review_sha256===chosen.review_sha256&&report.staged_validation.task_id===proof.task_id?{validation:selection,change:{change_id:chosen.change_id,review_sha256:chosen.review_sha256},change_validation_task_id:proof.task_id,criterion}:null;
  return <><Disclosure className="remote-tool-slice" label="项目环境历史基线与修复验证">
   <p className="text-xs">使用上方明确勾选的目标采集范围。留存必须由目标端再次批准；本机最近64个脱敏快照，仅用于比较，不保存项目路径、原始文件或凭据。未获批准不会自动退回普通查询。</p>
-  <div className="flex flex-wrap gap-2"><Button disabled={unavailable||!requestValid} onClick={()=>void action(capture)}>申请采集并留存历史基线</Button><Button variant="secondary" disabled={unavailable} onClick={()=>void action(list)}>加载目标设备基线</Button></div>
+  <div className="flex flex-wrap gap-2"><Button size="md" variant="primary" disabled={unavailable||!requestValid} onClick={()=>void action(capture)}>申请采集并留存历史基线</Button><Button variant="secondary" disabled={unavailable} onClick={()=>void action(list)}>加载目标设备基线</Button></div>
   {rows&&<>
    {rows.length===0?<p className="text-xs">本机尚无该目标设备的基线。</p>:<div className="space-y-2">
     <p className="text-xs">先选择旧记录，再选择新记录。核心将核对设备完整身份、项目范围和采集选项。</p>
     {([['旧基线',before,setBefore],['新基线',after,setAfter]] as const).map(([label,value,select])=><label className="block text-xs" key={label}>{label}<Select aria-label={label} className={field} disabled={unavailable} value={value} onChange={e=>{select(e.target.value);clearResult()}}><option value="">请选择记录</option>{rows.map(row=><option key={row.id} value={row.id}>{date(row.collected_at)} · {row.request.include_project?'项目':'系统'}{row.request.probe_tools?'+运行时':''}{row.request.loopback_ports?.length?'+端口':''}{row.project_session_only?'（仅原会话）':''}</option>)}</Select></label>)}
-    <div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={unavailable||!before} onClick={()=>void action(()=>read(before))}>查看旧基线</Button><Button variant="secondary" disabled={unavailable||!after} onClick={()=>void action(()=>read(after))}>查看新基线</Button><Button disabled={unavailable||!validPair} onClick={()=>void action(compare)}>对比所选历史基线</Button></div>
+    <div className="flex flex-wrap gap-2"><Button size="sm" variant="secondary" disabled={unavailable||!before} onClick={()=>void action(()=>read(before))}>查看旧基线</Button><Button size="sm" variant="secondary" disabled={unavailable||!after} onClick={()=>void action(()=>read(after))}>查看新基线</Button><Button size="md" variant="primary" disabled={unavailable||!validPair} onClick={()=>void action(compare)}>对比所选历史基线</Button></div>
    </div>}
   </>}
   {detail&&<Disclosure className="text-xs" keepMounted={false} label={<>历史脱敏快照 · {date(detail.summary.collected_at)}</>}><EvidenceCode value={detail.target}/></Disclosure>}
@@ -130,7 +130,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
      {options.registered_fixed_actions.length===0?<p>当前没有可用于验证的固定动作。</p>:<p className="break-all">已公布动作：{options.registered_fixed_actions.map(a=>a+(options.high_privilege_actions.includes(a)?'（高权限）':'')).join('、')}</p>}
      <label>选择已结束的实际检查任务<Select aria-label="验证任务" className={field} disabled={unavailable} value={taskId} onChange={e=>{setTaskId(e.target.value);setValidation(null);setReport(null)}}><option value="">请选择任务</option>{availableTasks.map((t,i)=><option key={t.taskId} value={t.taskId}>{t.actionName} · {t.state==='succeeded'?'成功回执':'失败回执'} · {date(t.observedAt)} · 记录 {i+1}</option>)}</Select></label>
      {availableTasks.length===0&&<p>没有可核对的当前任务回执，请前往任务页正常发起检查并获取真实结果。</p>}
-     <Button disabled={unavailable||!selection} onClick={()=>void action(verify)}>核对检查任务凭证</Button>
+     <Button size="md" variant="primary" disabled={unavailable||!selection} onClick={()=>void action(verify)}>核对检查任务凭证</Button>
     </div>}
    </>}
   </section>}
@@ -145,7 +145,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
    {selectedChanges.length===0&&<p>暂无本次核实为已应用的变更记录，请前往变更页查询实际状态。</p>}
    {chosen&&<label>变更验证凭证<Select aria-label="变更验证任务" value={proofId} disabled={unavailable} className={field} onChange={e=>{setProofId(e.target.value);setReport(null)}}><option value="">请选择验证回执</option>{chosen.validation_evidence?.map((p,i)=><option key={p.task_id} value={p.task_id}>{p.action_name} · {date(p.verified_at)} · 凭证 {i+1}</option>)}</Select></label>}
    <label>观察条件<Select aria-label="修复观察条件" value={criterionIndex} disabled={unavailable} className={field} onChange={e=>{setCriterionIndex(e.target.value);setReport(null)}}><option value="">请选择基线采集范围内的条件</option>{choices.map(c=><option key={criterionKey(c.criterion)} value={criterionKey(c.criterion)}>{c.label}</option>)}</Select></label>
-   <Button disabled={unavailable||!chosen||!proof||!criterion} onClick={()=>void action(repair)}>核对修复证据</Button>
+   <Button size="md" variant="primary" disabled={unavailable||!chosen||!proof||!criterion} onClick={()=>void action(repair)}>核对修复证据</Button>
   </section>}
   {report&&<section aria-label="修复证据结果" className="rounded border p-2 space-y-2 text-xs">
    <h4 className="font-medium text-sm">修复证据核对 · 非根因结论</h4><p>以下为本次核对时的记录；后续发生变更需要重新核对。</p>

@@ -63,7 +63,7 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
     return <li className="border-l-2 border-[var(--border-default)] pl-2 text-xs space-y-1" key={step.request_id}>
      <p className="font-medium break-words">{i+1}. {step.action_name}</p>
      <p>{evidenceLabel(row,preview)}（本机历史记录）</p>
-     {state!=='confirmed_undispatched'&&<Button variant="secondary" disabled={disabled||busy} onClick={()=>void recover(row)}>重新申请只读核实</Button>}
+     {state!=='confirmed_undispatched'&&<Button size="sm" variant="secondary" disabled={disabled||busy} onClick={()=>void recover(row)}>重新申请只读核实</Button>}
      {lookupErrors[step.request_id]&&<p role="status" className="break-all">{lookupErrors[step.request_id]}</p>}
      {result&&<div className="rounded bg-[var(--bg-subtle)] p-2">
       <p>目标实际状态：{resultLabel(result.status.state)} · 退出码 {result.status.exit_code??'未知'}</p>
@@ -76,7 +76,7 @@ export function WorkflowHandoffPanel({bridge,disabled,onDraft,sessionId,initialJ
    })}</ol>
    <p className="text-xs" role="status">{eligibility.reason}</p>
    {eligibility.suffix.length>0&&<p className="text-xs">后续草案仅包含停止边界之后的 {eligibility.suffix.length} 个明确未派发步骤。</p>}
-   <Button disabled={disabled||busy||!eligibility.ready} onClick={()=>void draft()}>新建剩余步骤计划（重新核实）</Button>
+   <Button size="md" variant="primary" disabled={disabled||busy||!eligibility.ready} onClick={()=>void draft()}>新建剩余步骤计划（重新核实）</Button>
   </section>}
   {notice&&<p role="status" className="text-xs break-all">{notice}</p>}
  </Disclosure>

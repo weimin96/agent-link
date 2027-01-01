@@ -57,11 +57,11 @@ function WorkflowControls({binding,view,bridge,retry,disabled}:{binding:RunBindi
  };
  return <div className="space-y-2 text-xs">
   <div className="flex gap-2 flex-wrap">
-   {bridge.remoteStopWorkflowAfterCurrent&&!terminal&&<Button variant="secondary" disabled={disabled||pending||stopAccepted} onClick={()=>setIntent({kind:'stop'})}>停止后续步骤</Button>}
-   {bridge.remoteCancelWorkflowCurrentTask&&activeTask&&<Button variant="danger" disabled={disabled||pending} onClick={()=>setIntent({kind:'cancel',taskId:activeTask.taskId})}>取消当前任务</Button>}
+   {bridge.remoteStopWorkflowAfterCurrent&&!terminal&&<Button size="md" variant="danger" disabled={disabled||pending||stopAccepted} onClick={()=>setIntent({kind:'stop'})}>停止后续步骤</Button>}
+   {bridge.remoteCancelWorkflowCurrentTask&&activeTask&&<Button size="md" variant="danger" disabled={disabled||pending} onClick={()=>setIntent({kind:'cancel',taskId:activeTask.taskId})}>取消当前任务</Button>}
   </div>
   {intent&&<div className="border rounded p-2 space-y-1"><p>{intent.kind==='stop'?'只停止派发后续步骤；已经派发的当前任务仍可能继续。':'向本次已确认的当前任务发出取消请求，不会直接撤销整个协助或改变已完成任务。'}</p>
-   <Button variant={intent.kind==='cancel'?'danger':'secondary'} disabled={disabled||pending||(intent.kind==='cancel'&&activeTask?.taskId!==intent.taskId)} onClick={()=>void submit()}>{intent.kind==='stop'?'确认停止后续步骤':'确认取消当前任务'}</Button><Button variant="secondary" disabled={pending} onClick={()=>setIntent(null)}>返回</Button>
+   <Button size="md" variant="danger" disabled={disabled||pending||(intent.kind==='cancel'&&activeTask?.taskId!==intent.taskId)} onClick={()=>void submit()}>{intent.kind==='stop'?'确认停止后续步骤':'确认取消当前任务'}</Button><Button size="md" variant="secondary" disabled={pending} onClick={()=>setIntent(null)}>返回</Button>
   </div>}
   {notice&&<p role="status" className="break-all">{notice}</p>}
   {(!terminal||activeTask)&&<p className="text-[var(--text-secondary)]">立即停止整个协助在顶部会话控制栏，撤销整个会话授权。</p>}
@@ -84,7 +84,7 @@ export function WorkflowObservation({binding,view,busy,retry,bridge,disabled,tas
   {!snapshot?.steps&&<p className="text-xs text-[var(--text-secondary)]">尚无逐项可信状态；是否执行仍待核实。</p>}
   {last&&<p className="text-xs">最近读取：{last}{snapshot?.last_confirmed_at&&Number.isFinite(Date.parse(snapshot.last_confirmed_at))?' · 最近确认记录：'+new Date(snapshot.last_confirmed_at).toLocaleString():''}</p>}
   {view.detail&&<Disclosure className="text-xs break-all" label="查询详情" keepMounted={false}>{view.detail}</Disclosure>}
-  {issue&&<Button variant="secondary" onClick={retry}>重新查询（不重新执行）</Button>}
+  {issue&&<Button size="md" variant="secondary" onClick={retry}>重新查询（不重新执行）</Button>}
   {snapshot&&issue&&<p className="text-xs">以下为上次读到的记录，不代表当前进度。</p>}
   <ol aria-label="步骤时间轴" className="space-y-2">{binding.plan.steps.map((step,i)=>{
    const related=snapshot?.events.filter(e=>e.request_id===step.request_id)??[];

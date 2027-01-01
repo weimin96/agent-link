@@ -64,8 +64,8 @@ export function ManagedBrowserPanel({bridge,disabled,closeDisabled=disabled,pend
     <h3 className="font-semibold">独立受管浏览器</h3>
     <p className="text-sm text-[var(--text-secondary)]">从目标端插件中心选定的起始网页开始，在单独浏览器配置内运行。使用浏览器原生沙箱与批准范围，不等同系统级网络隔离，不接管个人登录标签。</p>
     <div className="flex flex-wrap gap-2">
-      <Button disabled={blocked} onClick={()=>operate({kind:'inspect'})}>{mayBeOpen?'申请重新识别网页':'申请打开并识别网页'}</Button>
-      {mayBeOpen&&<Button variant="secondary" disabled={closeBlocked} onClick={()=>operate({kind:'close'})}>关闭受管浏览器</Button>}
+      <Button size="md" variant="primary" disabled={blocked} onClick={()=>operate({kind:'inspect'})}>{mayBeOpen?'申请重新识别网页':'申请打开并识别网页'}</Button>
+      {mayBeOpen&&<Button size="md" variant="danger" disabled={closeBlocked} onClick={()=>operate({kind:'close'})}>关闭受管浏览器</Button>}
     </div>
     {receipt?.resources_closed&&<p role="status" className="text-sm">已确认本次受管浏览器资源关闭。</p>}
     {mayBeOpen&&source&&<p className="text-sm font-mono break-all">{source}</p>}
@@ -84,14 +84,14 @@ export function ManagedBrowserPanel({bridge,disabled,closeDisabled=disabled,pend
     {field&&<form className="remote-tool-slice form-stack" onSubmit={event=>{event.preventDefault();if(ordinaryText(text))operate({kind:'fill',control_id:field.control_id,text});}}>
       <label htmlFor="managed-browser-text" className="form-label">普通网页输入（不含凭据）</label>
       <Input className="filled-field" id="managed-browser-text" autoComplete="off" spellCheck={false} maxLength={512} value={text} disabled={blocked} onChange={event=>setText(event.target.value)}/>
-      <Button type="submit" disabled={blocked||!ordinaryText(text)}>提交填写申请</Button>
-      <Button type="button" variant="ghost" disabled={pending} onClick={()=>{setField(null);setText('');}}>取消</Button>
+      <Button size="md" variant="primary" type="submit" disabled={blocked||!ordinaryText(text)}>提交填写申请</Button>
+      <Button size="md" type="button" variant="ghost" disabled={pending} onClick={()=>{setField(null);setText('');}}>取消</Button>
     </form>}
     {mayBeOpen&&origin&&<Disclosure label="同源页面导航">
       <form className="remote-tool-slice form-stack" onSubmit={event=>{event.preventDefault();if(validNavigation&&nav)operate({kind:'navigate',url:nav.href});}}>
         <label htmlFor="managed-browser-url" className="form-label">受管浏览器地址（限当前已批准源）</label>
         <Input className="filled-field" id="managed-browser-url" value={destination} type="url" maxLength={2048} disabled={blocked} onChange={event=>setDestination(event.target.value)}/>
-        <Button type="submit" disabled={blocked||!validNavigation}>申请导航</Button>
+        <Button size="md" variant="primary" type="submit" disabled={blocked||!validNavigation}>申请导航</Button>
       </form>
     </Disclosure>}
   </section>;
