@@ -290,3 +290,40 @@ it.each(['wrong id','wrong length','invalid state'] as const)('stops on invalid 
   expect(allInput(remote)).toBe('');
   expect(screen.getByRole('button',{name:'核实关闭终端'})).toBeEnabled();
 });
+
+
+it('shows font settings and only exact acknowledged PTY dimensions in a WiUI popover',async()=>{
+  const {bridge,remote}=fixture(),user=userEvent.setup();
+  const original=remote.getMockImplementation()!;
+  let finish:(reply:TerminalResponse)=>void=()=>{};
+  remote.mockImplementation(async r=>r.operation==='resize'?new Promise(resolve=>{finish=resolve;}):original(r));
+  render(<TerminalWorkspace bridge={bridge} disabled={false}/>);
+  await waitRunning();
+  const trigger=screen.getByRole('button',{name:'终端设置'});
+  trigger.focus();await user.keyboard('{Enter}');
+  const settings=await screen.findByRole('dialog',{name:'终端设置'});
+  expect(settings).toHaveTextContent('字号');expect(settings).toHaveTextContent('终端尺寸');
+  expect(screen.getByLabelText('终端尺寸')).toHaveTextContent('80 × 24');
+  const input=screen.getByLabelText('终端输入');
+  act(()=>input.dispatchEvent(new CustomEvent('fixture-resize',{detail:{cols:103,rows:23}})));
+  const id=remote.mock.calls.find(([r])=>r.operation==='open')![0].body.terminal_id;
+  await waitFor(()=>expect(remote).toHaveBeenCalledWith({operation:'resize',body:{terminal_id:id,cols:103,rows:23}}));
+  expect(screen.getByLabelText('终端尺寸')).toHaveTextContent('80 × 24待确认');
+  await act(async()=>finish({terminal_id:id,cols:103,rows:23}));
+  await waitFor(()=>expect(screen.getByLabelText('终端尺寸')).toHaveTextContent('103 × 23'));
+  expect(screen.getByLabelText('终端尺寸')).not.toHaveTextContent('待确认');
+  await user.selectOptions(screen.getByRole('combobox',{name:'阅读字号'}),'14');
+  expect(allInput(remote)).toBe('');
+  await user.selectOptions(screen.getByRole('combobox',{name:'阅读字号'}),'13');
+  await user.keyboard('{Escape}');await waitFor(()=>expect(screen.queryByRole('dialog',{name:'终端设置'})).toBeNull());expect(trigger).toHaveFocus();
+});
+
+it('does not advertise measured defaults as confirmed remote dimensions when no terminal is authorized',async()=>{
+  const {bridge,remote}=fixture(),user=userEvent.setup();
+  render(<TerminalWorkspace bridge={bridge} disabled/>);
+  await user.click(screen.getByRole('button',{name:'终端设置'}));
+  expect(await screen.findByRole('dialog',{name:'终端设置'})).toBeVisible();
+  expect(screen.getByLabelText('终端尺寸')).toHaveTextContent('未连接');
+  expect(screen.getByLabelText('终端尺寸')).not.toHaveTextContent('80 × 24');
+  expect(callCount(remote,'open')).toBe(0);
+});

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from
 import { Activity, ChevronDown, Lock } from 'lucide-react';
 import { Button,Input,Select} from '../../components/ui';
 import {OperationNotice} from '../../components/OperationNotice';
+import {HelpPopover} from '../../components/HelpPopover';
 import './settings-network.css';
 import type {
   NetworkPolicy,
@@ -243,7 +244,16 @@ export function SettingsView({
         <Lock size={16} aria-hidden="true"/>{enterpriseLocked?(enterpriseLockReason||'企业策略已锁定网络配置。'):'桌面核心未连接，网络设置只读。'}
       </p>}
       <div className="settings-row">
-        <label htmlFor="network-policy-select">网络模式</label>
+        <div className="settings-label-help"><label htmlFor="network-policy-select">网络模式</label>
+          <HelpPopover label="了解网络模式" title="网络模式说明"><dl>
+            <dt>自动</dt><dd>优先实时中继（WSS），允许的技术性断连可回退 HTTPS 轮询，不主动直连。</dd>
+            <dt>局域网直连优先</dt><dd>经认证的同网段数据优先直连，不可用时使用中继。</dd>
+            <dt>P2P 直连优先</dt><dd>依次尝试局域网、公网 TCP、P2P；不可用时回退中继。</dd>
+            <dt>企业策略</dt><dd>遵守企业网络策略；认证、证书或策略错误时停止，不绕行。</dd>
+            <dt>仅中继</dt><dd>禁止直连和局域网发现。</dd>
+            <dt>离线</dt><dd>停止协助，不建立新连接。</dd>
+          </dl></HelpPopover>
+        </div>
         <div className="network-field-group">
           <Select id="network-policy-select" className="ui-field" value={networkPolicy}
             disabled={locked||networkBusy} aria-describedby={lockDescription}
@@ -295,7 +305,9 @@ export function SettingsView({
       <div id="network-advanced-fields" className="network-advanced-grid" hidden={!advanced}>
       {advanced&&<>
         {onUpdateStunEndpoint&&<form className="settings-row" onSubmit={e=>{e.preventDefault();void saveStun();}} onBlur={e=>{if(leavesGroup(e))void saveStun();}}>
-          <label htmlFor="stun-endpoint-input">STUN 服务器</label>
+          <div className="settings-label-help"><label htmlFor="stun-endpoint-input">STUN 服务器</label>
+            <HelpPopover label="了解 STUN 服务器" title="STUN 服务器说明"><p>探测公网 IP 和端口映射，帮助 P2P 建立直连，不转发协助数据。填写公网 IP 或域名及端口，留空使用默认中继 STUN。</p></HelpPopover>
+          </div>
           <div className="network-field-group">
             <Input id="stun-endpoint-input" type="text" className="ui-field" autoComplete="off" spellCheck={false}
               placeholder="默认中继 STUN" value={stunValue} disabled={endpointLocked||networkBusy} aria-invalid={!!stunValidation}
@@ -308,7 +320,9 @@ export function SettingsView({
           </div>
         </form>}
         {onUpdateTurnEndpoint&&<form id="turn-settings-form" className="settings-row" onSubmit={e=>{e.preventDefault();void saveTurn();}} onBlur={e=>{if(leavesGroup(e)&&turnReady)void saveTurn();}}>
-          <label htmlFor="turn-endpoint-input">TURN 中继</label>
+          <div className="settings-label-help"><label htmlFor="turn-endpoint-input">TURN 中继</label>
+            <HelpPopover label="了解 TURN 中继" title="TURN 中继说明"><p>P2P 直连不可用时，可经已配置的 TURN 中继转发数据，消耗中继服务器带宽。需填写公网 IP、UDP 端口及服务认证凭据。</p></HelpPopover>
+          </div>
           <div className="network-field-group" onKeyDown={e=>{if(e.target instanceof HTMLInputElement)enterCompletes(e,()=>void saveTurn());}}>
             <Input id="turn-endpoint-input" className="ui-field" autoComplete="off" spellCheck={false}
               placeholder="公网 IP:UDP 端口" value={turnValue} disabled={endpointLocked||networkBusy} aria-invalid={!!turnValidation}

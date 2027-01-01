@@ -104,10 +104,11 @@ it('keeps font size in sync with diff and terminal views, ignoring invalid store
   const reader=screen.getByRole('region',{name:'输出'});
   expect(reader).toHaveStyle({fontSize:'13px'});
   const terminal=screen.getByRole('region',{name:'命令行'});
-  await user.click(within(terminal).getByText('设置',{exact:true}));
-  await user.selectOptions(within(terminal).getByRole('combobox',{name:'阅读字号'}),'16');
+  await user.click(within(terminal).getByRole('button',{name:'终端设置'}));
+  const terminalSettings=await screen.findByRole('dialog',{name:'终端设置'});
+  await user.selectOptions(within(terminalSettings).getByRole('combobox',{name:'阅读字号'}),'16');
   expect(screen.getByRole('table',{name:'文件逐行差异'})).toHaveStyle({fontSize:'16px'});
   expect(reader).toHaveStyle({fontSize:'16px'});
   expect(localStorage.getItem('devbridge.reading-size')).toBe('16');
-  await user.selectOptions(within(terminal).getByRole('combobox',{name:'阅读字号'}),'13');
+  await user.selectOptions(within(terminalSettings).getByRole('combobox',{name:'阅读字号'}),'13');
 });

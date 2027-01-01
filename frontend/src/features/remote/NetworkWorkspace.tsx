@@ -1,11 +1,12 @@
-import {Badge,Card,DataTable,Dialog,Popover,Spinner} from '@weimin96/wiui';
+import {Badge,Card,DataTable,Dialog,Spinner} from '@weimin96/wiui';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
 export {readServices} from './networkServices';
 import {Button,IconButton,Input,Select,Textarea} from '../../components/ui';
-import {BookmarkPlus,CircleHelp,Layers,Plus,RefreshCw,X} from 'lucide-react';
+import {BookmarkPlus,Layers,Plus,RefreshCw,X} from 'lucide-react';
 import {OperationNotice} from '../../components/OperationNotice';
+import {HelpPopover} from '../../components/HelpPopover';
 import './network-workspace.css';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {NetworkMode,NetworkRequest,NetworkRule,NetworkStatus} from '../../lib/types';
@@ -16,16 +17,13 @@ function knownMode(value:unknown):value is NetworkMode{return value==='tcp'||val
 const modeNames:Record<NetworkMode,string>={socks5:'远端网络',tcp:'TCP',browser_socks5:'浏览器代理'};
 function modeLabel(mode:NetworkMode){return modeNames[mode];}
 function NetworkModeHelp(){
-  return <Popover.Root>
-    <Popover.Trigger><IconButton className="network-mode-help-trigger" size="sm" aria-label="了解转发模式"><CircleHelp size={14} aria-hidden="true"/></IconButton></Popover.Trigger>
-    <Popover.Content aria-label="网络转发模式说明" className="network-mode-help">
-      <dl>
-        <dt>远端网络</dt><dd>通过需用户名和密码的 SOCKS5 代理访问最多 8 项明确授权的主机与端口。</dd>
-        <dt>TCP</dt><dd>一个本机监听端口转发到一个对端服务；服务本身的登录验证仍有效。</dd>
-        <dt>浏览器代理</dt><dd>在独立浏览器设置 SOCKS5 地址，再访问服务原网址。不改系统代理。免密模式下，任何本机进程均可访问获准服务。</dd>
-      </dl>
-    </Popover.Content>
-  </Popover.Root>;
+  return <HelpPopover label="了解转发模式" title="网络转发模式说明">
+    <dl>
+      <dt>远端网络</dt><dd>通过需用户名和密码的 SOCKS5 代理访问最多 8 项明确授权的主机与端口。</dd>
+      <dt>TCP</dt><dd>一个本机监听端口转发到一个对端服务；服务本身的登录验证仍有效。</dd>
+      <dt>浏览器代理</dt><dd>在独立浏览器设置 SOCKS5 地址，再访问服务原网址。不改系统代理。免密模式下，任何本机进程均可访问获准服务。</dd>
+    </dl>
+  </HelpPopover>;
 }
 function sameTargets(a:NetworkRule[],b:NetworkRule[]){
   const keys=new Set(a.map(represent));return keys.size===b.length&&b.every(rule=>keys.has(represent(rule)));

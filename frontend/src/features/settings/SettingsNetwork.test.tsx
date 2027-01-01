@@ -1,4 +1,5 @@
-import {act,fireEvent,render,screen} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import {SettingsView} from './SettingsView';
 const commit=(input:HTMLElement)=>fireEvent.keyDown(input,{key:'Enter',code:'Enter'});
@@ -49,18 +50,18 @@ it('does not infer successful persistence from a resolved callback without match
 it('saves a manually entered STUN endpoint, then clears the optional override',async()=>{
   const save=vi.fn(async (endpoint:string)=>endpoint);
   const {rerender}=render(<SettingsView {...base} networkPolicy="p2p-direct" onUpdateRelayUrl={vi.fn()} stunEndpoint="" onUpdateStunEndpoint={save}/>);
-  expect(screen.queryByLabelText(/STUN 服务器/)).toBeNull();
+  expect(screen.queryByLabelText('STUN 服务器')).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:/高级设置/}));
-  const input=screen.getByLabelText(/STUN 服务器/);
+  const input=screen.getByLabelText('STUN 服务器');
   expect(input).toHaveValue('');
   expect(screen.queryByRole('button',{name:'保存 STUN'})).toBeNull();
   fireEvent.change(input,{target:{value:'1.2.3.4:3478'}});
-  await act(async()=>{commit(screen.getByLabelText(/STUN 服务器/));});
+  await act(async()=>{commit(screen.getByLabelText('STUN 服务器'));});
   expect(save).toHaveBeenCalledWith('1.2.3.4:3478');
   rerender(<SettingsView {...base} networkPolicy="p2p-direct" onUpdateRelayUrl={vi.fn()} stunEndpoint="1.2.3.4:3478" onUpdateStunEndpoint={save}/>);
   expect(await screen.findByDisplayValue('1.2.3.4:3478')).toBeVisible();
   fireEvent.change(input,{target:{value:''}});
-  await act(async()=>{commit(screen.getByLabelText(/STUN 服务器/));});
+  await act(async()=>{commit(screen.getByLabelText('STUN 服务器'));});
   expect(save).toHaveBeenLastCalledWith('');
 });
 
@@ -93,9 +94,9 @@ it('saves normalized STUN DNS settings without allowing URL syntax or TURN hostn
 it('stores optional TURN credentials through the owner action and clears the input after save',async()=>{
   const save=vi.fn(async (endpoint:string)=>endpoint);
   const {rerender}=render(<SettingsView {...base} networkPolicy="p2p-direct" onUpdateRelayUrl={vi.fn()} turnEndpoint="" onUpdateTurnEndpoint={save}/>);
-  expect(screen.queryByLabelText(/TURN 中继/)).toBeNull();
+  expect(screen.queryByLabelText('TURN 中继')).toBeNull();
   fireEvent.click(screen.getByRole("button",{name:/高级设置/}));
-  fireEvent.change(screen.getByLabelText(/TURN 中继/),{target:{value:"1.2.3.4:3478"}});
+  fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:"1.2.3.4:3478"}});
   fireEvent.change(screen.getByLabelText("TURN 用户名"),{target:{value:"temp-user"}});
   const password=screen.getByLabelText("TURN 密码");
   expect(password).toHaveAttribute("type","password");
@@ -137,11 +138,11 @@ it('does not silently save partial TURN credentials when STUN is saved or advanc
   render(<SettingsView {...base} onUpdateRelayUrl={vi.fn()} onUpdateStunEndpoint={stun} onUpdateTurnEndpoint={turn}/>);
   const advanced=screen.getByRole('button',{name:/高级设置/});
   fireEvent.click(advanced);
-  fireEvent.change(screen.getByLabelText(/TURN 中继/),{target:{value:'192.0.2.1:3478'}});
+  fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:'192.0.2.1:3478'}});
   fireEvent.change(screen.getByLabelText('TURN 用户名'),{target:{value:'synthetic-user'}});
   expect(screen.queryByRole('button',{name:'保存 TURN'})).toBeNull();
-  fireEvent.change(screen.getByLabelText(/STUN 服务器/),{target:{value:'192.0.2.2:3478'}});
-  await act(async()=>{commit(screen.getByLabelText(/STUN 服务器/));});
+  fireEvent.change(screen.getByLabelText('STUN 服务器'),{target:{value:'192.0.2.2:3478'}});
+  await act(async()=>{commit(screen.getByLabelText('STUN 服务器'));});
   expect(stun).toHaveBeenCalledWith('192.0.2.2:3478');
   expect(turn).not.toHaveBeenCalled();
   fireEvent.click(advanced);
@@ -178,7 +179,7 @@ it('shows a TURN save error without exposing credentials or switching to the new
   const save=vi.fn(async()=>{throw Error('synthetic-user:synthetic-password is not accepted');});
   render(<SettingsView {...base} onUpdateRelayUrl={vi.fn()} turnEndpoint="192.0.2.1:3478" onUpdateTurnEndpoint={save}/>);
   fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
-  fireEvent.change(screen.getByLabelText(/TURN 中继/),{target:{value:'192.0.2.2:3478'}});
+  fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:'192.0.2.2:3478'}});
   fireEvent.change(screen.getByLabelText('TURN 用户名'),{target:{value:'synthetic-user'}});
   fireEvent.change(screen.getByLabelText('TURN 密码'),{target:{value:'synthetic-password'}});
   await act(async()=>{commit(screen.getByLabelText('TURN 密码'));});
@@ -214,7 +215,7 @@ it('renders actual default STUN value and respects a saved empty override withou
   const props={...base,onUpdateRelayUrl:vi.fn(),onUpdateStunEndpoint:save};
   const {rerender}=render(<SettingsView {...props} stunEndpoint="stun.wiblog.cn:3478"/>);
   fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
-  const input=screen.getByLabelText(/STUN 服务器/);
+  const input=screen.getByLabelText('STUN 服务器');
   expect(input).toHaveValue('stun.wiblog.cn:3478');
   expect(screen.queryByText('仅 P2P 使用，下次连接生效。')).toBeNull();
   expect(screen.queryByText('公网 IP:端口；留空使用默认值。')).toBeNull();
@@ -276,4 +277,55 @@ it('keeps the advanced panel free of idle status captions while preserving meani
   expect(screen.queryByText(/已配置 · 更新需重新填写凭据/)).toBeNull();
   expect(screen.getByRole('button',{name:'关闭 TURN'})).toBeVisible();
   expect(screen.getByLabelText('TURN 用户名')).toHaveAttribute('placeholder','重新填写用户名');
+});
+
+
+it('offers one shared keyboard-accessible explanation per network label without saving configuration',async()=>{
+  const policy=vi.fn(),relay=vi.fn(),stun=vi.fn(),turn=vi.fn(),user=userEvent.setup();
+  render(<SettingsView {...base} onUpdatePolicy={policy} connectionActive onUpdateRelayUrl={relay} onUpdateStunEndpoint={stun} onUpdateTurnEndpoint={turn}/>);
+  const mode=screen.getByRole('button',{name:'了解网络模式'});
+  mode.focus();await user.keyboard('{Enter}');
+  const modes=await screen.findByRole('dialog',{name:'网络模式说明'});
+  for(const label of ['自动','局域网直连优先','P2P 直连优先','企业策略','仅中继','离线'])expect(modes).toHaveTextContent(label);
+  expect(modes).toHaveTextContent('不主动直连');
+  expect(modes).toHaveTextContent('不绕行');
+  expect(mode).toHaveAttribute('aria-expanded','true');
+  await user.keyboard('{Escape}');await waitFor(()=>expect(screen.queryByRole('dialog',{name:'网络模式说明'})).toBeNull());expect(mode).toHaveFocus();
+  await user.click(screen.getByRole('button',{name:'高级设置'}));
+  expect(screen.getByLabelText('STUN 服务器')).toBeDisabled();
+  expect(screen.getByLabelText('TURN 中继')).toBeDisabled();
+  const stunHelp=screen.getByRole('button',{name:'了解 STUN 服务器'});
+  await user.click(stunHelp);const stunDetails=await screen.findByRole('dialog',{name:'STUN 服务器说明'});
+  expect(stunDetails).toHaveTextContent('公网 IP 和端口映射');expect(stunDetails).toHaveTextContent('不转发协助数据');
+  await user.keyboard('{Escape}');await waitFor(()=>expect(screen.queryByRole('dialog',{name:'STUN 服务器说明'})).toBeNull());expect(stunHelp).toHaveFocus();
+  const turnHelp=screen.getByRole('button',{name:'了解 TURN 中继'});
+  await user.click(turnHelp);const turnDetails=await screen.findByRole('dialog',{name:'TURN 中继说明'});
+  expect(turnDetails).toHaveTextContent('UDP 端口');expect(turnDetails).toHaveTextContent('服务认证凭据');expect(turnDetails).toHaveTextContent('服务器带宽');
+  expect(policy).not.toHaveBeenCalled();expect(relay).not.toHaveBeenCalled();expect(stun).not.toHaveBeenCalled();expect(turn).not.toHaveBeenCalled();
+});
+
+it('reading STUN/TURN help neither commits a pending edit nor exposes credentials',async()=>{
+  const stun=vi.fn(async (v:string)=>v),turn=vi.fn(async (v:string)=>v),user=userEvent.setup();
+  const relay=vi.fn();const {rerender}=render(<SettingsView {...base} onUpdateRelayUrl={relay} onUpdateStunEndpoint={stun} onUpdateTurnEndpoint={turn}/>);
+  await user.click(screen.getByRole('button',{name:'高级设置'}));
+  const stunField=screen.getByLabelText('STUN 服务器');
+  await user.type(stunField,'stun.example.com:3478');
+  await user.click(screen.getByRole('button',{name:'了解 STUN 服务器'}));
+  expect(await screen.findByRole('dialog',{name:'STUN 服务器说明'})).toBeVisible();
+  expect(stun).not.toHaveBeenCalled();
+  await user.keyboard('{Escape}');await waitFor(()=>expect(screen.queryByRole('dialog',{name:'STUN 服务器说明'})).toBeNull());
+  expect(stun).not.toHaveBeenCalled();
+  expect(stunField).toHaveValue('stun.example.com:3478');
+  // Explicit submission remains the existing settings operation.
+  await act(async()=>commit(stunField));expect(stun).toHaveBeenCalledExactlyOnceWith('stun.example.com:3478');
+  rerender(<SettingsView {...base} stunEndpoint="stun.example.com:3478" onUpdateRelayUrl={relay} onUpdateStunEndpoint={stun} onUpdateTurnEndpoint={turn}/>);
+  await user.type(screen.getByLabelText('TURN 中继'),'192.0.2.8:3478');
+  await user.type(screen.getByLabelText('TURN 用户名'),'fixture-user');
+  await user.type(screen.getByLabelText('TURN 密码'),'fixture-secret');
+  await user.click(screen.getByRole('button',{name:'了解 TURN 中继'}));
+  const details=await screen.findByRole('dialog',{name:'TURN 中继说明'});
+  expect(details).not.toHaveTextContent('fixture-user');expect(details).not.toHaveTextContent('fixture-secret');expect(turn).not.toHaveBeenCalled();
+  expect(screen.getByLabelText('TURN 密码')).toHaveAttribute('type','password');
+  await user.keyboard('{Escape}');await waitFor(()=>expect(screen.queryByRole('dialog',{name:'TURN 中继说明'})).toBeNull());
+  expect(turn).not.toHaveBeenCalled();
 });

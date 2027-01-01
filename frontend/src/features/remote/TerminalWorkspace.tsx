@@ -1,4 +1,5 @@
-import {AppTooltip} from '../../components/AppTooltip';
+import {Popover} from '@weimin96/wiui';
+import '@weimin96/wiui/styles/popover.css';
 import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
 import {Eraser,Power,RefreshCw,Settings2,Terminal as TerminalIcon} from 'lucide-react';
 import {Button,IconButton} from '../../components/ui';
@@ -32,6 +33,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
   const [viewportFailure,setViewportFailure]=useState(false);
   const [viewportEpoch,setViewportEpoch]=useState(0);
   const [size,setSize]=useState<Dimensions>({cols:80,rows:24});
+  const [confirmedSize,setConfirmedSize]=useState<Dimensions|null>(null);
   const [terminal,setTerminal]=useState<OwnedTerminal|null>(null);
   const [notice,setNotice]=useState('');
   const [inputFailure,setInputFailure]=useState('');
@@ -111,7 +113,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
     try{
       const reply=await scope.bridge.remoteTerminal({operation:'resize',body:{terminal_id:id,...dims}});
       if(reply.terminal_id!==id||!('cols' in reply)||reply.cols!==dims.cols||reply.rows!==dims.rows)throw new Error('终端尺寸回执不匹配');
-      if(alive.current&&owned.current?.id===id)reportedSize.current=dims;
+      if(alive.current&&owned.current?.id===id){reportedSize.current=dims;setConfirmedSize(dims);}
     }catch(e){
       if(alive.current&&owned.current?.id===id&&owned.current.state==='running')setNotice('尺寸未确认 · '+errorTitle(e));
     }finally{
@@ -236,7 +238,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       owned.current={id:newId,state:'running'};claimed=true;
       cursor.current=0;decoder.current=new TextDecoder();await emulator.current.reset();
       if(!alive.current||owned.current?.id!==newId)return;
-      failed.current=false;reportedSize.current=dims;discardPending();cancelResize();
+      failed.current=false;reportedSize.current=dims;setConfirmedSize(dims);discardPending();cancelResize();
       if(!latest.current.connected){updateOwned({id:newId,state:'cleanup_unknown'});setNotice('连接已中断，终端状态待确认。');return;}
       updateOwned({id:newId,state:'running'});
     }catch(e){
@@ -258,7 +260,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
     try{
       const result=await scope.bridge.remoteTerminal({operation:'close',body:{terminal_id:current.id}});
       if(result.terminal_id!==current.id||!('state' in result)||result.state!=='closed')throw new Error('目标端关闭回执无效');
-      if(alive.current&&owned.current?.id===current.id){failed.current=false;reportedSize.current=null;updateOwned(null);setNotice('');setInputFailure('');}
+      if(alive.current&&owned.current?.id===current.id){failed.current=false;reportedSize.current=null;setConfirmedSize(null);updateOwned(null);setNotice('');setInputFailure('');}
       return true;
     }catch(e){
       if(alive.current&&owned.current?.id===current.id){updateOwned({id:current.id,state:'cleanup_unknown'});setNotice('关闭未确认，请核实目标端或断开协助 · '+errorTitle(e));}
@@ -278,12 +280,15 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0003')}>Ctrl+C</Button>
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0004')}>Ctrl+D</Button>
           <IconButton aria-label="清屏显示" tooltip="清屏显示" disabled={!ready} onClick={()=>void emulator.current?.clear().then(()=>{if(visible)emulator.current?.focus();}).catch(()=>setNotice('清屏未完成。'))}><Eraser size={15}/></IconButton>
-          <details className="remote-console-settings"><AppTooltip content="设置"><summary aria-label="设置"><Settings2 size={15} aria-hidden="true"/><span>设置</span></summary></AppTooltip>
-            <div className="remote-console-settings-content">
+          <Popover.Root>
+            <Popover.Trigger><Button className="remote-console-settings-trigger" variant="ghost" size="sm" aria-label="终端设置"><Settings2 size={15} aria-hidden="true"/><span className="remote-console-settings-label">设置</span></Button></Popover.Trigger>
+            <Popover.Content className="remote-console-settings-content" aria-label="终端设置">
               <ReadingSize size={fontSize}/>
-              <span className="remote-console-dimensions">{size.cols} × {size.rows}</span>
-            </div>
-          </details>
+              <div className="remote-console-setting-row"><span>终端尺寸</span><output className="remote-console-dimensions" aria-label="终端尺寸">
+                {confirmedSize?<>{confirmedSize.cols} × {confirmedSize.rows}{(!sameSize(size,confirmedSize)||state==='cleanup_unknown'||!connected)&&<span className="remote-console-size-pending">待确认</span>}</>:id?'未确认':'未连接'}
+              </output></div>
+            </Popover.Content>
+          </Popover.Root>
           {id?<>{(state==='exited'||state==='closed')&&<IconButton tooltip="重新连接终端" aria-label="重新连接终端" disabled={!canOpen||closeDisabled} onClick={()=>void close().then(confirmed=>{if(confirmed)void open();})}><RefreshCw size={16}/></IconButton>}<IconButton tooltip={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} aria-label={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} className="remote-console-stop" disabled={!!busy||closeDisabled} onClick={()=>void close()}><Power size={16}/></IconButton></>:viewportFailure?<IconButton tooltip="重新加载终端" aria-label="重新加载终端" disabled={!visible} onClick={()=>{setReady(false);setMeasured(false);setViewportFailure(false);setNotice('');setViewportEpoch(epoch=>epoch+1);}}><RefreshCw size={16}/></IconButton>:(attempted.current||!autoOpenAllowed)&&<IconButton tooltip={attempted.current?'重新连接终端':'连接终端'} aria-label={attempted.current?'重新连接终端':'连接终端'} disabled={!canOpen} onClick={()=>void open()}><RefreshCw size={16}/></IconButton>}
         </div>
       </header>

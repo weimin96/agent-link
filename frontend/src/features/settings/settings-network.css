@@ -82,3 +82,8 @@
 .settings-layout--horizontal .network-advanced-grid .settings-row{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border:0;padding:4px 0}
 .settings-layout--horizontal .network-advanced-grid .settings-row>label{padding:0}
 @container settings-content (max-width:600px){.settings-layout--horizontal .network-advanced-grid:not([hidden]){grid-template-columns:minmax(0,1fr);gap:8px}}
+
+.settings-network .settings-label-help{display:flex;align-items:center;gap:4px;min-width:0;font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);line-height:var(--wii-leading-normal)}
+.settings-layout--horizontal .settings-network .settings-row>.settings-label-help{padding-block:8px}
+.settings-layout--horizontal .network-advanced-grid .settings-row>.settings-label-help{padding:0}
+@container settings-content (max-width:520px){.settings-layout--horizontal .settings-network .settings-row>.settings-label-help{padding:0}}
