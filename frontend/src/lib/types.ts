@@ -150,9 +150,12 @@ export interface TaskLogPage {offset:number;next_offset:number;data:string;trunc
 
 export const taskKey = (task: Pick<TaskItem,'sessionId'|'id'>) => task.sessionId + ':' + task.id;
 
-export type TransferState = 'preparing' | 'awaiting_approval' | 'streaming' | 'verifying' | 'completed' | 'failed' | 'unknown' | 'suspended';
+export type TransferState = 'preparing' | 'awaiting_approval' | 'streaming' | 'verifying' | 'completed' | 'failed' | 'unknown' | 'suspended' | 'paused' | 'cancelled';
+export type TransferAction = 'pause'|'continue'|'cancel'|'retry'|'delete';
 export interface TransferItem {
   transferRequestId?: string | null;
+  ownerControlled?: boolean;
+  canContinue?: boolean;
   id: string;
   sessionId: string;
   direction: 'push' | 'pull';
@@ -243,6 +246,8 @@ export const TRANSFER_STATUS_LABELS: Record<TransferState, string> = {
   verifying: '完整性校验',
   completed: '已核验并提交',
   suspended: '已保留断点（未提交）',
+  paused: '已暂停',
+  cancelled: '已取消',
   failed: '失败（未确认提交）',
   unknown: '结果未知，需核实',
 };
@@ -482,9 +487,10 @@ export type SharedWorkspaceOperation =
   |{operation:'history_by_request';body:{request_id:string}}
   |{operation:'list_files';body:{path:string;cursor?:string;limit?:number}}
   |{operation:'push_auto'|'pull_auto';body:{local:string;remote:string}}
+  |{operation:'transfer_control';body:{action:TransferAction;transfer_id:string}}
   |{operation:'terminal';body:TerminalRequest};
 export interface SharedTransferReceipt {
-  transfer_request_id?:string|null; id:string; session_id:string; direction:'push'|'pull';
+  transfer_request_id?:string|null; owner_controlled?:boolean; can_continue?:boolean; id:string; session_id:string; direction:'push'|'pull';
   target_path:string; state:TransferState; transferred_bytes:number; sent_bytes?:number; data_path?:"relay"|"lan_direct"|"p2p_direct"|"turn_relay"|"public_tcp_direct"|"routed_private_tcp_direct"|"mixed"; total_bytes:number|null; error:string|null;
 }
 export interface SharedDevice {

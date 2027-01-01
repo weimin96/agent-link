@@ -1,5 +1,5 @@
-import {render,screen} from '@testing-library/react';
-import {describe,it,expect} from 'vitest';
+import {fireEvent,render,screen,waitFor} from '@testing-library/react';
+import {describe,it,expect,vi} from 'vitest';
 import {TransferList} from './TransferList';
 import type {TransferItem} from '../../lib/types';
 
@@ -94,4 +94,45 @@ it('shows a clean title without a redundant empty total',()=>{
   render(<TransferList transfers={[]} title="传输记录"/>);
   expect(screen.getByRole('heading',{name:'传输记录'})).toBeVisible();
   expect(screen.queryByText('0')).not.toBeInTheDocument();
+});
+
+it('only exposes confirmed owner task actions; pause waits for durable receipt',async()=>{
+ const row:TransferItem={id:'row',transferRequestId:'receipt',sessionId:'s',direction:'push',targetPath:'report',status:'streaming',ownerControlled:true,transferredBytes:10,totalBytes:100,error:null};
+ const control=vi.fn().mockResolvedValue({requested:true});
+ const {rerender}=render(<TransferList transfers={[row]} control={control}/>);
+ fireEvent.click(screen.getByRole('button',{name:'暂停 report'}));
+ await waitFor(()=>expect(control).toHaveBeenCalledWith('pause','receipt'));
+ expect(screen.getByText('传输中')).toBeVisible();
+ expect(screen.getByRole('button',{name:'取消传输 report'})).toBeDisabled();
+ rerender(<TransferList transfers={[{...row,status:'paused',canContinue:true}]} control={control}/>);
+ expect(screen.getByText('已暂停')).toBeVisible();
+ expect(screen.getByRole('button',{name:'继续 report'})).toBeEnabled();
+ rerender(<TransferList transfers={[{...row,status:'paused',canContinue:false}]} control={control}/>);
+ expect(screen.queryByRole('button',{name:'继续 report'})).toBeNull();
+ expect(screen.getByRole('button',{name:'取消传输 report'})).toBeEnabled();
+ rerender(<TransferList transfers={[{...row,status:'unknown'}]} control={control}/>);
+ expect(screen.queryByRole('button',{name:/重试|删除记录|取消传输|继续/})).toBeNull();
+ rerender(<TransferList transfers={[{...row,ownerControlled:false}]} control={control}/>);
+ expect(screen.queryByRole('button',{name:'暂停 report'})).toBeNull();
+});
+it('confirms destructive actions, deletes only terminal receipt rows, and retains failures',async()=>{
+ const row:TransferItem={id:'row',sessionId:'s',direction:'pull',targetPath:'a',status:'completed',ownerControlled:true,transferredBytes:100,totalBytes:100,error:null};
+ const control=vi.fn().mockRejectedValueOnce(new Error('not available')).mockResolvedValue({deleted_record:true});
+ const {rerender}=render(<TransferList transfers={[row]} control={control}/>);
+ fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
+ expect(screen.getByRole('alertdialog')).toBeVisible();
+ expect(screen.getByText(/不会删除文件/)).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'返回'}));
+ expect(control).not.toHaveBeenCalled();
+ fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
+ fireEvent.click(screen.getByRole('button',{name:'确认删除'}));
+ expect(await screen.findByRole('alert')).toHaveTextContent('not available');
+ expect(screen.getByText('已核验并提交')).toBeVisible();
+ fireEvent.click(screen.getByRole('button',{name:'删除记录 a'}));
+ fireEvent.click(screen.getByRole('button',{name:'确认删除'}));
+ await waitFor(()=>expect(control).toHaveBeenLastCalledWith('delete','row'));
+ // Do not remove the displayed row on an accepted request alone.
+ expect(screen.getByText('已核验并提交')).toBeVisible();
+ rerender(<TransferList transfers={[]} control={control}/>);
+ expect(screen.queryByText('已核验并提交')).toBeNull();
 });

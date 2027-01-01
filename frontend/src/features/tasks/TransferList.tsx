@@ -1,17 +1,66 @@
-import {Card,Progress,Spinner} from '@weimin96/wiui';
-import {useState} from 'react';
-import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle} from 'lucide-react';
+import {AlertDialog,Card,Progress,Spinner} from '@weimin96/wiui';
+import {useEffect,useRef,useState} from 'react';
+import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle,Pause,Play,Square,Trash2,RotateCcw} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
-import {Button} from '../../components/ui';
-import {TRANSFER_STATUS_LABELS,type TransferItem,type TransferState} from '../../lib/types';
+import {Button,IconButton} from '../../components/ui';
+import {TRANSFER_STATUS_LABELS,type TransferAction,type TransferItem,type TransferState} from '../../lib/types';
 import '../remote/file-workspace.css';
 
 const statusIcon={
   preparing:Clock3,awaiting_approval:Clock3,streaming:ArrowLeftRight,verifying:FileCheck2,
-  completed:CheckCircle2,suspended:PauseCircle,failed:CircleX,unknown:CircleHelp,
+  completed:CheckCircle2,suspended:PauseCircle,failed:CircleX,unknown:CircleHelp,paused:PauseCircle,cancelled:Square,
 } satisfies Record<TransferState,typeof Clock3>;
 
-export function TransferList({transfers,title='文件传输'}:{transfers:TransferItem[];title?:string}){
+const actionLabel={pause:'暂停',continue:'继续',cancel:'取消传输',retry:'重试',delete:'删除记录'} as const;
+const actionIcon={pause:Pause,continue:Play,cancel:Square,retry:RotateCcw,delete:Trash2};
+type PendingAction={action:TransferAction;status:TransferState};
+export function TransferList({transfers,title='文件传输',control,onRefresh,canRestart=()=>true}:{transfers:TransferItem[];title?:string;control?:(action:TransferAction,id:string)=>Promise<unknown>;onRefresh?:()=>void;canRestart?:(row:TransferItem)=>boolean}){
+  const [pending,setPending]=useState<Record<string,PendingAction>>({});
+  const pendingRef=useRef<Record<string,PendingAction>>({});
+  const [confirmation,setConfirmation]=useState<{row:TransferItem;action:'cancel'|'delete'}|null>(null);
+  const [error,setError]=useState('');
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  function updatePending(next:Record<string,PendingAction>){pendingRef.current=next;setPending(next);}
+  useEffect(()=>{
+    const next={...pendingRef.current};
+    let changed=false;
+    for(const [id,entry] of Object.entries(next)){
+      const row=transfers.find(item=>item.id===id);
+      // A stop request stays pending until the actual transfer state leaves
+      // its live window; an advance from preparing to streaming is not ACK.
+      const waiting=(entry.action==='pause'||entry.action==='cancel')&&entry.status!=='paused';
+      const stillActive=row&&['preparing','awaiting_approval','streaming'].includes(row.status);
+      if(!row||(waiting?!stillActive:row.status!==entry.status)){delete next[id];changed=true;}
+    }
+    if(changed){pendingRef.current=next;setPending(next);}
+  },[transfers]);
+  async function perform(row:TransferItem,action:TransferAction){
+    if(!control||pendingRef.current[row.id])return;
+    const entry={action,status:row.status};
+    updatePending({...pendingRef.current,[row.id]:entry});setError('');
+    setConfirmation(null);
+    try{
+      const receipt=await control(action,row.transferRequestId??row.id);
+      if(!mounted.current)return;
+      // "requested" is accepted intent, not a completed pause/cancel.
+      const waiting=receipt&&typeof receipt==='object'&&'requested' in receipt&&receipt.requested===true;
+      if(!waiting&&pendingRef.current[row.id]===entry){const next={...pendingRef.current};delete next[row.id];updatePending(next);}
+    }catch(e){
+      if(mounted.current&&pendingRef.current[row.id]===entry){const next={...pendingRef.current};delete next[row.id];updatePending(next);setError(e instanceof Error?e.message:String(e));}
+    }finally{if(mounted.current)onRefresh?.();}
+  }
+  function actions(row:TransferItem):TransferAction[]{
+    const owned=row.ownerControlled===true;
+    if(!control)return [];
+    if(owned&&row.status==='streaming')return ['pause','cancel'];
+    if(owned&&['preparing','awaiting_approval'].includes(row.status))return ['cancel'];
+    if(owned&&row.status==='paused')return row.canContinue&&canRestart(row)?['continue','cancel']:['cancel'];
+    if(row.status==='failed')return owned&&canRestart(row)?['retry','delete']:['delete'];
+    if(['completed','cancelled'].includes(row.status))return ['delete'];
+    return [];
+  }
+
   const [requestedPage,setPage]=useState(0);
   const pageSize=25;
   const pageCount=Math.max(1,Math.ceil(transfers.length/pageSize));
@@ -19,8 +68,9 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
   const end=Math.max(0,transfers.length-page*pageSize);
   const rows=transfers.slice(Math.max(0,end-pageSize),end).reverse();
   const completed=transfers.reduce((count,row)=>count+Number(row.status==='completed'),0);
-  return <Card.Root role="region" className="transfer-workspace" aria-label="文件传输进度">
+  return <Card.Root role="region" className="transfer-workspace" data-controls={!!control} aria-label="文件传输进度">
     <Card.Header className="transfer-head"><h2>{title}</h2>{transfers.length>0&&<span>{transfers.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}</Card.Header>
+    {error&&<p role="alert" className="transfer-action-error">操作未完成，请重试或刷新：{error}</p>}
     {!transfers.length?<EmptyState icon={ArrowLeftRight} title="暂无本机桌面传输记录。"/>:
       <ul aria-label="传输列表">{rows.map(row=>{
         const send=row.direction==='push';
@@ -37,6 +87,10 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
           </div>
           <span className="transfer-state" data-state={row.status}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={TRANSFER_STATUS_LABELS[row.status]}/></span>:<Status size={15} aria-hidden="true"/>}{TRANSFER_STATUS_LABELS[row.status]}</span>
+          {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{
+            const Icon=actionIcon[action];const busy=!!pending[row.id];
+            return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="sm" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
+          })}</div>}
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待校验及最终提交确认。</p>}
           {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一文件和目录可核对断点。':'本机已保留下载断点，重新选择同一文件和目录可核对继续。'}</p>}
@@ -45,6 +99,13 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
           <details className="transfer-detail"><summary>传输详情</summary><dl><dt>完整项目路径</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></details>
         </li>;
       })}</ul>}
+    {confirmation&&<AlertDialog.Root open onOpenChange={open=>{if(!open)setConfirmation(null);}}>
+      <AlertDialog.Content initialFocus="[data-transfer-keep]" animateSize={false}>
+        <AlertDialog.Header><AlertDialog.Title>{confirmation.action==='delete'?'删除传输记录':'取消文件传输'}</AlertDialog.Title></AlertDialog.Header>
+        <AlertDialog.Description>{confirmation.action==='delete'?'仅删除本机任务记录，不会删除文件；审计记录保留。':'停止该项传输，已提交的文件不会被删除。其它任务和连接不受影响。'}</AlertDialog.Description>
+        <AlertDialog.Footer><AlertDialog.Cancel><Button data-transfer-keep size="sm">返回</Button></AlertDialog.Cancel><Button size="sm" variant="danger" onClick={()=>void perform(confirmation.row,confirmation.action)}>{confirmation.action==='delete'?'确认删除':'确认取消'}</Button></AlertDialog.Footer>
+      </AlertDialog.Content>
+    </AlertDialog.Root>}
     {pageCount>1&&<nav aria-label="传输记录分页">
       <Button variant="secondary" disabled={page===0} onClick={()=>setPage(page-1)}>上一页</Button>
       <span aria-live="polite">第 {page+1} / {pageCount} 页 · 已完成 {completed} / {transfers.length}</span>

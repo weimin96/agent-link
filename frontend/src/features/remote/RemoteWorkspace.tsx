@@ -159,6 +159,26 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
   const can = (cap: ActiveSession['capabilities'][number]) => session.capabilities.includes(cap);
   const visible=(which:WorkspaceSection)=>section===which;
   const transferView=section==='transfers';
+  // The session-scoped native list reconciles durable paused tasks after a
+  // reconnect. Never apply a late reply belonging to a previous workspace.
+  const [nativeTransfers,setNativeTransfers]=useState<{sessionId:string;rows:TransferItem[]}|null>(null);
+  const fetchTransfers=bridge.remoteTransferList;
+  const refreshTransfersRef=useRef<()=>void>(()=>{});
+  useEffect(()=>{
+    if(!transferView||!available||!fetchTransfers)return;
+    let live=true,requesting=false;
+    const refresh=async()=>{
+      if(!live||requesting)return;requesting=true;
+      try{const rows=await fetchTransfers();if(live)setNativeTransfers({sessionId:session.sessionId,rows:rows.filter(row=>row.sessionId===session.sessionId)});}
+      catch{ /* Retain the last confirmed receipt during a temporary read failure. */ }
+      finally{requesting=false;}
+    };
+    refreshTransfersRef.current=()=>{void refresh();};
+    void refresh();
+    const timer=setInterval(()=>void refresh(),500);
+    return()=>{live=false;clearInterval(timer);refreshTransfersRef.current=()=>{};};
+  },[fetchTransfers,transferView,available,session.sessionId]);
+  const queueTransfers=nativeTransfers?.sessionId===session.sessionId&&fetchTransfers?nativeTransfers.rows:transfers.filter(t=>t.sessionId===session.sessionId);
   const networkAvailable=available&&allowed('network.list');
   const networkPaused=!allowed('network.open');
   const networkSession=useNetworkSession(networkAvailable?networkKey(session.sessionId,session.peerDeviceId):null,networkPaused);
@@ -186,7 +206,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
     {can('browser')&&<div hidden={!visible('browser')}><BrowserToolsWorkspace key={session.sessionId+':browser'} bridge={bridge} disabled={!browserAvailable||(working&&pendingKind!=='browser')} readDisabled={!allowed('browser.read')} operateDisabled={!allowed('browser.operate')} closeDisabled={!allowed('browser.close')} acquire={()=>acquire('browser')}/></div>}
     {can('computer')&&<div hidden={!visible('computer')}><ComputerToolsWorkspace key={session.sessionId+':computer'} bridge={bridge} disabled={!computerAvailable||(working&&pendingKind!=='computer')} acquire={()=>acquire('computer')}/></div>}
     {can('full_terminal')&&<div hidden={!visible('terminal')}><TerminalWorkspace key={session.sessionId} sessionKey={JSON.stringify([session.sessionId,session.peerDeviceId])} visible={visible('terminal')} autoOpenAllowed={session.readiness?.target_admission!=='unknown'} bridge={bridge} disabled={working||!available} connected={allowed('terminal.read')} openDisabled={!allowed('terminal.open')} inputDisabled={!allowed('terminal.input')} closeDisabled={!allowed('terminal.close')}/></div>}
-    {transferView && <TransferList title="传输任务队列" transfers={transfers.filter(t=>t.sessionId===session.sessionId)}/>}
+    {transferView && <TransferList key={session.sessionId} title="传输任务队列" transfers={queueTransfers} control={available?bridge.remoteTransferControl:undefined} onRefresh={()=>refreshTransfersRef.current()} canRestart={row=>allowed(row.direction==='push'?'file.push':'file.pull')}/>}
     {status && !transferView && <p role="status" className="text-sm break-words">{status}</p>}
     {!transferView&&result !== null && <div className="space-y-2 text-sm">{typeof result==='object'&&result!==null&&Object.entries(result).filter(([,v])=>typeof v==='string'||typeof v==='number'||typeof v==='boolean').slice(0,12).map(([key,value])=>{const labels:Record<string,string>={os:'系统',arch:'架构',hostname:'设备名称',version:'版本',device_id:'设备 ID',size_bytes:'文件大小（B）',relative_path:'项目路径',from:'远程文件',to:'本机路径',suspended:'保留断点'};return labels[key]?<p key={key} className="break-all"><span className="text-[var(--text-secondary)]">{labels[key]}：</span>{typeof value==='boolean'?(value?'是':'否'):String(value)}</p>:null;})}<details><summary className="text-xs">高级：完整响应</summary><pre className="text-xs bg-[var(--bg-subtle)] rounded p-3 whitespace-pre-wrap break-all max-h-64 overflow-auto">{JSON.stringify(result,null,2)}</pre></details></div>}
   </div>;

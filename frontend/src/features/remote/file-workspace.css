@@ -95,3 +95,23 @@
 .transfer-message,.transfer-detail{grid-column:2/-1;font-size:var(--wii-type-caption)}
 .transfer-detail summary{min-height:22px;color:var(--text-secondary)}
 @container (max-width:650px){.transfer-row{grid-template-columns:28px minmax(0,1fr) 11.2em;gap:5px 8px}.transfer-main{grid-column:2/-1}.transfer-measure{grid-column:2;grid-row:2}.transfer-state{grid-column:3;grid-row:2}.transfer-message,.transfer-detail{grid-column:2/-1}}
+
+/* Stable, shared-width action column; compact windows keep the progress and
+   state aligned and move the actions below the file name, not into the track. */
+.transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(70px,180px) 10.2em 64px}
+.transfer-actions{display:flex;justify-content:flex-end;align-items:center;gap:4px;grid-column:5;min-width:0}
+.transfer-actions .wii-button{padding:0;min-width:28px;width:28px;height:28px;min-height:28px}
+.transfer-action-error{padding:8px 16px;font-size:var(--wii-type-caption);color:var(--warning-text)}
+@container (max-width:720px){
+ .transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) 10.2em 64px;gap:5px 8px}
+ .transfer-workspace[data-controls=true] .transfer-main{grid-column:2/-1}
+ .transfer-workspace[data-controls=true] .transfer-measure{grid-column:2;grid-row:2}
+ .transfer-workspace[data-controls=true] .transfer-state{grid-column:3;grid-row:2}
+ .transfer-actions{grid-column:4;grid-row:2}
+}
+@container (max-width:430px){
+ .transfer-workspace[data-controls=true] .transfer-row{grid-template-columns:28px minmax(0,1fr) 64px;gap:5px 8px}
+ .transfer-workspace[data-controls=true] .transfer-measure{grid-column:2/-1;grid-row:2}
+ .transfer-workspace[data-controls=true] .transfer-state{grid-column:2;grid-row:3}
+ .transfer-actions{grid-column:3;grid-row:3}
+}

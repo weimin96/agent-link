@@ -85,7 +85,7 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
     if(blocked||pending.current||!g||!items.length||items.length>LIMIT||!(upload?pushable:pullable))return;
     const release=acquire();if(!release)return;
     pending.current=true;setSendingSide(side);setNotice('');
-    let confirmed=0;
+    let confirmed=0,paused=0,cancelled=0;
     try{
       for(const name of items){
         const admitted=()=>alive.current&&grantRef.current?.id===g.id&&(upload?auth.current.pushable:auth.current.pullable);
@@ -94,9 +94,18 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
         if(!admitted())break;
         const target=join(panes.remote.dir,name);
         const receipt=upload?await push(absolute,target):await pull(target,absolute);
-        const data=receipt as {transfer_id?:unknown;confirmed_offset?:unknown;suspended?:unknown;dry_run?:unknown;relative_path?:unknown;to?:unknown;size_bytes?:unknown;sha256?:unknown}|null;
+        const data=receipt as {transfer_id?:unknown;confirmed_offset?:unknown;suspended?:unknown;paused?:unknown;cancelled?:unknown;dry_run?:unknown;relative_path?:unknown;to?:unknown;size_bytes?:unknown;sha256?:unknown}|null;
         // Only a complete verified native receipt counts. Missing/unknown
         // responses stop the batch; no legacy request or automatic replay.
+        const validStop=data&&typeof data.transfer_id==='string'&&data.transfer_id&&Number.isSafeInteger(data.confirmed_offset)&&typeof data.confirmed_offset==='number'&&data.confirmed_offset>=0;
+        const durableWindow=validStop&&typeof data.confirmed_offset==='number'&&typeof data.size_bytes==='number'&&Number.isSafeInteger(data.size_bytes)&&data.confirmed_offset<=data.size_bytes;
+        // These owner-confirmed outcomes are specific to this task. Preserve
+        // its row/checkpoint while letting other selected items proceed.
+        if(validStop&&((data.cancelled===true&&data.suspended!==true&&(durableWindow||data.confirmed_offset===0))||(data.paused===true&&data.suspended===true&&durableWindow))){
+          if(data.cancelled===true)cancelled++;else paused++;
+          if(alive.current)setSelected(v=>({...v,[side]:v[side].filter(n=>n!==name)}));
+          continue;
+        }
         if(data&&typeof data.transfer_id==='string'&&data.transfer_id&&data.suspended===true&&typeof data.confirmed_offset==='number'&&Number.isSafeInteger(data.confirmed_offset)&&data.confirmed_offset>=0&&typeof data.size_bytes==='number'&&Number.isSafeInteger(data.size_bytes)&&data.size_bytes>=data.confirmed_offset){
           if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}；已保留断点，选择相同文件和目录可重试`);
           return;
@@ -107,7 +116,7 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
         confirmed++;
         if(alive.current)setSelected(v=>({...v,[side]:v[side].filter(n=>n!==name)}));
       }
-      if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length} 个文件`);
+      if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length} 个文件${paused?' · 已暂停 '+paused:''}${cancelled?' · 已取消 '+cancelled:''}`);
     }catch(e){if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}；已停止后续传输：${String(e)}`);}
     finally{pending.current=false;if(alive.current)setSendingSide(null);release();}
   }

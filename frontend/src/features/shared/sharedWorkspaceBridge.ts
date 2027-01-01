@@ -4,10 +4,12 @@ import type {SharedCliApi,SharedWorkspaceOperation,DirectoryPage,SharedTransferR
 
 // A single business adapter for either exact native route, never a fallback
 // from one session/source to another. UI-only selection is outside the route.
-export function workspaceBridge(call:<T>(operation:SharedWorkspaceOperation)=>Promise<T>,pickLocalPath?:RemoteWorkspaceBridge['pickLocalPath']):RemoteWorkspaceBridge {
+export function workspaceBridge(call:<T>(operation:SharedWorkspaceOperation)=>Promise<T>,pickLocalPath?:RemoteWorkspaceBridge['pickLocalPath'],sessionId?:string):RemoteWorkspaceBridge {
   return {
     pickLocalPath,
     localBrowser:localFolderBrowser(),
+    ...(sessionId===undefined?{}:{remoteTransferList:async()=>mapSharedTransfers(await call<SharedTransferReceipt[]>({operation:'transfers'}),sessionId)}),
+    remoteTransferControl:(action,transfer_id)=>call({operation:'transfer_control',body:{action,transfer_id}}),
     remoteNetworkStart:request=>call({operation:'network',body:{action:'start',request,show_credentials:request.mode==='socks5'}}),
     remoteNetworkList:()=>call({operation:'network',body:{action:'list'}}),
     remoteNetworkStop:id=>call({operation:'network',body:{action:'stop',id}}),
@@ -43,8 +45,8 @@ export function sharedWorkspaceBridge(api:SharedCliApi,sessionId:string,pickLoca
     if(!api.workspace)return Promise.reject(new Error('共享核心操作不可用，请升级'));
     return api.workspace<T>(sessionId,operation);
   };
-  return workspaceBridge(call,pickLocalPath);
+  return workspaceBridge(call,pickLocalPath,sessionId);
 }
 export function mapSharedTransfers(rows:SharedTransferReceipt[],sessionId:string):TransferItem[]{
-  return rows.filter(r=>r.session_id===sessionId).map(r=>({transferRequestId:r.transfer_request_id,id:r.id,sessionId:r.session_id,direction:r.direction,targetPath:r.target_path,status:r.state,transferredBytes:r.transferred_bytes,...(r.sent_bytes===undefined?{}:{sentBytes:r.sent_bytes}),dataPath:r.data_path,totalBytes:r.total_bytes,error:r.error}));
+  return rows.filter(r=>r.session_id===sessionId).map(r=>({transferRequestId:r.transfer_request_id,...(r.owner_controlled===undefined?{}:{ownerControlled:r.owner_controlled}),...(r.can_continue===undefined?{}:{canContinue:r.can_continue}),id:r.id,sessionId:r.session_id,direction:r.direction,targetPath:r.target_path,status:r.state,transferredBytes:r.transferred_bytes,...(r.sent_bytes===undefined?{}:{sentBytes:r.sent_bytes}),dataPath:r.data_path,totalBytes:r.total_bytes,error:r.error}));
 }
