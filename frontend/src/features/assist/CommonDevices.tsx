@@ -93,7 +93,7 @@ export function CommonDevices({api,disabled,refreshRevision,onSelect,onSelectRec
     <header className="common-devices-header"><h2>常用设备</h2></header>
     <OperationNotice source="common-favorites-read" error={error} context="settings" snapshot/>
     <OperationNotice source="common-favorite-save" error={pendingRemoval?null:mutationError} context="settings"/>
-    {!api?.favoriteList?<div className="common-devices-empty"><Star size={18} aria-hidden="true"/>暂无可读取的收藏</div>:error?<div className="common-devices-empty">暂时无法读取收藏 <Button size="sm" onClick={()=>void refresh()}>重试</Button></div>:rows===null?<div className="common-devices-empty" role="status">读取收藏中…</div>:!combined.length?<div className="common-devices-empty"><Star size={18} aria-hidden="true"/>暂无常用设备</div>:<>
+    {!api?.favoriteList?<div className="common-devices-empty"><Star size={18} aria-hidden="true"/>暂无可读取的收藏</div>:error?<div className="common-devices-empty">暂时无法读取收藏 <Button size="xs" onClick={()=>void refresh()}>重试</Button></div>:rows===null?<div className="common-devices-empty" role="status">读取收藏中…</div>:!combined.length?<div className="common-devices-empty"><Star size={18} aria-hidden="true"/>暂无常用设备</div>:<>
       <div className="common-device-columns" aria-hidden="true"><span>设备名称与系统</span><span>设备 ID</span><span>最近连接</span><span>操作</span></div>
       <ul className="common-device-list">{combined.map(entry=>{
         const favorite=entry.kind==='favorite'?entry.row:undefined,device=entry.device;
@@ -106,12 +106,12 @@ export function CommonDevices({api,disabled,refreshRevision,onSelect,onSelectRec
           <AppTooltip content={identity.address.length>9?identity.address:undefined}><code tabIndex={identity.address.length>9?0:undefined}>{displayDeviceId(identity.address)}</code></AppTooltip>
           <FavoriteConnectionTime value={favorite?favorite.last_connected_at_ms:device?.last_connected_at_ms} className="common-device-time"/>
           <div className="common-device-actions">
-            <IconButton className="common-device-star" aria-label={(favorite?'取消收藏：':'收藏：')+name} aria-pressed={!!favorite} tooltip={favorite?'取消收藏':'收藏设备'} disabled={!!savingId||(favorite?!api.favoriteRemove:!api.favoriteSave)} loading={savingId===key} onClick={event=>{
+            <IconButton size="sm" className="common-device-star" aria-label={(favorite?'取消收藏：':'收藏：')+name} aria-pressed={!!favorite} tooltip={favorite?'取消收藏':'收藏设备'} disabled={!!savingId||(favorite?!api.favoriteRemove:!api.favoriteSave)} loading={savingId===key} onClick={event=>{
               if(!favorite){void addRecent(device!);return;}
               if(favorite.has_code){event.currentTarget.focus({preventScroll:true});setMutationError(null);setPendingRemoval(favorite);}
               else void removeLocalFavorite(favorite,false);
-            }}><Star size={21} fill={favorite?'currentColor':'none'} aria-hidden="true"/></IconButton>
-            <Button className="common-device-action" variant={active?'secondary':'primary'} tone="neutral" size="sm" aria-label={(active?'查看协助：':'连接：')+name} disabled={active?!onInspect:disabled||!!savingId} onClick={()=>active?onInspect?.(activeSessions[0]!):favorite?favorite.has_code?onConnect(favorite):onSelect(favorite):onSelectRecent(device!.device_id)}>{active?'查看协助':'连接'}</Button>
+            }}><Star size={16} fill={favorite?'currentColor':'none'} aria-hidden="true"/></IconButton>
+            <Button className="common-device-action" variant={active?'secondary':'primary'} tone="neutral" size="xs" fullWidth aria-label={(active?'查看协助：':'连接：')+name} disabled={active?!onInspect:disabled||!!savingId} onClick={()=>active?onInspect?.(activeSessions[0]!):favorite?favorite.has_code?onConnect(favorite):onSelect(favorite):onSelectRecent(device!.device_id)}>{active?'查看协助':'连接'}</Button>
           </div>
         </li>;
       })}</ul></>}

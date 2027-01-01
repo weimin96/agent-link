@@ -111,7 +111,7 @@ export function AssistHome({
     void run('connect',()=>onConnectFavorite(row));
   };
   return <div className="assist-launcher">
-    <PageHeader title="远程协助" className="assist-home-heading" actions={receiving&&onStopWaiting?<Button size="sm" variant="outline" className="launch-stop" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>:undefined}/>
+    <PageHeader title="远程协助" className="assist-home-heading" actions={receiving&&onStopWaiting?<Button size="sm" variant="outline" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>:undefined}/>
     {!runtimeConnected && <p role="status" className="launch-notice">未连接桌面核心，请在桌面应用中连接。</p>}
     {relayStatus === 'policy_blocked' && <p role="alert" className="launch-error">当前网络策略不允许连接，请联系管理员。</p>}
     {runtimeConnected && relayStatus === 'offline' && <p role="status" className="launch-notice">当前处于离线策略，无法连接或生成协助码。</p>}
@@ -123,13 +123,13 @@ export function AssistHome({
         <header className="assist-cell-heading"><h2 id="accept-assist-heading">本机设备 ID</h2>{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}</header>
         <div className="assist-well launch-local-id">
           <AppTooltip content={longLocalId?localId:undefined}><code aria-label="本设备 ID" data-full-id={longLocalId||undefined} tabIndex={longLocalId?0:undefined}>{displayLocalId}</code></AppTooltip>
-          {localId&&<CopyButton value={localId} size="sm" variant="outline" label="复制" copiedLabel="已复制" errorLabel="失败" resetAfterMs={1800} className="launch-id-copy" aria-label="复制 ID" onCopy={()=>setFailure(null)} onError={()=>setFailure('无法自动复制，请手动复制设备 ID。')}/> }
+          {localId&&<CopyButton value={localId} size="xs" variant="outline" label="复制" copiedLabel="已复制" errorLabel="失败" resetAfterMs={1800} className="launch-id-copy" aria-label="复制 ID" onCopy={()=>setFailure(null)} onError={()=>setFailure('无法自动复制，请手动复制设备 ID。')}/> }
         </div>
       </section>
       <section className="assist-identity-cell launch-temporary" aria-label="临时协助码">
         <header className="assist-cell-heading assist-code-heading">
           <div className="assist-code-title"><h2>临时协助码</h2>{activeInvite?<span className="launch-state is-active" role="timer">{Math.floor(remainingSeconds/60)}:{String(remainingSeconds%60).padStart(2,'0')} 后失效</span>:<Badge variant="plain" dot size="sm" tone={expired?'warning':'neutral'}>{expired?'已过期':'未生成'}</Badge>}</div>
-          <Button className="assist-generate" size="sm" variant="ghost" disabled={blocked||pending!==null||(busy&&!canEditHostInvite)} loading={pending==='generate'} feedback={invite?'rotate':undefined} aria-label={pending==='generate'?'正在生成':invite?'重新生成协助码':'生成一次性协助码'} onClick={()=>void run('generate',onGenerateInvite)}>
+          <Button className="assist-generate" size="xs" variant="ghost" disabled={blocked||pending!==null||(busy&&!canEditHostInvite)} loading={pending==='generate'} feedback={invite?'rotate':undefined} aria-label={pending==='generate'?'正在生成':invite?'重新生成协助码':'生成一次性协助码'} onClick={()=>void run('generate',onGenerateInvite)}>
             {invite?<RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>:<KeyRound size={14} aria-hidden="true"/>}
             {pending==='generate'?'生成中':invite?'换码':'生成'}
           </Button>
@@ -141,9 +141,9 @@ export function AssistHome({
             <IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" aria-label="复制临时连接信息" tooltip={activeInvite?.copied?'已复制':'复制 ID 和协助码'} disabled={!activeInvite||blocked||pending!==null} onClick={()=>void run('copy',onCopyInvite)}>{activeInvite?.copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
           </div>
         </div>
-        {!longTermControl&&onManageLongTermCode&&<Button type="button" variant="ghost" size="sm" className="launch-link" onClick={onManageLongTermCode}>管理长期协助码 <ArrowRight size={14} aria-hidden="true"/></Button>}
+        {!longTermControl&&onManageLongTermCode&&<Button type="button" variant="ghost" size="xs" className="launch-link" onClick={onManageLongTermCode}>管理长期协助码 <ArrowRight size={14} aria-hidden="true"/></Button>}
       </section>
-      {longTermControl??<section className="assist-identity-cell launch-longterm" aria-label={runtimeConnected?'本机长期协助码':'长期协助码状态'}><header className="assist-cell-heading"><h2>长期协助码</h2><Badge variant="plain" dot size="sm" tone="neutral">不可用</Badge></header><div className="assist-well launch-code-field"><span className="launch-code-placeholder" aria-hidden="true">—</span><Button size="sm" variant="secondary" disabled aria-label="长期码不可用">启用</Button></div></section>}
+      {longTermControl??<section className="assist-identity-cell launch-longterm" aria-label={runtimeConnected?'本机长期协助码':'长期协助码状态'}><header className="assist-cell-heading"><h2>长期协助码</h2><Badge variant="plain" dot size="sm" tone="neutral">不可用</Badge></header><div className="assist-well launch-code-field"><span className="launch-code-placeholder" aria-hidden="true">—</span><Button size="xs" variant="secondary" disabled aria-label="长期码不可用">启用</Button></div></section>}
     </Card.Root>
     <Card.Root padding="md" gap="md" className="assist-connect-panel" aria-labelledby="start-assist-heading">
       <header className="assist-connect-heading"><h2 id="start-assist-heading">连接伙伴设备</h2></header>
@@ -155,7 +155,7 @@ export function AssistHome({
           <div className="launch-peer-field form-field"><label htmlFor="peer-invite-input" className="sr-only">对方协助码</label><Input id="peer-invite-input" ref={field} type={showPeerCode?'text':'password'} autoComplete="off" spellCheck={false} value={inputCode} disabled={disabled} placeholder="临时或长期协助码" aria-invalid={invalid} aria-describedby={invalid?'connect-code-error':undefined} onChange={event=>{setInputCode(event.target.value);setInvalid(false);}} suffix={<IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" aria-label={showPeerCode?'隐藏对方协助码':'显示对方协助码'} disabled={disabled||!inputCode} onClick={()=>setShowPeerCode(v=>!v)}>{showPeerCode?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
             {invalid&&<p id="connect-code-error" role="alert" className="launch-error">请输入对方提供的协助码。</p>}
           </div>
-          <Button size="md" variant="primary" tone="neutral" fullWidth type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} loading={pending==='connect'||connecting}><Zap size={15} aria-hidden="true"/>{pending==='connect'||connecting?'正在连接':'连接'}</Button>
+          <Button size="lg" variant="primary" tone="neutral" fullWidth type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} loading={pending==='connect'||connecting}><Zap size={15} aria-hidden="true"/>{pending==='connect'||connecting?'正在连接':'连接'}</Button>
         </div>
       </form>
     </Card.Root>

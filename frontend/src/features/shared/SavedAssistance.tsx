@@ -78,21 +78,21 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
     <header className="assist-cell-heading launch-longterm-heading">
       <div className="long-code-heading-title"><h2>长期协助码</h2><Badge variant="plain" dot pulse={!!state?.listening} tone={state?.listening?'success':state?.enabled?'warning':'neutral'} size="sm">{status}</Badge></div>
       <div className="launch-code-footer">
-        {editing?<><Button size="sm" variant="ghost" disabled={busy} onClick={closeEditor}>取消</Button><Button form={editorId} type="submit" size="sm" variant="primary" disabled={!valid||blocked} aria-label={enabled?'保存长期协助码':'保存并启用'} tooltip={enabled?'保存长期协助码':'保存并启用长期协助码'}>保存</Button></>:<>
-          <Button size="sm" variant={enabled?'ghost':'primary'} disabled={blocked} onClick={()=>void act(enabled?'stop':'listen')} aria-label={enabled?'关闭长期码':'启用长期码'}>{enabled?'关闭':'启用'}</Button>
-          {state?.enabled&&!state.listening&&<Button size="sm" variant="secondary" disabled={blocked} onClick={()=>void act('listen')}>重试接收</Button>}
-          <Button ref={editButton} type="button" size="sm" variant="ghost" disabled={blocked} aria-label="编辑长期协助码" onClick={startEdit}>编辑</Button>
+        {editing?<><Button className="launch-code-link" size="xs" variant="ghost" disabled={busy} onClick={closeEditor}>取消</Button><Button form={editorId} type="submit" size="xs" variant="primary" disabled={!valid||blocked} aria-label={enabled?'保存长期协助码':'保存并启用'} tooltip={enabled?'保存长期协助码':'保存并启用长期协助码'}>保存</Button></>:<>
+          <Button className={enabled?"launch-code-link":undefined} size="xs" variant={enabled?'ghost':'primary'} disabled={blocked} onClick={()=>void act(enabled?'stop':'listen')} aria-label={enabled?'关闭长期码':'启用长期码'}>{enabled?'关闭':'启用'}</Button>
+          {state?.enabled&&!state.listening&&<Button size="xs" variant="secondary" disabled={blocked} onClick={()=>void act('listen')}>重试接收</Button>}
+          <Button ref={editButton} className="launch-code-link" type="button" size="xs" variant="ghost" disabled={blocked} aria-label="编辑长期协助码" onClick={startEdit}>编辑</Button>
         </>}
       </div>
     </header>
     {editing?<form id={editorId} className="launch-inline-code-editor" onSubmit={e=>{e.preventDefault();if(valid&&!blocked)void act('set','DB2-'+custom);}} onKeyDown={e=>{if(e.key==='Escape'&&!busy){e.preventDefault();e.stopPropagation();closeEditor();}}}>
-      <Input ref={field} type={showDraft?'text':'password'} aria-label="新长期协助码" tooltip="6–32 位字母与数字，可包含 - 或 _" autoComplete="new-password" spellCheck={false} maxLength={36} value={draft} disabled={blocked} aria-invalid={!!draft&&!valid} onChange={e=>setDraft(e.target.value)} placeholder="6–32 位字母与数字" suffix={<IconButton type="button" className="launch-icon-button" disabled={blocked||!draft} aria-label={showDraft?'隐藏新协助码':'显示新协助码'} onClick={()=>setShowDraft(v=>!v)}>{showDraft?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
+      <Input ref={field} type={showDraft?'text':'password'} aria-label="新长期协助码" tooltip="6–32 位字母与数字，可包含 - 或 _" autoComplete="new-password" spellCheck={false} maxLength={36} value={draft} disabled={blocked} aria-invalid={!!draft&&!valid} onChange={e=>setDraft(e.target.value)} placeholder="6–32 位字母与数字" suffix={<IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" disabled={blocked||!draft} aria-label={showDraft?'隐藏新协助码':'显示新协助码'} onClick={()=>setShowDraft(v=>!v)}>{showDraft?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
       {!!draft&&!valid&&<p className="launch-code-hint">须同时含字母和数字，6–32 位。</p>}
     </form>:<div className="assist-well launch-code-field" data-state={shown?'ready':'idle'}>
       {shown?<code className="launch-code" aria-label="长期协助码">{shown}</code>:<span className="launch-code-placeholder" aria-hidden="true">{hasCode?'•••• •••• ••••':'—'}</span>}
       <div className="launch-code-actions">
-        <IconButton type="button" className="launch-icon-button" disabled={busy||!state||(!shown&&!hasCode)} aria-label={shown?'隐藏协助码':'显示协助码'} tooltip={shown?'隐藏':'显示'} onClick={()=>shown?setShown(''):void act('reveal')}>{shown?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>
-        <IconButton type="button" className="launch-icon-button" disabled={busy||!hasCode||!state||!validDeviceId(state.device_id)} aria-label="复制长期连接信息" tooltip={copied?'已复制':'复制 ID 和协助码'} onClick={()=>{if(state&&shown)void copySaved(state.device_id,shown);else void act('reveal',undefined,true);}}>{copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
+        <IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" disabled={busy||!state||(!shown&&!hasCode)} aria-label={shown?'隐藏协助码':'显示协助码'} tooltip={shown?'隐藏':'显示'} onClick={()=>shown?setShown(''):void act('reveal')}>{shown?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>
+        <IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" disabled={busy||!hasCode||!state||!validDeviceId(state.device_id)} aria-label="复制长期连接信息" tooltip={copied?'已复制':'复制 ID 和协助码'} onClick={()=>{if(state&&shown)void copySaved(state.device_id,shown);else void act('reveal',undefined,true);}}>{copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
       </div>
     </div>}
     <OperationNotice source="host-code-result" message={notice?.message} tone={notice?.tone??"status"}/><ConnectionNotice source="host-code-error" error={error}/>

@@ -55,7 +55,11 @@ describe('direct local bookmarks',()=>{
   });
   it('connects with the saved long code through the native bookmark path',async()=>{
     const f=page([row]);
-    await f.u.click(await screen.findByRole('button',{name:'连接'}));
+    const connect=await screen.findByRole('button',{name:'连接'});
+    for(const button of [connect,screen.getByRole('button',{name:'示例电脑 编辑收藏'}),screen.getByRole('button',{name:'示例电脑 移除收藏'})]){
+      expect(button).toHaveAttribute('data-size','xs');expect(button).toHaveAttribute('data-full-width');
+    }
+    await f.u.click(connect);
     await waitFor(()=>expect(f.favoriteConnect).toHaveBeenCalledWith(row.id,undefined,true,['browser','network_forward','computer']));
     expect(f.onConnecting).toHaveBeenCalledOnce();
   });

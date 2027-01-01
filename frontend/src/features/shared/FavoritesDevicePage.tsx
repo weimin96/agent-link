@@ -174,7 +174,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
       <Button ref={addButtonRef} variant="primary" size="md" disabled={!supported||!rows||busy} onClick={event=>openFromTrigger(event,{kind:'add'})}><Plus size={16} aria-hidden="true"/>添加收藏</Button></div>
     </div>
     {!panel&&failure&&<Notification source="favorites-action" content={failure}/>}
-    {readFailure&&<InlineAlert tone="warning">收藏读取失败。<Button size="sm" variant="ghost" onClick={()=>void refresh()}>重试</Button></InlineAlert>}
+    {readFailure&&<InlineAlert tone="warning">收藏读取失败。<Button size="xs" variant="ghost" onClick={()=>void refresh()}>重试</Button></InlineAlert>}
     {!supported&&<InlineAlert tone="warning">当前版本不支持收藏管理，请更新 AgentLink。</InlineAlert>}
     {supported&&!rows&&!readFailure&&<p role="status" className="favorite-empty">正在读取收藏…</p>}
     {rows?.length===0&&<EmptyState icon={Star} title="还没有收藏设备"/>}
@@ -186,9 +186,9 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
         {id:'address',header:'设备 ID',minWidth:126,cell:row=><AppTooltip content={row.address.length>9?row.address:undefined}><code tabIndex={row.address.length>9?0:undefined}>{displayDeviceId(row.address)}</code></AppTooltip>},
         {id:'lastConnected',header:'最近连接',minWidth:136,cell:row=><FavoriteConnectionTime value={row.last_connected_at_ms}/>},
         {id:'actions',header:'操作',align:'center',width:248,minWidth:248,cell:row=><div className="favorite-table-actions">
-          <Button size="sm" className="favorite-connect-action" variant="primary" tone="neutral" disabled={busy||(!row.active_sessions.length&&connectionDisabled)} onClick={event=>row.active_sessions.length?onInspect(row.active_sessions[0]!):row.has_code?void perform('connect',row):openFromTrigger(event,{kind:'connect',row})}>{row.active_sessions.length?'查看协助':'连接'}</Button>
-          <Button size="sm" variant="ghost" aria-label={name(row)+' 编辑收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'edit',row})}>编辑</Button>
-          <Button size="sm" variant="ghost" className="favorite-remove-action" aria-label={name(row)+' 移除收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'remove',row})}>移除</Button>
+          <Button size="xs" fullWidth className="favorite-connect-action" variant="primary" tone="neutral" disabled={busy||(!row.active_sessions.length&&connectionDisabled)} onClick={event=>row.active_sessions.length?onInspect(row.active_sessions[0]!):row.has_code?void perform('connect',row):openFromTrigger(event,{kind:'connect',row})}>{row.active_sessions.length?'查看协助':'连接'}</Button>
+          <Button size="xs" fullWidth variant="ghost" aria-label={name(row)+' 编辑收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'edit',row})}>编辑</Button>
+          <Button size="xs" fullWidth variant="ghost" className="favorite-remove-action" aria-label={name(row)+' 移除收藏'} disabled={busy} onClick={event=>openFromTrigger(event,{kind:'remove',row})}>移除</Button>
         </div>},
       ]}/>}
     {panel&&(panel.kind==='add'||panel.kind==='edit'||panel.kind==='connect')&&<Dialog.Root key={panel.kind} open closeOnOutsideClick={false} onOpenChange={closePanel}>

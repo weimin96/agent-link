@@ -9,12 +9,14 @@ describe('assistance launcher',()=>{
     const {rerender}=render(<AssistHome {...defaults} localDeviceId={own} longTermControl={<section aria-label="长期协助码"><button>启用长期码</button></section>} />);
     expect(screen.getByRole('heading',{name:'本机设备 ID'})).toBeVisible();
     const header=screen.getByRole('heading',{name:'本机设备 ID'}).closest('section')!;
-    expect(within(header).getByText(own)).toBeVisible();expect(within(header).getByRole('button',{name:'复制 ID'})).toBeVisible();expect(screen.getByRole('button',{name:'启用长期码'})).toBeVisible();
+    expect(within(header).getByText(own)).toBeVisible();expect(within(header).getByRole('button',{name:'复制 ID'})).toHaveAttribute('data-size','xs');expect(screen.getByRole('button',{name:'启用长期码'})).toBeVisible();
     expect(screen.getByRole('heading',{name:'连接伙伴设备'})).toBeVisible();
     expect(screen.queryByRole('button',{name:'停止全部接收'})).toBeNull();
     rerender(<AssistHome {...defaults} localDeviceId={own} busy canEditHostInvite onStopWaiting={stop}/>);
     await userEvent.setup().click(screen.getByRole('button',{name:'停止全部接收'}));expect(stop).toHaveBeenCalledOnce();
     expect(screen.getByRole('button',{name:'生成一次性协助码'})).toBeEnabled();
+    expect(screen.getByRole('button',{name:'生成一次性协助码'})).toHaveAttribute('data-size','xs');
+    expect(screen.getByRole('button',{name:'连接设备'})).toHaveAttribute('data-size','lg');
   });
   it('generates only random temporary codes without stopping the host listener',async()=>{
     const generate=vi.fn();render(<AssistHome {...defaults} busy canEditHostInvite onGenerateInvite={generate}/>);
