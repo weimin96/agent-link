@@ -1,4 +1,4 @@
-import {fireEvent,render,screen,waitFor,within} from '@testing-library/react';
+import {act,fireEvent,render,screen,waitFor,within} from '@testing-library/react';
 import {describe,expect,it,vi} from 'vitest';
 import {PluginCenter} from './PluginCenter';
 import {NotificationProvider} from '../../components/NotificationProvider';
@@ -558,4 +558,20 @@ it('shows short descriptions and direct management without an expandable details
   expect(row.getByRole('button',{name:'卸载'})).toBeVisible();
   expect(row.getByRole('button',{name:'回退至 0.43.0'})).toBeVisible();
   expect(api.change).not.toHaveBeenCalled();
+});
+
+it('does not poll a hidden plugin catalog, refreshes immediately on wake and leaves plugin actions untouched',async()=>{
+  vi.useFakeTimers();
+  let shown=false;
+  const visibility=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>shown?'visible':'hidden');
+  const api=fixture(),view=render(<PluginCenter api={api} networkAllowed/>);
+  try{
+    await act(async()=>vi.advanceTimersByTimeAsync(30000));expect(api.list).not.toHaveBeenCalled();
+    await act(async()=>{shown=true;document.dispatchEvent(new Event('visibilitychange'));await Promise.resolve();});
+    expect(api.list).toHaveBeenCalledTimes(1);
+    act(()=>{shown=false;document.dispatchEvent(new Event('visibilitychange'));});
+    await act(async()=>vi.advanceTimersByTimeAsync(30000));expect(api.list).toHaveBeenCalledTimes(1);
+    await act(async()=>{shown=true;window.dispatchEvent(new Event('pageshow'));await Promise.resolve();});
+    expect(api.list).toHaveBeenCalledTimes(2);expect(api.change).not.toHaveBeenCalled();
+  }finally{view.unmount();visibility.mockRestore();vi.useRealTimers();}
 });

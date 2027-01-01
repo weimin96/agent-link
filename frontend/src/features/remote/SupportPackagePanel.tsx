@@ -1,3 +1,4 @@
+import {useDeadlineClock} from '../desktop/displayClock';
 import './remote-tools.css';
 import {Disclosure,EvidenceCode} from '../../components/Disclosure';
 import {Checkbox} from '@weimin96/wiui';
@@ -12,7 +13,7 @@ export function SupportPackagePanel({bridge,current,sessionId,health,candidates,
  const [preview,setPreview]=useState<{scope:string;data:SupportPreview}|null>(null);
  const [confirmedDigest,setConfirmedDigest]=useState('');
  const [saved,setSaved]=useState<{digest:string;path:string}|null>(null);
- const [error,setError]=useState(''),[busy,setBusy]=useState(false),[now,setNow]=useState(Date.now);
+ const [error,setError]=useState(''),[busy,setBusy]=useState(false);
  const lock=useRef(false);
  const healthCurrent=health?.current===current.id?health:null,candidatesCurrent=candidates?.baseline_id===current.id?candidates:null,repairCurrent=repair?.validation.after===current.id?repair:null;
  const selectedHealth=includeHealth?healthCurrent:null,selectedCandidates=includeCandidates?candidatesCurrent:null,selectedRepair=includeRepair?repairCurrent:null;
@@ -28,7 +29,7 @@ export function SupportPackagePanel({bridge,current,sessionId,health,candidates,
  useEffect(()=>{
   if(previousScope.current!==scopeKey){previousScope.current=scopeKey;setConfirmedDigest('');setSaved(null)}
  },[scopeKey]);
- useEffect(()=>{if(!active)return;const tick=window.setInterval(()=>setNow(Date.now()),1000);return()=>window.clearInterval(tick)},[active]);
+ const now=useDeadlineClock([active?.expires_at]);
  if(!bridge.remoteEnvironmentBaseline)return null;
  const unavailable=disabled||busy;
  const expire=active&&(!Number.isFinite(Date.parse(active.expires_at))||Date.parse(active.expires_at)<=now);
@@ -46,7 +47,7 @@ export function SupportPackagePanel({bridge,current,sessionId,health,candidates,
   const result=await bridge.remoteEnvironmentBaseline!({kind:'support_package',session_id:sessionId,selection}) as SupportPreview;
   const value=result?.package,content=value?.content;
   if(!value||value.schema_version!==1||typeof value.content_sha256!=='string'||!/^[a-f0-9]{64}$/i.test(value.content_sha256)||!content||content.cause_established!==false||!Array.isArray(content.snapshots)||content.snapshots.filter(s=>s&&typeof s==='object'&&'role'in s&&s.role==='current').length!==1||!Array.isArray(content.redacted_log_excerpts)||!Array.isArray(content.unresolved)||content.redacted_log_excerpts_requested!==selection.include_redacted_log_excerpts||!selection.include_redacted_log_excerpts&&content.redacted_log_excerpts.length!==0||!!content.health!==!!selection.health||!!content.candidates!==!!selection.candidates||!!content.repair!==!!selection.repair||!Number.isFinite(Date.parse(result.expires_at))||Date.parse(result.expires_at)<=Date.now())throw Error('预览范围、有效期或校验摘要不符');
-  setNow(Date.now());setPreview({scope:scopeKey,data:result});
+  setPreview({scope:scopeKey,data:result});
  });
  const save=()=>perform(async()=>{
   if(!active||!canSave||Date.parse(active.expires_at)<=Date.now())throw Error('预览已失效，请重新生成');

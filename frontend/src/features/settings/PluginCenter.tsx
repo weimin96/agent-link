@@ -1,3 +1,4 @@
+import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 import {AppTooltip} from '../../components/AppTooltip';
 import {PageHeader} from '../../components/layout/PageHeader';
 import {Card,Switch,Badge,Radio,Avatar,Progress,Spinner} from '@weimin96/wiui';
@@ -55,24 +56,33 @@ export function PluginCenter({api,networkAllowed}:Props) {
     reads.retire('catalog');fastUntil.current=Date.now()+3000;setRefresh(n=>n+1);
   },[reads]);
   useEffect(()=>{
-    let alive=true;
+    let alive=true,polling=false,wakePending=false;
     let timer:ReturnType<typeof setTimeout>|undefined;
     async function poll(){
-      if(alive)setReading(true);
+      if(!alive||polling||!isWindowVisible())return;
+      polling=true;setReading(true);
       let busy=false;
       await reads.read('catalog',()=>api.list(),next=>{
         if(alive){setRows(next);setError(null);setUncertain(new Set());busy=next.some(p=>p.progress!==null);}
       },e=>{if(alive)setError(failed(e));});
+      polling=false;
       if(alive){
         setReading(false);
-        const interval=busy||Date.now()<fastUntil.current?450:4000;
-        timer=setTimeout(()=>{timer=undefined;void poll();},document.visibilityState==='hidden'?Math.max(interval,15000):interval);
+        if(isWindowVisible()){
+          const interval=busy||Date.now()<fastUntil.current?450:4000;
+          if(wakePending){wakePending=false;void poll();}
+          else timer=setTimeout(()=>{timer=undefined;void poll();},interval);
+        }
       }
     }
-    const visible=()=>{if(document.visibilityState==='visible'&&timer!==undefined){clearTimeout(timer);timer=undefined;void poll();}};
-    document.addEventListener('visibilitychange',visible);
+    const stop=subscribeWindowActivity(activity=>{
+      if(activity==='visible')return;
+      clearTimeout(timer);timer=undefined;
+      if(activity==='hidden'){wakePending=false;return;}
+      if(polling)wakePending=true;else void poll();
+    });
     void poll();
-    return ()=>{alive=false;clearTimeout(timer);document.removeEventListener('visibilitychange',visible);};
+    return ()=>{alive=false;clearTimeout(timer);stop();};
   },[api,refresh,reads]);
   function receipt(next:LocalPlugin) {
     reads.invalidate('catalog');

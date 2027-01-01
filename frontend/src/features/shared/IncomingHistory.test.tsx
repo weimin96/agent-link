@@ -40,3 +40,18 @@ it('filters only the real current seven-day records and refreshes without invent
   expect(read).toHaveBeenCalledTimes(2);
   expect(await screen.findByText('已发送输入')).toBeVisible();
 });
+
+it('pauses passive history refresh while hidden and reconciles immediately after focus',async()=>{
+  vi.useFakeTimers();
+  let shown=true;
+  const visibility=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>shown?'visible':'hidden');
+  const read=vi.fn(async()=>[row]),view=render(<IncomingHistory connected read={read}/>);
+  try{
+    await act(async()=>{await Promise.resolve();});expect(read).toHaveBeenCalledTimes(1);
+    act(()=>{shown=false;document.dispatchEvent(new Event('visibilitychange'));});
+    await act(async()=>vi.advanceTimersByTimeAsync(30000));expect(read).toHaveBeenCalledTimes(1);
+    await act(async()=>{shown=true;window.dispatchEvent(new Event('focus'));await Promise.resolve();});
+    expect(read).toHaveBeenCalledTimes(2);
+    await act(async()=>vi.advanceTimersByTimeAsync(5000));expect(read).toHaveBeenCalledTimes(3);
+  }finally{view.unmount();visibility.mockRestore();vi.useRealTimers();}
+});

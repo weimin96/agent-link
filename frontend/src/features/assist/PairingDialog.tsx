@@ -1,6 +1,7 @@
 import {AppTooltip} from '../../components/AppTooltip';
 import {Checkbox} from '@weimin96/wiui';
-import {useEffect,useId,useState} from 'react';
+import {useId,useState} from 'react';
+import {useDeadlineClock,useDisplayClock} from '../desktop/displayClock';
 import {ShieldCheck} from 'lucide-react';
 import {ApprovalDialog} from '../../components/ApprovalDialog';
 import {Button,IconButton} from '../../components/ui';
@@ -26,15 +27,11 @@ export function VerificationDetails({verificationCode,localFingerprint,peerFinge
 }
 
 function useVerificationCountdown(deadline?:string){
-  const [now,setNow]=useState(Date.now);
   const ends=deadline?Date.parse(deadline):NaN;
-  useEffect(()=>{
-    if(!Number.isFinite(ends))return;
-    const tick=()=>setNow(Date.now());
-    tick();
-    const timer=window.setInterval(tick,250);
-    return()=>window.clearInterval(timer);
-  },[ends]);
+  // Display ticks stop when hidden; the precise expiry still disables the
+  // confirmation at the deadline and rechecks wall time on system resume.
+  const now=useDeadlineClock([deadline]);
+  useDisplayClock(Number.isFinite(ends)&&ends>now);
   return Number.isFinite(ends)?Math.max(0,Math.ceil((ends-now)/1000)):null;
 }
 

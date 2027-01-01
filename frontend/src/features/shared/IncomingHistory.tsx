@@ -3,6 +3,7 @@ import {Badge,Avatar,Card,SegmentedControl,SearchInput} from '@weimin96/wiui';
 import {useEffect,useMemo,useState} from 'react';
 import {PageHeader} from '../../components/layout/PageHeader';
 import {Button} from '../../components/ui';
+import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 import type {IncomingAction,IncomingOperation,IncomingOutcome} from '../../lib/types';
 import {groupIncomingRows,incomingActionLabels,incomingOutcomeLabels,incomingRows} from './incomingHistoryModel';
 import '../../components/filled-field.css';
@@ -21,16 +22,33 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
   const [generation,setGeneration]=useState(0);
   const [category,setCategory]=useState<'all'|'confirmed'|'failed'|'other'>('all');
   useEffect(()=>{
-    let alive=true,timer:number|undefined;
+    let alive=true,timer:number|undefined,inFlight=false,wakePending=false;
     setRecords(null);setError(false);setNow(new Date());
     if(!connected||!read)return;
     const refresh=async()=>{
+      if(!alive||!isWindowVisible()||inFlight)return;
+      inFlight=true;
       try{const rows=await read();if(alive){setRecords(rows);setError(false);}}
       catch{if(alive)setError(true);}
-      finally{if(alive){setNow(new Date());timer=window.setTimeout(()=>void refresh(),5000);}}
+      finally{
+        inFlight=false;
+        if(alive){
+          setNow(new Date());
+          if(isWindowVisible()){
+            if(wakePending){wakePending=false;void refresh();}
+            else timer=window.setTimeout(()=>{timer=undefined;void refresh();},5000);
+          }
+        }
+      }
     };
+    const stop=subscribeWindowActivity(activity=>{
+      if(activity==='visible')return;
+      window.clearTimeout(timer);timer=undefined;
+      if(activity==='hidden'){wakePending=false;return;}
+      if(inFlight)wakePending=true;else void refresh();
+    });
     void refresh();
-    return()=>{alive=false;window.clearTimeout(timer);};
+    return()=>{alive=false;window.clearTimeout(timer);stop();};
   },[connected,read,generation]);
   const searched=useMemo(()=>incomingRows(records??[],now,query),[records,now,query]);
   const rows=searched.filter(row=>category==='all'||outcomeGroup(row.outcome)===category);

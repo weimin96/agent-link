@@ -1,3 +1,4 @@
+import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 import {ReadLifecycle} from '../shared/readLifecycle';
 import {matchingStep} from './workflowEvidence';
 import {useEffect,useRef,useState} from 'react';
@@ -19,13 +20,14 @@ export function useWorkflowObservation(binding:RunBinding|null, running:boolean,
  useEffect(()=>{inspectRef.current=inspect},[inspect]);
  useEffect(()=>{
   if(!binding)return;
-  let live=true, failures=0;
+  let live=true, failures=0, reading=false, observed=false, wakePending=false;
   let slow:ReturnType<typeof setTimeout>|undefined,timer:ReturnType<typeof setTimeout>|undefined;
   const update=(fn:(previous:Observation)=>Observation)=>{
    if(live)setView(prev=>fn(prev.binding===binding?prev:{...initial,binding}));
   };
   const read=async()=>{
-   const loader=inspectRef.current;if(!live||!loader)return;
+   const loader=inspectRef.current;if(!live||!loader||reading||!isWindowVisible())return;
+   reading=true;
    await reads.read('journal',async()=>{
     if(!live)throw Error('retired workflow inspection');
     slow=setTimeout(()=>update(prev=>({...prev,issue:'delayed'})),3500);
@@ -43,15 +45,21 @@ export function useWorkflowObservation(binding:RunBinding|null, running:boolean,
     failures++;
     update(prev=>({...prev,issue:failures>=3||!running?'stale':'temporary',detail:String(error)}));
    });
-   if(live&&running)timer=setTimeout(()=>{timer=undefined;void read();},document.visibilityState==='hidden'?4000:1000);
+   reading=false;observed=true;
+   if(live&&isWindowVisible()){
+    if(wakePending){wakePending=false;void read();}
+    else if(running)timer=setTimeout(()=>{timer=undefined;void read();},1000);
+   }
   };
-  const visible=()=>{
-   if(document.visibilityState!=='visible'||!running||timer===undefined)return;
-   clearTimeout(timer);timer=undefined;void read();
-  };
-  document.addEventListener('visibilitychange',visible);
+  const stop=subscribeWindowActivity(activity=>{
+   if(activity==='visible')return;
+   clearTimeout(timer);timer=undefined;
+   if(activity==='hidden'){wakePending=false;return;}
+   if(!running&&observed)return;
+   if(reading)wakePending=true;else void read();
+  });
   void read();
-  return ()=>{live=false;reads.retire('journal');clearTimeout(timer);clearTimeout(slow);document.removeEventListener('visibilitychange',visible);};
+  return ()=>{live=false;reads.retire('journal');clearTimeout(timer);clearTimeout(slow);stop();};
  },[binding,running,refresh,reads]);
  return {view:view.binding===binding?view:{...initial,binding},retry:()=>setRefresh(v=>v+1)};
 }
