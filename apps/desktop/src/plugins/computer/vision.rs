@@ -393,11 +393,20 @@ fn png_pixels(data: &[u8], width: u16, height: u16) -> Result<Vec<u8>, &'static 
         .ok_or(BAD)?;
     let mut pixels = vec![0; size];
     let info = r.next_frame(&mut pixels).map_err(|_| BAD)?;
-    let mut rgb = Vec::with_capacity(3 * usize::from(width) * usize::from(height));
+    let pixel_len = 3 * usize::from(width) * usize::from(height);
+    // EXPAND/STRIP_16 already yields contiguous 8-bit RGB for opaque RGB
+    // captures. Reuse the decoder allocation rather than copying each pixel.
+    if info.color_type == png::ColorType::Rgb {
+        if info.buffer_size() != pixel_len {
+            return Err(BAD);
+        }
+        pixels.truncate(pixel_len);
+        return Ok(pixels);
+    }
+    let mut rgb = Vec::with_capacity(pixel_len);
     let n = match info.color_type {
         png::ColorType::Grayscale => 1,
         png::ColorType::GrayscaleAlpha => 2,
-        png::ColorType::Rgb => 3,
         png::ColorType::Rgba => 4,
         _ => return Err(BAD),
     };
@@ -405,7 +414,6 @@ fn png_pixels(data: &[u8], width: u16, height: u16) -> Result<Vec<u8>, &'static 
         let (color, alpha) = match p {
             [g] => ([*g; 3], 255),
             [g, a] => ([*g; 3], *a),
-            [r, g, b] => ([*r, *g, *b], 255),
             [r, g, b, a] => ([*r, *g, *b], *a),
             _ => return Err(BAD),
         };
@@ -423,25 +431,39 @@ fn png_pixels(data: &[u8], width: u16, height: u16) -> Result<Vec<u8>, &'static 
 fn encode_preview(rgb: &[u8], w: u16, h: u16) -> Result<ComputerFrame, &'static str> {
     // Try progressively smaller encoding sizes while retaining original aspect.
     // Exact capture hash remains that of the full native read, never the JPEG.
+    // Scratch buffers belong only to this capture and are never retained
+    // across frames or approvals. Reuse them between candidate encodings.
+    let mut sampled = Vec::new();
+    let mut bytes = Vec::new();
     for divisor in [1.0, 1.25, 1.6, 2.0] {
         let width = ((f32::from(w) / divisor).round() as u16).max(1);
         let height = ((f32::from(h) / divisor).round() as u16).max(1);
-        let mut sampled = Vec::with_capacity(usize::from(width) * usize::from(height) * 3);
-        for y in 0..usize::from(height) {
-            for x in 0..usize::from(width) {
-                let i = ((y * usize::from(h) / usize::from(height)) * usize::from(w)
-                    + x * usize::from(w) / usize::from(width))
-                    * 3;
-                sampled.extend_from_slice(&rgb[i..i + 3]);
+        let candidate = if width == w && height == h {
+            rgb
+        } else {
+            sampled.clear();
+            sampled.reserve(usize::from(width) * usize::from(height) * 3);
+            for y in 0..usize::from(height) {
+                for x in 0..usize::from(width) {
+                    let i = ((y * usize::from(h) / usize::from(height)) * usize::from(w)
+                        + x * usize::from(w) / usize::from(width))
+                        * 3;
+                    sampled.extend_from_slice(&rgb[i..i + 3]);
+                }
             }
-        }
+            sampled.as_slice()
+        };
         for quality in [75, 55, 38] {
-            let mut bytes = Vec::new();
+            bytes.clear();
             jpeg_encoder::Encoder::new(&mut bytes, quality)
-                .encode(&sampled, width, height, jpeg_encoder::ColorType::Rgb)
+                .encode(candidate, width, height, jpeg_encoder::ColorType::Rgb)
                 .map_err(|_| BAD)?;
-            let data_base64 = STANDARD.encode(bytes);
-            if data_base64.len() <= ComputerFrame::MAX_BASE64 {
+            // Base64 STANDARD uses padding. Reject oversized JPEGs before
+            // allocating their encoded strings, with exactly the old bound.
+            if base64::encoded_len(bytes.len(), true)
+                .is_some_and(|n| n <= ComputerFrame::MAX_BASE64)
+            {
+                let data_base64 = STANDARD.encode(&bytes);
                 let frame = ComputerFrame {
                     frame_id: RequestId::new(),
                     width,
@@ -525,6 +547,8 @@ pub(in crate::plugins) fn capture(
         .map_err(|_| capture_rejection("image_encoding"))?;
     let rgb =
         png_pixels(&raw, width, height).map_err(|_| capture_rejection("png_decode_or_size"))?;
+    // Only the decoded exact pixels enter the capture stamp/preview.
+    drop(raw);
     let mut h = Sha256::new();
     h.update(width.to_le_bytes());
     h.update(height.to_le_bytes());
@@ -829,6 +853,108 @@ mod tests {
             json!({"structuredContent":{"pid":10,"window_id":33,"elements_complete":true,"screenshot_frame_valid":true,"capture_id":"c1","screenshot_width":8,"screenshot_height":8,"ui_tree_revision":3,"window_bounds":{"x":5,"y":5,"width":8,"height":8},"elements":[{"role":"AXButton","label":"ordinary","automation_id":"test"}]},"content":[{"type":"image","mimeType":"image/png","data":STANDARD.encode(png)}]}),
         )
     }
+    #[test]
+    fn preview_reuses_rgb_and_keeps_exact_encoding_choice() -> Result<(), Box<dyn std::error::Error>>
+    {
+        // Independent reference for the existing nearest-neighbor/quality
+        // contract; exercise both full-size and smaller-image fallback.
+        fn reference(rgb: &[u8], w: u16, h: u16) -> Option<(u16, u16, String)> {
+            for divisor in [1.0, 1.25, 1.6, 2.0] {
+                let width = ((f32::from(w) / divisor).round() as u16).max(1);
+                let height = ((f32::from(h) / divisor).round() as u16).max(1);
+                let mut sampled = Vec::with_capacity(usize::from(width) * usize::from(height) * 3);
+                for y in 0..usize::from(height) {
+                    for x in 0..usize::from(width) {
+                        let i = ((y * usize::from(h) / usize::from(height)) * usize::from(w)
+                            + x * usize::from(w) / usize::from(width))
+                            * 3;
+                        sampled.extend_from_slice(&rgb[i..i + 3]);
+                    }
+                }
+                for quality in [75, 55, 38] {
+                    let mut bytes = Vec::new();
+                    jpeg_encoder::Encoder::new(&mut bytes, quality)
+                        .encode(&sampled, width, height, jpeg_encoder::ColorType::Rgb)
+                        .ok()?;
+                    let encoded = STANDARD.encode(bytes);
+                    if encoded.len() <= ComputerFrame::MAX_BASE64 {
+                        return Some((width, height, encoded));
+                    }
+                }
+            }
+            None
+        }
+        let mut reduced = false;
+        let mut rejected = false;
+        for (w, h, noisy) in [(900, 900, false), (900, 721, true), (540, 380, true)] {
+            let mut rng = 2027u32;
+            let rgb: Vec<u8> = (0..usize::from(w) * usize::from(h) * 3)
+                .map(|_| {
+                    rng ^= rng << 13;
+                    rng ^= rng >> 17;
+                    rng ^= rng << 5;
+                    if noisy {
+                        (rng & 255) as u8
+                    } else {
+                        113
+                    }
+                })
+                .collect();
+            let mut png = Vec::new();
+            {
+                let mut encoder = png::Encoder::new(&mut png, u32::from(w), u32::from(h));
+                encoder.set_color(png::ColorType::Rgb);
+                encoder.set_depth(png::BitDepth::Eight);
+                encoder.write_header()?.write_image_data(&rgb)?;
+            }
+            assert_eq!(png_pixels(&png, w, h)?, rgb);
+            let before = reference(&rgb, w, h);
+            let after = encode_preview(&rgb, w, h)
+                .ok()
+                .map(|frame| (frame.width, frame.height, frame.data_base64));
+            assert_eq!(after, before);
+            reduced |= after
+                .as_ref()
+                .is_some_and(|(width, height, _)| *width < w || *height < h);
+            rejected |= after.is_none();
+        }
+        assert!(reduced, "fixture should exercise downscaling");
+        assert!(
+            rejected,
+            "fixture should exercise all-candidates-over-budget rejection"
+        );
+        for raw_len in [36_861, 36_862, 36_863, 36_864, 36_865] {
+            assert_eq!(
+                base64::encoded_len(raw_len, true),
+                Some(STANDARD.encode(vec![0; raw_len]).len())
+            );
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn png_decode_retains_alpha_compositing_and_exact_rgb() -> Result<(), Box<dyn std::error::Error>>
+    {
+        use png::ColorType::*;
+        for (color, source, expected) in [
+            (Rgb, vec![24, 55, 118], vec![24, 55, 118]),
+            (Grayscale, vec![42], vec![42, 42, 42]),
+            (Rgba, vec![24, 55, 118, 128], vec![139, 154, 186]),
+            (GrayscaleAlpha, vec![42, 0], vec![255, 255, 255]),
+        ] {
+            let mut data = Vec::new();
+            {
+                let mut encoder = png::Encoder::new(&mut data, 1, 1);
+                encoder.set_color(color);
+                encoder.set_depth(png::BitDepth::Eight);
+                encoder.write_header()?.write_image_data(&source)?;
+            }
+            assert_eq!(png_pixels(&data, 1, 1)?, expected);
+            assert!(png_pixels(&data, 2, 1).is_err());
+        }
+        Ok(())
+    }
+
     #[test]
     fn native_scroll_point_is_derived_from_the_exact_fresh_window_not_remote_screen_coordinates(
     ) -> Result<(), Box<dyn std::error::Error>> {
