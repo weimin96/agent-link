@@ -35,3 +35,10 @@
 .pairing-check-toggle {display:grid;place-items:center;width:28px;height:28px;border-radius:5px;color:var(--text-secondary);border:0;background:transparent;cursor:pointer;}
 .pairing-check-toggle:hover,.pairing-check-toggle[aria-expanded="true"] {color:var(--accent-primary);background:var(--accent-soft);}
 .pairing-check-toggle:focus-visible {outline:2px solid var(--accent-primary);outline-offset:1px;}
+
+/* The peer identity is grouped, not mixed into the dialog's surrounding text. */
+.agentlink-approval-dialog:has(.approval-panel--compact){width:min(480px,calc(100vw - 24px))}
+.pairing-body>.pairing-peer{margin:0;padding:16px;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:12px 16px;border:1px solid var(--border-default);background:var(--bg-subtle);border-radius:8px}
+.pairing-body>.pairing-peer dd{margin:0;text-align:right;font-weight:var(--wii-weight-medium)}
+.pairing-body>.pairing-peer bdi{font-size:var(--wii-type-body)}
+.approval-panel--compact .approval-footer{padding:16px 18px;gap:16px}

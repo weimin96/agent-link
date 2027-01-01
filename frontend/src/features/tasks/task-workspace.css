@@ -117,3 +117,35 @@
 .task-detail-tabs-root{flex:1}
 .task-log-output{border-radius:3px}
 @container taskdesk(max-width:700px){.task-detail{padding:10px 12px}}
+
+/* Task detail is a separate workspace, with a retained stop/return control
+   instead of redundant tabs. The dark reader receives all residual height. */
+.direct-workspace[data-task-view=true]{flex:none;gap:12px}
+.direct-workspace[data-task-view=true] .remote-workspace-content{flex:none}
+.task-workbench-header{padding:0;min-height:48px}
+.task-workbench-header p{font-size:var(--wii-type-label);color:var(--text-secondary);margin-top:4px}
+.task-workbench-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
+.task-workspace>.task-frame{flex:1}
+.task-split{border-radius:10px}
+.task-item{padding:14px 16px;min-height:64px}
+.task-list-heading{padding:14px 16px}
+.task-list-heading span{margin-left:auto}
+.task-detail-heading{padding-bottom:9px;border-bottom:1px solid var(--border-default)}
+.task-detail{gap:12px}
+@container taskdesk(max-width:700px){.task-workbench-header{flex-wrap:wrap}.task-item{min-height:50px;padding:9px 12px}}
+
+/* Separate the two pane surfaces, while keeping the actual keyboard/drag
+   divider and its accessible bounds. */
+.task-split{background:transparent;border:0;border-radius:0}
+.task-split .task-list-pane,.task-split .task-detail-pane{border:1px solid var(--border-default);border-radius:10px;background:var(--surface-panel);overflow:hidden}
+.task-split .task-divider{background:transparent;border:0}
+.task-detail-heading{padding-bottom:6px;border:0}
+.task-detail{padding:10px 12px;gap:6px}
+.task-detail-meta{gap:8px}
+.task-detail > .wii-tabs.task-detail-tabs-root{gap:6px}
+.task-detail-panel .task-log-reader{gap:6px}
+.task-detail-tabs [role=tab]{min-height:27px}
+.task-log-reader .task-log-output{border-radius:6px}
+
+[data-wii] .task-split[data-wii-split-group]{background:transparent;border:0;border-radius:0}
+[data-wii] .task-split .task-divider[data-wii-split-handle]{background:transparent;border:0}

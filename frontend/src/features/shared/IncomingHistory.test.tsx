@@ -18,3 +18,24 @@ it('ignores stale read results when the source changed and shows truthful state'
   expect(screen.getByText('桌面核心未连接')).toBeVisible();
   expect(screen.queryByText('新设备')).toBeNull();
 });
+
+it('filters only the real current seven-day records and refreshes without inventing completion',async()=>{
+  const {default:userEvent}=await import('@testing-library/user-event');
+  const read=vi.fn(async()=>[
+    {...row,event_id:'sent',request_id:'sent',action:'terminal_input' as const,outcome:'dispatched' as const},
+    {...row,event_id:'done',request_id:'done',peer_name:'另一设备',outcome:'confirmed' as const},
+    {...row,event_id:'failed',request_id:'failed',peer_name:'另一设备',outcome:'failed' as const},
+  ]);
+  const user=userEvent.setup();render(<IncomingHistory connected read={read}/>);
+  await screen.findByText('已发送输入');
+  await user.click(screen.getByRole('button',{name:'已确认 (1)'}));
+  expect(screen.queryByText('已发送输入')).toBeNull();
+  expect(screen.getByText('另一设备')).toBeVisible();
+  await user.click(screen.getByRole('button',{name:'全部记录 (3)'}));
+  await user.type(screen.getByLabelText('设备名称'),'合成设备');
+  expect(screen.queryByText('另一设备')).toBeNull();
+  expect(screen.getByText('已发送输入')).toBeVisible();
+  await user.click(screen.getByRole('button',{name:'刷新'}));
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(await screen.findByText('已发送输入')).toBeVisible();
+});

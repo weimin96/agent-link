@@ -287,7 +287,7 @@ it('retains list intent across workspace navigation and never observes a differe
   await user.click(await screen.findByRole('button',{name:task.action_name}));
   await screen.findByText('done');
   await user.click(screen.getByRole('button',{name:'返回任务列表'}));
-  await user.click(screen.getByRole('button',{name:'概览'}));
+  await user.click(screen.getByRole('button',{name:'返回工作台'}));
   await user.click(screen.getByRole('button',{name:'命令行'}));
   await user.click(screen.getByRole('button',{name:'任务'}));
   expect(screen.getByRole('button',{name:task.action_name})).toHaveAttribute('aria-pressed','true');

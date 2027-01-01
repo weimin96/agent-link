@@ -5,6 +5,7 @@ import {feedbackRole} from '../../lib/desktopFeedback';
 import type {LocalBrowser} from '../../lib/localBrowser';
 import {authorizeLinkedTask,type ScopedTask,type TaskReference,type TaskLinks} from '../tasks/LinkedTask';
 import {useTaskNavigation} from '../tasks/useTaskNavigation';
+import {TaskWorkbenchHeader} from '../tasks/TasksAndTransfersView';
 import {TaskWorkspaceSplit} from '../tasks/TaskWorkspaceSplit';
 import {TaskDetailTabs} from '../tasks/TaskDetailTabs';
 import './shared-task-workbench.css';
@@ -21,7 +22,7 @@ import {ActivityTimeline} from './ActivityTimeline';
 import {BindCurrentDevice} from './DeviceDirectory';
 import {CAPABILITY_LABELS} from '../../lib/types';
 import {TaskLogReader} from '../tasks/TaskLogReader';
-import {WorkspaceOverview} from '../remote/WorkspaceOverview';
+import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,workspaceEvents,type OverviewFacts} from '../remote/WorkspaceOverview';
 import {WorkspaceTabs} from '../remote/WorkspaceTabs';
 import {useSharedRefresh} from './sharedEvents';
 import {ReadLifecycle} from './readLifecycle';
@@ -54,7 +55,7 @@ function clearActionDraft(session:SharedCliSession,id:string){
   if(loadActionDraft(session)?.id===id)localStorage.removeItem(draftKey(session));
 }
 
-function SessionDetail({api,session,available:transportAvailable,pickLocalPath,audit=[],nowMs,overviewExtra,localName,localBrowser}:{api:SharedCliApi;session:SharedCliSession;available:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];audit?:AuditEntry[];nowMs?:number;overviewExtra?:ReactNode;localName?:string;localBrowser?:LocalBrowser}){
+function SessionDetail({api,session,available:transportAvailable,pickLocalPath,audit=[],nowMs,overviewExtra,localName,localBrowser,controls,deviceFacts}:{api:SharedCliApi;session:SharedCliSession;available:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];audit?:AuditEntry[];nowMs?:number;overviewExtra?:ReactNode;localName?:string;localBrowser?:LocalBrowser;controls?:ReactNode;deviceFacts?:{os:string|null;arch:string|null}}){
   const [workspaceSection,setWorkspaceSection]=useState<WorkspaceSection>(api.workspace?'overview':'tasks');
   const section=workspaceSection;
   const setSection=setWorkspaceSection;
@@ -78,6 +79,13 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   const [historyLoaded,setHistoryLoaded]=useState(false);
   const workspaceBridge=useMemo(()=>{const bound=sharedWorkspaceBridge(api,session.session_id,pickLocalPath);return localBrowser?{...bound,localBrowser}:bound;},[api,session.session_id,pickLocalPath,localBrowser]);
   const remoteSession=mapSharedSession(session,transportAvailable);
+  const facts:OverviewFacts={
+    transport:session.transport_mode==='wss'?'WSS 实时中继':session.transport_mode==='https'?'HTTPS 轮询':undefined,
+    route:session.direct_file_kind&&session.direct_file_lane_available!==false?fileLaneLabel(session.direct_file_kind)+' 文件通道':undefined,
+    routeDetail:session.direct_file_negotiation?'初始择路 '+session.direct_file_negotiation.elapsed_ms+' ms':undefined,
+    platform:deviceFacts?[deviceFacts.os,deviceFacts.arch].filter(Boolean).join(' · '):undefined,
+    fingerprint:session.target_fingerprint,
+  };
   const available=operational(remoteSession,transportAvailable);
   const allowed=(op:SessionOperation)=>operationAllowed(remoteSession,op,available);
   const allowTaskList=allowed('task.list'),allowObservation=allowed('task.observe');
@@ -219,8 +227,8 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   },[api,session.session_id,section,allowObservation,selectedTask,liveTask,queueBusy,refresh]);
   useDeadlineClock([session.expires_at]);
   return <div className="shared-session-body">
-    {api.workspace&&<><WorkspaceOverview session={remoteSession} nowMs={nowMs}/><WorkspaceTabs capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices}/>
-      </>}
+    {api.workspace&&section!=='tasks'&&<div className="workspace-header-group"><WorkspaceOverview session={remoteSession} nowMs={nowMs} actions={controls} facts={facts} hasTabs/><WorkspaceTabs capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices} endContent={<WorkspaceDuration session={remoteSession} nowMs={nowMs}/>}/></div>}
+    {api.workspace&&section==='overview'&&<WorkspaceDashboard session={remoteSession} facts={facts} transfers={transfers} tasks={receipts.tasks.map(t=>({id:t.task_id,name:t.action_name,state:t.state}))} events={workspaceEvents(session.session_id,history.receipts,audit,history.pending_actions??[])} onNavigate={setSection} available={available} nowMs={nowMs}/>}
 
     {overviewExtra&&<div hidden={section!=='environment'}>{overviewExtra}</div>}
     {section==='history'&&api.history&&api.workspace&&<section aria-label="跨会话交接" className="space-y-2 rounded border border-[var(--border-default)] p-3">
@@ -234,7 +242,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     </section>}
     {section==='history'&&api.devices&&api.bindDevice&&<BindCurrentDevice api={api} sessionId={session.session_id} deviceId={session.target_device_id} disabled={!available}/>}
     {(section==='history'||!api.workspace)&&<details className="shared-channel-details"><summary>授权及传输通道详情</summary><p>{session.granted_capabilities.map(cap=>CAPABILITY_LABELS[cap]).join('、')} · {session.transport_mode==='wss'?'WSS':'HTTPS 轮询'}{session.rpc_queue?.waiting?(' · '+session.rpc_queue.waiting+' 项排队'):''}{session.rpc_queue?.bulk_active?' · 文件传输中，取消优先':''}{session.rpc_queue?.control_waiting?(' · '+session.rpc_queue.control_waiting+' 项控制请求等待'):''}</p>{session.direct_file_negotiation&&<p>文件通道：{fileLaneLabel(session.direct_file_lane_available===false?null:session.direct_file_kind)} · 初始择路 {session.direct_file_negotiation.stages.map(fileLaneLabel).join(' → ')} · {session.direct_file_negotiation.elapsed_ms} ms{session.direct_file_negotiation.budget_exhausted?' · 候选尝试预算已用完':''}{session.direct_file_negotiation.initial_path&&session.direct_file_lane_available===false?' · 直连已失效，未确认的传输须核实':''}</p>}</details>}
-    <div hidden={section!=='tasks'} className="shared-tasks"><header className="task-workbench-header"><h2>任务与传输详情</h2><Button size="sm" variant="primary" onClick={()=>setSection('overview')}>返回工作台</Button></header><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
+    <div hidden={section!=='tasks'} className="shared-tasks"><TaskWorkbenchHeader peer={remoteSession.peerAlias} onReturn={api.workspace?()=>setSection('overview'):undefined} controls={controls}/><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
       <Button variant="secondary" disabled={loading||cancelPending||!allowed('task.actions')} onClick={()=>void loadActions()}>读取可用动作</Button>
       {actions.length>0&&<><Select aria-label="CLI 会话可用动作" className="min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-2 text-sm" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</Select><Button disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
       <Button variant="secondary" aria-label="刷新任务" title="刷新任务" disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" /></Button>
@@ -307,7 +315,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     </div>
     {historyError&&<p role={feedbackRole(historyError)} className="text-xs break-all text-[var(--text-secondary)]">本机历史读取未确认，保留上次已知回执：{historyError}</p>}
     {section==='history'&&<ActivityTimeline key={session.session_id} records={history.events} pending={history.pending_actions} audit={audit.filter(e=>e.scope?.session_id===session.session_id)} sessionId={session.session_id}/>}
-    {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} localName={localName} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
+    {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="remote-workspace-content min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} localName={localName} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
   </div>
 }
 // Stable stop fence: moving this key would lose the pending-stop safety state.
@@ -319,12 +327,13 @@ function readStopFences():string[]{
 function saveStopFences(ids:string[]){
   try{localStorage.setItem(STOP_FENCE_KEY,JSON.stringify(ids));}catch{/* in-memory fence remains enforced */}
 }
-interface SharedWorkspaceProps {api:SharedCliApi;audit?:AuditEntry[];remoteAllowed?:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];localName?:string;localBrowser?:LocalBrowser;}
+interface SharedWorkspaceProps {api:SharedCliApi;audit?:AuditEntry[];remoteAllowed?:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];localName?:string;localBrowser?:LocalBrowser;controls?:ReactNode;}
 
 export function useSharedSessionModel(api:SharedCliApi|undefined,preferredSessionId?:string|null,enabled=true) {
   const [sessions,setSessions]=useState<SharedCliSession[]>([]);
   const [selected,setSelected]=useState('');
   const [deviceLabels,setDeviceLabels]=useState<Record<string,string>>({});
+  const [deviceFacts,setDeviceFacts]=useState<Record<string,{os:string|null;arch:string|null}>>({});
   const autoSelectOnce=useRef(true);
   const preferredRef=useRef(preferredSessionId);
   preferredRef.current=preferredSessionId;
@@ -370,7 +379,10 @@ export function useSharedSessionModel(api:SharedCliApi|undefined,preferredSessio
   const refreshLabels=useCallback(async()=>{
     if(!api?.devices)return;
     const devices=api.devices.bind(api);
-    await reads.read('devices',()=>devices(),result=>setDeviceLabels(Object.fromEntries(result.devices.flatMap(row=>{const label=row.label||row.remote_alias;return label?[[row.device_id,label]]:[];}))),()=>{/* names are optional; never fabricate them or infer connectivity */});
+    await reads.read('devices',()=>devices(),result=>{
+      setDeviceLabels(Object.fromEntries(result.devices.flatMap(row=>{const label=row.label||row.remote_alias;return label?[[row.device_id,label]]:[];})));
+      setDeviceFacts(Object.fromEntries(result.devices.filter(row=>row.bound).map(row=>[row.device_id,{os:row.os,arch:row.arch}])));
+    },()=>setDeviceFacts({}));
   },[api,reads]);
   useSharedRefresh(api,refreshLabels,batch=>batch.scopes.some(scope=>scope.kind==='devices'),3000,enabled&&sessions.length>0&&!!api?.devices);
 
@@ -394,15 +406,15 @@ export function useSharedSessionModel(api:SharedCliApi|undefined,preferredSessio
   const current=sessions.find(row=>row.session_id===selected);
   const notice=stopNotice?.message??'';
   const dismissConfirmedNotice=useCallback(()=>setStopNotice(old=>old?.kind==='confirmed'?null:old),[]);
-  return {sessions,selected,setSelected,current,available,error,stopPending,stopFences,notice,noticeKind:stopNotice?.kind,stopRemoteAcknowledged:stopNotice?.remoteAcknowledged,dismissConfirmedNotice,refresh,stop,deviceLabels};
+  return {sessions,selected,setSelected,current,available,error,stopPending,stopFences,notice,noticeKind:stopNotice?.kind,stopRemoteAcknowledged:stopNotice?.remoteAcknowledged,dismissConfirmedNotice,refresh,stop,deviceLabels,deviceFacts};
 }
 export type SharedSessionModel=ReturnType<typeof useSharedSessionModel>;
 
 
 /** Mounted inside App's single assistance workspace. Connection initiation and
  * stop/notice controls belong to App; they are not repeated in this view. */
-export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,audit,nowMs,localName,localBrowser}:SharedWorkspaceProps&{model:SharedSessionModel;nowMs?:number}){
-  const {sessions,selected,setSelected,current,available,error,stopPending,stopFences,refresh,deviceLabels}=model;
+export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,audit,nowMs,localName,localBrowser,controls}:SharedWorkspaceProps&{model:SharedSessionModel;nowMs?:number}){
+  const {sessions,selected,setSelected,current,available,error,stopPending,stopFences,refresh,deviceLabels,deviceFacts}=model;
   const diagnosticSessions=eligibleDiagnosticSessions(sessions.filter(s=>!stopFences.includes(s.session_id)),available&&remoteAllowed&&!stopPending);
   const canCompare=!!api.workspace&&!!current&&diagnosticSessions.some(s=>s.session_id===current.session_id)&&diagnosticSessions.some(s=>s.target_device_id!==current.target_device_id);
 
@@ -412,6 +424,6 @@ export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,
     {!remoteAllowed&&<p role="status" className="text-sm">离线策略：禁止桌面端远程操作，仍可停止共享会话。</p>}
     {available&&sessions.length===0&&<p className="text-sm text-[var(--text-secondary)]">暂无活跃协助。</p>}
     {sessions.length>0&&(!current||sessions.length>1)&&<ul className="divide-y divide-[var(--border-default)]">{sessions.map(row=><li key={row.session_id} className="flex items-center justify-between gap-2 py-2 text-sm"><button type="button" className="text-left min-w-0" disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}><span className="block font-semibold">{deviceLabels[row.target_device_id]??row.target_alias??("远程设备 · "+row.target_fingerprint.slice(0,12))}</span><span className="block text-xs text-[var(--text-secondary)]">{row.granted_capabilities.length} 项授权 · {row.transport_mode==='wss'?'WSS':'轮询'}</span></button><Button variant="secondary" disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}>{selected===row.session_id?'已选中':'查看会话'}</Button></li>)}</ul>}
-    {current&&<SessionDetail key={current.session_id} overviewExtra={canCompare?<MultiDeviceCompare api={api} sessions={diagnosticSessions} referenceSessionId={current.session_id} deviceLabels={deviceLabels}/>:undefined} api={api} session={current} nowMs={nowMs} localName={localName} localBrowser={localBrowser} audit={audit} pickLocalPath={pickLocalPath} available={available&&!stopPending&&!stopFences.includes(current.session_id)&&remoteAllowed}/>}
+    {current&&<SessionDetail key={current.session_id} overviewExtra={canCompare?<MultiDeviceCompare api={api} sessions={diagnosticSessions} referenceSessionId={current.session_id} deviceLabels={deviceLabels}/>:undefined} api={api} session={current} nowMs={nowMs} controls={controls} deviceFacts={deviceFacts[current.target_device_id]} localName={localName} localBrowser={localBrowser} audit={audit} pickLocalPath={pickLocalPath} available={available&&!stopPending&&!stopFences.includes(current.session_id)&&remoteAllowed}/>}
   </section>
 }

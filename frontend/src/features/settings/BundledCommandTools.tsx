@@ -1,9 +1,10 @@
 /// <reference types="vite/client" />
 import {Card,Tabs,CopyButton} from '@weimin96/wiui';
-import {useEffect,useState} from 'react';
+import {useEffect,useState,type ReactNode} from 'react';
 import {isTauri} from '@tauri-apps/api/core';
 import {resolveExternalBin} from '@tauri-apps/api/path';
 import {Terminal,Braces} from 'lucide-react';
+import {PageHeader} from '../../components/layout/PageHeader';
 import {Button,Textarea} from '../../components/ui';
 import {OperationNotice} from '../../components/OperationNotice';
 import {Notification} from '../../components/NotificationProvider';
@@ -31,7 +32,7 @@ const clients={
 };
 export type AgentClient=keyof typeof clients;
 
-export function BundledCommandTools({access=native}:{access?:ToolAccess}){
+export function BundledCommandTools({access=native,heading,leadingCard}:{access?:ToolAccess;heading?:string;leadingCard?:ReactNode}){
   const [tools,setTools]=useState<Tools|null>(null);
   const [busy,setBusy]=useState(false);
   const [loadError,setLoadError]=useState(false);
@@ -55,9 +56,12 @@ export function BundledCommandTools({access=native}:{access?:ToolAccess}){
     catch(e){setCheck({ok:false,error:e});}
     finally{setChecking(false);}
   }
+  const checkAction=access.native&&<Button size="sm" variant={heading?'primary':'secondary'} loading={checking} onClick={()=>void checkLocal()}>检查服务</Button>;
   return <>
+    {heading&&<PageHeader title={heading} actions={checkAction}/>}
+    {leadingCard}
     <Card.Root aria-label="内置 CLI 工具" className="form-panel form-stack ai-cli-card">
-      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="ai-card-heading"><Terminal size={18} aria-hidden="true"/>内置 CLI 工具</h2>{access.native&&<Button size="sm" variant="secondary" loading={checking} onClick={()=>void checkLocal()}>检查服务</Button>}</div>
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="ai-card-heading"><Terminal size={18} aria-hidden="true"/>内置 CLI 工具</h2>{!heading&&checkAction}</div>
       {tools?<div className="ai-cli-command"><code className="ai-path-field">{versionCommand(tools.cli)}</code><CopyButton key={tools.cli} size="sm" variant="ghost" aria-label="CLI" label="复制命令" copiedLabel="已复制" value={versionCommand(tools.cli)} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/></div>:<span className="text-sm text-[var(--text-secondary)]">{access.bundled?(busy?'正在读取安装位置…':loadError?'未找到内置工具。':'等待读取'):'仅桌面安装包'}</span>}
     </Card.Root>
     <Card.Root aria-label="MCP 接入" className="form-panel form-stack ai-mcp-card">

@@ -1,4 +1,3 @@
-import {PageHeader} from '../../components/layout/PageHeader';
 import {Bot} from 'lucide-react';
 import {Card,Badge} from '@weimin96/wiui';
 import {useEffect,useMemo,useState} from 'react';
@@ -50,9 +49,7 @@ export function AiAccess({skillAccess=local,toolAccess}:{skillAccess?:SkillAcces
   const status=receipt?.status;
   const canLink=skillAccess.available&&!pending&&(!receipt||status==='unlinked'||status==='link_unsupported'||(status==='linked'&&!receipt.managed));
   const canUnlink=skillAccess.available&&!pending&&!!receipt?.managed&&(status==='linked'||status==='relink_required');
-  return <div className="ai-access-workbench"><PageHeader title="AI 接入"/>
-    <div className="ai-access-grid">
-    <Card.Root aria-label="Skill" className="form-panel form-stack ai-skill-card">
+  return <div className="ai-access-workbench"><div className="ai-access-grid"><BundledCommandTools access={toolAccess} heading="AI 接入与 MCP 配置" leadingCard={<Card.Root aria-label="Skill" className="form-panel form-stack ai-skill-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ai-card-heading"><Bot size={18} aria-hidden="true"/>Skill</h2>
         <Badge role="status" tone={receipt?.status==='linked'?'success':'neutral'}>{!skillAccess.available?'仅桌面客户端':pending==='status'?'正在检查…':status?labels[status]:'状态待核实'}</Badge>
@@ -64,7 +61,6 @@ export function AiAccess({skillAccess=local,toolAccess}:{skillAccess?:SkillAcces
       </div>
       <OperationNotice source="ai-skill-operation" error={error} context="settings"/>
       <OperationNotice source="ai-skill-receipt" message={notice} tone="success"/>
-    </Card.Root>
-    <BundledCommandTools access={toolAccess}/>
+    </Card.Root>}/>
   </div></div>;
 }

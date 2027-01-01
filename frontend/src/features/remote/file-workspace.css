@@ -75,3 +75,19 @@
 .remote-task-tools .ui-button{min-height:32px;height:auto;padding:4px 8px}
 .remote-task-tools details[open],.remote-task-tools .action-choice{flex-basis:100%}
 .remote-task-tools summary{cursor:pointer;padding-block:4px}
+
+/* Updated transfer queue: the actual byte receipt stays adjacent to its file;
+   progress and verified state have independent right-hand columns. */
+.transfer-workspace[data-wii-card]{display:flex;flex-direction:column;gap:0;padding:0;box-shadow:none}
+.transfer-head[data-wii-card-header]{display:flex;justify-content:space-between;align-items:center;gap:12px;background:var(--surface-well);padding:9px 16px;border-bottom:1px solid var(--border-default)}
+.transfer-head>span{font-size:var(--wii-type-caption);color:var(--accent-primary)}
+.transfer-row{grid-template-columns:28px minmax(0,1fr) minmax(90px,200px) max-content;gap:4px 12px;padding:10px 16px}
+.transfer-direction{width:28px;height:28px;justify-content:center;border-radius:6px;background:var(--surface-well);color:var(--accent-primary)}
+.transfer-main{display:grid;gap:4px;min-width:0}.transfer-main .transfer-path{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.transfer-main .transfer-path>span{font-weight:var(--al-weight-regular);font-size:var(--wii-type-caption);color:var(--text-secondary)}
+.transfer-main .transfer-bytes{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow-wrap:anywhere}
+.transfer-measure{grid-column:3;display:flex;align-items:center;gap:8px;flex-direction:row-reverse;min-width:0;color:var(--text-secondary);font-size:var(--wii-type-caption)}
+.transfer-measure progress{width:100%;min-width:25px;height:6px;accent-color:var(--accent-primary)}
+.transfer-state{grid-column:4}
+.transfer-message,.transfer-detail{grid-column:2/-1;font-size:var(--wii-type-caption)}
+.transfer-detail summary{min-height:22px;color:var(--text-secondary)}
+@container (max-width:650px){.transfer-row{grid-template-columns:28px minmax(0,1fr) max-content;gap:5px 8px}.transfer-main{grid-column:2/-1}.transfer-measure{grid-column:2;grid-row:2}.transfer-state{grid-column:3;grid-row:2}.transfer-message,.transfer-detail{grid-column:2/-1}}

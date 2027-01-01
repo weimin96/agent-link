@@ -1,4 +1,4 @@
-import {useCallback,useId,useLayoutEffect,useRef,useState} from 'react';
+import {useCallback,useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
 import {ArrowLeftRight,ChevronLeft,ChevronRight,Network,LayoutDashboard,SquareTerminal} from 'lucide-react';
 import {Button,IconButton} from '../../components/ui';
 import {navigateButtonGroup} from '../../components/navKeys';
@@ -13,7 +13,7 @@ function primarySection(section:WorkspaceSection):PrimarySection {
   if(section==='network')return 'network';
   return 'overview';
 }
-export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=false}:{capabilities:Capability[];section:WorkspaceSection;onSelect:(section:WorkspaceSection)=>void;historyAvailable?:boolean}){
+export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=false,endContent}:{capabilities:Capability[];section:WorkspaceSection;onSelect:(section:WorkspaceSection)=>void;historyAvailable?:boolean;endContent?:ReactNode}){
   const group=primarySection(section);
   const tabs:{id:PrimarySection;label:string;target:WorkspaceSection;icon:typeof Network}[]=[
     {id:'overview',icon:LayoutDashboard,label:'概览',target:'overview'},
@@ -37,12 +37,13 @@ export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=fa
   const nav=useRef<HTMLElement>(null);
   const track=useRef<HTMLDivElement>(null);
   const indicator=useRef<HTMLSpanElement>(null);
+  const trailing=useRef<HTMLDivElement>(null);
   const [edges,setEdges]=useState({overflow:false,before:false,after:false});
   const updateEdges=useCallback(()=>{
     const n=nav.current;
     if(!n||!shell.current)return;
     // Compare to the full rail, not to space temporarily occupied by the arrows.
-    const overflow=n.scrollWidth>shell.current.clientWidth+1;
+    const overflow=n.scrollWidth>shell.current.clientWidth-(trailing.current?.offsetWidth??0)+1;
     const before=overflow&&n.scrollLeft>1;
     const after=overflow&&n.scrollLeft+n.clientWidth<n.scrollWidth-1;
     setEdges(old=>old.overflow===overflow&&old.before===before&&old.after===after?old:{overflow,before,after});
@@ -63,7 +64,7 @@ export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=fa
   useLayoutEffect(()=>{
     measure();
     const observer=typeof ResizeObserver==='undefined'?null:new ResizeObserver(measure);
-    for(const el of [shell.current,track.current,nav.current])if(el)observer?.observe(el);
+    for(const el of [shell.current,track.current,nav.current,trailing.current])if(el)observer?.observe(el);
     window.addEventListener('resize',measure);
     return ()=>{observer?.disconnect();window.removeEventListener('resize',measure);};
   },[group,edges.overflow,measure]);
@@ -80,6 +81,7 @@ export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=fa
       </div>
     </nav>
     {edges.overflow&&<IconButton variant="ghost" type="button" className="workspace-tab-page" aria-label="向后滚动工作区导航" aria-controls={navId} disabled={!edges.after} onClick={()=>scroll(1)}><ChevronRight size={16} aria-hidden="true"/></IconButton>}
+    {endContent&&<div ref={trailing} className="workspace-tab-trailing">{endContent}</div>}
   </div>
     {tools.length>0&&<div className="workspace-tool-row"><nav className="workspace-tool-nav" aria-label="命令行功能" onKeyDown={navigateButtonGroup}>
       {tools.map(tool=><Button variant="ghost" size="sm" key={tool.id} type="button" aria-current={section===tool.id?'page':undefined} onClick={()=>onSelect(tool.id)}>{tool.label}</Button>)}

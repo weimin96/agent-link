@@ -2,17 +2,18 @@ import {PageHeader} from '../../components/layout/PageHeader';
 import {DataTable,Badge,Checkbox,Card} from '@weimin96/wiui';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {ClipboardEvent} from 'react';
-import {Laptop,MoreHorizontal,Plus,Search,Star} from 'lucide-react';
-import {Button,Field,IconButton,InlineAlert,Input} from '../../components/ui';
+import {Plus,Search,Star} from 'lucide-react';
+import {Button,Field,InlineAlert,Input} from '../../components/ui';
 import {describeDesktopError} from '../../lib/desktopFeedback';
 import {Notification} from '../../components/NotificationProvider';
 import {isLongTermReaderCode} from '../../lib/assistanceCode';
 import {displayDeviceId,normalizeDeviceId,parseDeviceInvite,validDeviceId} from '../../lib/deviceInvite';
-import type {SharedCliApi} from '../../lib/types';
+import type {SharedCliApi,SharedDevice} from '../../lib/types';
 import type {FavoriteApi,FavoriteDevice,FavoriteInput} from '../../lib/favorites';
 import {connectFavoriteFromSnapshot,favoriteDisplayName,sameFavoriteTarget} from '../../lib/favorites';
 import {ReadLifecycle} from './readLifecycle';
 import {useSharedRefresh} from './sharedEvents';
+import {FavoriteDeviceIdentity,favoriteDeviceFact} from './FavoriteDeviceIdentity';
 import './favorites-device-page.css';
 
 interface Props {
@@ -22,14 +23,15 @@ interface Props {
   onConnecting:()=>void;
   connectionDisabled?:boolean;
 }
-type Panel={kind:'add'}|{kind:'menu'|'edit'|'remove'|'connect'|'unbind';row:FavoriteDevice};
+type Panel={kind:'add'}|{kind:'edit'|'remove'|'connect'|'unbind';row:FavoriteDevice};
 type Feedback=ReturnType<typeof describeDesktopError>;
 const name=favoriteDisplayName;
 
 export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabled=false}:Props){
+  const [directory,setDirectory]=useState<ReadonlyMap<string,SharedDevice>>(()=>new Map());
   const [rows,setRows]=useState<FavoriteDevice[]|null>(null);
   const [filter,setFilter]=useState('');
-  const [category,setCategory]=useState<'all'|'active'|'saved'>('all');
+  const [category,setCategory]=useState<'all'|'active'|'saved'|'verified'|'unverified'>('all');
   const [panel,setPanel]=useState<Panel|null>(null);
   const [address,setAddress]=useState('');
   const [label,setLabel]=useState('');
@@ -47,14 +49,15 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     setPanel(null);setAddress('');setLabel('');setCode('');setClearCode(false);setFailure(null);setFieldError('');
   },[]);
   useLayoutEffect(()=>{
-    reset();setRows(null);setBusy(false);setReadFailure(null);
+    reset();setRows(null);setDirectory(new Map());setBusy(false);setReadFailure(null);
     return()=>{owner.reads.invalidate();++owner.generation;locked.current=false;};
   },[owner,reset]);
   const refresh=useCallback(async()=>{
     if(locked.current||!api.favoriteList)return;
-    await owner.reads.read('favorites',api.favoriteList,value=>{
+    await Promise.all([owner.reads.read('favorites',api.favoriteList,value=>{
       if(!locked.current){setRows(value);setReadFailure(null);}
-    },cause=>{if(!locked.current){setRows(null);setReadFailure(describeDesktopError(cause,'settings'));}});
+    },cause=>{if(!locked.current){setRows(null);setReadFailure(describeDesktopError(cause,'settings'));}}),
+    api.devices&&owner.reads.read('favorite-directory',()=>api.devices!(),value=>setDirectory(new Map(value.devices.map(row=>[row.device_id,row]))),()=>setDirectory(new Map()))]);
   },[api,owner]);
   useSharedRefresh(api,refresh,batch=>batch.scopes.some(scope=>scope.kind==='devices'||scope.kind==='sessions'),3000);
   useEffect(()=>{
@@ -129,35 +132,34 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     {fieldError&&<InlineAlert tone="warning">{fieldError}</InlineAlert>}
     <div className="form-actions"><Button size="sm" type="button" disabled={busy} onClick={()=>open(null)}>取消</Button><Button variant="primary" size="sm" type="submit" disabled={busy||(!row&&!validDeviceId(address))||!!code.trim()&&!isLongTermReaderCode(code)}>保存收藏</Button></div>
   </form>;
-  const matchingRows=(rows??[]).filter(row=>panel&&'row' in panel&&panel.row.id===row.id||((category==='all'||category==='active'&&row.active_sessions.length>0||category==='saved'&&row.has_code)&&(name(row).toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())||row.address.includes(filter.replace(/\s+/g,'')))));
+  const matchingRows=(rows??[]).filter(row=>panel&&'row' in panel&&panel.row.id===row.id||((category==='all'||category==='active'&&row.active_sessions.length>0||category==='saved'&&row.has_code||category==='verified'&&row.verified||category==='unverified'&&!row.verified)&&(name(row).toLocaleLowerCase().includes(filter.trim().toLocaleLowerCase())||row.address.includes(filter.replace(/\s+/g,'')))));
   return <section className="favorite-device-page" aria-label="收藏设备">
-    <PageHeader title="收藏设备" actions={<Button variant="primary" size="sm" disabled={!supported||!rows||busy} onClick={()=>open({kind:'add'})}><Plus size={16} aria-hidden="true"/>添加收藏</Button>}/>
+    <PageHeader title="收藏设备管理" actions={<Button variant="primary" size="sm" disabled={!supported||!rows||busy} onClick={()=>open({kind:'add'})}><Plus size={16} aria-hidden="true"/>添加收藏</Button>}/>
     {failure&&<Notification source="favorites-action" content={failure}/>}
     {readFailure&&<InlineAlert tone="warning">收藏读取失败。<Button size="sm" variant="ghost" onClick={()=>void refresh()}>重试</Button></InlineAlert>}
     {!supported&&<InlineAlert tone="warning">当前版本不支持收藏管理，请更新 AgentLink。</InlineAlert>}
     {supported&&!rows&&!readFailure&&<p role="status" className="favorite-empty">正在读取收藏…</p>}
-    {!!rows?.length&&<><dl className="favorite-summary"><div><dt>收藏设备</dt><dd>{rows.length}</dd></div><div><dt>协助中</dt><dd>{rows.filter(row=>row.active_sessions.length>0).length}</dd></div><div><dt>已保存协助码</dt><dd>{rows.filter(row=>row.has_code).length}</dd></div></dl>
-    <div className="favorite-filterbar"><div className="favorite-category" role="group" aria-label="收藏筛选">{([{id:'all',label:'全部'},{id:'active',label:'协助中'},{id:'saved',label:'已保存协助码'}] as const).map(item=><Button key={item.id} variant={category===item.id?'secondary':'ghost'} size="sm" aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}>{item.label}</Button>)}</div><Input type="search" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" suffix={<Search size={15} aria-hidden="true"/>} value={filter} onChange={event=>setFilter(event.target.value)}/></div></>}
+    {!!rows?.length&&<><Card.Root className="favorite-summary" aria-label="收藏概况"><dl className="favorite-summary-list"><div><dt>全部收藏</dt><dd>{rows.length}</dd></div><div><dt>协助中</dt><dd>{rows.filter(row=>row.active_sessions.length>0).length}</dd></div><div><dt>已核验身份</dt><dd>{rows.filter(row=>row.verified).length}</dd></div><div><dt>未核验身份</dt><dd>{rows.filter(row=>!row.verified).length}</dd></div></dl></Card.Root>
+    <div className="favorite-filterbar"><div className="favorite-category" role="group" aria-label="收藏筛选">{([{id:'all',label:'全部',count:rows.length},{id:'active',label:'协助中',count:rows.filter(row=>row.active_sessions.length>0).length},{id:'verified',label:'已核验',count:rows.filter(row=>row.verified).length},{id:'unverified',label:'未核验',count:rows.filter(row=>!row.verified).length},{id:'saved',label:'已保存协助码',count:rows.filter(row=>row.has_code).length}] as const).map(item=><Button key={item.id} variant="ghost" size="sm" aria-label={item.label} aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}>{item.label} ({item.count})</Button>)}</div><Input type="search" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" suffix={<Search size={15} aria-hidden="true"/>} value={filter} onChange={event=>setFilter(event.target.value)}/></div></>}
     {panel?.kind==='add'&&rows&&<Card.Root className="favorite-add-panel form-panel" role="group" aria-label="添加收藏">{editor()}</Card.Root>}
     {rows?.length===0&&panel?.kind!=='add'&&<div className="favorite-empty"><Star size={26} strokeWidth={1.5} aria-hidden="true"/><p>还没有收藏设备</p></div>}
     {!!rows?.length&&!matchingRows.length&&<p className="favorite-empty">没有匹配的收藏设备</p>}
-    {!!matchingRows.length&&<DataTable rows={matchingRows} getRowKey={row=>row.id} selectable={false} pagination={false}
+    {!!matchingRows.length&&<DataTable resizable={false} rows={matchingRows} getRowKey={row=>row.id} selectable={false} pagination={false}
       ariaLabel="收藏设备列表" className="favorites-table" showExpandControl={false}
       expandedRowKeys={panel&&'row' in panel?[panel.row.id]:[]}
       columns={[
-        {id:'device',header:'设备名称',minWidth:150,cell:row=><div className="favorite-table-identity"><span className="favorite-icon"><Laptop size={20} strokeWidth={1.65} aria-hidden="true"/></span><strong>{name(row)}</strong></div>},
-        {id:'address',header:'设备 ID',minWidth:116,cell:row=><code>{displayDeviceId(row.address)}</code>},
-        {id:'status',header:'状态',width:90,cell:row=><Badge tone={row.active_sessions.length?'success':row.verified?'neutral':'warning'}>{row.active_sessions.length?'协助中':row.verified?'已核验':'未核验'}</Badge>},
-        {id:'actions',header:'操作',width:146,cell:row=>{
-          const match=panel&&'row' in panel&&panel.row.id===row.id;
-          return <div className="favorite-table-actions">
-            <Button size="sm" variant={row.active_sessions.length?'secondary':'primary'} disabled={busy||(!row.active_sessions.length&&connectionDisabled)} onClick={()=>row.active_sessions.length?onInspect(row.active_sessions[0]!):row.has_code?void perform('connect',row):open({kind:'connect',row})}>{row.active_sessions.length?'查看协助':'连接'}</Button>
-            <IconButton aria-label={name(row)+' 设置'} aria-expanded={!!match} disabled={busy} onClick={()=>open(match?null:{kind:'menu',row})}><MoreHorizontal size={19} aria-hidden="true"/></IconButton>
-          </div>;
-        }},
+        {id:'device',header:'设备名称与系统',minWidth:210,cell:row=><FavoriteDeviceIdentity className="favorite-table-identity" row={row} device={favoriteDeviceFact(row,directory)} showDetails/>},
+        {id:'address',header:'设备 ID',minWidth:126,cell:row=><code title={row.address}>{displayDeviceId(row.address)}</code>},
+        {id:'status',header:'连接与身份',minWidth:120,cell:row=><Badge tone={row.active_sessions.length?'primary':row.verified?'success':'warning'}>{row.active_sessions.length?'协助中':row.verified?'已核验':'未核验'}</Badge>},
+        {id:'last',header:'最近确认',minWidth:110,cell:row=>{const fact=favoriteDeviceFact(row,directory);return row.active_sessions.length?'当前会话':fact&&Number.isFinite(fact.last_seen_ms)&&fact.last_seen_ms>0?new Date(fact.last_seen_ms).toLocaleDateString():'—';}},
+        {id:'actions',header:'操作',minWidth:250,cell:row=><div className="favorite-table-actions">
+          <Button size="sm" className="favorite-connect-action" variant="primary" disabled={busy||(!row.active_sessions.length&&connectionDisabled)} onClick={()=>row.active_sessions.length?onInspect(row.active_sessions[0]!):row.has_code?void perform('connect',row):open({kind:'connect',row})}>{row.active_sessions.length?'查看协助':'连接'}</Button>
+          <Button size="sm" variant="ghost" aria-label={name(row)+' 编辑收藏'} disabled={busy} onClick={()=>open({kind:'edit',row})}>编辑</Button>
+          {row.bound&&api.unbindDevice&&<Button size="sm" variant="ghost" aria-label={name(row)+' 忘记身份'} disabled={busy||!!row.active_sessions.length} onClick={()=>open({kind:'unbind',row})}>忘记身份</Button>}
+          <Button size="sm" variant="ghost" className="favorite-remove-action" aria-label={name(row)+' 移除收藏'} disabled={busy} onClick={()=>open({kind:'remove',row})}>移除</Button>
+        </div>},
       ]}
       renderExpandedRow={row=>panel&&'row' in panel&&panel.row.id===row.id?<div className="favorite-settings">
-        {panel.kind==='menu'&&<div className="form-actions"><Button size="sm" variant="ghost" onClick={()=>open({kind:'edit',row})}>编辑收藏</Button>{row.bound&&api.unbindDevice&&<Button size="sm" variant="ghost" disabled={!!row.active_sessions.length} onClick={()=>open({kind:'unbind',row})}>忘记身份</Button>}<Button size="sm" variant="ghost" onClick={()=>open({kind:'remove',row})}>移除收藏</Button></div>}
         {panel.kind==='edit'&&editor(row)}
         {panel.kind==='connect'&&<form className="favorite-editor form-stack" onSubmit={e=>{e.preventDefault();void perform('connect',row);}}>{codeField(false)}{fieldError&&<InlineAlert tone="warning">{fieldError}</InlineAlert>}<div className="form-actions"><Button type="button" size="sm" onClick={()=>open(null)}>取消</Button><Button type="submit" size="sm" variant="primary" disabled={busy||connectionDisabled||!code.trim()}>连接设备</Button></div></form>}
         {(panel.kind==='remove'||panel.kind==='unbind')&&<><p>{panel.kind==='remove'?'移除此收藏？':'忘记此设备的信任身份？'}</p><div className="form-actions"><Button size="sm" disabled={busy} onClick={()=>open(null)}>取消</Button><Button size="sm" variant="danger" disabled={busy} onClick={()=>void perform(panel.kind==='remove'?'remove':'unbind',row)}>确认{panel.kind==='remove'?'移除':'忘记'}</Button></div></>}

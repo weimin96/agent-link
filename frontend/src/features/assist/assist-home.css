@@ -86,3 +86,17 @@
 /* Only actual identifier/code values are monospaced; prompts use the UI family. */
 .assist-launcher :is(#peer-device-input,#peer-invite-input,.launch-inline-code-editor input){font-family:var(--wii-font-mono);font-variant-numeric:tabular-nums}
 .assist-launcher :is(#peer-device-input,#peer-invite-input,.launch-inline-code-editor input)::placeholder{font-family:var(--wii-font-sans);font-variant-numeric:normal}
+
+/* 1280x1024 reference: generous desktop card spacing; the compact
+   layout remains intact for the smaller native window sizes. */
+@container assist-launch (min-width:1000px){
+  .assist-identity-cell{min-height:120px;padding:17px 20px;gap:9px}
+  .assist-well{min-height:45px;padding-inline:12px}
+  .assist-connect-panel[data-wii-card]{gap:14px;padding:18px 20px}
+  .launch-peer-fields{gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(130px,.35fr)}
+  .assist-launcher .connect-cta[data-wii-button]{height:40px;min-height:40px}
+  .launch-peer-fields :is(.wii-input-shell,[data-wii-input]){min-height:40px}
+  .common-devices-header{min-height:44px;padding-inline:20px}
+  .common-device-row{min-height:60px;padding:12px 20px}
+}
+@media(min-width:1100px){.assist-launcher{gap:24px}.desk-main:not(.desk-main--workspace){scrollbar-gutter:stable both-edges}}

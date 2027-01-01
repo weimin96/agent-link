@@ -60,7 +60,8 @@ describe('default directory metadata',()=>{
     expect(p.list).toHaveBeenCalledWith('.',undefined);
     expect(p.local.choose).not.toHaveBeenCalled();expect(p.local.resolve).not.toHaveBeenCalled();expect(p.push).not.toHaveBeenCalled();expect(p.pull).not.toHaveBeenCalled();
     expect(screen.getByText('电脑 A')).toBeVisible();expect(screen.getByText('电脑 B')).toBeVisible();
-    expect(screen.getAllByText('修改日期')).toHaveLength(2);
+    expect(screen.getByRole('region',{name:'本机目录'})).toBeVisible();
+    expect(screen.getByRole('region',{name:'远端目录'})).toBeVisible();
     rerender(<DualPaneTransfer {...p}/>);
     rerender(<DualPaneTransfer {...p} active/>);
     expect(defaultFolder).toHaveBeenCalledTimes(1);expect(p.list).toHaveBeenCalledTimes(1);

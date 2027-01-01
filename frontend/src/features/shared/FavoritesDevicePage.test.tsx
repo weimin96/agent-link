@@ -39,7 +39,7 @@ describe('direct local bookmarks',()=>{
     expect(await screen.findByText('未核验测试')).toBeVisible();
     expect(screen.queryByText('非收藏设备')).toBeNull();
     expect(screen.queryByText('非收藏协助方')).toBeNull();
-    expect(f.devices).not.toHaveBeenCalled();expect(f.favoriteConnect).not.toHaveBeenCalled();
+    expect(f.devices).toHaveBeenCalled();expect(f.favoriteConnect).not.toHaveBeenCalled();
   });
   it('rejects a temporary code in the save form but allows the optional blank code',async()=>{
     const f=page();
@@ -75,8 +75,7 @@ describe('direct local bookmarks',()=>{
   });
   it('edits the optional label and explicitly clears a saved long code',async()=>{
     const f=page([row]);
-    await f.u.click(await screen.findByRole('button',{name:'示例电脑 设置'}));
-    await f.u.click(screen.getByRole('button',{name:'编辑收藏'}));
+    await f.u.click(await screen.findByRole('button',{name:'示例电脑 编辑收藏'}));
     await f.u.clear(screen.getByLabelText('名称（可选）'));await f.u.type(screen.getByLabelText('名称（可选）'),'新名称');
     await f.u.click(screen.getByLabelText('删除已保存的长期协助码'));
     await f.u.click(screen.getByRole('button',{name:'保存收藏'}));
@@ -85,19 +84,17 @@ describe('direct local bookmarks',()=>{
   });
   it('removes a record without changing trusted identities or non-favorites',async()=>{
     const f=page([row]);
-    await f.u.click(await screen.findByRole('button',{name:'示例电脑 设置'}));
-    await f.u.click(screen.getByRole('button',{name:'移除收藏'}));
+    await f.u.click(await screen.findByRole('button',{name:'示例电脑 移除收藏'}));
     await f.u.click(screen.getByRole('button',{name:'确认移除'}));
     await waitFor(()=>expect(f.favoriteRemove).toHaveBeenCalledWith(row.id));
     expect(await screen.findByText('还没有收藏设备')).toBeVisible();
-    expect(f.devices).not.toHaveBeenCalled();
+    expect(f.devices).toHaveBeenCalled();
   });
   it('preserves stale-operation protection and refuses a connection when blocked',async()=>{
     const f=page([row],true);
     expect(await screen.findByRole('button',{name:'连接'})).toBeDisabled();
     expect(f.favoriteConnect).not.toHaveBeenCalled();
-    await f.u.click(screen.getByRole('button',{name:'示例电脑 设置'}));
-    await f.u.click(screen.getByRole('button',{name:'移除收藏'}));
+    await f.u.click(screen.getByRole('button',{name:'示例电脑 移除收藏'}));
     f.replace([{...row,device_id:'new-device'}]);
     await f.u.click(screen.getByRole('button',{name:'确认移除'}));
     await waitFor(()=>expect(f.favoriteList).toHaveBeenCalledTimes(2));
@@ -139,4 +136,15 @@ describe('direct local bookmarks',()=>{
     expect(panel.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button',{name:/其他已核验设备/})).toBeNull();
   });
+});
+
+it('shows metadata only for an exact bound favorite, without inferring live online presence',async()=>{
+  const f=fixture([{...row,bound:true,verified:true}]);
+  const device={device_id:id,bound:true,label:'非收藏设备',os:'linux',arch:'aarch64',last_seen_ms:Date.now()};
+  f.devices.mockResolvedValue({manager_running:true,devices:[device],trusted_controllers:[{device_id:id,label:'非收藏协助方'}]});
+  render(<FavoritesDevicePage api={f.api} onInspect={vi.fn()} onConnecting={vi.fn()}/>);
+  expect(await screen.findByText('linux · aarch64')).toBeVisible();
+  expect(screen.queryByText('非收藏设备')).toBeNull();
+  expect(screen.queryByText('在线',{exact:true})).toBeNull();
+  expect(screen.getByRole('button',{name:'连接'})).toBeVisible();
 });

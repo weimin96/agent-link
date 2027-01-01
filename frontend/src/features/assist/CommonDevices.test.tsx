@@ -63,8 +63,8 @@ it('provides functional history and refresh without a redundant global search',a
  const common=within(await screen.findByRole('region',{name:'常用设备'}));
  await common.findByText('测试电脑');
  await f.user.click(common.getByRole('button',{name:'全部收藏'}));
- expect(await screen.findByRole('heading',{name:'收藏设备'})).toBeVisible();
+ expect(await screen.findByRole('heading',{name:'收藏设备管理'})).toBeVisible();
  await f.user.click(toolbar.getByRole('button',{name:'返回上一页'}));expect(screen.getByRole('heading',{name:'远程协助'})).toBeVisible();
- await f.user.click(toolbar.getByRole('button',{name:'前进一页'}));expect(screen.getByRole('heading',{name:'收藏设备'})).toBeVisible();
+ await f.user.click(toolbar.getByRole('button',{name:'前进一页'}));expect(screen.getByRole('heading',{name:'收藏设备管理'})).toBeVisible();
  const before=f.getAppState.mock.calls.length;await f.user.click(toolbar.getByRole('button',{name:'刷新当前页'}));await waitFor(()=>expect(f.getAppState.mock.calls.length).toBeGreaterThan(before));
 });

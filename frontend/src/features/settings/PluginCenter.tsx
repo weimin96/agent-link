@@ -1,5 +1,5 @@
 import {PageHeader} from '../../components/layout/PageHeader';
-import {Card,Switch,Badge,Radio} from '@weimin96/wiui';
+import {Card,Switch,Badge,Radio,Avatar} from '@weimin96/wiui';
 import {ReadLifecycle} from '../shared/readLifecycle';
 import {DesktopOperationError} from '../../lib/desktopFeedback';
 import {OperationNotice} from '../../components/OperationNotice';
@@ -219,7 +219,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
   return <Card.Root aria-label={row.name} className="plugin-list-item">
     <div className="plugin-summary">
       <div className="plugin-identity">
-        <span className="plugin-icon"><PluginIcon size={22} strokeWidth={1.75} aria-hidden="true"/></span>
+        <Avatar alt="" decorative shape="rounded" size="lg" className="plugin-icon" fallback={<PluginIcon size={23} strokeWidth={1.6} aria-hidden="true"/>}/>
         <div className="plugin-heading">
           <div className="plugin-title">
             <h2>{row.name}</h2>

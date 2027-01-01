@@ -1,10 +1,15 @@
-import {Monitor,Search} from 'lucide-react';
-import {Badge} from '@weimin96/wiui';
+import {File,Terminal,Globe,Network,Monitor,GitBranch,RefreshCw,Search} from 'lucide-react';
+import {Badge,Avatar,Card} from '@weimin96/wiui';
 import {useEffect,useMemo,useState} from 'react';
+import {PageHeader} from '../../components/layout/PageHeader';
 import {Button,Input} from '../../components/ui';
-import type {IncomingOperation} from '../../lib/types';
+import type {IncomingAction,IncomingOperation,IncomingOutcome} from '../../lib/types';
 import {groupIncomingRows,incomingActionLabels,incomingOutcomeLabels,incomingRows} from './incomingHistoryModel';
 import './incoming-history.css';
+
+const outcomeGroup=(outcome:IncomingOutcome)=>outcome==='confirmed'?'confirmed':outcome==='failed'||outcome==='rejected'?'failed':'other';
+const dayLabel=(day:string,now:Date)=>{const local=(d:Date)=>[d.getFullYear(),String(d.getMonth()+1).padStart(2,'0'),String(d.getDate()).padStart(2,'0')].join('-');const yesterday=new Date(now);yesterday.setDate(yesterday.getDate()-1);return day===local(now)?'今天 · '+day:day===local(yesterday)?'昨天 · '+day:day;};
+function OperationIcon({action}:{action:IncomingAction}){const Icon=action.startsWith('file_')?File:action.startsWith('terminal_')||action.startsWith('task_')?Terminal:action.startsWith('network_')?Network:action.startsWith('browser_')?Globe:action.startsWith('change_')||action==='project_read'?GitBranch:Monitor;return <Avatar alt="" decorative size="md" shape="rounded" className="incoming-history-icon" fallback={<Icon size={18} strokeWidth={1.75} aria-hidden="true"/>}/>;}
 
 export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Promise<IncomingOperation[]>}){
   const [records,setRecords]=useState<IncomingOperation[]|null>(null);
@@ -12,6 +17,8 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
   const [now,setNow]=useState(()=>new Date());
   const [query,setQuery]=useState('');
   const [limit,setLimit]=useState(100);
+  const [generation,setGeneration]=useState(0);
+  const [category,setCategory]=useState<'all'|'confirmed'|'failed'|'other'>('all');
   useEffect(()=>{
     let alive=true,timer:number|undefined;
     setRecords(null);setError(false);setNow(new Date());
@@ -23,24 +30,27 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
     };
     void refresh();
     return()=>{alive=false;window.clearTimeout(timer);};
-  },[connected,read]);
-  const rows=useMemo(()=>incomingRows(records??[],now,query),[records,now,query]);
+  },[connected,read,generation]);
+  const searched=useMemo(()=>incomingRows(records??[],now,query),[records,now,query]);
+  const rows=searched.filter(row=>category==='all'||outcomeGroup(row.outcome)===category);
   const groups=groupIncomingRows(rows.slice(0,limit));
   return <section className="incoming-history" aria-label="远端操作记录">
-    <header className="desk-header-line incoming-history-heading"><h1 className="page-heading">记录</h1></header><div className="incoming-history-filter">
+    <PageHeader title="连接记录与审计日志" actions={<Button size="sm" variant="primary" disabled={!connected||!read} onClick={()=>setGeneration(n=>n+1)}><RefreshCw size={15} aria-hidden="true"/>刷新</Button>}/>
+    <div className="incoming-history-filter">
+      <div className="incoming-history-categories" role="group" aria-label="记录筛选">{([{id:'all',label:'全部记录',count:searched.length},{id:'confirmed',label:'已确认',count:searched.filter(row=>outcomeGroup(row.outcome)==='confirmed').length},{id:'failed',label:'未执行 / 失败',count:searched.filter(row=>outcomeGroup(row.outcome)==='failed').length},{id:'other',label:'其他状态',count:searched.filter(row=>outcomeGroup(row.outcome)==='other').length}] as const).map(item=><Button key={item.id} size="sm" variant="ghost" aria-pressed={category===item.id} onClick={()=>{setCategory(item.id);setLimit(100);}}>{item.label} ({item.count})</Button>)}</div>
       <Input type="search" aria-label="设备名称" placeholder="搜索设备名称" className="ui-field" suffix={<Search size={14} aria-hidden="true"/>} value={query} onChange={e=>{setQuery(e.target.value);setLimit(100);}}/>
     </div>
     {!connected?<p className="incoming-history-empty">桌面核心未连接</p>:!read?<p className="incoming-history-empty">当前客户端不支持操作记录</p>:<>
       {error&&<p role="status" className="incoming-history-empty">记录暂时读取失败</p>}
-      {!records&&!error?<p className="incoming-history-empty">读取记录中…</p>:records&&rows.length===0?<p className="incoming-history-empty">{query.trim()?'没有匹配的设备记录':'最近 7 天暂无远端操作'}</p>:null}
-      {groups.map(({day,rows})=><section className="incoming-history-day" aria-label={day} key={day}>
-        <header className="incoming-history-date"><h2>{day}</h2></header>
+      {!records&&!error?<p className="incoming-history-empty">读取记录中…</p>:records&&rows.length===0?<p className="incoming-history-empty">{query.trim()||category!=='all'?'没有匹配的设备记录':'最近 7 天暂无远端操作'}</p>:null}
+      {groups.map(({day,rows})=><Card.Root className="incoming-history-day" aria-label={day} key={day}>
+        <header className="incoming-history-date"><h2>{dayLabel(day,now)}</h2><span>{rows.length} 条记录</span></header>
         <ul aria-label={day+' 远端操作'}>{rows.map(row=><li className="incoming-history-row" key={row.event_id}>
-          <div className="incoming-history-device"><span className="incoming-history-icon"><Monitor size={18} strokeWidth={1.75} aria-hidden="true"/></span><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span></div></div>
-          <Badge tone={row.outcome==='confirmed'||row.outcome==='dispatched'?'success':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'}>{incomingOutcomeLabels[row.outcome]}</Badge>
+          <div className="incoming-history-device"><OperationIcon action={row.action}/><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span></div></div>
+          <Badge tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'}>{incomingOutcomeLabels[row.outcome]}</Badge>
           <time dateTime={row.at}>{new Date(row.timestamp).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>
         </li>)}</ul>
-      </section>)}
+      </Card.Root>)}
       {rows.length>limit&&<Button variant="secondary" size="sm" onClick={()=>setLimit(n=>n+100)}>加载更多</Button>}
     </>}
   </section>;

@@ -37,8 +37,8 @@ import {useOnlineUpdate} from './features/settings/useOnlineUpdate';
 import { UpdatePanel } from './features/settings/UpdatePanel';
 import {PluginCenter} from './features/settings/PluginCenter';
 import {useTaskNavigation} from './features/tasks/useTaskNavigation';
-import { TasksAndTransfersView } from './features/tasks/TasksAndTransfersView';
-import {WorkspaceOverview} from "./features/remote/WorkspaceOverview";
+import { TasksAndTransfersView,TaskWorkbenchHeader } from './features/tasks/TasksAndTransfersView';
+import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,overviewTransferFacts,workspaceEvents} from "./features/remote/WorkspaceOverview";
 import { WorkspaceTabs } from "./features/remote/WorkspaceTabs";
 import { ResourceSettings, RemoteWorkspace, OperationDialog, type WorkspaceSection } from './features/remote/RemoteWorkspace';
 import { createTauriBridge, type DesktopBridge } from './lib/bridge';
@@ -226,6 +226,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const currentTasks=useMemo(()=>activeSession?.role==='controller'
     ?tasks.filter(t=>t.sessionId===activeSession.sessionId&&(!t.deviceId||t.deviceId===activeSession.peerDeviceId)):[],
     [tasks,activeSession?.role,activeSession?.sessionId,activeSession?.peerDeviceId]);
+  const directOverviewFacts=useMemo(()=>activeSession?.role==='controller'?overviewTransferFacts(activeSession.sessionId,transfers):{},[activeSession?.role,activeSession?.sessionId,transfers]);
   const selectedCurrent=currentTasks.find(t=>taskKey(t)===selectedTaskId);
   const refreshTask=selectedTaskId?selectedCurrent:currentTasks[0];
   const showingTaskView=activeTab==='assist'&&activeSession?.role==='controller'&&directSection==='tasks';
@@ -474,6 +475,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   };
 
   const isWorkspace=activeTab==='assist'&&(activeSession?.role==='controller'||hasSharedWork&&!!sharedCurrent);
+  const inlineSessionControls=!!(isWorkspace&&(activeSession?.role==='controller'&&stopPhase!=='stopping'&&stopPhase!=='unconfirmed'||!activeSession&&sharedCurrent&&!!bridge.shared?.workspace));
   const pauseHost=async()=>{
     if(!activeSession||activeSession.role!=='host')return;
     setPausePending(true);
@@ -524,7 +526,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   </>;
   return <NetworkSessionContext.Provider value={networkSession}><AppShell theme={preference}
     updateBadge={<UpdateBadge update={update} installBlocked={updateBlocked}/>}
-    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={liveDirectRole==='controller'||liveSharedRole} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed'?sessionControls:undefined}/>}
+    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={liveDirectRole==='controller'||!!liveSharedRole} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={!inlineSessionControls&&(activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed')?sessionControls:undefined}/>}
     sessionControls={sessionNotices} activeTab={activeTab}
     workspace={isWorkspace} internalHeading={activeTab==='assist'&&!activeSession&&!hasSharedWork||activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
     overlays={<>
@@ -537,11 +539,12 @@ export function App({ bridge: providedBridge }: AppProps) {
           <Notification source="connection-observation" content={readNotice} resolved={!observationError}/>
           <Notification source="connection-command-receipt" content={uncertainConnection?.receiptUnknown?{title:'连接结果待核实',description:'请等待原请求的确认，或停止等待后再连接。',tone:'status'}:null} resolved={!uncertainConnection?.receiptUnknown}/>
           <OperationNotice source="software-update" error={update.error} context="update" snapshot/>
-          {showSessionWorkspace && activeSession?.role === 'controller' && stopPhase!=='stopping'&&stopPhase!=='unconfirmed' && <section aria-label="当前协助工作台" className="direct-workspace">
-            <WorkspaceOverview session={activeSession}/>
-            <WorkspaceTabs capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable/>
+          {showSessionWorkspace && activeSession?.role === 'controller' && stopPhase!=='stopping'&&stopPhase!=='unconfirmed' && <section aria-label="当前协助工作台" className="direct-workspace" data-task-view={directSection==='tasks'}>
+            {directSection==='tasks'?<TaskWorkbenchHeader peer={activeSession.peerAlias} onReturn={()=>navigateDirectSection('overview')} controls={sessionControls}/>:<div className="workspace-header-group"><WorkspaceOverview session={activeSession} actions={sessionControls} facts={directOverviewFacts} hasTabs/>
+            <WorkspaceTabs capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable endContent={<WorkspaceDuration session={activeSession}/>}/></div>}
+            {directSection==='overview'&&<WorkspaceDashboard session={activeSession} facts={directOverviewFacts} transfers={transfers} tasks={currentTasks.map(t=>({id:t.id,name:t.name,state:t.state}))} events={workspaceEvents(activeSession.sessionId,[],auditEntries)} onNavigate={navigateDirectSection} available={directOperational}/>}
             {directSection==='history'&&<ActivityTimeline key={activeSession.sessionId} sessionId={activeSession.sessionId} audit={auditEntries.filter(e=>e.scope?.session_id===activeSession.sessionId)}/>}
-            <div hidden={directSection==='overview'}><RemoteWorkspace compactTaskDetail={taskViewMode==='detail'&&!!selectedCurrent} onNavigate={navigateDirectSection} taskLinks={directTaskLinks} key={activeSession.sessionId} bridge={directWorkspace} session={activeSession} remoteAvailable={directOperational} transfers={transfers} section={directSection} onTask={() => setDirectSection('tasks')} localName={localDeviceName??undefined}/></div>
+            <div className="remote-workspace-content" hidden={directSection==='overview'}><RemoteWorkspace compactTaskDetail={taskViewMode==='detail'&&!!selectedCurrent} onNavigate={navigateDirectSection} taskLinks={directTaskLinks} key={activeSession.sessionId} bridge={directWorkspace} session={activeSession} remoteAvailable={directOperational} transfers={transfers} section={directSection} onTask={() => setDirectSection('tasks')} localName={localDeviceName??undefined}/></div>
           </section>}
           {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><span>等待连接 / 核验</span><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
           {activeTab === 'assist' && !activeSession && !hasSharedWork && (
@@ -567,12 +570,12 @@ export function App({ bridge: providedBridge }: AppProps) {
               onConnectFavorite={bridge.shared?.favoriteConnect?handleHomeFavoriteConnect:undefined}
             />
           )}
-          {activeTab==='assist'&&bridge.shared&&((sharedCurrent&&sharedOperational&&!activeSession)||(activeSession?.role==='host'&&directOperational))&&<div className="mb-2 flex justify-end"><CurrentFavoriteButton
+          {activeTab==='assist'&&bridge.shared&&activeSession?.role==='host'&&directOperational&&<div className="mb-2 flex justify-end"><CurrentFavoriteButton
             api={bridge.shared}
             sessionId={activeSession?.sessionId??sharedCurrent!.session_id}
             deviceId={activeSession?.peerDeviceId??sharedCurrent!.target_device_id}/></div>}
           {showSessionWorkspace&&!activeSession&&hasSharedWork&&bridge.shared&&
-            <SharedWorkspaceView model={sharedModel} api={bridge.shared} audit={auditEntries} pickLocalPath={bridge.pickLocalPath} localName={localDeviceName??undefined} localBrowser={bridge.localBrowser} remoteAllowed={networkPolicy!=='offline'}/>}
+            <SharedWorkspaceView model={sharedModel} api={bridge.shared} audit={auditEntries} pickLocalPath={bridge.pickLocalPath} localName={localDeviceName??undefined} localBrowser={bridge.localBrowser} remoteAllowed={networkPolicy!=='offline'} controls={inlineSessionControls?<>{sharedCurrent&&sharedOperational&&<CurrentFavoriteButton api={bridge.shared} sessionId={sharedCurrent.session_id} deviceId={sharedCurrent.target_device_id}/>}<div className="toolbar-sessions">{sessionControls}</div></>:undefined}/>}
           {activeTab==='assist'&&activeSession?.role==='host'&&<WorkspaceOverview session={activeSession} label="当前连接"/>}
           {activeTab==='ai'&&<AiAccess/>}
           {activeTab==='plugins'&&(runtimeConnected&&bridge.plugins
@@ -586,6 +589,7 @@ export function App({ bridge: providedBridge }: AppProps) {
 
           {showingTaskView && (!hasSharedWork||!!activeSession) && (
             <TasksAndTransfersView
+              hideHeading
               tasks={currentTasks}
               selectedTaskId={selectedTaskId}
               taskViewMode={taskViewMode} onBack={backToTasks} onReturnWorkspace={()=>navigateDirectSection('overview')}

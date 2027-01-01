@@ -38,7 +38,7 @@ it('requires exact destinations and actual remote approval; never retries a deni
  const remoteNetworkList=vi.fn().mockResolvedValue([]);
  render(<NetworkWorkspace bridge={{remoteNetworkStart,remoteNetworkList,remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge} disabled={false}/>);
  const u=userEvent.setup(), start=screen.getByRole('button',{name:'开启转发'});
- expect(start).toBeDisabled(); await u.click(screen.getByText('连接选项')); await u.selectOptions(screen.getByLabelText('模式'),'tcp'); await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:8080');
+ expect(start).toBeDisabled();  await u.selectOptions(screen.getByLabelText('模式'),'tcp'); await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:8080');
  await u.click(start);
  expect(remoteNetworkStart).toHaveBeenCalledWith({mode:'tcp',local_port:0,targets:[{host:'fixture.invalid',port:8080}]});
  await waitFor(()=>expect(screen.getByRole('alert')).toBeVisible());
@@ -116,7 +116,7 @@ it('browser proxy is an explicit distinct exact-service grant and never acquires
  const b={remoteNetworkStart,remoteNetworkList:async()=>active?[row]:[],remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
  const v=render(<NetworkWorkspace bridge={b} disabled={false}/>);
  expect(screen.getByLabelText('模式')).toHaveValue('socks5');
- const u=userEvent.setup();await u.click(screen.getByText('连接选项'));await u.selectOptions(screen.getByLabelText('模式'),'browser_socks5');
+ const u=userEvent.setup();await u.selectOptions(screen.getByLabelText('模式'),'browser_socks5');
  expect(screen.getByText(/任何本机进程/)).toBeVisible();expect(remoteNetworkStart).not.toHaveBeenCalled();
  await u.type(screen.getByLabelText('服务地址'),'service.invalid:8443');await u.click(screen.getByRole('button',{name:'开启转发'}));
  expect(remoteNetworkStart).toHaveBeenCalledWith({mode:'browser_socks5',targets:row.targets,local_port:0});
@@ -157,7 +157,7 @@ it('keeps each unopened credential across workspace navigation and discards only
  expect(screen.queryByLabelText('网络转发')).toBeNull();
  v.rerender(<RemoteWorkspace {...props} section="network"/>);
  const first=await screen.findByText('127.0.0.1:22001');
- await u.click(await within(first.closest('li')!).findByRole('button',{name:'显示本次代理凭据'}));
+ await u.click(await within(first.closest('tr')!).findByRole('button',{name:'显示本次代理凭据'}));
  expect(screen.getByText('synthetic-grant-1')).toBeVisible();
  v.rerender(<RemoteWorkspace {...props} section="tasks"/>);
  v.rerender(<RemoteWorkspace {...props} section="network"/>);
@@ -214,11 +214,11 @@ it('shows only valid actions for stopped, pending or unknown state; reapplicatio
  const start=vi.fn().mockRejectedValue(new Error('denied'));
  const bridge={remoteNetworkList:async()=>rows,remoteNetworkStart:start,remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
  render(<NetworkWorkspace bridge={bridge} disabled={false}/>);
- const u=userEvent.setup(),stopped=within((await screen.findByText('127.0.0.1:23001')).closest('li')!);
+ const u=userEvent.setup(),stopped=within((await screen.findByText('127.0.0.1:23001')).closest('tr')!);
  expect(stopped.getByText(/已达连接次数上限/)).toBeVisible();
  expect(stopped.queryByRole('button',{name:'关闭转发'})).toBeNull();expect(stopped.queryByRole('button',{name:'复制本地地址'})).toBeNull();
- expect(within(screen.getByText('127.0.0.1:23002').closest('li')!).queryByRole('button')).toBeNull();
- const unknown=within(screen.getByText('127.0.0.1:23003').closest('li')!);expect(unknown.queryByRole('button',{name:'复制本地地址'})).toBeNull();
+ expect(within(screen.getByText('127.0.0.1:23002').closest('tr')!).queryByRole('button')).toBeNull();
+ const unknown=within(screen.getByText('127.0.0.1:23003').closest('tr')!);expect(unknown.queryByRole('button',{name:'复制本地地址'})).toBeNull();
  expect(unknown.getByRole('button',{name:'关闭转发'})).toBeEnabled();
  await u.click(stopped.getByRole('button',{name:'重新申请'}));expect(start).toHaveBeenCalledExactlyOnceWith({targets:rows[0]!.targets,local_port:23001,mode:'socks5'});
 });

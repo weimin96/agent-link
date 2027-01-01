@@ -18,15 +18,15 @@ interface Props {
   list:(actions:ListActions)=>ReactNode;
   detail:(back:ReactNode)=>ReactNode;
 }
-const MIN=230,MAX=520,DEFAULT=320,MIN_DETAIL=340,DIVIDER=8;
+const MIN=230,MAX=520,DEFAULT_SHARE=38,MIN_DETAIL=340,DIVIDER=8;
 // Stable user preference key across desktop upgrades.
 const WIDTH_KEY='devbridge.ui.task-list-width.v1';
 const clamp=(width:number,max:number)=>Math.max(MIN,Math.min(max,Math.round(width)));
 function initialWidth(){
   try{
     const n=Number(localStorage.getItem(WIDTH_KEY));
-    return Number.isInteger(n)&&n>=MIN&&n<=MAX?n:DEFAULT;
-  }catch{return DEFAULT;} // Optional layout preferences may be unavailable in private mode.
+    return Number.isInteger(n)&&n>=MIN&&n<=MAX?n:null;
+  }catch{return null;} // Optional layout preferences may be unavailable in private mode.
 }
 
 export function TaskWorkspaceSplit({selectedKey,mode,listAnchorKey,onSelect,onBack,list:listContent,detail}:Props){
@@ -40,7 +40,7 @@ export function TaskWorkspaceSplit({selectedKey,mode,listAnchorKey,onSelect,onBa
   const detailsOpen=!!selectedKey&&mode==='detail';
   const uid=useId();
   const left=uid+'-tasks',right=uid+'-detail';
-  const defaultShare=100*clamp(preferred,Math.min(MAX,available-MIN_DETAIL))/available;
+  const defaultShare=preferred===null?DEFAULT_SHARE:100*clamp(preferred,Math.min(MAX,available-MIN_DETAIL))/available;
   useLayoutEffect(()=>{
     const node=grid.current;
     if(!node||typeof ResizeObserver==='undefined')return;

@@ -1,3 +1,4 @@
+import {Card} from '@weimin96/wiui';
 import {useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
@@ -18,8 +19,8 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
   const end=Math.max(0,transfers.length-page*pageSize);
   const rows=transfers.slice(Math.max(0,end-pageSize),end).reverse();
   const completed=transfers.reduce((count,row)=>count+Number(row.status==='completed'),0);
-  return <section className="transfer-workspace" aria-label="文件传输进度">
-    <header className="transfer-head"><ArrowLeftRight size={18} aria-hidden="true"/><h2>{title}</h2></header>
+  return <Card.Root role="region" className="transfer-workspace" aria-label="文件传输进度">
+    <Card.Header className="transfer-head"><h2>{title}</h2>{transfers.length>0&&<span>{transfers.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}</Card.Header>
     {!transfers.length?<EmptyState icon={ArrowLeftRight} title="暂无本机桌面传输记录。"/>:
       <ul aria-label="传输列表">{rows.map(row=>{
         const send=row.direction==='push';
@@ -27,14 +28,15 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
         const Status=statusIcon[row.status];
         const percentage=row.status==='completed'?100:row.totalBytes===null||row.totalBytes===0?null:Math.min(99,Math.floor(row.transferredBytes/row.totalBytes*100));
         return <li key={row.id} className="transfer-row">
-          <span className="transfer-direction"><Direction size={16} aria-hidden="true"/>{send?'推送':'下载'}</span>
-          <strong className="transfer-path" title={row.targetPath}>{row.targetPath}</strong>
-          <span className="transfer-state" data-state={row.status}><Status size={15} aria-hidden="true"/>{TRANSFER_STATUS_LABELS[row.status]}</span>
-          <div className="transfer-measure">
+          <span className="transfer-direction" title={send?'推送':'下载'}><Direction size={18} aria-hidden="true"/></span>
+          <div className="transfer-main"><strong className="transfer-path" title={row.targetPath}>{row.targetPath} <span>（{send?'推送到远端':'下载到本机'}）</span></strong>
             <span className="transfer-bytes">{send?'目标端已确认':'本机已接收'} {row.transferredBytes.toLocaleString()}{row.totalBytes===null?'':' / '+row.totalBytes.toLocaleString()} B{row.dataPath&&<> · <span>{row.dataPath==="lan_direct"?"局域网直连":row.dataPath==="p2p_direct"?"P2P 直连":row.dataPath==="turn_relay"?"TURN 中继":row.dataPath==="public_tcp_direct"?"公网 TCP 直连":row.dataPath==="routed_private_tcp_direct"?"跨网段直连":row.dataPath==="mixed"?"直连 / 中继":"中继"}</span></>}</span>
+          </div>
+          <div className="transfer-measure">
             {percentage!==null&&<span>{percentage}%</span>}
             {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<progress aria-label={row.targetPath+' 传输进度'} max={100} {...(percentage===null?{}:{value:percentage})}/>}
           </div>
+          <span className="transfer-state" data-state={row.status}><Status size={15} aria-hidden="true"/>{TRANSFER_STATUS_LABELS[row.status]}</span>
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待校验及最终提交确认。</p>}
           {row.status==='suspended'&&<p className="transfer-message">{send?'目标端已持久确认部分内容，重新选择同一文件和目录可核对断点。':'本机已保留下载断点，重新选择同一文件和目录可核对继续。'}</p>}
@@ -48,5 +50,5 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
       <span aria-live="polite">第 {page+1} / {pageCount} 页 · 已完成 {completed} / {transfers.length}</span>
       <Button variant="secondary" disabled={page+1>=pageCount} onClick={()=>setPage(page+1)}>下一页</Button>
     </nav>}
-  </section>;
+  </Card.Root>;
 }

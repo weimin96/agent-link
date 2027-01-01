@@ -163,7 +163,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
   const networkPaused=!allowed('network.open');
   const networkSession=useNetworkSession(networkAvailable?networkKey(session.sessionId,session.peerDeviceId):null,networkPaused);
   const compactTools=section==='tasks'&&compactTaskDetail;
-  return <div className="space-y-4" data-task-tools={compactTools?'detail':undefined} data-has-feedback={!!status||result!==null}>
+  return <div className="remote-workspace-body" data-section={section} data-task-tools={compactTools?'detail':undefined} data-has-feedback={!!status||result!==null}>
     {section==='network'&&(!networkAvailable||!networkSession)&&<p role="status" className="empty-state">{!available||can('network_forward')?'网络转发连接暂不可用。':session.readiness?'当前连接不支持网络转发申请，请检查两端版本及实时中继。':'本次会话未授权网络转发。'}</p>}
     {section==='terminal'&&!can('full_terminal')&&<p role="status" className="empty-state">本次会话未授权完整命令行。</p>}
     {transferView&&!can('file_read')&&!can('file_write')&&<p role="status" className="empty-state">本次会话未授权文件传输。</p>}
@@ -186,7 +186,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
     {can('browser')&&<div hidden={!visible('browser')}><BrowserToolsWorkspace key={session.sessionId+':browser'} bridge={bridge} disabled={!browserAvailable||(working&&pendingKind!=='browser')} readDisabled={!allowed('browser.read')} operateDisabled={!allowed('browser.operate')} closeDisabled={!allowed('browser.close')} acquire={()=>acquire('browser')}/></div>}
     {can('computer')&&<div hidden={!visible('computer')}><ComputerToolsWorkspace key={session.sessionId+':computer'} bridge={bridge} disabled={!computerAvailable||(working&&pendingKind!=='computer')} acquire={()=>acquire('computer')}/></div>}
     {can('full_terminal')&&<div hidden={!visible('terminal')}><TerminalWorkspace key={session.sessionId} sessionKey={JSON.stringify([session.sessionId,session.peerDeviceId])} visible={visible('terminal')} autoOpenAllowed={session.readiness?.target_admission!=='unknown'} bridge={bridge} disabled={working||!available} connected={allowed('terminal.read')} openDisabled={!allowed('terminal.open')} inputDisabled={!allowed('terminal.input')} closeDisabled={!allowed('terminal.close')}/></div>}
-    {transferView && <TransferList title="传输记录" transfers={transfers.filter(t=>t.sessionId===session.sessionId)}/>}
+    {transferView && <TransferList title="传输任务队列" transfers={transfers.filter(t=>t.sessionId===session.sessionId)}/>}
     {status && !transferView && <p role="status" className="text-sm break-words">{status}</p>}
     {!transferView&&result !== null && <div className="space-y-2 text-sm">{typeof result==='object'&&result!==null&&Object.entries(result).filter(([,v])=>typeof v==='string'||typeof v==='number'||typeof v==='boolean').slice(0,12).map(([key,value])=>{const labels:Record<string,string>={os:'系统',arch:'架构',hostname:'设备名称',version:'版本',device_id:'设备 ID',size_bytes:'文件大小（B）',relative_path:'项目路径',from:'远程文件',to:'本机路径',suspended:'保留断点'};return labels[key]?<p key={key} className="break-all"><span className="text-[var(--text-secondary)]">{labels[key]}：</span>{typeof value==='boolean'?(value?'是':'否'):String(value)}</p>:null;})}<details><summary className="text-xs">高级：完整响应</summary><pre className="text-xs bg-[var(--bg-subtle)] rounded p-3 whitespace-pre-wrap break-all max-h-64 overflow-auto">{JSON.stringify(result,null,2)}</pre></details></div>}
   </div>;

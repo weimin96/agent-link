@@ -15,6 +15,7 @@ interface TasksAndTransfersViewProps {
   taskViewMode:TaskViewMode;
   onBack:()=>void;
   onReturnWorkspace?:()=>void;
+  hideHeading?:boolean;
   onSelectTask: (id: string) => void;
   onCancelTask: (id: string) => void;
   canCancel?:boolean;
@@ -70,11 +71,13 @@ function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier
   </div>;
 }
 
-export function TasksAndTransfersView({tasks,selectedTaskId,taskViewMode,onSelectTask,onBack,onReturnWorkspace,...operations}:TasksAndTransfersViewProps){
+export function TaskWorkbenchHeader({peer,onReturn,controls}:{peer?:string;onReturn?:()=>void;controls?:ReactNode}){return <header className="task-workbench-header"><div><h2>任务与传输详情</h2>{peer&&<p>{peer}</p>}</div><div className="task-workbench-actions">{controls}{onReturn&&<Button size="sm" variant="secondary" onClick={onReturn}><ArrowLeft size={15} aria-hidden="true"/>返回工作台</Button>}</div></header>;}
+
+export function TasksAndTransfersView({tasks,selectedTaskId,taskViewMode,onSelectTask,onBack,onReturnWorkspace,hideHeading,...operations}:TasksAndTransfersViewProps){
   const selected=selectedTaskId?tasks.find(t=>taskKey(t)===selectedTaskId):tasks[0];
   const activeKey=selected?taskKey(selected):null;
   return <section className="task-workspace" aria-label="任务与传输详情">
-    <header className="task-workbench-header"><h2>任务与传输详情</h2>{onReturnWorkspace&&<Button size="sm" variant="primary" onClick={onReturnWorkspace}><ArrowLeft size={15} aria-hidden="true"/>返回工作台</Button>}</header>
+    {!hideHeading&&<TaskWorkbenchHeader onReturn={onReturnWorkspace}/>}
     <TaskWorkspaceSplit selectedKey={activeKey} listAnchorKey={selectedTaskId} mode={taskViewMode} onBack={onBack} onSelect={onSelectTask} list={({open,bind})=>{
       const taskRow=(t:TaskItem)=>{
         const key=taskKey(t);

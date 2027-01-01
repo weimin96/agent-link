@@ -169,7 +169,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
   return <section aria-label="命令行" className="remote-console">
     <div className="remote-console-surface">
       <header className="remote-console-toolbar">
-        <div className="remote-console-state" role="status" data-tone={tone}><TerminalIcon aria-hidden="true" size={15}/><i aria-hidden="true"/><span>{status}</span></div>
+        <div className="remote-console-state" role="status" data-tone={tone}><TerminalIcon aria-hidden="true" size={15}/><i aria-hidden="true"/><span>{id?'远程终端':'命令行'}</span><span className="remote-console-status-label">{status}</span></div>
         <div className="remote-console-controls">
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>void send(Uint8Array.of(3))}>Ctrl+C</Button>
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>void send(Uint8Array.of(4))}>Ctrl+D</Button>
@@ -191,7 +191,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       <form className="remote-console-command" onSubmit={e=>{e.preventDefault();void send(inputLine());}}>
         <span aria-hidden="true" className="remote-console-cursor">›</span>
         <Textarea ref={inputRef} aria-label="终端输入" placeholder={canInput?'输入命令，Enter 执行':''} style={{fontSize}} className="remote-console-input font-mono" rows={1} disabled={!canInput} value={line} onChange={e=>setLine(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)void send(inputLine());}}}/>
-        <IconButton type="submit" variant="secondary" disabled={!canInput} aria-label="发送输入行" title="执行"><CornerDownLeft size={16}/></IconButton>
+        <Button type="submit" size="sm" variant="primary" disabled={!canInput} aria-label="发送输入行" title="执行"><CornerDownLeft size={15}/>执行</Button>
       </form>
     </div>
   </section>;

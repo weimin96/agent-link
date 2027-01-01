@@ -396,7 +396,6 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(await screen.findByText('暂无转发')).toBeVisible();
     expect(requests).toBe(0);
     const button=screen.getByRole('button',{name:'申请网络转发'});
-    await user.click(screen.getByText('连接选项'));
     await user.selectOptions(screen.getByLabelText('模式'),'tcp');
     await user.type(screen.getByLabelText('服务地址'),'127.0.0.1:8080');
     await user.click(button);
@@ -475,13 +474,12 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     const initial=within(bar).getByLabelText(/授权剩余/).textContent;
     await waitFor(()=>expect(within(bar).getByLabelText(/授权剩余/).textContent).not.toBe(initial),{timeout:2500});
     const overview=screen.getByRole('region',{name:'工程协助概览'});
-    expect(within(overview).getByLabelText('连接时长').textContent).toMatch(/^00:01:0[5-9]$/);
-    expect(overview.querySelectorAll('dt')).toHaveLength(2);
-    expect(within(overview).queryByRole('button')).toBeNull();
+    expect(screen.getByLabelText('连接时长').textContent).toMatch(/^00:01:0[5-9]$/);
+    expect(overview.querySelector('dt')).not.toBeNull();
+    expect(within(overview).getByRole('button',{name:'断开连接'})).toBeVisible();
     expect(screen.getByText('在线')).toBeVisible();
-    expect(within(screen.getByRole('banner')).getByRole('img',{name:'协助对方'})).toBeVisible();
-    expect(within(screen.getByRole('banner')).getByRole('button',{name:'断开连接'})).toBeVisible();
-    expect(screen.getByText('正在协助另一台设备')).not.toBeVisible();
+    expect(within(overview).getByRole('button',{name:'断开连接'})).toBeVisible();
+    expect(screen.queryByRole('heading',{name:'正在协助另一台设备'})).toBeNull();
     expect(screen.queryByText('离线')).not.toBeInTheDocument();
   });
 

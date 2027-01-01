@@ -271,3 +271,10 @@ code, pre, .font-mono {
   .ui-badge-icon {animation: badge-state-in 150ms var(--ease-out, ease-out);}
   @keyframes badge-state-in {from {opacity:.65;} to {opacity:1;}}
 }
+
+.favorite-device-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.favorite-device-avatar[data-wii-avatar]{flex:none;width:34px;height:34px;border-radius:8px;--wii-canvas:var(--surface-well);--wii-border:var(--border-subtle);color:var(--text-secondary)}
+.favorite-device-avatar.favorite-device-linux[data-wii-avatar]{--wii-canvas:var(--accent-soft);--wii-border:transparent;color:var(--accent-primary)}
+.favorite-device-text{min-width:0;display:grid;gap:3px}
+.favorite-device-text strong{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.favorite-device-text small{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

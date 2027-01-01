@@ -29,7 +29,7 @@ export function SettingsGroups({panes,activeGroup,onGroupChange}: {panes: Partia
 
   if (!selected) return null;
   return <div className="settings-workbench">
-    <PageHeader title="设置"/>
+    <PageHeader title="应用设置"/>
     <div className="settings-layout settings-layout--horizontal">
       <header className="settings-navigation">
         <Sidebar.Nav aria-label="设置分类" className="settings-rail" onKeyDown={navigateButtonGroup}>
