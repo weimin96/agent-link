@@ -301,11 +301,11 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       <header className="remote-console-toolbar">
         <div className="remote-console-state" role="status" data-tone={tone}><TerminalIcon aria-hidden="true" size={15}/><i aria-hidden="true"/><span>{id?'远程终端':'命令行'}</span><span className="remote-console-status-label">{status}</span></div>
         <div className="remote-console-controls">
-          <Button size="xs" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0003')}>Ctrl+C</Button>
-          <Button size="xs" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0004')}>Ctrl+D</Button>
-          <IconButton size="xs" aria-label="清屏显示" tooltip="清屏显示" disabled={!ready} onClick={()=>void emulator.current?.clear().then(()=>{if(visible)emulator.current?.focus();}).catch(()=>setNotice('清屏未完成。'))}><Eraser size={15}/></IconButton>
+          <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0003')}>Ctrl+C</Button>
+          <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0004')}>Ctrl+D</Button>
+          <IconButton size="sm" aria-label="清屏显示" tooltip="清屏显示" disabled={!ready} onClick={()=>void emulator.current?.clear().then(()=>{if(visible)emulator.current?.focus();}).catch(()=>setNotice('清屏未完成。'))}><Eraser size={15}/></IconButton>
           <Popover.Root>
-            <Popover.Trigger><Button className="remote-console-settings-trigger" variant="ghost" size="xs" aria-label="终端设置"><Settings2 size={15} aria-hidden="true"/><span className="remote-console-settings-label">设置</span></Button></Popover.Trigger>
+            <Popover.Trigger><Button className="remote-console-settings-trigger" variant="ghost" size="sm" aria-label="终端设置"><Settings2 size={15} aria-hidden="true"/><span className="remote-console-settings-label">设置</span></Button></Popover.Trigger>
             <Popover.Content className="remote-console-settings-content" aria-label="终端设置">
               <ReadingSize size={fontSize}/>
               <div className="remote-console-setting-row"><span>终端尺寸</span><output className="remote-console-dimensions" aria-label="终端尺寸">
@@ -313,7 +313,7 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
               </output></div>
             </Popover.Content>
           </Popover.Root>
-          {id?<>{(state==='exited'||state==='closed')&&<IconButton size="xs" tooltip="重新连接终端" aria-label="重新连接终端" disabled={!canOpen||closeDisabled} onClick={()=>void close().then(confirmed=>{if(confirmed)void open();})}><RefreshCw size={16}/></IconButton>}<IconButton size="xs" tooltip={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} aria-label={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} className="remote-console-stop" disabled={!!busy||closeDisabled} onClick={()=>void close()}><Power size={16}/></IconButton></>:viewportFailure?<IconButton size="xs" tooltip="重新加载终端" aria-label="重新加载终端" disabled={!visible} onClick={()=>{setReady(false);setMeasured(false);setViewportFailure(false);setNotice('');setViewportEpoch(epoch=>epoch+1);}}><RefreshCw size={16}/></IconButton>:(attempted.current||!autoOpenAllowed)&&<IconButton size="xs" tooltip={attempted.current?'重新连接终端':'连接终端'} aria-label={attempted.current?'重新连接终端':'连接终端'} disabled={!canOpen} onClick={()=>void open()}><RefreshCw size={16}/></IconButton>}
+          {id?<>{(state==='exited'||state==='closed')&&<IconButton size="sm" tooltip="重新连接终端" aria-label="重新连接终端" disabled={!canOpen||closeDisabled} onClick={()=>void close().then(confirmed=>{if(confirmed)void open();})}><RefreshCw size={16}/></IconButton>}<IconButton size="sm" tooltip={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} aria-label={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} className="remote-console-stop" disabled={!!busy||closeDisabled} onClick={()=>void close()}><Power size={16}/></IconButton></>:viewportFailure?<IconButton size="sm" tooltip="重新加载终端" aria-label="重新加载终端" disabled={!visible} onClick={()=>{setReady(false);setMeasured(false);setViewportFailure(false);setNotice('');setViewportEpoch(epoch=>epoch+1);}}><RefreshCw size={16}/></IconButton>:(attempted.current||!autoOpenAllowed)&&<IconButton size="sm" tooltip={attempted.current?'重新连接终端':'连接终端'} aria-label={attempted.current?'重新连接终端':'连接终端'} disabled={!canOpen} onClick={()=>void open()}><RefreshCw size={16}/></IconButton>}
         </div>
       </header>
       <div className="remote-console-output" aria-label="真实终端输出">

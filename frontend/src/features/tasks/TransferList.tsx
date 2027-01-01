@@ -104,7 +104,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
           <TransferStatusIndicator label={statusLabel} reason={reason} state={row.status}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={statusLabel}/></span>:<Status size={16} aria-hidden="true"/>}</TransferStatusIndicator>
           {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{
             const Icon=actionIcon[action];const busy=!!pending[row.id];
-            return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="xs" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
+            return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="sm" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
           })}</div>}
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待{directory?'文件夹完整校验及最终提交确认':'校验及最终提交确认'}。</p>}
@@ -115,7 +115,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
       <AlertDialog.Content initialFocus="[data-transfer-keep]" animateSize={false}>
         <AlertDialog.Header><AlertDialog.Title>{confirmation.action==='delete'?'删除传输记录':confirmation.row.entryKind==='directory'?'取消文件夹传输':'取消文件传输'}</AlertDialog.Title></AlertDialog.Header>
         <AlertDialog.Description>{confirmation.action==='delete'?(confirmation.row.entryKind==='directory'?'仅删除本机任务记录，不会删除文件夹；审计记录保留。':'仅删除本机任务记录，不会删除文件；审计记录保留。'):(confirmation.row.entryKind==='directory'?'停止该项文件夹传输，已提交的目录不会被删除。其它任务和连接不受影响。':'停止该项传输，已提交的文件不会被删除。其它任务和连接不受影响。')}</AlertDialog.Description>
-        <AlertDialog.Footer><AlertDialog.Cancel><Button data-transfer-keep size="sm">返回</Button></AlertDialog.Cancel><Button size="sm" variant="danger" onClick={()=>void perform(confirmation.row,confirmation.action)}>{confirmation.action==='delete'?'确认删除':'确认取消'}</Button></AlertDialog.Footer>
+        <AlertDialog.Footer><AlertDialog.Cancel><Button data-transfer-keep>返回</Button></AlertDialog.Cancel><Button variant="danger" onClick={()=>void perform(confirmation.row,confirmation.action)}>{confirmation.action==='delete'?'确认删除':'确认取消'}</Button></AlertDialog.Footer>
       </AlertDialog.Content>
     </AlertDialog.Root>}
     {pageCount>1&&<nav aria-label="传输记录分页">

@@ -204,11 +204,11 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
         <div className="db-pane-identity"><strong>{isLocal?'本地':'远程'}</strong><AppTooltip content={label}><span className="db-pane-path" dir="auto">{label}</span></AppTooltip></div>
         <div className="db-pane-actions">
           <div className="db-file-nav">
-            {isLocal&&<IconButton size="xs" type="button" disabled={!enabled} aria-label="选择本机目录" tooltip="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
-            <IconButton size="xs" type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} tooltip="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></IconButton>
-            <IconButton size="xs" type="button" disabled={!enabled||(isLocal&&!grant)} loading={loading[side]} feedback="rotate" aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>
+            {isLocal&&<IconButton size="sm" type="button" disabled={!enabled} aria-label="选择本机目录" tooltip="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
+            <IconButton size="sm" type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} tooltip="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></IconButton>
+            <IconButton size="sm" type="button" disabled={!enabled||(isLocal&&!grant)} loading={loading[side]} feedback="rotate" aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>
           </div>
-          {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='local'} aria-label="发送到远端" disabled={blocked||!canTransfer} onClick={()=>void transfer('local')}><ArrowRight size={15}/>推送到远程{rows.length>0?` · ${rows.length}`:''}</Button>:<Button size="sm" variant="primary" className="db-pane-transfer" tone="neutral" loading={sendingSide==='remote'} aria-label="下载到本机" disabled={blocked||!canTransfer} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/>拉取到本机{rows.length>0?` · ${rows.length}`:''}</Button>}
+          {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='local'} aria-label="发送到远端" disabled={blocked||!canTransfer} onClick={()=>void transfer('local')}><ArrowRight size={15}/>推送到远程{rows.length>0?` · ${rows.length}`:''}</Button>:<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='remote'} aria-label="下载到本机" disabled={blocked||!canTransfer} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/>拉取到本机{rows.length>0?` · ${rows.length}`:''}</Button>}
         </div>
       </Card.Header>
       <div className="db-file-scroll"><ul className="db-file-list" aria-label={caption+' 文件列表'}>
