@@ -69,6 +69,7 @@
   --surface-raised: #f7f8fa;
   --surface-well: #f5f7fa;
   --surface-hover: #f0f2f5;
+  --surface-pressed: #e5e8ef;
   --surface-selected: var(--accent-soft);
   --border-subtle: #ebedf2;
   --border-strong: #86909c;
@@ -118,6 +119,7 @@
   --surface-raised: #202734;
   --surface-well: #242d3b;
   --surface-hover: #2a3546;
+  --surface-pressed: #344153;
   --border-subtle: #2b3645;
   --border-strong: #6b7b93;
   --text-disabled: #8996aa;
@@ -165,6 +167,8 @@
   --wii-surface-raised: var(--surface-panel);
   --wii-surface-sunken: var(--bg-subtle);
   --wii-surface-hover: var(--surface-hover);
+  --wii-button-neutral-hover: var(--surface-hover);
+  --wii-button-neutral-active: var(--surface-pressed);
   --wii-surface-active: var(--accent-soft);
   --wii-surface-selected: var(--accent-soft);
   --wii-text: var(--text-primary);

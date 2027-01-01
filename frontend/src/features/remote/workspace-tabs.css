@@ -101,7 +101,7 @@
 .remote-console-command{flex:none;gap:8px;padding:8px 12px;background:var(--bg-surface);border-top:1px solid var(--border-default)}
 .remote-console-cursor{color:var(--accent-primary)}
 [data-wii] .remote-console-command [data-wii-textarea]{background:var(--surface-well);color:var(--text-primary);border-color:var(--border-default);border-radius:var(--radius-control);min-height:32px;max-height:90px;padding:6px 9px;line-height:var(--wii-leading-control)}
-[data-wii] .remote-console-command [data-variant=primary][data-wii-button]:not(:disabled){color:var(--accent-primary-fg);background:var(--accent-primary);border-color:transparent;box-shadow:none}
+[data-wii] .remote-console-command [data-variant=primary][data-wii-button]:not(:disabled){background-image:none;box-shadow:none}
 [data-wii] .remote-console-command [data-wii-button]{min-width:72px;height:32px;min-height:32px}
 .remote-console-meta,.remote-console-notice{background:var(--surface-well);color:var(--text-secondary);border-color:var(--border-default)}
 .remote-console-notice{color:var(--warning-text)}

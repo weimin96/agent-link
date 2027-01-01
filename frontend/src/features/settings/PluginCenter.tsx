@@ -224,7 +224,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
         <div className="plugin-heading">
           <div className="plugin-title">
             <h2>{row.name}</h2>
-            <Badge id={statusId} className="plugin-status" tone={tone}><StateIcon size={14} aria-hidden="true"/>{status}</Badge>
+            <Badge variant="plain" size="sm" id={statusId} className="plugin-status" tone={tone}><StateIcon size={14} aria-hidden="true"/>{status}</Badge>
           </div>
           <p className="plugin-description">{descriptions[row.id]}</p>
           <div className="plugin-metadata">

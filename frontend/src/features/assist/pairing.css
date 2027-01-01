@@ -33,7 +33,8 @@
 
 .pairing-header-tools {display:flex;align-items:center;gap:5px;}
 .pairing-check-toggle {display:grid;place-items:center;width:28px;height:28px;border-radius:5px;color:var(--text-secondary);border:0;background:transparent;cursor:pointer;}
-.pairing-check-toggle:hover,.pairing-check-toggle[aria-expanded="true"] {color:var(--accent-primary);background:var(--accent-soft);}
+.pairing-check-toggle:hover {color:var(--text-primary);background:var(--surface-hover);}
+.pairing-check-toggle[aria-expanded="true"] {color:var(--accent-primary);background:var(--accent-soft);}
 .pairing-check-toggle:focus-visible {outline:2px solid var(--accent-primary);outline-offset:1px;}
 
 /* The peer identity is grouped, not mixed into the dialog's surrounding text. */

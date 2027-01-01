@@ -39,5 +39,5 @@ export function InlineAlert({tone='neutral',children}:{tone?:'warning'|'danger'|
 }
 interface StatusBadgeProps {tone:'success'|'warning'|'danger'|'neutral';icon:ReactNode;label:string;}
 export function StatusBadge({tone,icon,label}:StatusBadgeProps){
-  return <Badge tone={tone} size="sm" className={`ui-badge ui-badge--${tone}`}><span key={tone+label} aria-hidden="true" className="inline-flex ui-badge-icon">{icon}</span><span>{label}</span></Badge>;
+  return <Badge variant="plain" tone={tone} size="sm" className={`ui-badge ui-badge--${tone}`}><span key={tone+label} aria-hidden="true" className="inline-flex ui-badge-icon">{icon}</span><span>{label}</span></Badge>;
 }

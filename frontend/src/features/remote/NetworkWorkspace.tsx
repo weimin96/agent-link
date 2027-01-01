@@ -188,7 +188,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         {id:'mapping',header:'映射通道',minWidth:240,cell:row=><div className="network-rule-mapping"><code>{'127.0.0.1:'+row.local_port}</code><span aria-hidden="true">→</span><code>{row.targets.map(represent).join('、')}</code>{confirmed&&row.state==='active'&&row.mode==='browser_socks5'&&<small>在独立浏览器配置 SOCKS5，地址栏继续输入服务原网址。不更改系统代理。</small>}</div>},
         {id:'mode',header:'转发模式',minWidth:116,cell:row=><div className="network-rule-mode"><span>{modeLabel(row.mode)}</span><small>{pathLabel(row.path)}</small></div>},
         {id:'traffic',header:'连接 / 流量',minWidth:130,cell:row=><div className="network-rule-traffic"><span>{row.active_connections} 个连接</span><small>发送 {formatBytes(row.bytes_sent)} · 接收 {formatBytes(row.bytes_received)}</small></div>},
-        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><Badge tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'}>{confirmed?stateLabel(row.state):'状态待核实'}</Badge>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
+        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><Badge variant="plain" dot tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'}>{confirmed?stateLabel(row.state):'状态待核实'}</Badge>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
         {id:'actions',header:'操作',minWidth:176,width:176,cell:actions},
       ]}/>
     </Card.Root>

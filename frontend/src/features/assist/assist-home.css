@@ -20,14 +20,11 @@
 .assist-launcher .launch-id-copy[data-wii-button]{min-width:0;max-width:72px;height:28px;min-height:28px;padding-inline:6px;font-size:var(--wii-type-caption);background:var(--bg-surface);white-space:nowrap}
 .launch-code-actions{display:flex;align-items:center;gap:4px;flex:none}
 .launch-icon-button{display:inline-grid;place-items:center;flex:none;width:25px;height:25px;min-width:25px;min-height:25px;padding:0;border-radius:5px;color:var(--text-secondary);cursor:pointer}
-.launch-icon-button:not(:disabled):hover{color:var(--accent-primary);background:var(--accent-soft)}
 .launch-icon-button:disabled{opacity:.42;cursor:default}
 .launch-state{display:inline-flex;align-items:center;max-width:100%;font-size:var(--wii-type-caption);line-height:var(--al-leading-heading);padding:1px 5px;border-radius:99px;background:var(--bg-subtle);color:var(--text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
-.launch-temporary .launch-state.is-active,.launch-state.is-expired{background:var(--warning-bg);color:var(--warning-text)}
-.launch-longterm .launch-state.is-active{background:var(--success-bg);color:var(--success-text)}
+.launch-temporary .launch-state.is-active{background:var(--warning-bg);color:var(--warning-text)}
 .assist-generate,.launch-link{display:inline-flex;align-items:center;gap:4px;min-height:24px;padding:1px 3px;color:var(--accent-primary);cursor:pointer;font-size:var(--wii-type-caption);white-space:nowrap;border-radius:4px}
 [data-wii] .assist-cell-heading .assist-generate[data-wii-button]{color:var(--accent-primary);height:26px;min-height:26px;padding-inline:4px}
-.launch-link:hover{background:var(--surface-selected)}
 .launch-code-footer{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap;margin-inline-start:auto}
 .launch-code-footer>.ui-button{min-height:25px;height:25px;font-size:var(--wii-type-caption);padding:0 5px}
 .launch-inline-code-editor{display:grid;gap:3px;min-width:0}
@@ -110,7 +107,7 @@
 [data-wii] .common-device-row .common-device-star[data-wii-button]{--common-favorite-gold:#bd8100;width:32px;min-width:32px;height:30px;min-height:30px;padding:0;color:var(--common-favorite-gold);background:transparent;border-color:transparent;box-shadow:none}
 [data-wii] .common-device-row .common-device-star[data-wii-button] svg{width:21px;height:21px;flex-shrink:0}
 :root.dark [data-wii] .common-device-row .common-device-star[data-wii-button]{--common-favorite-gold:#f6c344}
-[data-wii] .common-device-row .common-device-star[data-wii-button]:hover:not(:disabled){background:color-mix(in srgb,var(--common-favorite-gold) 7%,transparent)}
+[data-wii] .common-device-row .common-device-star[data-wii-button]:hover:not(:disabled){background:var(--surface-hover)}
 .common-device-row .common-device-action[data-wii-button]{width:76px;min-width:0;padding-inline:2px}
 .common-device-time{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .common-device-identity .favorite-device-text small{color:var(--text-secondary);font-size:var(--wii-type-caption)}

@@ -52,7 +52,7 @@ export function AiAccess({skillAccess=local,toolAccess}:{skillAccess?:SkillAcces
   return <div className="ai-access-workbench"><div className="ai-access-grid"><BundledCommandTools access={toolAccess} heading="AI 接入与 MCP 配置" leadingCard={<Card.Root aria-label="Skill" className="form-panel form-stack ai-skill-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ai-card-heading"><Bot size={18} aria-hidden="true"/>Skill</h2>
-        <Badge role="status" tone={receipt?.status==='linked'?'success':'neutral'}>{!skillAccess.available?'仅桌面客户端':pending==='status'?'正在检查…':status?labels[status]:'状态待核实'}</Badge>
+        <Badge variant="plain" dot role="status" tone={receipt?.status==='linked'?'success':'neutral'}>{!skillAccess.available?'仅桌面客户端':pending==='status'?'正在检查…':status?labels[status]:'状态待核实'}</Badge>
       </div>
       <code className="ai-path-field">~/.agent/skills/agentlink/SKILL.md</code>
       <div className="flex flex-wrap gap-2">

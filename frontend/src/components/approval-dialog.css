@@ -17,7 +17,6 @@
   display: inline-grid; flex: none; place-items: center; width: 34px; height: 34px;
   border-radius: 6px; color: var(--text-secondary); cursor: pointer;
 }
-.approval-close:hover:not(:disabled) { background: var(--bg-subtle); }
 .approval-scroll { min-height: 0; padding: 14px 18px; overflow-y: auto; overscroll-behavior: contain; scrollbar-gutter: stable; }
 .approval-scroll .text-xs { font-size:var(--wii-type-label); }
 .approval-footer { display: grid; gap: 7px; padding: 9px 14px; border-top: 1px solid var(--border-default); }

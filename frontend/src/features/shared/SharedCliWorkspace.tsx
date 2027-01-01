@@ -55,7 +55,7 @@ function clearActionDraft(session:SharedCliSession,id:string){
   if(loadActionDraft(session)?.id===id)localStorage.removeItem(draftKey(session));
 }
 
-function SessionDetail({api,session,available:transportAvailable,pickLocalPath,audit=[],nowMs,overviewExtra,localName,localBrowser,controls,deviceFacts}:{api:SharedCliApi;session:SharedCliSession;available:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];audit?:AuditEntry[];nowMs?:number;overviewExtra?:ReactNode;localName?:string;localBrowser?:LocalBrowser;controls?:ReactNode;deviceFacts?:{os:string|null;arch:string|null}}){
+function SessionDetail({api,session,available:transportAvailable,pickLocalPath,audit=[],nowMs,overviewExtra,localBrowser,controls,deviceFacts}:{api:SharedCliApi;session:SharedCliSession;available:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];audit?:AuditEntry[];nowMs?:number;overviewExtra?:ReactNode;localBrowser?:LocalBrowser;controls?:ReactNode;deviceFacts?:{os:string|null;arch:string|null}}){
   const [workspaceSection,setWorkspaceSection]=useState<WorkspaceSection>(api.workspace?'overview':'tasks');
   const section=workspaceSection;
   const setSection=setWorkspaceSection;
@@ -316,7 +316,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     </div>
     {historyError&&<p role={feedbackRole(historyError)} className="text-xs break-all text-[var(--text-secondary)]">本机历史读取未确认，保留上次已知回执：{historyError}</p>}
     {section==='history'&&<ActivityTimeline key={session.session_id} records={history.events} pending={history.pending_actions} audit={audit.filter(e=>e.scope?.session_id===session.session_id)} sessionId={session.session_id}/>}
-    {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="remote-workspace-content min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} localName={localName} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
+    {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="remote-workspace-content min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
     </div>
   </div>
 }
@@ -329,7 +329,7 @@ function readStopFences():string[]{
 function saveStopFences(ids:string[]){
   try{localStorage.setItem(STOP_FENCE_KEY,JSON.stringify(ids));}catch{/* in-memory fence remains enforced */}
 }
-interface SharedWorkspaceProps {api:SharedCliApi;audit?:AuditEntry[];remoteAllowed?:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];localName?:string;localBrowser?:LocalBrowser;controls?:ReactNode;}
+interface SharedWorkspaceProps {api:SharedCliApi;audit?:AuditEntry[];remoteAllowed?:boolean;pickLocalPath?:DesktopBridge['pickLocalPath'];localBrowser?:LocalBrowser;controls?:ReactNode;}
 
 export function useSharedSessionModel(api:SharedCliApi|undefined,preferredSessionId?:string|null,enabled=true) {
   const [sessions,setSessions]=useState<SharedCliSession[]>([]);
@@ -415,7 +415,7 @@ export type SharedSessionModel=ReturnType<typeof useSharedSessionModel>;
 
 /** Mounted inside App's single assistance workspace. Connection initiation and
  * stop/notice controls belong to App; they are not repeated in this view. */
-export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,audit,nowMs,localName,localBrowser,controls}:SharedWorkspaceProps&{model:SharedSessionModel;nowMs?:number}){
+export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,audit,nowMs,localBrowser,controls}:SharedWorkspaceProps&{model:SharedSessionModel;nowMs?:number}){
   const {sessions,selected,setSelected,current,available,error,stopPending,stopFences,refresh,deviceLabels,deviceFacts}=model;
   const diagnosticSessions=eligibleDiagnosticSessions(sessions.filter(s=>!stopFences.includes(s.session_id)),available&&remoteAllowed&&!stopPending);
   const canCompare=!!api.workspace&&!!current&&diagnosticSessions.some(s=>s.session_id===current.session_id)&&diagnosticSessions.some(s=>s.target_device_id!==current.target_device_id);
@@ -426,6 +426,6 @@ export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,
     {!remoteAllowed&&<p role="status" className="text-sm">离线策略：禁止桌面端远程操作，仍可停止共享会话。</p>}
     {available&&sessions.length===0&&<p className="text-sm text-[var(--text-secondary)]">暂无活跃协助。</p>}
     {sessions.length>0&&(!current||sessions.length>1)&&<ul className="divide-y divide-[var(--border-default)]">{sessions.map(row=><li key={row.session_id} className="flex items-center justify-between gap-2 py-2 text-sm"><button type="button" className="text-left min-w-0" disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}><span className="block font-semibold">{deviceLabels[row.target_device_id]??row.target_alias??("远程设备 · "+row.target_fingerprint.slice(0,12))}</span><span className="block text-xs text-[var(--text-secondary)]">{row.granted_capabilities.length} 项授权 · {row.transport_mode==='wss'?'WSS':'轮询'}</span></button><Button variant="secondary" disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}>{selected===row.session_id?'已选中':'查看会话'}</Button></li>)}</ul>}
-    {current&&<SessionDetail key={current.session_id} overviewExtra={canCompare?<MultiDeviceCompare api={api} sessions={diagnosticSessions} referenceSessionId={current.session_id} deviceLabels={deviceLabels}/>:undefined} api={api} session={current} nowMs={nowMs} controls={controls} deviceFacts={deviceFacts[current.target_device_id]} localName={localName} localBrowser={localBrowser} audit={audit} pickLocalPath={pickLocalPath} available={available&&!stopPending&&!stopFences.includes(current.session_id)&&remoteAllowed}/>}
+    {current&&<SessionDetail key={current.session_id} overviewExtra={canCompare?<MultiDeviceCompare api={api} sessions={diagnosticSessions} referenceSessionId={current.session_id} deviceLabels={deviceLabels}/>:undefined} api={api} session={current} nowMs={nowMs} controls={controls} deviceFacts={deviceFacts[current.target_device_id]} localBrowser={localBrowser} audit={audit} pickLocalPath={pickLocalPath} available={available&&!stopPending&&!stopFences.includes(current.session_id)&&remoteAllowed}/>}
   </section>
 }

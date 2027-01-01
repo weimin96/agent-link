@@ -24,7 +24,7 @@
 .workspace-dashboard-panel[data-wii-card]{display:flex;flex-direction:column;gap:0;min-width:0;padding:0;overflow:hidden;box-shadow:none}
 .workspace-panel-heading[data-wii-card-header]{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:9px 16px;background:var(--surface-well);border-bottom:1px solid var(--border-default);min-height:42px}
 .workspace-panel-heading h2{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading);font-family:var(--wii-font-heading)}
-.workspace-panel-heading>span{font-size:var(--wii-type-caption);color:var(--text-secondary)}
+.workspace-panel-heading>span:not([data-wii-badge]){font-size:var(--wii-type-caption);color:var(--text-secondary)}
 .workspace-boundary-list{flex:1;display:grid;align-content:start;min-width:0}
 .workspace-boundary-list>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px;border-bottom:1px solid var(--border-default);min-width:0}
 .workspace-boundary-list dt{color:var(--text-secondary);font-size:var(--wii-type-label);flex:none}

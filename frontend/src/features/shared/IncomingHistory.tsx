@@ -47,7 +47,7 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
         <header className="incoming-history-date"><h2>{dayLabel(day,now)}</h2><span>{rows.length} 条记录</span></header>
         <ul aria-label={day+' 远端操作'}>{rows.map(row=><li className="incoming-history-row" key={row.event_id}>
           <div className="incoming-history-device"><OperationIcon action={row.action}/><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span></div></div>
-          <Badge tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'}>{incomingOutcomeLabels[row.outcome]}</Badge>
+          <Badge variant="plain" dot tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'}>{incomingOutcomeLabels[row.outcome]}</Badge>
           <time dateTime={row.at}>{new Date(row.timestamp).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>
         </li>)}</ul>
       </Card.Root>)}

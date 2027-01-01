@@ -2,10 +2,11 @@ import {AppTooltip} from '../../components/AppTooltip';
 import {Button,IconButton} from '../../components/ui';
 import {Checkbox,Card} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
-import {ArrowLeft,ArrowRight,ArrowUp,File,Folder,FolderOpen,RefreshCw,Monitor,HardDriveDownload} from 'lucide-react';
+import {ArrowLeft,ArrowRight,ArrowUp,FolderOpen,RefreshCw,Monitor,HardDriveDownload} from 'lucide-react';
 import type {LocalBrowser,FolderGrant,LocalEntry} from '../../lib/localBrowser';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import {displayPath} from '../../lib/displayPath';
+import {TransferFileIcon} from './TransferFileIcon';
 import './transfer-panes.css';
 
 type Side='local'|'remote';
@@ -16,8 +17,8 @@ const join=(p:string,n:string)=>p?p+'/'+n:n;
 const up=(p:string)=>p.split('/').slice(0,-1).join('/');
 function validName(n:string){return n.length>0&&n.length<=255&&!n.startsWith('.')&&!/[. ]$/.test(n)&&!/[<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/u.test(n)&&![...n].some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127)&&!/^(CON|PRN|NUL|AUX|CONIN\$|CONOUT\$|CLOCK\$|(?:COM|LPT)[0-9¹²³])(?:\.|$)/i.test(n);}
 const size=(bytes:number)=>bytes<1024?`${bytes} B`:bytes<1024*1024?`${(bytes/1024).toFixed(1)} KB`:`${(bytes/(1024*1024)).toFixed(1)} MB`;
-type Props={local:LocalBrowser;list:RemoteWorkspaceBridge['remoteListFiles'];push:NonNullable<RemoteWorkspaceBridge['remotePushAuto']>;pull:NonNullable<RemoteWorkspaceBridge['remotePullAuto']>;read:boolean;pullable?:boolean;pushable:boolean;busy:boolean;acquire:()=>null|(()=>void);peer?:string;localName?:string;active?:boolean};
-export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushable,busy,acquire,peer,localName,active=false}:Props){
+type Props={local:LocalBrowser;list:RemoteWorkspaceBridge['remoteListFiles'];push:NonNullable<RemoteWorkspaceBridge['remotePushAuto']>;pull:NonNullable<RemoteWorkspaceBridge['remotePullAuto']>;read:boolean;pullable?:boolean;pushable:boolean;busy:boolean;acquire:()=>null|(()=>void);active?:boolean};
+export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushable,busy,acquire,active=false}:Props){
   const [grant,setGrant]=useState<FolderGrant|null>(null);
   const [panes,setPanes]=useState<Record<Side,Pane>>({local:blank,remote:blank});
   const [selected,setSelected]=useState<Record<Side,string[]>>({local:[],remote:[]});
@@ -117,7 +118,7 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
     return <Card.Root role="region" className="db-file-pane" aria-label={caption+'目录'}>
       <Card.Header className="db-pane-heading">
         <span className="db-pane-icon" aria-hidden="true">{isLocal?<Monitor size={20}/>:<HardDriveDownload size={20}/>}</span>
-        <div className="db-pane-identity"><strong>{isLocal?'本机工作目录':'远程授权目录'}</strong>{(isLocal?localName:peer)&&<AppTooltip content={isLocal?localName:peer}><span className="db-device-name">{isLocal?localName:peer}</span></AppTooltip>}<AppTooltip content={label}><span className="db-pane-path" dir="auto">{label}</span></AppTooltip></div>
+        <div className="db-pane-identity"><strong>{isLocal?'本地':'远程'}</strong><AppTooltip content={label}><span className="db-pane-path" dir="auto">{label}</span></AppTooltip></div>
         <div className="db-pane-actions">
           <div className="db-file-nav">
             {isLocal&&<IconButton type="button" disabled={!enabled} aria-label="选择本机目录" tooltip="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
@@ -129,7 +130,7 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
       </Card.Header>
       <div className="db-file-scroll"><ul className="db-file-list" aria-label={caption+' 文件列表'}>
         {p.entries.map(e=><li key={e.name} className="db-file-row">
-          <div className="db-file-name">{e.is_dir?<Button variant="ghost" size="sm" className="db-open-folder" tooltip={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><Folder size={17}/><bdi>{e.name}</bdi></Button>:<Checkbox className="db-file-select" aria-label={'选择 '+e.name} checked={rows.includes(e.name)} disabled={!enabled||!(isLocal?pushable:pullable)||rows.length>=LIMIT&&!rows.includes(e.name)} onChange={()=>toggle(side,e.name)} label={<><File size={16}/><bdi>{e.name}</bdi></>}/>}</div>
+          <div className="db-file-name">{e.is_dir?<div className="db-directory-name"><span className="db-file-checkbox-slot" aria-hidden="true"/><Button variant="ghost" size="sm" className="db-open-folder" tooltip={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><span className="db-file-entry-label"><TransferFileIcon name={e.name} isDirectory/><bdi>{e.name}</bdi></span></Button></div>:<Checkbox size="sm" className="db-file-select" aria-label={'选择 '+e.name} checked={rows.includes(e.name)} disabled={!enabled||!(isLocal?pushable:pullable)||rows.length>=LIMIT&&!rows.includes(e.name)} onChange={()=>toggle(side,e.name)} label={<><TransferFileIcon name={e.name}/><bdi>{e.name}</bdi></>}/>}</div>
           <span className="db-file-size">{e.is_dir?'文件夹':size(e.size_bytes)}</span>
           <span className="db-file-modified">{e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString()}</span>
         </li>)}

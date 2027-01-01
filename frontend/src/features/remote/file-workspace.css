@@ -2,7 +2,7 @@
 .diff-pane,.transfer-workspace{border:1px solid var(--border-default);border-radius:8px;overflow:hidden;background:var(--bg-surface)}
 .diff-actions,.diff-paging,.transfer-head{display:flex;align-items:center;gap:6px}
 .diff-actions .ui-button,.diff-paging .ui-button{min-height:32px;height:auto;padding:4px 7px;font-size:var(--wii-type-label)}
-.diff-file:hover{background:var(--bg-subtle)}
+.diff-file:hover{background:var(--surface-hover)}
 .diff-file[aria-current]{background:var(--accent-soft);color:var(--accent-soft-ink);box-shadow:inset 3px 0 0 var(--accent-primary)}
 .diff-file:focus-visible{outline-offset:-2px}
 .transfer-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

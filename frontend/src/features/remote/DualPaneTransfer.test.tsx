@@ -1,6 +1,7 @@
 import {describe,it,expect,vi} from 'vitest';
 import {render,screen,fireEvent,waitFor,within} from '@testing-library/react';
 import {DualPaneTransfer} from './DualPaneTransfer';
+import {transferFileKind} from './TransferFileIcon';
 import type {FolderGrant,LocalBrowser} from '../../lib/localBrowser';
 function fixture(){
   const local:LocalBrowser={
@@ -53,13 +54,13 @@ describe('default directory metadata',()=>{
     p.local.defaultFolder=defaultFolder;
     const {rerender}=render(<DualPaneTransfer {...p}/>);
     expect(defaultFolder).not.toHaveBeenCalled();expect(p.list).not.toHaveBeenCalled();
-    rerender(<DualPaneTransfer {...p} active localName="电脑 A" peer="电脑 B"/>);
+    rerender(<DualPaneTransfer {...p} active/>);
     await screen.findByLabelText('选择 send.txt');await screen.findByLabelText('选择 take.txt');
     expect(defaultFolder).toHaveBeenCalledTimes(1);
     expect(p.local.list).toHaveBeenCalledWith('desktop','');
     expect(p.list).toHaveBeenCalledWith('.',undefined);
     expect(p.local.choose).not.toHaveBeenCalled();expect(p.local.resolve).not.toHaveBeenCalled();expect(p.push).not.toHaveBeenCalled();expect(p.pull).not.toHaveBeenCalled();
-    expect(screen.getByText('电脑 A')).toBeVisible();expect(screen.getByText('电脑 B')).toBeVisible();
+    expect(screen.getByText('本地',{exact:true})).toBeVisible();expect(screen.getByText('远程',{exact:true})).toBeVisible();expect(screen.getByText('授权工作目录')).toBeVisible();
     expect(screen.getByRole('region',{name:'本机目录'})).toBeVisible();
     expect(screen.getByRole('region',{name:'远端目录'})).toBeVisible();
     rerender(<DualPaneTransfer {...p}/>);
@@ -110,4 +111,19 @@ describe('default directory metadata',()=>{
     await screen.findByText(/已确认 0 \/ 2；已保留断点/);
     expect(p.push).toHaveBeenCalledTimes(1);expect(screen.getByLabelText('选择 send.txt')).toBeChecked();expect(screen.getByLabelText('选择 second.txt')).toBeChecked();
   });
+});
+
+it('uses shared filename metadata icons without changing folder navigation or selection',async()=>{
+  expect(['document.PDF','sheet.xlsx','archive.tar.gz','image.SVG','video.mp4','audio.flac','manifest.json','source.RS','notes.md','script.exe','README'].map(name=>transferFileKind(name,false)))
+    .toEqual(['pdf','spreadsheet','archive','image','video','audio','json','code','text','executable','other']);
+  expect(transferFileKind('folder.pdf',true)).toBe('folder');
+  const p=fixture();
+  render(<DualPaneTransfer {...p}/>);
+  await openLocal();
+  const local=screen.getByRole('region',{name:'本机目录'});
+  const row=within(local).getByLabelText('选择 send.txt').closest('li')!;
+  expect(row.querySelector('[data-file-kind="text"]')).not.toBeNull();
+  expect(within(local).getByLabelText('选择 send.txt')).not.toBeChecked();
+  fireEvent.click(within(local).getByLabelText('选择 send.txt'));
+  expect(within(local).getByLabelText('选择 send.txt')).toBeChecked();
 });

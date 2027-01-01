@@ -14,7 +14,7 @@
 .shared-receipts li button {width:100%;display:grid;gap:2px;text-align:left;padding:9px 12px;cursor:pointer}
 .shared-receipts li button span {overflow-wrap:anywhere;font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}
 .shared-receipts li button small {font-size:var(--wii-type-label);color:var(--text-secondary)}
-.shared-receipts li button:hover {background:var(--bg-subtle)}
+.shared-receipts li button:hover {background:var(--surface-hover)}
 .shared-receipts li[data-selected=true] button {background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent-primary)}
 .shared-receipts li button:disabled {cursor:not-allowed}
 .shared-receipts li button:focus-visible {outline-offset:-3px}

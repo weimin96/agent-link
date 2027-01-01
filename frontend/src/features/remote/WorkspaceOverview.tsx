@@ -38,7 +38,7 @@ export function WorkspaceOverview({session,nowMs,label='工程协助概览',acti
   const meta=[facts?.route||facts?.transport,facts?.routeDetail,facts?.directory?'授权目录：'+facts.directory:null].filter(Boolean).join(' · ')||(!host&&hasTabs?(session.untilDisconnect?'直到断开或撤销':'授权有效期内')+' · '+session.capabilities.length+' 项权限':'');
   return <Card.Root role="region" aria-label={label} className="host-connection-summary workspace-peer-header">
     <Avatar alt="" decorative fallback={<Monitor size={24} strokeWidth={1.65} aria-hidden="true"/>} size="lg" shape="rounded" className="workspace-peer-icon"/>
-    <dl className="workspace-peer-main"><div><dt className="sr-only">对方设备</dt><dd className="workspace-peer-line"><strong><bdi>{session.peerAlias}</bdi></strong>{(!host||session.peerPublicAddress)&&<AppTooltip content={session.peerDeviceId}><code>{shortId(session)}</code></AppTooltip>}<Badge tone={state==='active'?'success':state==='paused'?'warning':'neutral'}>{state==='active'?'协助中':state==='paused'?'已暂停':'状态待确认'}</Badge></dd></div>{!host&&meta&&<div className="workspace-peer-meta"><dt className="sr-only">会话实际连接信息</dt><dd>{meta}</dd></div>}</dl>
+    <dl className="workspace-peer-main"><div><dt className="sr-only">对方设备</dt><dd className="workspace-peer-line"><strong><bdi>{session.peerAlias}</bdi></strong>{(!host||session.peerPublicAddress)&&<AppTooltip content={session.peerDeviceId}><code>{shortId(session)}</code></AppTooltip>}<Badge variant="plain" dot size="sm" tone={state==='active'?'success':state==='paused'?'warning':'neutral'}>{state==='active'?'协助中':state==='paused'?'已暂停':'状态待确认'}</Badge></dd></div>{!host&&meta&&<div className="workspace-peer-meta"><dt className="sr-only">会话实际连接信息</dt><dd>{meta}</dd></div>}</dl>
     {!hasTabs&&<dl className="workspace-peer-time"><div><dt>连接时长</dt><dd className="font-mono" aria-label="连接时长">{connectionDuration(session.connectedAt,nowMs??now)}</dd></div></dl>}
     {actions&&<div className="workspace-peer-actions">{actions}</div>}
   </Card.Root>;
@@ -74,22 +74,22 @@ export function WorkspaceDashboard({session,facts={},transfers,tasks,events,onNa
     </Card.Root>
     <div className="workspace-dashboard-columns">
       <Card.Root className="workspace-dashboard-panel" role="region" aria-label="对端设备与授权范围">
-        <Card.Header className="workspace-panel-heading"><h2>对端设备与边界</h2><Badge tone={allowed?'success':'neutral'}>{allowed?'会话已确认':'待确认'}</Badge></Card.Header>
+        <Card.Header className="workspace-panel-heading"><h2>对端设备与边界</h2><Badge variant="plain" dot size="sm" tone={allowed?'success':'neutral'}>{allowed?'会话已确认':'待确认'}</Badge></Card.Header>
         <dl className="workspace-boundary-list">{rows.map(row=><div key={row.label}><dt>{row.label}</dt><dd className={row.mono?'font-mono':undefined}>{row.value}</dd></div>)}</dl>
         <Card.Footer className="workspace-panel-actions"><Button variant="secondary" size="sm" disabled={!operationAllowed(session,'terminal.read',available,nowMs)} onClick={()=>onNavigate('terminal')}>打开命令行</Button><Button variant="primary" size="sm" disabled={!session.capabilities.some(c=>c==='file_read'||c==='file_write')||!allowed} onClick={()=>onNavigate('transfers')}>打开文件传输</Button></Card.Footer>
       </Card.Root>
       <Card.Root className="workspace-dashboard-panel" role="region" aria-label="当前活动与通道">
         <Card.Header className="workspace-panel-heading"><h2>当前活动与通道</h2><Button size="sm" variant="ghost" onClick={()=>onNavigate('tasks')}>任务详情<ArrowRight size={14} aria-hidden="true"/></Button></Card.Header>
         {!activeTasks.length&&!activeTransfers.length?<div className="workspace-activity-empty"><Activity size={18} aria-hidden="true"/>暂无进行中的任务或传输</div>:<ul className="workspace-activity-list">
-          {activeTransfers.map(t=><li key={'transfer:'+t.id}><span className="workspace-activity-icon">{t.direction==='push'?<ArrowUpFromLine size={17}/>:<ArrowDownToLine size={17}/>}</span><div><AppTooltip content={t.targetPath}><strong>{t.targetPath}</strong></AppTooltip><small>{byteLabel(t.transferredBytes)}{t.totalBytes!==null?' / '+byteLabel(t.totalBytes):''}</small></div><Badge tone="primary" size="sm">{TRANSFER_STATUS_LABELS[t.status]}</Badge></li>)}
-          {activeTasks.map(t=><li key={'task:'+t.id}><span className="workspace-activity-icon"><Terminal size={17}/></span><div><AppTooltip content={t.name}><strong>{t.name}</strong></AppTooltip><small>{statusText(t.state)}</small></div><Badge tone={eventTone(t.state)} size="sm">{statusText(t.state)}</Badge></li>)}
+          {activeTransfers.map(t=><li key={'transfer:'+t.id}><span className="workspace-activity-icon">{t.direction==='push'?<ArrowUpFromLine size={17}/>:<ArrowDownToLine size={17}/>}</span><div><AppTooltip content={t.targetPath}><strong>{t.targetPath}</strong></AppTooltip><small>{byteLabel(t.transferredBytes)}{t.totalBytes!==null?' / '+byteLabel(t.totalBytes):''}</small></div><Badge variant="plain" dot tone="primary" size="sm">{TRANSFER_STATUS_LABELS[t.status]}</Badge></li>)}
+          {activeTasks.map(t=><li key={'task:'+t.id}><span className="workspace-activity-icon"><Terminal size={17}/></span><div><AppTooltip content={t.name}><strong>{t.name}</strong></AppTooltip><small>{statusText(t.state)}</small></div><Badge variant="plain" dot tone={eventTone(t.state)} size="sm">{statusText(t.state)}</Badge></li>)}
         </ul>}
         <Card.Footer className="workspace-panel-actions"><Button variant="secondary" size="sm" disabled={!allowed} onClick={()=>onNavigate('network')}>管理网络转发</Button></Card.Footer>
       </Card.Root>
     </div>
     <Card.Root role="region" aria-label="本次会话操作" className="workspace-dashboard-panel workspace-session-events">
       <Card.Header className="workspace-panel-heading"><h2>本次会话操作</h2><span>{eventRows.length} 条</span></Card.Header>
-      {!eventRows.length?<div className="workspace-activity-empty"><Clock3 size={18} aria-hidden="true"/>暂无已确认的操作记录</div>:<ul className="workspace-event-list">{eventRows.map(event=><li key={event.id}><ShieldCheck size={16} aria-hidden="true"/><div><span>{event.title}</span></div><Badge tone={eventTone(event.status)} size="sm">{statusText(event.status)}</Badge>{event.at&&<time className="font-mono" dateTime={event.at}>{timeLabel(event.at)}</time>}</li>)}</ul>}
+      {!eventRows.length?<div className="workspace-activity-empty"><Clock3 size={18} aria-hidden="true"/>暂无已确认的操作记录</div>:<ul className="workspace-event-list">{eventRows.map(event=><li key={event.id}><ShieldCheck size={16} aria-hidden="true"/><div><span>{event.title}</span></div><Badge variant="plain" dot tone={eventTone(event.status)} size="sm">{statusText(event.status)}</Badge>{event.at&&<time className="font-mono" dateTime={event.at}>{timeLabel(event.at)}</time>}</li>)}</ul>}
     </Card.Root>
   </div>;
 }

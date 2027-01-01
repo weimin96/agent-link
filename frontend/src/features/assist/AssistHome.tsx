@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Copy, Eye, EyeOff, LoaderCircle,  RefreshCw, Power, KeyRound, Zap } from 'lucide-react';
 import {PageHeader} from '../../components/layout/PageHeader';
 import { Button,Input,IconButton } from '../../components/ui';
-import { Card,CopyButton } from '@weimin96/wiui';
+import { Badge,Card,CopyButton } from '@weimin96/wiui';
 import { ConnectionNotice } from '../../components/ConnectionNotice';
 import type { ActiveInvite, RelayStatus,SharedCliApi } from '../../lib/types';
 import type {FavoriteConnectionDraft,FavoriteDevice} from '../../lib/favorites';
@@ -128,7 +128,7 @@ export function AssistHome({
       </section>
       <section className="assist-identity-cell launch-temporary" aria-label="临时协助码">
         <header className="assist-cell-heading assist-code-heading">
-          <div className="assist-code-title"><h2>临时协助码</h2>{activeInvite?<span className="launch-state is-active" role="timer">{Math.floor(remainingSeconds/60)}:{String(remainingSeconds%60).padStart(2,'0')} 后失效</span>:<span className={`launch-state${expired?' is-expired':''}`}>{expired?'已过期':'未生成'}</span>}</div>
+          <div className="assist-code-title"><h2>临时协助码</h2>{activeInvite?<span className="launch-state is-active" role="timer">{Math.floor(remainingSeconds/60)}:{String(remainingSeconds%60).padStart(2,'0')} 后失效</span>:<Badge variant="plain" dot size="sm" tone={expired?'warning':'neutral'}>{expired?'已过期':'未生成'}</Badge>}</div>
           <Button className="assist-generate" size="sm" variant="ghost" disabled={blocked||pending!==null||(busy&&!canEditHostInvite)} aria-busy={pending==='generate'} aria-label={pending==='generate'?'正在生成':invite?'重新生成协助码':'生成一次性协助码'} onClick={()=>void run('generate',onGenerateInvite)}>
             {pending==='generate'?<LoaderCircle className="launch-pending" size={14} aria-hidden="true"/>:invite?<RefreshCw size={14} aria-hidden="true"/>:<KeyRound size={14} aria-hidden="true"/>}
             {pending==='generate'?'生成中':invite?'换码':'生成'}
@@ -143,7 +143,7 @@ export function AssistHome({
         </div>
         {!longTermControl&&onManageLongTermCode&&<Button type="button" variant="ghost" size="sm" className="launch-link" onClick={onManageLongTermCode}>管理长期协助码 <ArrowRight size={14} aria-hidden="true"/></Button>}
       </section>
-      {longTermControl??<section className="assist-identity-cell launch-longterm" aria-label={runtimeConnected?'本机长期协助码':'长期协助码状态'}><header className="assist-cell-heading"><h2>长期协助码</h2><span className="launch-state">不可用</span></header><div className="assist-well launch-code-field"><span className="launch-code-placeholder" aria-hidden="true">—</span><Button size="sm" variant="secondary" disabled aria-label="长期码不可用">启用</Button></div></section>}
+      {longTermControl??<section className="assist-identity-cell launch-longterm" aria-label={runtimeConnected?'本机长期协助码':'长期协助码状态'}><header className="assist-cell-heading"><h2>长期协助码</h2><Badge variant="plain" dot size="sm" tone="neutral">不可用</Badge></header><div className="assist-well launch-code-field"><span className="launch-code-placeholder" aria-hidden="true">—</span><Button size="sm" variant="secondary" disabled aria-label="长期码不可用">启用</Button></div></section>}
     </Card.Root>
     <Card.Root className="assist-connect-panel" aria-labelledby="start-assist-heading">
       <header className="assist-connect-heading"><h2 id="start-assist-heading">连接伙伴设备</h2></header>
