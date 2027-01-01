@@ -172,7 +172,7 @@ impl SessionTransfers {
                 )
             })?;
             // Remove the in-memory admission no matter whether the durable receipt
-            // succeeds; a fresh session will need independent owner approval.
+            // succeeds; resuming needs a new exact owner-authorized operation.
             self.ids.remove(&id);
             store.transition_transfer_grant(&grant, state)?;
         } else {

@@ -21,8 +21,14 @@ pub struct TransferReceipt {
     pub total_bytes: Option<u64>,
     pub error: Option<String>,
 }
+fn prunable(state: &str) -> bool {
+    matches!(state, "completed" | "failed" | "cancelled")
+}
 fn terminal(state: &str) -> bool {
-    matches!(state, "completed" | "suspended" | "failed" | "unknown")
+    matches!(
+        state,
+        "completed" | "suspended" | "failed" | "unknown" | "paused" | "cancelled"
+    )
 }
 #[derive(Default, Clone)]
 pub(crate) struct TransferIndex(Arc<Mutex<Vec<TransferReceipt>>>, Option<EventJournal>);
@@ -60,7 +66,7 @@ impl TransferIndex {
         let mut rows = self.0.lock().map_err(|_| unavailable())?;
         // A revoke may race registration, so cap the entire observer cache too.
         while rows.len() >= 6400 {
-            let pos = rows.iter().position(|r| terminal(r.state)).ok_or_else(|| {
+            let pos = rows.iter().position(|r| prunable(r.state)).ok_or_else(|| {
                 DomainError::new(ErrorCode::RequestConflict, "too many active transfers")
             })?;
             rows.remove(pos);
@@ -68,7 +74,7 @@ impl TransferIndex {
         while rows.iter().filter(|r| r.session_id == session).count() >= 100 {
             let pos = rows
                 .iter()
-                .position(|r| r.session_id == session && terminal(r.state))
+                .position(|r| r.session_id == session && prunable(r.state))
                 .ok_or_else(|| {
                     DomainError::new(ErrorCode::RequestConflict, "too many active transfers")
                 })?;
@@ -145,6 +151,8 @@ impl Observation {
                 TransferPhase::Verifying => "verifying",
                 TransferPhase::Verified => "completed",
                 TransferPhase::Suspended => "suspended",
+                TransferPhase::Paused => "paused",
+                TransferPhase::Cancelled => "cancelled",
             };
         });
     }

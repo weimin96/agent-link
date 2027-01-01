@@ -2,14 +2,17 @@
 //! persisted as permissions; every new stream requires fresh FileRead and
 //! version-bound target-owner approval before any bytes are released.
 use super::{
-    ControllerSession, PendingReceipt, TransferPhase, TransferProgress, REMOTE_FILE_CHUNK_BYTES,
+    ControllerSession, PendingReceipt, TransferControl, TransferPhase, TransferProgress,
+    TransferStopIntent, REMOTE_FILE_CHUNK_BYTES,
 };
 use agentlink_domain::{Capability, DomainError, ErrorCode, RequestId, SessionId};
 use agentlink_files::{FileScope, TransferManager, TransferOffer, DEFAULT_MAX_TEMP_BYTES};
 use agentlink_protocol::{
     FilePullCheckpointBody, FilePullOpenBody, FilePullRequestBody, InnerMessage, MessageBody,
 };
-use agentlink_storage::{LocalPullReceipt, PullReceipt, TargetStore};
+use agentlink_storage::{
+    LocalPullReceipt, OwnerTransferStop, OwnerTransferStopKind, PullReceipt, TargetStore,
+};
 use chrono::{Duration, Utc};
 use sha2::{Digest, Sha256};
 use std::{
@@ -72,6 +75,11 @@ fn proposal(r: &PullReceipt, name: &str) -> TransferOffer {
     }
 }
 
+#[derive(Default)]
+struct PullRunControl {
+    owner_stop: Option<OwnerTransferStop>,
+    control: Option<TransferControl>,
+}
 struct PullStage {
     name: String,
     destination: String,
@@ -86,6 +94,7 @@ pub struct PreparedAutoPull {
     remote: String,
     stage: PullStage,
     options: ResumablePull,
+    owner_stop: Option<OwnerTransferStop>,
 }
 impl PreparedAutoPull {
     pub fn transfer_id(&self) -> RequestId {
@@ -132,8 +141,15 @@ impl ControllerSession {
         self.check_pull_capability()?;
         observe(TransferProgress::new(TransferPhase::Preparing, 0, None));
         let stage = prepare_stage(local_dest, journal).await?;
-        self.pull_prepared(root_id, remote_rel_path, stage, options, observe)
-            .await
+        self.pull_prepared(
+            root_id,
+            remote_rel_path,
+            stage,
+            options,
+            PullRunControl::default(),
+            observe,
+        )
+        .await
     }
     fn check_pull_capability(&self) -> Result<(), DomainError> {
         if self.is_closed() || !self.granted_capabilities.contains(&Capability::FileRead) {
@@ -150,6 +166,28 @@ impl ControllerSession {
         remote: &str,
         local: &Path,
         journal: &Path,
+    ) -> Result<PreparedAutoPull, DomainError> {
+        self.prepare_auto_pull_inner(root_id, remote, local, journal, None)
+            .await
+    }
+    pub async fn prepare_auto_pull_for_transfer(
+        &self,
+        root_id: &str,
+        remote: &str,
+        local: &Path,
+        journal: &Path,
+        transfer_id: RequestId,
+    ) -> Result<PreparedAutoPull, DomainError> {
+        self.prepare_auto_pull_inner(root_id, remote, local, journal, Some(transfer_id))
+            .await
+    }
+    async fn prepare_auto_pull_inner(
+        &self,
+        root_id: &str,
+        remote: &str,
+        local: &Path,
+        journal: &Path,
+        explicit: Option<RequestId>,
     ) -> Result<PreparedAutoPull, DomainError> {
         self.check_pull_capability()?;
         if !local.is_absolute() {
@@ -168,7 +206,9 @@ impl ControllerSession {
         if matched.next().is_some() {
             return Err(unknown());
         }
+        let mut owner_stop = None;
         let options = match existing {
+            None if explicit.is_some() => return Err(conflict()),
             None => ResumablePull {
                 transfer_id: RequestId::new(),
                 resume: false,
@@ -176,8 +216,21 @@ impl ControllerSession {
             },
             Some(row) => {
                 let r = &row.receipt;
-                if row.state != "staged" {
-                    return Err(unknown());
+                if explicit.is_some_and(|id| id != r.transfer_id) {
+                    return Err(conflict());
+                }
+                match row.owner_stop {
+                    Some(stop)
+                        if row.state == "unknown"
+                            && explicit == Some(r.transfer_id)
+                            && stop.kind == OwnerTransferStopKind::Pause
+                            && stop.confirmed =>
+                    {
+                        owner_stop = Some(stop)
+                    }
+                    Some(_) => return Err(conflict()),
+                    None if row.state == "staged" => {}
+                    None => return Err(unknown()),
                 }
                 if r.local_destination != stage.destination
                     || r.peer_id != self.target_device_id
@@ -202,11 +255,30 @@ impl ControllerSession {
             remote: remote.to_owned(),
             stage,
             options,
+            owner_stop,
         })
     }
     pub async fn pull_auto_observed(
         &self,
         prepared: PreparedAutoPull,
+        observe: &(dyn Fn(TransferProgress) + Send + Sync),
+    ) -> Result<serde_json::Value, DomainError> {
+        self.pull_auto_with_control(prepared, None, observe).await
+    }
+    pub async fn pull_auto_observed_controlled(
+        &self,
+        prepared: PreparedAutoPull,
+        control: &TransferControl,
+        observe: &(dyn Fn(TransferProgress) + Send + Sync),
+    ) -> Result<serde_json::Value, DomainError> {
+        let _run = control.begin()?;
+        self.pull_auto_with_control(prepared, Some(control.clone()), observe)
+            .await
+    }
+    async fn pull_auto_with_control(
+        &self,
+        prepared: PreparedAutoPull,
+        control: Option<TransferControl>,
         observe: &(dyn Fn(TransferProgress) + Send + Sync),
     ) -> Result<serde_json::Value, DomainError> {
         if prepared.session_id != self.session_id
@@ -224,6 +296,10 @@ impl ControllerSession {
             &prepared.remote,
             prepared.stage,
             prepared.options,
+            PullRunControl {
+                owner_stop: prepared.owner_stop,
+                control,
+            },
             observe,
         )
         .await
@@ -234,8 +310,13 @@ impl ControllerSession {
         remote_rel_path: &str,
         stage: PullStage,
         options: ResumablePull,
+        run_control: PullRunControl,
         observe: &(dyn Fn(TransferProgress) + Send + Sync),
     ) -> Result<serde_json::Value, DomainError> {
+        let PullRunControl {
+            owner_stop,
+            control,
+        } = run_control;
         let _bulk = self.begin_bulk_transfer().await?;
         let mut data_path = None;
         let PullStage {
@@ -253,7 +334,17 @@ impl ControllerSession {
             return Err(conflict());
         }
         let peer_key = hex::encode(Sha256::digest(self.noise.remote_public_key()));
-        let existing = store.local_pull_receipt(options.transfer_id)?;
+        let existing = if let Some(expected) = owner_stop {
+            let (receipt, stop) = store
+                .owner_paused_pull_receipt(options.transfer_id)?
+                .ok_or_else(conflict)?;
+            if stop != expected {
+                return Err(conflict());
+            }
+            Some(receipt)
+        } else {
+            store.local_pull_receipt(options.transfer_id)?
+        };
         let checkpoint = if options.resume {
             let r = existing.as_ref().ok_or_else(conflict)?;
             if r.peer_id != self.target_device_id
@@ -289,6 +380,18 @@ impl ControllerSession {
             }
             None
         };
+        if !options.resume
+            && control
+                .as_ref()
+                .is_some_and(|c| c.pending() == Some(TransferStopIntent::Cancel))
+            && control.as_ref().and_then(TransferControl::take_pending)
+                == Some(TransferStopIntent::Cancel)
+        {
+            observe(TransferProgress::new(TransferPhase::Cancelled, 0, None));
+            return Ok(
+                serde_json::json!({"transfer_id":options.transfer_id,"cancelled":true,"suspended":false,"confirmed_offset":0}),
+            );
+        }
         let wire = self.begin_transfer_frame().await?;
         let mut pending = PendingReceipt::new(&self.closing);
         let open = InnerMessage {
@@ -379,6 +482,21 @@ impl ControllerSession {
             }
             r
         };
+        if let Some(expected) = owner_stop {
+            if expected.confirmed_offset != c.offset {
+                transfer_receipt.confirm();
+                return Err(conflict());
+            }
+            let (resume_store, resume_record, offset) = (store.clone(), record.clone(), c.offset);
+            if let Err(error) = crate::file_io::run(move || {
+                resume_store.activate_owner_paused_pull(&resume_record, offset)
+            })
+            .await
+            {
+                transfer_receipt.confirm();
+                return Err(error);
+            }
+        }
         let mut offset = c.offset;
         let total = c.total_size;
         let mut window = crate::file_window::FileWindow::new(self.transport.file_window_cap());
@@ -395,6 +513,15 @@ impl ControllerSession {
                     ErrorCode::SessionRevoked,
                     "pull session closed",
                 ));
+            }
+            if let Some(intent) = control.as_ref().and_then(TransferControl::take_pending) {
+                // No further read has been issued after this durable window.
+                // Local staging/journal errors cannot revoke the shared stream.
+                transfer_receipt.confirm();
+                return finish_controlled_pull(
+                    &store, &mgr, &record, &name, intent, offset, observe,
+                )
+                .await;
             }
             if offset < total
                 && options
@@ -498,6 +625,14 @@ impl ControllerSession {
                 break;
             }
         }
+        if let Some(intent) = control
+            .as_ref()
+            .and_then(TransferControl::seal_before_commit)
+        {
+            transfer_receipt.confirm();
+            return finish_controlled_pull(&store, &mgr, &record, &name, intent, offset, observe)
+                .await;
+        }
         observe(TransferProgress::new(
             TransferPhase::Verifying,
             offset,
@@ -547,6 +682,51 @@ impl ControllerSession {
     }
 }
 
+async fn finish_controlled_pull(
+    store: &Arc<TargetStore>,
+    manager: &Arc<TransferManager>,
+    record: &PullReceipt,
+    name: &str,
+    intent: TransferStopIntent,
+    offset: u64,
+    observe: &(dyn Fn(TransferProgress) + Send + Sync),
+) -> Result<serde_json::Value, DomainError> {
+    let total = record.expected_size;
+    let kind = match intent {
+        TransferStopIntent::Pause => OwnerTransferStopKind::Pause,
+        TransferStopIntent::Cancel => OwnerTransferStopKind::Cancel,
+    };
+    let (store, manager, receipt, offer) = (
+        store.clone(),
+        manager.clone(),
+        record.clone(),
+        proposal(record, name),
+    );
+    crate::file_io::run(move || {
+        store.begin_pull_owner_stop(&receipt, kind, offset)?;
+        if kind == OwnerTransferStopKind::Cancel {
+            // Remove only the privately staged, identity-bound fragment;
+            // destination contents (including a newly appeared file) are untouched.
+            manager.abort_bound(&offer, None).map_err(|_| unknown())?;
+        }
+        store.confirm_pull_owner_stop(&receipt, kind, offset)
+    })
+    .await?;
+    let cancelled = intent == TransferStopIntent::Cancel;
+    observe(TransferProgress::new(
+        if cancelled {
+            TransferPhase::Cancelled
+        } else {
+            TransferPhase::Paused
+        },
+        offset,
+        Some(total),
+    ));
+    Ok(
+        serde_json::json!({"transfer_id":record.transfer_id,"suspended":!cancelled,"paused":!cancelled,"cancelled":cancelled,"confirmed_offset":offset,"size_bytes":total,"sha256":record.expected_sha256,"to":record.local_destination}),
+    )
+}
+
 pub fn local_pull_receipts(journal: &Path) -> Result<Vec<LocalPullReceipt>, DomainError> {
     if !journal.exists() {
         return Ok(Vec::new());
@@ -584,4 +764,35 @@ pub fn discard_local_pull(journal: &Path, id: RequestId) -> Result<(), DomainErr
         }
     }
     store.discard_pull_receipt(&row)
+}
+
+/// Local owner cancellation of an exact previously confirmed paused pull.
+/// Called from the owner-task recovery path; no remote reads are issued.
+pub(super) fn discard_owner_paused_pull(
+    journal: &Path,
+    id: RequestId,
+    peer: agentlink_domain::DeviceId,
+    peer_key: &str,
+    offset: u64,
+    total: u64,
+) -> Result<(), DomainError> {
+    let store = TargetStore::open_for_execution(journal)?;
+    let (receipt, stop) = store.owner_paused_pull_receipt(id)?.ok_or_else(conflict)?;
+    if receipt.peer_id != peer
+        || receipt.peer_key_sha256 != peer_key
+        || receipt.expected_size != total
+        || stop.confirmed_offset != offset
+    {
+        return Err(conflict());
+    }
+    let (scope, name, dest) = local_scope(Path::new(&receipt.local_destination))?;
+    if dest.to_str() != Some(&receipt.local_destination) {
+        return Err(conflict());
+    }
+    let manager = TransferManager::new(scope, DEFAULT_MAX_TEMP_BYTES);
+    store.begin_cancel_paused_pull(&receipt, offset)?;
+    manager
+        .abort_bound(&proposal(&receipt, &name), None)
+        .map_err(|_| unknown())?;
+    store.confirm_pull_owner_stop(&receipt, OwnerTransferStopKind::Cancel, offset)
 }

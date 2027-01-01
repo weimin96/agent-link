@@ -2,7 +2,11 @@
 mod auto_transfer;
 pub mod change_workspace;
 mod controller_files;
+mod owner_transfer_tasks;
+mod transfer_control;
 pub use auto_transfer::{auto_push_journal, PreparedAutoPush};
+pub use owner_transfer_tasks::{OwnerTransferDirection, OwnerTransferTask};
+pub use transfer_control::{TransferControl, TransferControlReceipt, TransferStopIntent};
 mod controller_registry;
 mod file_io;
 mod file_window;
@@ -510,6 +514,8 @@ pub enum TransferPhase {
     Verifying,
     Verified,
     Suspended,
+    Paused,
+    Cancelled,
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]

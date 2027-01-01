@@ -26,8 +26,10 @@ impl TransferObservation {
         use agentlink_application::TransferPhase::*;
         if let Ok(mut rows) = self.rows.lock() {
             if let Some(row) = rows.iter_mut().find(|r| r.id == self.id) {
-                if matches!(row.state.as_str(), "failed" | "completed" | "suspended")
-                    || (row.state == "unknown" && progress.phase != Verified)
+                if matches!(
+                    row.state.as_str(),
+                    "failed" | "completed" | "suspended" | "paused" | "cancelled"
+                ) || (row.state == "unknown" && progress.phase != Verified)
                 {
                     return;
                 }
@@ -49,6 +51,8 @@ impl TransferObservation {
                     Verifying => "verifying",
                     Verified => "completed",
                     Suspended => "suspended",
+                    Paused => "paused",
+                    Cancelled => "cancelled",
                 }
                 .to_owned();
             }
@@ -82,7 +86,7 @@ impl Drop for TransferObservation {
             if let Some(row) = rows.iter_mut().find(|r| r.id == self.id) {
                 if !matches!(
                     row.state.as_str(),
-                    "completed" | "failed" | "unknown" | "suspended"
+                    "completed" | "failed" | "unknown" | "suspended" | "paused" | "cancelled"
                 ) {
                     row.state = "unknown".to_owned();
                     row.error = Some("Interrupted".to_owned());
@@ -128,12 +132,10 @@ impl DesktopAppCore {
             .lock()
             .map_err(|_| DomainError::new(ErrorCode::InternalError, "transfer lock poisoned"))?;
         while rows.len() >= 100 {
-            let Some(pos) = rows.iter().position(|row| {
-                matches!(
-                    row.state.as_str(),
-                    "completed" | "failed" | "unknown" | "suspended"
-                )
-            }) else {
+            let Some(pos) = rows
+                .iter()
+                .position(|row| matches!(row.state.as_str(), "completed" | "failed" | "cancelled"))
+            else {
                 return Err(DomainError::new(
                     ErrorCode::RequestConflict,
                     "too many active transfers",

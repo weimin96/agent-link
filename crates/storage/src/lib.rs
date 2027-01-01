@@ -1,6 +1,8 @@
 //! 目标端 SQLite 持久化层：独立迁移、幂等任务登记、审批摘要绑定、条件状态机流转、事件游标与脱敏审计。
 
 mod auto_push_receipts;
+mod transfer_owner_control;
+pub use transfer_owner_control::{OwnerTransferStop, OwnerTransferStopKind};
 pub mod baselines;
 pub use auto_push_receipts::{AutoPushReceipt, AutoPushState};
 mod change_receipts;
@@ -1383,6 +1385,7 @@ fn run_migrations(conn: &Connection) -> Result<(), DomainError> {
     transfer_grants::migrate(conn)?;
     pull_receipts::migrate(conn)?;
     auto_push_receipts::migrate(conn)?;
+    transfer_owner_control::migrate(conn)?;
     change_receipts::migrate(conn)?;
     let v8 = conn
         .query_row(

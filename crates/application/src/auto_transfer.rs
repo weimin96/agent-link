@@ -2,7 +2,9 @@
 //! resumable kernels still validate fresh grants, source version and checkpoint.
 //! This module does not read from or enumerate the remote filesystem itself.
 use super::*;
-use agentlink_storage::{AutoPushReceipt, AutoPushState, TargetStore};
+use agentlink_storage::{
+    AutoPushReceipt, AutoPushState, OwnerTransferStop, OwnerTransferStopKind, TargetStore,
+};
 use std::{fs::File, path::PathBuf};
 
 pub struct PreparedAutoPush {
@@ -11,6 +13,7 @@ pub struct PreparedAutoPush {
     pub(super) receipt: AutoPushReceipt,
     pub(super) source: File,
     pub(super) resume: bool,
+    owner_stop: Option<OwnerTransferStop>,
 }
 impl PreparedAutoPush {
     pub fn transfer_id(&self) -> RequestId {
@@ -30,6 +33,7 @@ impl PreparedAutoPush {
                 store: self.store,
                 receipt: self.receipt,
                 resume: self.resume,
+                owner_stop: self.owner_stop,
             },
         )
     }
@@ -38,6 +42,7 @@ pub(super) struct PushJournal {
     store: Arc<TargetStore>,
     receipt: AutoPushReceipt,
     resume: bool,
+    owner_stop: Option<OwnerTransferStop>,
 }
 impl PushJournal {
     pub(super) async fn before_offer(&self) -> Result<(), DomainError> {
@@ -54,12 +59,42 @@ impl PushJournal {
         self.transition(AutoPushState::Prepared, AutoPushState::Aborted)
             .await
     }
-    pub(super) async fn checkpoint_confirmed(&self) -> Result<(), DomainError> {
+    pub(super) async fn checkpoint_confirmed(&self, offset: u64) -> Result<(), DomainError> {
+        if let Some(stop) = self.owner_stop {
+            if !stop.confirmed
+                || stop.kind != OwnerTransferStopKind::Pause
+                || stop.confirmed_offset != offset
+            {
+                return Err(DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "paused upload checkpoint differs",
+                ));
+            }
+            let (store, row) = (self.store.clone(), self.receipt.clone());
+            return crate::file_io::run(move || store.activate_owner_paused_push(&row, offset))
+                .await;
+        }
         if self.resume {
             return Ok(());
         }
         self.transition(AutoPushState::Prepared, AutoPushState::Staged)
             .await
+    }
+    pub(super) async fn begin_owner_stop(
+        &self,
+        kind: OwnerTransferStopKind,
+        offset: u64,
+    ) -> Result<(), DomainError> {
+        let (store, row) = (self.store.clone(), self.receipt.clone());
+        crate::file_io::run(move || store.begin_auto_push_owner_stop(&row, kind, offset)).await
+    }
+    pub(super) async fn confirm_owner_stop(
+        &self,
+        kind: OwnerTransferStopKind,
+        offset: u64,
+    ) -> Result<(), DomainError> {
+        let (store, row) = (self.store.clone(), self.receipt.clone());
+        crate::file_io::run(move || store.confirm_auto_push_owner_stop(&row, kind, offset)).await
     }
     pub(super) async fn before_commit(&self) -> Result<(), DomainError> {
         self.transition(AutoPushState::Staged, AutoPushState::Committing)
@@ -82,6 +117,30 @@ impl ControllerSession {
         root_id: &str,
         remote_path: &str,
         journal: &Path,
+    ) -> Result<PreparedAutoPush, DomainError> {
+        self.prepare_auto_push_inner(local_path, root_id, remote_path, journal, None)
+            .await
+    }
+    /// Exact owner-local continuation. The existing immutable path, peer
+    /// identity/hash and durable checkpoint are revalidated before use.
+    pub async fn prepare_auto_push_for_transfer(
+        &self,
+        local_path: &Path,
+        root_id: &str,
+        remote_path: &str,
+        journal: &Path,
+        transfer_id: RequestId,
+    ) -> Result<PreparedAutoPush, DomainError> {
+        self.prepare_auto_push_inner(local_path, root_id, remote_path, journal, Some(transfer_id))
+            .await
+    }
+    async fn prepare_auto_push_inner(
+        &self,
+        local_path: &Path,
+        root_id: &str,
+        remote_path: &str,
+        journal: &Path,
+        explicit: Option<RequestId>,
     ) -> Result<PreparedAutoPush, DomainError> {
         if self.is_closed() || !self.granted_capabilities.contains(&Capability::FileWrite) {
             return Err(DomainError::new(
@@ -129,7 +188,12 @@ impl ControllerSession {
                 sha256,
                 expires_at_epoch: Utc::now().timestamp() + 24 * 60 * 60,
             };
-            let prior = store.match_auto_push(&receipt)?;
+            let (prior, owner_stop) = if let Some(expected) = explicit {
+                let (prior, stop) = store.match_auto_push_for_resume(&receipt, expected)?;
+                (Some(prior), stop)
+            } else {
+                (store.match_auto_push(&receipt)?, None)
+            };
             let resume = prior.is_some();
             Ok(PreparedAutoPush {
                 session_id,
@@ -137,6 +201,7 @@ impl ControllerSession {
                 receipt: prior.unwrap_or(receipt),
                 source,
                 resume,
+                owner_stop,
             })
         })
         .await

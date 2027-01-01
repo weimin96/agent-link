@@ -138,6 +138,9 @@ impl TargetStore {
     }
     /// Exact target-internal lookup, only historical authenticated grant.
     /// This does not grant access, and never returns a different peer's metadata.
+    /// A same-session restart is permitted only for an explicitly suspended,
+    /// durably recorded checkpoint. A still-staged/uncertain same-session
+    /// operation must never be adopted or replayed concurrently.
     pub fn lookup_resume_grant(
         &self,
         id: RequestId,
@@ -152,7 +155,7 @@ impl TargetStore {
             ));
         }
         let guard = self.lock()?;
-        let raw=guard.query_row("SELECT grant_epoch,root_id,relative_path,expected_size,expected_sha256,existing_sha256,state,revision,expires_at_epoch FROM transfer_grants WHERE transfer_id=?1 AND peer_id=?2 AND peer_key_sha256=?3 AND root_sha256=?4 AND grant_epoch<>?5 AND state IN ('staged','suspended') AND expires_at_epoch>?6",params![id.to_string(),peer.to_string(),binding.peer_key_sha256,root_sha256,binding.grant_epoch.to_string(),chrono::Utc::now().timestamp()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?,r.get::<_,String>(4)?,r.get::<_,Option<String>>(5)?,r.get::<_,String>(6)?,r.get::<_,i64>(7)?,r.get::<_,i64>(8)?))).optional().map_err(|_|unavailable())?;
+        let raw=guard.query_row("SELECT grant_epoch,root_id,relative_path,expected_size,expected_sha256,existing_sha256,state,revision,expires_at_epoch FROM transfer_grants WHERE transfer_id=?1 AND peer_id=?2 AND peer_key_sha256=?3 AND root_sha256=?4 AND (grant_epoch<>?5 OR state='suspended') AND state IN ('staged','suspended') AND expires_at_epoch>?6",params![id.to_string(),peer.to_string(),binding.peer_key_sha256,root_sha256,binding.grant_epoch.to_string(),chrono::Utc::now().timestamp()],|r|Ok((r.get::<_,String>(0)?,r.get::<_,String>(1)?,r.get::<_,String>(2)?,r.get::<_,i64>(3)?,r.get::<_,String>(4)?,r.get::<_,Option<String>>(5)?,r.get::<_,String>(6)?,r.get::<_,i64>(7)?,r.get::<_,i64>(8)?))).optional().map_err(|_|unavailable())?;
         let Some((
             epoch,
             root_id,
@@ -243,7 +246,8 @@ impl TargetStore {
         fresh.validate()?;
         if !previous.state.resumable()
             || previous.binding.peer_key_sha256 != fresh.peer_key_sha256
-            || previous.binding.grant_epoch == fresh.grant_epoch
+            || (previous.binding.grant_epoch == fresh.grant_epoch
+                && previous.state != TransferGrantState::Suspended)
             || previous.expires_at_epoch <= chrono::Utc::now().timestamp()
         {
             return Err(conflict());

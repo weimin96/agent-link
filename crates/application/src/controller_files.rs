@@ -1,5 +1,6 @@
 //! Controller browsing, verified file transfer, and local commit.
 use super::*;
+use agentlink_storage::OwnerTransferStopKind;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
 /// Per-invocation upload telemetry. Roundtrip includes both target work
@@ -220,6 +221,7 @@ struct UploadRequest {
     resumable: Option<ResumablePush>,
     requested_window: u8,
     auto: Option<PreparedAutoPush>,
+    control: Option<TransferControl>,
 }
 impl ControllerSession {
     /// 列出目标端授权目录中的允许文件（`agentlink file list --session`）。
@@ -352,6 +354,7 @@ impl ControllerSession {
                 resumable: None,
                 requested_window: window_chunks,
                 auto: None,
+                control: None,
             },
             observe,
         )
@@ -375,6 +378,7 @@ impl ControllerSession {
                 resumable: Some(options),
                 requested_window: self.transport.file_window_cap(),
                 auto: None,
+                control: None,
             },
             observe,
         )
@@ -385,6 +389,26 @@ impl ControllerSession {
     pub async fn push_auto_observed(
         &self,
         prepared: PreparedAutoPush,
+        observe: &(dyn Fn(TransferProgress) + Send + Sync),
+    ) -> Result<serde_json::Value, DomainError> {
+        self.push_auto_with_control(prepared, None, observe).await
+    }
+    /// An exact owner-local operation only; the control never aborts an
+    /// in-flight future or its shared ordered protocol channel.
+    pub async fn push_auto_observed_controlled(
+        &self,
+        prepared: PreparedAutoPush,
+        control: &TransferControl,
+        observe: &(dyn Fn(TransferProgress) + Send + Sync),
+    ) -> Result<serde_json::Value, DomainError> {
+        let _run = control.begin()?;
+        self.push_auto_with_control(prepared, Some(control.clone()), observe)
+            .await
+    }
+    async fn push_auto_with_control(
+        &self,
+        prepared: PreparedAutoPush,
+        control: Option<TransferControl>,
         observe: &(dyn Fn(TransferProgress) + Send + Sync),
     ) -> Result<serde_json::Value, DomainError> {
         if prepared.session_id != self.session_id
@@ -414,6 +438,7 @@ impl ControllerSession {
                 resumable: Some(options),
                 requested_window: self.transport.file_window_cap(),
                 auto: Some(prepared),
+                control,
             },
             observe,
         )
@@ -433,6 +458,7 @@ impl ControllerSession {
             resumable,
             requested_window,
             auto,
+            control,
         } = upload;
         let started = std::time::Instant::now();
         let _bulk = self.begin_bulk_transfer().await?;
@@ -472,6 +498,25 @@ impl ControllerSession {
             ));
         }
         let transfer_id = resumable.map_or_else(RequestId::new, |r| r.transfer_id);
+        // No offer has been sent for a fresh task. A cancelled queued/new
+        // operation can retire immediately without soliciting target approval.
+        if resumable.is_some_and(|r| !r.resume)
+            && control
+                .as_ref()
+                .is_some_and(|c| c.pending() == Some(TransferStopIntent::Cancel))
+        {
+            let owner_intent = control.as_ref().and_then(TransferControl::take_pending);
+            if owner_intent == Some(TransferStopIntent::Cancel) {
+                observe(TransferProgress::new(
+                    TransferPhase::Cancelled,
+                    0,
+                    Some(total_size),
+                ));
+                return Ok(
+                    serde_json::json!({"cancelled":true,"suspended":false,"transfer_id":transfer_id,"confirmed_offset":0,"size_bytes":total_size,"sha256":sha256,"relative_path":remote_rel_path}),
+                );
+            }
+        }
         let queue_started = std::time::Instant::now();
         let wire = self.begin_transfer_frame().await?;
         profile.wire_queue_us = micros(queue_started);
@@ -628,7 +673,7 @@ impl ControllerSession {
             ));
         }
         if let Some(journal) = &auto_journal {
-            journal.checkpoint_confirmed().await?;
+            journal.checkpoint_confirmed(offset).await?;
         }
         observe(TransferProgress::new(
             TransferPhase::Streaming,
@@ -637,6 +682,7 @@ impl ControllerSession {
         ));
         profile.resume_prefix_us = micros(prefix_started);
         while offset < total_size
+            && !control.as_ref().is_some_and(|c| c.pending().is_some())
             && !resumable
                 .and_then(|r| r.pause_after_bytes)
                 .is_some_and(|limit| offset >= limit)
@@ -792,10 +838,29 @@ impl ControllerSession {
             }
         }
 
-        if resumable
-            .and_then(|r| r.pause_after_bytes)
-            .is_some_and(|limit| offset >= limit)
+        // All bytes at offset were independently acknowledged by the target;
+        // no partially sent window is being abandoned. Taking intent here
+        // serializes a late cancel/pause against the final commit decision.
+        let owner_intent = control
+            .as_ref()
+            .and_then(TransferControl::seal_before_commit);
+        if owner_intent.is_some()
+            || resumable
+                .and_then(|r| r.pause_after_bytes)
+                .is_some_and(|limit| offset >= limit)
         {
+            let owner_kind = owner_intent.map(|intent| match intent {
+                TransferStopIntent::Pause => OwnerTransferStopKind::Pause,
+                TransferStopIntent::Cancel => OwnerTransferStopKind::Cancel,
+            });
+            // Keep the local stop intent even if the next reply is lost. A
+            // storage failure cannot justify abandoning an outstanding RPC;
+            // still reconcile the real target stop before reporting unknown.
+            let owner_pending = if let (Some(journal), Some(kind)) = (&auto_journal, owner_kind) {
+                journal.begin_owner_stop(kind, offset).await
+            } else {
+                Ok(())
+            };
             let _wire = self.begin_transfer_frame().await?;
             let mut receipt = PendingReceipt::new(&self.closing);
             let request_id = RequestId::new();
@@ -823,15 +888,36 @@ impl ControllerSession {
                 {
                     receipt.confirm();
                     transfer_receipt.confirm();
-                    observe(TransferProgress::new(
-                        TransferPhase::Suspended,
-                        offset,
-                        Some(total_size),
-                    ));
+                    // The target's exact durable stop was confirmed. From
+                    // this point on, a local journal failure is not a reason
+                    // to revoke other commands on the same session.
+                    owner_pending?;
+                    if let (Some(journal), Some(kind)) = (&auto_journal, owner_kind) {
+                        journal.confirm_owner_stop(kind, offset).await?;
+                    }
+                    let phase = match owner_intent {
+                        Some(TransferStopIntent::Pause) => TransferPhase::Paused,
+                        Some(TransferStopIntent::Cancel) => TransferPhase::Cancelled,
+                        None => TransferPhase::Suspended,
+                    };
+                    observe(TransferProgress::new(phase, offset, Some(total_size)));
                     profile.elapsed_us = micros(started);
+                    let cancelled = owner_intent == Some(TransferStopIntent::Cancel);
                     return Ok(
-                        serde_json::json!({"performance":profile,"suspended":true,"transfer_id":transfer_id,"confirmed_offset":offset,"size_bytes":total_size,"sha256":sha256,"prefix_sha256":a.prefix_sha256,"relative_path":remote_rel_path}),
+                        serde_json::json!({"performance":profile,"suspended":!cancelled,"paused":owner_intent==Some(TransferStopIntent::Pause),"cancelled":cancelled,"transfer_id":transfer_id,"confirmed_offset":offset,"size_bytes":total_size,"sha256":sha256,"prefix_sha256":a.prefix_sha256,"relative_path":remote_rel_path}),
                     );
+                }
+                MessageBody::Error(err) if owner_intent.is_some() => {
+                    // Correlated rejection: no commit was sent and the prior
+                    // window is fully acknowledged. Stop this local worker,
+                    // keep its durable intent unresolved, preserve the rest
+                    // of the assistance session.
+                    receipt.confirm();
+                    transfer_receipt.confirm();
+                    return Err(DomainError::new(
+                        ErrorCode::StateUnknown,
+                        format!("target stop not confirmed ({:?})", err.code),
+                    ));
                 }
                 MessageBody::Error(err) => return Err(DomainError::new(err.code, err.message)),
                 _ => return Err(invalid()),

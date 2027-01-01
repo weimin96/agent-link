@@ -76,6 +76,76 @@ fn transfer_grant_is_private_exact_and_adoption_is_cas() -> Result<(), Box<dyn s
 }
 
 #[test]
+fn explicit_suspended_grant_can_resume_once_in_the_same_session(
+) -> Result<(), Box<dyn std::error::Error>> {
+    let dir = common::PrivateDir::new()?;
+    let store = TargetStore::open_for_execution(&dir.path().join("target.sqlite"))?;
+    let binding = TaskBinding {
+        peer_key_sha256: "a".repeat(64),
+        grant_epoch: SessionId::new(),
+    };
+    let grant = TransferGrant {
+        transfer_id: RequestId::new(),
+        peer_id: DeviceId::new(),
+        binding: binding.clone(),
+        root_sha256: "b".repeat(64),
+        root_id: "PROJECT".into(),
+        relative_path: "fixture.bin".into(),
+        expected_size: 9,
+        expected_sha256: "c".repeat(64),
+        existing_sha256: None,
+        state: TransferGrantState::Staged,
+        revision: 1,
+        expires_at_epoch: chrono::Utc::now().timestamp() + 900,
+    };
+    store.register_transfer_grant(&grant)?;
+    assert!(store
+        .lookup_resume_grant(
+            grant.transfer_id,
+            grant.peer_id,
+            &binding,
+            &grant.root_sha256
+        )?
+        .is_none());
+    assert!(store.adopt_transfer_grant(&grant, &binding).is_err());
+    let suspended = store.transition_transfer_grant(&grant, TransferGrantState::Suspended)?;
+    let exact = store
+        .lookup_resume_grant(
+            grant.transfer_id,
+            grant.peer_id,
+            &binding,
+            &grant.root_sha256,
+        )?
+        .ok_or("missing suspended receipt")?;
+    assert_eq!(suspended, exact);
+    let resumed = store.adopt_transfer_grant(&exact, &binding)?;
+    assert_eq!(resumed.state, TransferGrantState::Staged);
+    assert_eq!(resumed.binding, binding);
+    assert_eq!(resumed.revision, exact.revision + 1);
+    assert!(store.adopt_transfer_grant(&exact, &binding).is_err());
+    assert!(store
+        .lookup_resume_grant(
+            grant.transfer_id,
+            grant.peer_id,
+            &binding,
+            &grant.root_sha256
+        )?
+        .is_none());
+    let paused_again = store.transition_transfer_grant(&resumed, TransferGrantState::Suspended)?;
+    let fresh = TaskBinding {
+        grant_epoch: SessionId::new(),
+        ..binding
+    };
+    let resumed_after_reconnect = store.adopt_transfer_grant(&paused_again, &fresh)?;
+    assert_eq!(resumed_after_reconnect.binding, fresh);
+    store.transition_transfer_grant(&resumed_after_reconnect, TransferGrantState::Committed)?;
+    assert!(store
+        .lookup_resume_grant(grant.transfer_id, grant.peer_id, &fresh, &grant.root_sha256)?
+        .is_none());
+    Ok(())
+}
+
+#[test]
 fn v2_inspection_never_migrates_and_v3_upgrade_keeps_task_records(
 ) -> Result<(), Box<dyn std::error::Error>> {
     let dir = common::PrivateDir::new()?;
