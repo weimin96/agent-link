@@ -56,13 +56,13 @@ export function AppShell({theme="system",updateBadge,toolbar,sessionControls,act
   }}>
     <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:z-50 focus:rounded focus:bg-[var(--bg-surface)] focus:px-3 focus:py-2" onClick={event=>{event.preventDefault();document.getElementById('main-content')?.focus();}}>跳转到主内容</a>
     <div className="desk-body">
-      <Sidebar.Root variant="rail" className="desk-rail" aria-label="AgentLink">
+      <Sidebar.Root variant="rail" railAppearance="plain" railAlign="center" className="desk-rail" aria-label="AgentLink">
         <Sidebar.Header><img className="desk-brand" src="/favicon.png" alt="AgentLink" width={32} height={32}/></Sidebar.Header>
         <Sidebar.Nav aria-label="主导航" onKeyDown={navigateButtonGroup}>
         {NAV_ITEMS.map(({id,label,shortLabel,icon:Icon,shortcut})=>
-          <AppTooltip key={id} content={label+' · Alt+'+shortcut}><Sidebar.Item data-nav={id} active={activeTab===id} icon={<Icon size={18} strokeWidth={1.6} aria-hidden="true"/>} aria-label={label} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}>{shortLabel}</Sidebar.Item></AppTooltip>)}
+          <AppTooltip key={id} content={label+' · Alt+'+shortcut}><Sidebar.Item data-nav={id} active={activeTab===id} icon={<Icon size={20} strokeWidth={1.7} aria-hidden="true"/>} aria-label={label} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}>{shortLabel}</Sidebar.Item></AppTooltip>)}
         </Sidebar.Nav>
-        <Sidebar.Footer>{updateBadge}{onIdentity&&<AppTooltip content="本机身份 · Alt+2"><IconButton variant="outline" shape="pill" size="md" aria-label="本机身份" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={18} strokeWidth={1.6} aria-hidden="true"/></IconButton></AppTooltip>}</Sidebar.Footer>
+        <Sidebar.Footer>{updateBadge}{onIdentity&&<AppTooltip content="本机身份 · Alt+2"><IconButton variant="ghost" shape="rounded" size="md" aria-label="本机身份" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={20} strokeWidth={1.7} aria-hidden="true"/></IconButton></AppTooltip>}</Sidebar.Footer>
       </Sidebar.Root>
       <div className="desk-stage">
       {toolbar}

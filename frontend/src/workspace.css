@@ -3,7 +3,7 @@
 .desk-body {display:flex;flex:1;min-height:0;min-width:0}
 /* Product palette and brand only; rail geometry, focus, hover, selected
    indicator, scrolling and footer alignment come from WiUI Sidebar. */
-.desk-body > .desk-rail{flex:none;min-height:0;--wii-sidebar-rail-surface:var(--rail-surface);--wii-sidebar-rail-active-color:var(--accent-primary);--wii-sidebar-rail-active-bg:var(--rail-active)}
+.desk-body > .desk-rail{flex:none;min-height:0;--wii-sidebar-rail-surface:color-mix(in srgb,var(--rail-surface) 60%,var(--surface-panel));--wii-sidebar-rail-active-color:var(--accent-primary)}
 .desk-brand{display:block;width:32px;height:32px;border-radius:7px;object-fit:contain}
 .desk-stage {display:flex;flex:1;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:var(--surface-canvas)}
 .desk-main {flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
@@ -44,7 +44,6 @@ summary {cursor:pointer}
 @media(max-width:680px){.desk-body{flex-direction:row}.desk-toolbar{padding-inline:8px;min-height:40px}.toolbar-actions{gap:3px}.toolbar-leading{gap:6px}.toolbar-role-status{gap:2px}.toolbar-role-status>span{width:20px;height:22px}.workspace-switcher button{padding-inline:8px}}
 @media(max-width:520px){.relay-indicator .ui-badge{font-size:var(--al-type-micro);padding-inline:5px}.desk-content{padding:10px}.page-heading{margin-bottom:10px}.desk-content--workspace{padding:5px 6px}}
 @media(max-width:429px){.empty-state{padding:16px}}
-@media(max-width:390px){.desk-body > .desk-rail{--wii-sidebar-rail-width:60px}}
 @media(max-height:440px){.desk-toolbar{min-height:34px;padding-block:0}.desk-content--workspace{padding-block:4px}.workspace-switcher button{min-height:29px}.session-grant summary{min-height:28px}}
 
 .host-connection-summary dl{display:grid;gap:16px;min-width:0}

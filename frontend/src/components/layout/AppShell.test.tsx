@@ -52,10 +52,13 @@ it('uses the fixed compact rail in the requested order, with the identity action
  render(<AppShell onIdentity={identity} toolbar={null} sessionControls={null} activeTab="assist" workspace={false} onNavigate={navigate} overlays={null}>工作台</AppShell>);
  const rail=screen.getByRole('complementary',{name:'AgentLink'});
  expect(rail).toHaveAttribute('data-sidebar-variant','rail');
+ expect(rail).toHaveAttribute('data-rail-appearance','plain');
+ expect(rail).toHaveAttribute('data-rail-align','center');
  const nav=within(rail).getByRole('navigation',{name:'主导航'});
  expect(within(nav).getAllByRole('button').map(button=>button.textContent)).toEqual(['协助','收藏','记录','插件','AI 接入','设置']);
  const button=within(rail).getByRole('button',{name:'本机身份'});
- expect(button).toHaveAttribute('data-shape','pill');
+ expect(button).toHaveAttribute('data-shape','rounded');
+ expect(button).toHaveAttribute('data-variant','ghost');
  expect(nav.querySelectorAll('button svg[aria-hidden=true]')).toHaveLength(6);
  expect(button).toHaveAttribute('aria-keyshortcuts','Alt+2');
  await user.hover(button);button.focus();expect(identity).not.toHaveBeenCalled();
