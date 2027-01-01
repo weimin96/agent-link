@@ -461,6 +461,7 @@ struct DaemonState {
     #[cfg(any(debug_assertions, feature = "test-fixtures"))]
     ephemeral_identities: MemoryCredentialStore,
     shutdown: Notify,
+    stop_scan_wake: Notify,
     pull_journal: PathBuf,
     socket_path: PathBuf,
 }
@@ -491,6 +492,7 @@ impl DaemonState {
             #[cfg(any(debug_assertions, feature = "test-fixtures"))]
             ephemeral_identities: MemoryCredentialStore::new(),
             shutdown: Notify::new(),
+            stop_scan_wake: Notify::new(),
         })
     }
 
@@ -1038,6 +1040,55 @@ pub(crate) async fn open_local_connection(
 }
 
 #[cfg(any(unix, windows))]
+async fn wait_for_stop_scan(
+    wake: &Notify,
+    deadline: Option<tokio::time::Instant>,
+    finishes: &mut JoinSet<()>,
+) {
+    tokio::select! {
+        _ = wake.notified() => {},
+        _ = async { if let Some(deadline) = deadline { tokio::time::sleep_until(deadline).await } else { std::future::pending::<()>().await } } => {},
+        _ = finishes.join_next(), if !finishes.is_empty() => {},
+    }
+}
+
+#[cfg(all(test, any(unix, windows)))]
+mod stop_scan_tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn empty_registry_waits_for_publication_or_shutdown_not_timer() {
+        let wake = Notify::new();
+        let mut finishes = JoinSet::new();
+        assert!(tokio::time::timeout(
+            Duration::from_millis(800),
+            wait_for_stop_scan(&wake, None, &mut finishes)
+        )
+        .await
+        .is_err());
+        // Permit delivered before the idle waiter registers must still wake it.
+        wake.notify_one();
+        assert!(tokio::time::timeout(
+            Duration::from_millis(100),
+            wait_for_stop_scan(&wake, None, &mut finishes)
+        )
+        .await
+        .is_ok());
+        // Active scans retain the existing 250ms bounded reconciliation.
+        assert!(tokio::time::timeout(
+            Duration::from_millis(600),
+            wait_for_stop_scan(
+                &wake,
+                Some(tokio::time::Instant::now() + Duration::from_millis(250)),
+                &mut finishes
+            )
+        )
+        .await
+        .is_ok());
+    }
+}
+
+#[cfg(any(unix, windows))]
 pub async fn run_daemon(socket_path: &Path) -> Result<(), DomainError> {
     if socket_path.as_os_str().is_empty() {
         return Err(agentlink_identity::local_paths::discover()
@@ -1080,30 +1131,49 @@ pub async fn run_daemon(socket_path: &Path) -> Result<(), DomainError> {
     let stop_state = state.clone();
     let mut stop_pollers = JoinSet::new();
     stop_pollers.spawn(async move {
-        let mut clock = tokio::time::interval(Duration::from_millis(250));
-        clock.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         let mut finishes = JoinSet::new();
         loop {
-            tokio::select! {
-                _ = finishes.join_next(), if !finishes.is_empty()=>{},
-                _ = clock.tick()=>{
-                    let Ok(sessions) = stop_state.sessions.list_live() else { break; };
-                    if sessions.is_empty() || finishes.len() >= MAX_SESSIONS { continue; }
-                    let path = stop_state.socket_path.clone();
-                    let ids = sessions.iter().map(|s| s.session_id).collect::<Vec<_>>();
-                    let marked = tokio::task::spawn_blocking(move || {
-                        ids.into_iter().filter_map(|id| {
-                            LocalStop::from_marker(crate::stop_intent::contains(&path,id)).map(|stop| (id,stop))
-                        }).collect::<Vec<_>>()
-                    }).await.unwrap_or_else(|_| sessions.iter().map(|s| (s.session_id, LocalStop::IntentUnavailable)).collect());
-                    for (id, stop) in marked.into_iter().take(MAX_SESSIONS.saturating_sub(finishes.len())) {
-                        if let Ok(Some((session,claimed))) = stop_state.claim_stop(id) {
-                            let state = stop_state.clone();
-                            finishes.spawn(async move {state.finish_stop(session,claimed,stop).await;});
-                        }
+            let Ok(sessions) = stop_state.sessions.list_live() else {
+                break;
+            };
+            let deadline = (!sessions.is_empty())
+                .then(|| tokio::time::Instant::now() + Duration::from_millis(250));
+            if !sessions.is_empty() && finishes.len() < MAX_SESSIONS {
+                let path = stop_state.socket_path.clone();
+                let ids = sessions.iter().map(|s| s.session_id).collect::<Vec<_>>();
+                let marked = tokio::task::spawn_blocking(move || {
+                    ids.into_iter()
+                        .filter_map(|id| {
+                            LocalStop::from_marker(crate::stop_intent::contains(&path, id))
+                                .map(|stop| (id, stop))
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .await
+                .unwrap_or_else(|_| {
+                    sessions
+                        .iter()
+                        .map(|s| (s.session_id, LocalStop::IntentUnavailable))
+                        .collect()
+                });
+                for (id, stop) in marked
+                    .into_iter()
+                    .take(MAX_SESSIONS.saturating_sub(finishes.len()))
+                {
+                    if let Ok(Some((session, claimed))) = stop_state.claim_stop(id) {
+                        let state = stop_state.clone();
+                        finishes.spawn(async move {
+                            state.finish_stop(session, claimed, stop).await;
+                        });
                     }
                 }
             }
+            // A notification is emitted immediately after publication under either
+            // connection path (even if the connection's history write is slow).
+            // Notify retains a permit across the list_live / wait gap. The durable
+            // stop marker stays authoritative and retains its active 250ms scan;
+            // an empty daemon has no marker work at all until a session arrives.
+            wait_for_stop_scan(&stop_state.stop_scan_wake, deadline, &mut finishes).await;
         }
         while finishes.join_next().await.is_some() {}
     });
@@ -1133,6 +1203,7 @@ pub async fn run_daemon(socket_path: &Path) -> Result<(), DomainError> {
     // Stop new lookups/publications before draining. Cancel workers first to
     // release ordered response gates, then best-effort notify each real session.
     state.sessions.begin_shutdown()?;
+    state.stop_scan_wake.notify_one();
     workers.abort_all();
     while stop_pollers.join_next().await.is_some() {}
     while workers.join_next().await.is_some() {}
@@ -1281,12 +1352,15 @@ async fn handle_client(
                         state.sessions.publish(session.clone())
                     };
                     match publication {
-                        Ok(()) => (
-                            DaemonMessage::Ok {
-                                data: serde_json::json!(summary),
-                            },
-                            Some(session),
-                        ),
+                        Ok(()) => {
+                            state.stop_scan_wake.notify_one();
+                            (
+                                DaemonMessage::Ok {
+                                    data: serde_json::json!(summary),
+                                },
+                                Some(session),
+                            )
+                        }
                         Err(error) => {
                             if let Some(id) = connect_request_id {
                                 state.connect_attempts.lock().await.finish_failed(id);
