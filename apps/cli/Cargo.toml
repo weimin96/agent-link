@@ -48,6 +48,7 @@ process-wrap = { version = "11.1.0", default-features = false, features = ["std"
 
 [dev-dependencies]
 chrono.workspace = true
+devbridge-local-ipc.workspace = true
 reqwest.workspace = true
 axum.workspace = true
 

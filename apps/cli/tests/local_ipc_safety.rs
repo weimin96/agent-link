@@ -1,10 +1,12 @@
 #![cfg(unix)]
 
-use devbridge_cli::daemon::{run_daemon, send_daemon_request, DaemonRequest};
+use devbridge_cli::daemon::{run_daemon, send_daemon_request, DaemonMessage, DaemonRequest};
+use devbridge_domain::ErrorCode;
+use devbridge_local_ipc::ipc::MAX_IPC_FRAME_BYTES;
 use std::os::unix::fs::{symlink, MetadataExt, PermissionsExt};
 use std::path::Path;
 use std::time::Duration;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
 type TestResult = Result<(), Box<dyn std::error::Error>>;
@@ -78,6 +80,17 @@ async fn active_socket_cannot_be_replaced_stale_owned_socket_is_recovered() -> T
     Ok(())
 }
 
+// The daemon sends one newline-terminated message, not an EOF-delimited body.
+async fn assert_error_reply(stream: UnixStream, expected: ErrorCode) -> TestResult {
+    let mut reader = BufReader::new(stream);
+    let mut frame = Vec::new();
+    tokio::time::timeout(Duration::from_secs(2), reader.read_until(b'\n', &mut frame)).await??;
+    assert_eq!(frame.last(), Some(&b'\n'));
+    let response: DaemonMessage = serde_json::from_slice(&frame)?;
+    assert!(matches!(response, DaemonMessage::Err { code, .. } if code == expected));
+    Ok(())
+}
+
 #[tokio::test]
 async fn oversized_or_truncated_client_frames_are_rejected_without_stopping_daemon() -> TestResult {
     let root = tempfile::tempdir()?;
@@ -87,21 +100,19 @@ async fn oversized_or_truncated_client_frames_are_rejected_without_stopping_daem
     let server = tokio::spawn(async move { run_daemon(&path).await });
     ready(&socket).await?;
     let mut stream = UnixStream::connect(&socket).await?;
-    // No newline; bounded server must reject before waiting for EOF.
-    let oversized = vec![b'x'; 300 * 1024];
-    let _ = stream.write_all(&oversized).await;
-    let mut reply = Vec::new();
-    tokio::time::timeout(Duration::from_secs(2), stream.read_to_end(&mut reply)).await??;
-    assert!(String::from_utf8_lossy(&reply).contains("MESSAGE_TOO_LARGE"));
+    // No newline or EOF: send exactly one byte above the limit. This proves
+    // the bounded reader rejects immediately and does not leave extra unread
+    // bytes in the kernel (Linux can reset the stream when those are dropped).
+    let oversized = vec![b'x'; MAX_IPC_FRAME_BYTES + 1];
+    stream.write_all(&oversized).await?;
+    assert_error_reply(stream, ErrorCode::MessageTooLarge).await?;
     assert!(send_daemon_request(&socket, &DaemonRequest::Ping)
         .await
         .is_ok());
     let mut stream = UnixStream::connect(&socket).await?;
     stream.write_all(br#"{"op":"ping"}"#).await?;
     stream.shutdown().await?;
-    let mut reply = Vec::new();
-    tokio::time::timeout(Duration::from_secs(2), stream.read_to_end(&mut reply)).await??;
-    assert!(String::from_utf8_lossy(&reply).contains("PROTOCOL_VIOLATION"));
+    assert_error_reply(stream, ErrorCode::ProtocolViolation).await?;
     assert!(send_daemon_request(&socket, &DaemonRequest::Ping)
         .await
         .is_ok());

@@ -1194,6 +1194,7 @@ dependencies = [
  "devbridge-domain",
  "devbridge-files",
  "devbridge-identity",
+ "devbridge-local-ipc",
  "devbridge-protocol",
  "devbridge-runtime",
  "devbridge-session-core",
