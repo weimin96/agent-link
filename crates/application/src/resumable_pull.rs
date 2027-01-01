@@ -899,7 +899,8 @@ mod wide_window_tests {
         assert_eq!(
             manager
                 .write_chunk(id, 0, &wide)
-                .expect_err("old single-frame cap")
+                .err()
+                .ok_or("expected rejection: old single-frame cap")?
                 .code(),
             ErrorCode::InvalidArgument
         );
@@ -913,7 +914,8 @@ mod wide_window_tests {
         stop.send_replace(true);
         assert_eq!(
             write_confirmed_pull_window(&manager, id, wide.len() as u64, &suffix, &closing, expiry)
-                .expect_err("revoked window")
+                .err()
+                .ok_or("expected rejection: revoked window")?
                 .code(),
             ErrorCode::SessionRevoked
         );
