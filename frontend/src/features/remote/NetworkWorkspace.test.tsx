@@ -333,3 +333,32 @@ it('uses short mode names and explains exact authentication and routing in a WiU
  expect(screen.getByText('本机免密码，任何本机进程均可访问获准服务。')).toBeVisible();
  expect(start).not.toHaveBeenCalled();
 });
+
+
+it('suspends hidden display-only list polling but continues revoking held one-time credentials',async()=>{
+ const {NetworkSession}=await import('./networkSession');
+ vi.useFakeTimers();
+ let shown=true;
+ const visibility=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>shown?'visible':'hidden');
+ const toggle=(visible:boolean)=>{shown=visible;document.dispatchEvent(new Event('visibilitychange'));};
+ const r=rule('held',23456);
+ let rows:ReturnType<typeof rule>[]=[];
+ const list=vi.fn(async()=>[...rows]);
+ const session=new NetworkSession('test-session');
+ const deactivate=session.activate();
+ session.observe({remoteNetworkList:list,remoteNetworkStart:async()=>{rows=[r];return {...r,socks_username:'u',socks_password:'fixture-onetime'};}} as unknown as RemoteWorkspaceBridge);
+ try{
+  await vi.advanceTimersByTimeAsync(0);expect(list).toHaveBeenCalledTimes(1);
+  toggle(false);await vi.advanceTimersByTimeAsync(12000);expect(list).toHaveBeenCalledTimes(1);
+  toggle(true);await vi.advanceTimersByTimeAsync(0);expect(list).toHaveBeenCalledTimes(2);
+  await session.start({mode:'socks5',targets:r.targets,local_port:0});
+  await vi.advanceTimersByTimeAsync(0);expect(session.hasCredential(r.id)).toBe(true);
+  const count=list.mock.calls.length;
+  toggle(false);await vi.advanceTimersByTimeAsync(4000);expect(list).toHaveBeenCalledTimes(count+1);
+  rows=[{...r,state:'stopped'}];await vi.advanceTimersByTimeAsync(4000);
+  expect(session.hasCredential(r.id)).toBe(false);expect(list).toHaveBeenCalledTimes(count+2);
+  await vi.advanceTimersByTimeAsync(8000);expect(list).toHaveBeenCalledTimes(count+2);
+  toggle(true);await vi.advanceTimersByTimeAsync(0);expect(list).toHaveBeenCalledTimes(count+3);
+  expect(session.take(r.id)).toBeNull();
+ }finally{deactivate();visibility.mockRestore();vi.useRealTimers();}
+});

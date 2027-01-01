@@ -1,6 +1,7 @@
 import {createContext,useContext,useLayoutEffect,useMemo} from 'react';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import {describeDesktopError,desktopMessage} from '../../lib/desktopFeedback';
+import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 import type {NetworkRequest,NetworkStatus} from '../../lib/types';
 
 export function networkKey(sessionId:string,deviceId:string){return JSON.stringify([sessionId,deviceId]);}
@@ -41,14 +42,26 @@ export class NetworkSession {
   }
   activate=()=>{
     this.live=this.key!==null;
+    const unsubscribe=subscribeWindowActivity(activity=>{
+      if(!this.live)return;
+      if(activity==='hidden'){this.manageTimer();}
+      else if(activity==='foreground'){
+        this.manageTimer();
+        if(this.observing){
+          // Reconcile the old list before showing actionable status again.
+          ++this.revision;this.update({confirmed:false});void this.refresh();
+        }
+      }
+    });
     return ()=>{
+      unsubscribe();
       this.live=false;++this.generation;++this.revision;this.secrets.clear();
       this.observing=false;this.read=undefined;this.bridge=undefined;
       this.manageTimer();this.update(empty());
     };
   };
   private manageTimer(){
-    const needed=this.live&&!!this.bridge?.remoteNetworkList&&(this.observing||this.secrets.size>0);
+    const needed=this.live&&!!this.bridge?.remoteNetworkList&&((this.observing&&isWindowVisible())||this.secrets.size>0);
     if(needed&&this.timer===undefined)this.timer=window.setInterval(()=>void this.refresh(),4000);
     if(!needed&&this.timer!==undefined){window.clearInterval(this.timer);this.timer=undefined;}
   }
@@ -57,7 +70,7 @@ export class NetworkSession {
     this.bridge=bridge;this.observing=true;
     // Don't disclose previous secrets/offer active actions on an unverified, reopened view.
     ++this.revision;this.update({confirmed:false});
-    this.manageTimer();void this.refresh();
+    this.manageTimer();if(isWindowVisible()||this.secrets.size>0)void this.refresh();
     return ()=>{
       this.observing=false;this.update({confirmed:false});this.manageTimer();
     };
