@@ -1,4 +1,5 @@
 import {act,fireEvent,render,screen} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import {afterEach,describe,expect,it,vi} from 'vitest';
 import type {SharedCliApi} from '../../lib/types';
 import {HostAssistanceCode} from './SavedAssistance';
@@ -59,20 +60,29 @@ describe('long-term assistance authoritative status',()=>{
     expect(await screen.findByLabelText('长期协助码')).toHaveTextContent(code);
     expect(hostCode).toHaveBeenCalledWith('reveal');
   });
-  it('sets a custom reader in one action, without a prior listen, and never sends an invalid code',async()=>{
-    const hostCode=vi.fn(async(action:string,input?:string)=>action==='set'?{...listening,code:input}:idle);
-    render(<HostAssistanceCode api={{hostCode} as unknown as SharedCliApi}/>);
-    fireEvent.click(await screen.findByRole('button',{name:'自定义长期码'}));
-    const field=screen.getByLabelText('自定义协助码');
+  it('edits the code in place, validates before any mutation, and enables a new reader only after explicit save',async()=>{
+    let current={...idle,has_code:false};let saved='';
+    const hostCode=vi.fn(async(action:string,input?:string)=>{
+      if(action==='set'){saved=input!;current={...listening,has_code:true};return {...current,code:saved};}
+      return action==='reveal'?{...current,code:saved}:current;
+    });
+    const user=userEvent.setup();render(<HostAssistanceCode api={{hostCode} as unknown as SharedCliApi}/>);
+    await user.click(await screen.findByRole('button',{name:'编辑长期协助码'}));
+    const field=screen.getByLabelText('新长期协助码');expect(field).toHaveFocus();expect(field).toHaveAttribute('type','password');
+    expect(field).toHaveValue('');
     fireEvent.change(field,{target:{value:'short'}});
     expect(screen.getByRole('button',{name:'保存并启用'})).toBeDisabled();
     fireEvent.change(field,{target:{value:'A'+'1'.repeat(32)}});
     expect(screen.getByRole('button',{name:'保存并启用'})).toBeDisabled();
     fireEvent.change(field,{target:{value:'A1_bcD'}});
-    fireEvent.click(screen.getByRole('button',{name:'保存并启用'}));
-    expect(await screen.findByLabelText('长期协助码')).toHaveTextContent('DB2-A1_bcD');
-    expect(hostCode).toHaveBeenCalledWith('set','DB2-A1_bcD');
+    expect(hostCode).not.toHaveBeenCalledWith('set',expect.anything());
+    await user.keyboard('{Enter}');
+    expect(await screen.findByRole('button',{name:'关闭长期码'})).toBeVisible();
+    expect(screen.queryByText('DB2-A1_bcD')).toBeNull();
+    expect(hostCode.mock.calls.filter(([action])=>action==='set')).toEqual([['set','DB2-A1_bcD']]);
     expect(hostCode).not.toHaveBeenCalledWith('listen');
+    await user.click(screen.getByRole('button',{name:'显示协助码'}));
+    expect(await screen.findByLabelText('长期协助码')).toHaveTextContent('DB2-A1_bcD');
   });
   it('copies both device ID and long code together',async()=>{
     const deviceId='11111111-2222-4333-8444-555555555555';const code='DB2-OfficeWin_0023';
@@ -83,22 +93,54 @@ describe('long-term assistance authoritative status',()=>{
     fireEvent.click(await screen.findByRole('button',{name:'复制长期连接信息'}));
     await act(async()=>{});expect(writeText).toHaveBeenCalledWith(formatDeviceInvite(deviceId,code));
   });
-  it('allows copying a masked saved code and keeps destructive controls in an explicit management area',async()=>{
+  it('copies a masked saved code but never exposes the old code during inline edit, cancel or replacement',async()=>{
     const deviceId='11111111-2222-4333-8444-555555555555',code='DB2-OfficeWin_0023';
-    const status={device_id:deviceId,listening:false,enabled:false,has_code:true};
-    const hostCode=vi.fn(async(action:string)=>action==='reveal'?{...status,code}:status);
+    let status={device_id:deviceId,listening:true,enabled:true,has_code:true};let current=code;
+    const hostCode=vi.fn(async(action:string,input?:string)=>{
+      if(action==='set'){current=input!;status={...status,listening:true,enabled:true};return {...status,code:current};}
+      return action==='reveal'?{...status,code:current}:status;
+    });
+    const user=userEvent.setup();
     const writeText=vi.fn(async()=>{});Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText}});
     render(<HostAssistanceCode api={{hostCode} as unknown as SharedCliApi}/>);
-    await screen.findByText('已关闭');
+    await screen.findByText('已开启');
     expect(screen.queryByRole('button',{name:'删除协助码'})).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'复制长期连接信息'}));
-    await act(async()=>{});expect(writeText).toHaveBeenCalledWith(formatDeviceInvite(deviceId,code));
+    await user.click(screen.getByRole('button',{name:'复制长期连接信息'}));
+    expect(writeText).toHaveBeenCalledWith(formatDeviceInvite(deviceId,code));
     expect(screen.queryByText(code)).toBeNull();
-    fireEvent.click(screen.getByRole('button',{name:'管理协助码'}));
-    expect(screen.getByRole('button',{name:'删除协助码'})).toBeVisible();
-    fireEvent.click(screen.getByRole('button',{name:'删除协助码'}));
-    expect(hostCode).not.toHaveBeenCalledWith('forget');
-    expect(screen.getByRole('button',{name:'确认删除'})).toBeVisible();
+    await user.click(screen.getByRole('button',{name:'编辑长期协助码'}));
+    expect(screen.getByLabelText('新长期协助码')).toHaveValue('');
+    expect(screen.queryByRole('button',{name:'更换协助码'})).toBeNull();
+    await user.type(screen.getByLabelText('新长期协助码'),'Another23');
+    await user.click(screen.getByRole('button',{name:'显示新协助码'}));
+    expect(screen.getByLabelText('新长期协助码')).toHaveAttribute('type','text');
+    await user.click(screen.getByLabelText('新长期协助码'));await user.keyboard('{Escape}');
+    expect(screen.queryByLabelText('新长期协助码')).toBeNull();
+    expect(screen.getByRole('button',{name:'编辑长期协助码'})).toHaveFocus();
+    expect(hostCode.mock.calls.filter(([action])=>action==='set')).toHaveLength(0);
+    await user.click(screen.getByRole('button',{name:'编辑长期协助码'}));
+    expect(screen.getByLabelText('新长期协助码')).toHaveValue('');expect(screen.getByLabelText('新长期协助码')).toHaveAttribute('type','password');
+    await user.type(screen.getByLabelText('新长期协助码'),'Another23');
+    await user.click(screen.getByRole('button',{name:'保存长期协助码'}));
+    expect(await screen.findByRole('button',{name:'编辑长期协助码'})).toBeVisible();
+    expect(hostCode.mock.calls.filter(([action])=>action==='set')).toEqual([['set','DB2-Another23']]);
+    expect(screen.queryByText('DB2-Another23')).toBeNull();
+    expect(hostCode.mock.calls.map(([action])=>action)).not.toContain('forget');
+    expect(hostCode.mock.calls.map(([action])=>action)).not.toContain('rotate');
+  });
+  it('retains a draft without submitting it when the connection becomes blocked',async()=>{
+    const status={...listening,enabled:true,has_code:true};
+    const hostCode=vi.fn(async(action:string)=>{expect(action).toBe('status');return status;});const api={hostCode} as unknown as SharedCliApi;
+    const user=userEvent.setup();const view=render(<HostAssistanceCode api={api}/>);
+    await user.click(await screen.findByRole('button',{name:'编辑长期协助码'}));
+    await user.type(screen.getByLabelText('新长期协助码'),'Another23');
+    view.rerender(<HostAssistanceCode api={api} disabled/>);
+    expect(screen.getByLabelText('新长期协助码')).toBeDisabled();
+    expect(screen.getByRole('button',{name:'保存长期协助码'})).toBeDisabled();
+    fireEvent.submit(screen.getByLabelText('新长期协助码').closest('form')!);
+    expect(hostCode.mock.calls.map(([action])=>action)).not.toContain('set');
+    await user.click(screen.getByRole('button',{name:'取消'}));expect(screen.queryByLabelText('新长期协助码')).toBeNull();
+    expect(screen.getByRole('button',{name:'编辑长期协助码'})).toBeDisabled();
   });
   it('does not accumulate status requests while the existing read is pending',async()=>{
     vi.useFakeTimers();

@@ -1,3 +1,4 @@
+import {CopyButton} from '@weimin96/wiui';
 import {useEffect,useLayoutEffect,useMemo,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
@@ -82,9 +83,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   // Stable persisted per-device presets; do not discard saved configurations.
   const peerKey=deviceId&&/^[a-zA-Z0-9-]{1,128}$/.test(deviceId)?'devbridge.network-presets.v1.'+deviceId:null;
   const [presets,setPresets]=useState<NetworkRequest[]>(()=>readPresets(peerKey)),[notice,setNotice]=useState('');
-  const [copiedId,setCopiedId]=useState('');
-  useEffect(()=>{setPresets(readPresets(peerKey));setNotice('');setCopiedId('');},[peerKey]);
-  useEffect(()=>{if(!copiedId)return;const timer=window.setTimeout(()=>setCopiedId(''),1800);return()=>window.clearTimeout(timer);},[copiedId]);
+  useEffect(()=>{setPresets(readPresets(peerKey));setNotice('');},[peerKey]);
   function persist(items:NetworkRequest[]){
     if(!peerKey)return false;
     try{localStorage.setItem(peerKey,JSON.stringify(items));setPresets(items);setNotice('');return true;}
@@ -142,7 +141,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         {session.hasCredential(row.id)&&<Button variant="secondary" onClick={()=>reveal(row.id)}>显示本次代理凭据</Button>}
         {shown.has(row.id)&&<div>用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button variant="secondary" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
       </>}
-      {confirmed&&row.state==='active'&&!stopping.has(row.id)&&<Button variant="secondary" aria-label="复制本地地址" title={copiedId===row.id?'已复制':'复制地址'} onClick={()=>{setCopiedId('');setNotice('');if(!navigator.clipboard){setNotice('请手动复制地址。');return;}void navigator.clipboard.writeText('127.0.0.1:'+row.local_port).then(()=>setCopiedId(row.id),()=>setNotice('复制失败，请手动复制。'));}}>{copiedId===row.id?'已复制':'复制地址'}</Button>}
+      {confirmed&&row.state==='active'&&!stopping.has(row.id)&&<CopyButton key={row.local_port} variant="secondary" size="sm" aria-label="复制本地地址" label="复制地址" copiedLabel="已复制" value={'127.0.0.1:'+row.local_port} onCopy={()=>setNotice('')} onError={()=>setNotice('复制失败，请手动复制。')}/>}
       {peerKey&&confirmed&&!stopping.has(row.id)&&row.state==='active'&&<Button variant="secondary" aria-label="保存为常用转发" disabled={presets.length>=12} onClick={()=>{
         const preset:NetworkRequest={mode:row.mode,targets:row.targets.map(({host,port})=>({host,port})),local_port:row.local_port};
         const existing=presets.some(p=>JSON.stringify(p)===JSON.stringify(preset));

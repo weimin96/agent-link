@@ -6,9 +6,9 @@ const defaults={runtimeConnected:true,relayStatus:'connected' as const,invite:nu
 describe('assistance launcher',()=>{
   it('shows a stable local device ID and both code types separately from partner access', async()=>{
     const stop=vi.fn();const own='11111111-1111-4111-8111-111111111111';
-    const {rerender}=render(<AssistHome {...defaults} localDeviceId={own} localDeviceName="本机 Mac" longTermControl={<section aria-label="长期协助码"><button>启用长期码</button></section>} />);
-    expect(screen.getByRole('heading',{name:'设备 ID'})).toBeVisible();
-    const header=screen.getByRole('heading',{name:'设备 ID'}).closest('header')!;
+    const {rerender}=render(<AssistHome {...defaults} localDeviceId={own} longTermControl={<section aria-label="长期协助码"><button>启用长期码</button></section>} />);
+    expect(screen.getByRole('heading',{name:'本机设备 ID'})).toBeVisible();
+    const header=screen.getByRole('heading',{name:'本机设备 ID'}).closest('section')!;
     expect(within(header).getByText(own)).toBeVisible();expect(within(header).getByRole('button',{name:'复制 ID'})).toBeVisible();expect(screen.getByRole('button',{name:'启用长期码'})).toBeVisible();
     expect(screen.getByRole('heading',{name:'连接伙伴设备'})).toBeVisible();
     expect(screen.queryByRole('button',{name:'停止全部接收'})).toBeNull();
@@ -107,6 +107,15 @@ it('accepts grouped nine-digit IDs and six-digit temporary codes without the obs
   await u.click(screen.getByRole('button',{name:'连接设备'}));
   expect(connect).toHaveBeenCalledWith({deviceId:'123456789',inviteCode:'001234',requestFullTerminal:true,requestedTools:['browser','network_forward','computer']});
 
+});
+
+it('groups only an actual six-digit temporary code visually, keeping the copy action unchanged',async()=>{
+ const user=userEvent.setup(),copy=vi.fn();
+ const invite={deviceId:'11111111-2222-4333-8444-555555555555',code:'001234',copied:false,expiresAt:'2026-12-27T10:00:00Z',localFingerprint:'fixture'};
+ render(<AssistHome {...defaults} invite={invite} remainingSeconds={30} onCopyInvite={copy}/>);
+ expect(screen.getByTestId('invite-code-value')).toHaveTextContent('001 234');
+ await user.click(screen.getByRole('button',{name:'复制临时连接信息'}));
+ expect(copy).toHaveBeenCalledExactlyOnceWith();
 });
 
 it('offers the real full device ID when a short numeric address is unavailable',async()=>{

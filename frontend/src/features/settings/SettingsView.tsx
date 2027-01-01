@@ -1,3 +1,4 @@
+import {Card} from '@weimin96/wiui';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { Activity, ChevronDown, Lock } from 'lucide-react';
 import { Button,Input,Select} from '../../components/ui';
@@ -236,7 +237,7 @@ export function SettingsView({
   }
 
   return <div className="settings-network form-stack">
-    <section className="settings-section form-panel" aria-labelledby="settings-network-heading">
+    <Card.Root role="region" className="settings-section form-panel" aria-labelledby="settings-network-heading">
       <h2 id="settings-network-heading">网络连接</h2>
       {locked&&<p id="settings-lock-reason" className={'settings-notice'+(enterpriseLocked?' settings-note-lock':'')}>
         <Lock size={16} aria-hidden="true"/>{enterpriseLocked?(enterpriseLockReason||'企业策略已锁定网络配置。'):'桌面核心未连接，网络设置只读。'}
@@ -283,8 +284,8 @@ export function SettingsView({
           <OperationNotice source="network-check" error={checkError} context="settings"/>
         </div>
       </form>
-    </section>
-    {(onUpdateStunEndpoint||onUpdateTurnEndpoint)&&<section className="network-advanced settings-section form-panel" aria-labelledby="network-advanced-button">
+    </Card.Root>
+    {(onUpdateStunEndpoint||onUpdateTurnEndpoint)&&<Card.Root role="region" className="network-advanced settings-section form-panel" aria-labelledby="network-advanced-button">
       <button id="network-advanced-button" className="network-advanced-toggle" type="button"
         aria-expanded={advanced} aria-controls="network-advanced-fields" disabled={turnSaving||stunSaving}
         onPointerDown={e=>{if(advanced&&document.activeElement?.closest('#turn-settings-form'))e.preventDefault();}} onClick={toggleAdvanced}>
@@ -327,6 +328,6 @@ export function SettingsView({
         </form>}
       </>}
       </div>
-    </section>}
+    </Card.Root>}
   </div>;
 }

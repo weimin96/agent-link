@@ -1,5 +1,5 @@
 /// <reference types="vite/client" />
-import {Card,Tabs} from '@weimin96/wiui';
+import {Card,Tabs,CopyButton} from '@weimin96/wiui';
 import {useEffect,useState} from 'react';
 import {isTauri} from '@tauri-apps/api/core';
 import {resolveExternalBin} from '@tauri-apps/api/path';
@@ -41,8 +41,6 @@ export function BundledCommandTools({access=native}:{access?:ToolAccess}){
   const [checkAttempt,setCheckAttempt]=useState(0);
   const [checking,setChecking]=useState(false);
   const [notice,setNotice]=useState('');
-  const [copied,setCopied]=useState<{kind:'cli'|'mcp';text:string}|null>(null);
-  useEffect(()=>{if(!copied)return;const timer=window.setTimeout(()=>setCopied(null),1800);return()=>window.clearTimeout(timer);},[copied]);
   useEffect(()=>{
     let alive=true;setTools(null);setLoadError(false);setBusy(access.bundled);
     if(access.bundled){void access.resolve().then(value=>{if(alive){setTools(value);setBusy(false);}}).catch(()=>{if(alive){setLoadError(true);setBusy(false);}});}
@@ -50,13 +48,6 @@ export function BundledCommandTools({access=native}:{access?:ToolAccess}){
   },[access,retry]);
   const selected=clients[client];
   const config=tools?selected.snippet(tools.mcp):'';
-  const cliCopied=!!tools&&copied?.kind==='cli'&&copied.text===versionCommand(tools.cli);
-  const mcpCopied=copied?.kind==='mcp'&&copied.text===config;
-  async function copy(text:string,kind:'cli'|'mcp'){
-    setNotice('');setCopied(null);
-    try{await navigator.clipboard.writeText(text);setCopied({kind,text});}
-    catch{setNotice('剪贴板不可用，请手动复制');}
-  }
   async function checkLocal(){
     if(checking)return;
     setChecking(true);setCheck(null);setCheckAttempt(n=>n+1);
@@ -67,10 +58,10 @@ export function BundledCommandTools({access=native}:{access?:ToolAccess}){
   return <>
     <Card.Root aria-label="内置 CLI 工具" className="form-panel form-stack ai-cli-card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="ai-card-heading"><Terminal size={18} aria-hidden="true"/>内置 CLI 工具</h2>{access.native&&<Button size="sm" variant="secondary" loading={checking} onClick={()=>void checkLocal()}>检查服务</Button>}</div>
-      {tools?<div className="ai-cli-command"><code className="ai-path-field">{versionCommand(tools.cli)}</code><Button size="sm" variant="ghost" aria-label="CLI" title={cliCopied?'已复制':'复制 CLI 检查命令'} onClick={()=>void copy(versionCommand(tools.cli),'cli')}>{cliCopied?'已复制':'复制命令'}</Button></div>:<span className="text-sm text-[var(--text-secondary)]">{access.bundled?(busy?'正在读取安装位置…':loadError?'未找到内置工具。':'等待读取'):'仅桌面安装包'}</span>}
+      {tools?<div className="ai-cli-command"><code className="ai-path-field">{versionCommand(tools.cli)}</code><CopyButton key={tools.cli} size="sm" variant="ghost" aria-label="CLI" label="复制命令" copiedLabel="已复制" value={versionCommand(tools.cli)} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/></div>:<span className="text-sm text-[var(--text-secondary)]">{access.bundled?(busy?'正在读取安装位置…':loadError?'未找到内置工具。':'等待读取'):'仅桌面安装包'}</span>}
     </Card.Root>
     <Card.Root aria-label="MCP 接入" className="form-panel form-stack ai-mcp-card">
-      <header className="ai-mcp-header"><h2 className="ai-card-heading"><Braces size={18} aria-hidden="true"/>MCP 接入</h2>{tools&&<Button size="sm" variant="primary" aria-label="复制配置" onClick={()=>void copy(config,'mcp')}>{mcpCopied?'已复制':'复制配置'}</Button>}</header>
+      <header className="ai-mcp-header"><h2 className="ai-card-heading"><Braces size={18} aria-hidden="true"/>MCP 接入</h2>{tools&&<CopyButton key={config} size="sm" variant="primary" aria-label="复制配置" label="复制配置" copiedLabel="已复制" value={config} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/>}</header>
       <Tabs.Root value={client} onValueChange={value=>setClient(value as AgentClient)} className="ai-client-tabs">
         <Tabs.List aria-label="客户端">{Object.entries(clients).map(([id,c])=><Tabs.Trigger key={id} value={id}>{c.name}</Tabs.Trigger>)}</Tabs.List>
         <Tabs.Content value={client}>

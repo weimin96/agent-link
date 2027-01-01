@@ -3,6 +3,7 @@ import {useDesktopSnapshot} from './features/desktop/useDesktopSnapshot';
 import {connectionCommandSettled,type ConnectionCommand} from './features/desktop/connectAttempt';
 import {sessionState,operational,mapSharedSession,operationAllowed} from './lib/sessionReadiness';
 import {NetworkSessionContext,networkKey,useNetworkSessionOwner} from './features/remote/networkSession';
+import {connectFavoriteFromSnapshot,type FavoriteDevice} from './lib/favorites';
 import {formatDeviceInvite,type DeviceInviteConnection} from './lib/deviceInvite';
 import type {SessionApprovalDecision} from './lib/types';
 import {displayPath} from './lib/displayPath';
@@ -62,7 +63,16 @@ export function App({ bridge: providedBridge }: AppProps) {
 
   const {preference,setPreference}=useTheme();
   const [directorySession,setDirectorySession]=useState<string|null>(null);
-  const [activeTab, setActiveTab] = useState<NavTab>('assist');
+  const [pageHistory,setPageHistory]=useState<{pages:NavTab[];index:number}>({pages:['assist'],index:0});
+  const activeTab=pageHistory.pages[pageHistory.index]!;
+  const setActiveTab=useCallback((tab:NavTab)=>setPageHistory(previous=>{
+    if(previous.pages[previous.index]===tab)return previous;
+    const pages=[...previous.pages.slice(0,previous.index+1),tab].slice(-24);
+    return {pages,index:pages.length-1};
+  }),[]);
+  const navigateHistory=(delta:number)=>setPageHistory(previous=>({...previous,index:Math.max(0,Math.min(previous.pages.length-1,previous.index+delta))}));
+  const [refreshRevision,setRefreshRevision]=useState(0);
+  const [refreshing,setRefreshing]=useState(false);
   const [settingsGroup,setSettingsGroup]=useState<SettingsGroup>('network');
   const showIdentity=()=>{setSettingsGroup('identity');setActiveTab('settings');};
   const [directSection,setDirectSection]=useState<WorkspaceSection>('overview');
@@ -102,6 +112,8 @@ export function App({ bridge: providedBridge }: AppProps) {
   const hasSharedWork=!!bridge.shared&&(sharedModel.sessions.length>0||sharedModel.stopFences.length>0);
   const sharedStopId=sharedModel.stopFences[0]??sharedCurrent?.session_id;
   const sharedStopUnconfirmed=!!sharedStopId&&sharedModel.stopFences.includes(sharedStopId);
+  const inspectFavorite=(id:string)=>{setDirectorySession(id);sharedModel.setSelected(id);setActiveTab('assist');};
+
   const lastSharedSession=useRef<string|null>(null);
   useEffect(()=>{
     if(!activeSession?.role)setDirectSection('overview');
@@ -168,7 +180,7 @@ export function App({ bridge: providedBridge }: AppProps) {
       if (!connectSubmission.current&&(snap.connectionError || snap.busy === false || snap.activeSession || snap.pendingFingerprint)) setConnecting(false);
       if (snap.hostShortAvailable===false || snap.pendingApproval || snap.pendingPairing || snap.busy===false) setInvite(null);
     },
-    [setStop,setSelectedTaskId,retainTask],
+    [setStop,setSelectedTaskId,retainTask,setActiveTab],
   );
   const assistancePending = stopPhase==='unconfirmed' || busy || invite !== null || connecting ||
     activeSession !== null || pendingApproval !== null || pendingFingerprint !== null || !!pendingPairing || !!uncertainConnection;
@@ -306,6 +318,26 @@ export function App({ bridge: providedBridge }: AppProps) {
     } catch {
       setActionError('写入系统剪贴板失败，请手动复制协助码。');
     }
+  };
+
+  const refreshPage=async()=>{
+    if(refreshing)return;
+    setRefreshing(true);setRefreshRevision(value=>value+1);
+    try{await refreshSnapshot();}catch(error){setActionError(String(error));}
+    finally{setRefreshing(false);}
+  };
+  const handleHomeFavoriteConnect=async(row:FavoriteDevice,code?:string)=>{
+    const api=bridge.shared;
+    if(!api?.favoriteList||!api.favoriteConnect||!runtimeConnected||networkPolicy==='offline'||displayRelayStatus==='offline'||displayRelayStatus==='policy_blocked'||activeSession||hasSharedWork||busy||connecting||sharedConnecting||stoppingRef.current||stopRef.current==='unconfirmed'||sharedStopUnconfirmed||connectSubmission.current||uncertainConnection)return;
+    setStop('idle');setLocalEndConfirmed(false);setActionError(null);setConnecting(true);setSharedConnecting(true);
+    const command=commandFor('start',row.address,true),epoch=++connectionEpoch.current;
+    connectSubmission.current=true;retireSnapshot();
+    try{
+      const fresh=await api.favoriteList();
+      await connectFavoriteFromSnapshot({favoriteConnect:api.favoriteConnect},row,fresh,code,()=>epoch===connectionEpoch.current&&!stoppingRef.current&&stopRef.current!=='unconfirmed'&&currentSnapshot.current.runtimeConnected&&!currentSnapshot.current.activeSession&&currentSnapshot.current.networkPolicy!=='offline'&&currentSnapshot.current.relayStatus!=='policy_blocked'&&currentSnapshot.current.relayStatus!=='offline');
+    }catch(error){if(epoch===connectionEpoch.current){setConnecting(false);setSharedConnecting(false);connectionCommandError(error,command,epoch);}}
+    finally{connectSubmission.current=false;}
+    if(epoch===connectionEpoch.current)await reconcileConnection();
   };
 
   const handleConnectCode = async (connection: DeviceInviteConnection) => {
@@ -492,9 +524,9 @@ export function App({ bridge: providedBridge }: AppProps) {
   </>;
   return <NetworkSessionContext.Provider value={networkSession}><AppShell theme={preference}
     updateBadge={<UpdateBadge update={update} installBlocked={updateBlocked}/>}
-    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={liveDirectRole==='controller'||liveSharedRole} preference={preference} onTheme={setPreference} sessionControls={activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed'?sessionControls:undefined}/>}
+    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={liveDirectRole==='controller'||liveSharedRole} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed'?sessionControls:undefined}/>}
     sessionControls={sessionNotices} activeTab={activeTab}
-    workspace={isWorkspace} internalHeading={activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
+    workspace={isWorkspace} internalHeading={activeTab==='assist'&&!activeSession&&!hasSharedWork||activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
     overlays={<>
       {pendingOperation && <OperationDialog key={pendingOperation.id} operation={pendingOperation} blocked={stopPhase==='unconfirmed'} stopping={stopPhase==='stopping'} onStop={()=>void handleDisconnectImmediate()} onDecision={async(confirm,readMode)=>{if(stopRef.current==='unconfirmed'||stoppingRef.current)return;try{await bridge.confirmOperation(pendingOperation.id,confirm,readMode);retireSnapshot();if(!stoppingRef.current)await refreshSnapshot(()=>!stoppingRef.current);}catch(e){if(!stoppingRef.current)setActionError(String(e));}}}/>}
       {!pendingOperation&&pendingApproval&&<ApprovalModal request={pendingApproval} submitting={approvalSubmitting||!!uncertainConnection||stopPhase==='unconfirmed'} stopUnconfirmed={stopPhase==='unconfirmed'} stopping={stopPhase==='stopping'} onApprove={decision=>void handleApprove(decision)} onDeny={()=>void handleDeny()} onStop={()=>void handleDisconnectImmediate()}/>}
@@ -518,7 +550,6 @@ export function App({ bridge: providedBridge }: AppProps) {
               localDeviceId={localDeviceId}
               publicAddress={publicAddress}
               numericAddressSupported={!!bridge.publicDeviceAddress}
-              localDeviceName={localDeviceName}
               onStopWaiting={hostInviteEditable?handleDisconnectImmediate:undefined}
               longTermControl={runtimeConnected&&bridge.shared?.hostCode?<HostAssistanceCode api={bridge.shared} publicAddress={publicAddress} disabled={networkPolicy==='offline'||displayRelayStatus==='policy_blocked'||connecting||sharedConnecting||!!uncertainConnection||stopPhase==='stopping'||stopPhase==='unconfirmed'||busy&&!hostInviteEditable}/>:undefined}
               canEditHostInvite={hostInviteEditable && !connecting && !sharedConnecting && !uncertainConnection && stopPhase!=='stopping' && stopPhase!=='unconfirmed'}
@@ -529,6 +560,11 @@ export function App({ bridge: providedBridge }: AppProps) {
               onGenerateInvite={handleGenerateInvite}
               onCopyInvite={handleCopyInvite}
               onConnectCode={handleConnectCode}
+              favoritesApi={runtimeConnected?bridge.shared:undefined}
+              refreshRevision={refreshRevision}
+              onAllFavorites={()=>setActiveTab('favorites')}
+              onInspectFavorite={inspectFavorite}
+              onConnectFavorite={bridge.shared?.favoriteConnect?handleHomeFavoriteConnect:undefined}
             />
           )}
           {activeTab==='assist'&&bridge.shared&&((sharedCurrent&&sharedOperational&&!activeSession)||(activeSession?.role==='host'&&directOperational))&&<div className="mb-2 flex justify-end"><CurrentFavoriteButton
@@ -543,7 +579,7 @@ export function App({ bridge: providedBridge }: AppProps) {
             ? <PluginCenter api={bridge.plugins} networkAllowed={networkPolicy!=='offline'&&networkPolicy!=='relay-only'} remoteAllowed={networkPolicy==='auto'||networkPolicy==='lan-direct'||networkPolicy==='p2p-direct'}/>
             : <p className="empty-state">{runtimeConnected?'当前桌面核心不支持插件管理。':'插件中心需要连接桌面核心。'}</p>)}
           {activeTab==='favorites'&&(runtimeConnected&&bridge.shared?.devices?<FavoritesDevicePage api={bridge.shared}
-            onInspect={id=>{setDirectorySession(id);sharedModel.setSelected(id);setActiveTab('assist');}}
+            onInspect={inspectFavorite}
             onConnect={()=>{setActiveTab('assist');window.setTimeout(()=>document.getElementById('peer-device-input')?.focus(),0);}}
             onConnecting={()=>{setLocalEndConfirmed(false);setActiveTab('assist');setSharedConnecting(true);}}
             connectionDisabled={networkPolicy==='offline'||displayRelayStatus==='policy_blocked'||busy||connecting||sharedConnecting||!!uncertainConnection||!!activeSession||stopPhase==='stopping'||stopPhase==='unconfirmed'||sharedStopUnconfirmed}/>:<p className="empty-state">{runtimeConnected?'当前桌面核心不支持收藏设备管理。':'收藏设备需要连接桌面核心。'}</p>)}

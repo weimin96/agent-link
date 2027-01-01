@@ -2,7 +2,7 @@ import {Checkbox} from '@weimin96/wiui';
 import {useEffect,useId,useState} from 'react';
 import {ShieldCheck} from 'lucide-react';
 import {ApprovalDialog} from '../../components/ApprovalDialog';
-import {Button} from '../../components/ui';
+import {Button,IconButton} from '../../components/ui';
 import type {PendingFingerprint,PendingPairing} from '../../lib/types';
 import {displayDeviceId} from '../../lib/deviceInvite';
 import './pairing.css';
@@ -56,7 +56,7 @@ function PairingDialogContent({request,submitting,stopping,stopUnconfirmed,onDec
   const remaining=useVerificationCountdown(request.verificationExpiresAt);
   const expired=remaining===0;
   const disabled=!!submitting||!!stopping||!!stopUnconfirmed;
-  return <ApprovalDialog compact requestKey={request.id} title="连接确认" headerDetail={<div className="pairing-header-tools"><button type="button" className="pairing-check-toggle" title="查看身份核验码与指纹" aria-label="查看身份核验码与指纹" aria-expanded={detailsOpen} aria-controls={detailId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></button><span className="pairing-timer" aria-label="核验剩余时间">{remaining===null?'时限待核实':expired?'已过期':`${remaining}s`}</span></div>}
+  return <ApprovalDialog compact requestKey={request.id} title="连接确认" headerDetail={<div className="pairing-header-tools"><IconButton type="button" className="pairing-check-toggle" title="查看身份核验码与指纹" aria-label="查看身份核验码与指纹" aria-expanded={detailsOpen} aria-controls={detailId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></IconButton><span className="pairing-timer" aria-label="核验剩余时间">{remaining===null?'时限待核实':expired?'已过期':`${remaining}s`}</span></div>}
     onDeny={()=>onDecision(false)} onStop={disabled||expired?onStop:undefined} submitting={submitting||stopUnconfirmed} stopping={stopping} stopUnconfirmed={stopUnconfirmed}
     verification={<div hidden={!request.rememberSupported}><Checkbox className="pairing-remember" checked={remember} disabled={disabled||expired||!request.rememberSupported} onChange={e=>setRemember(e.target.checked)} label={<>不再提示此设备 <span className="pairing-remember-note">（仅记住身份）</span></>}/></div>}
     footer={<><Button data-default-deny variant="secondary" disabled={disabled||expired} onClick={()=>onDecision(false)}>拒绝连接</Button><Button variant="primary" disabled={disabled||expired} aria-label="允许本次连接" title="允许表示已通过可信渠道核对身份" onClick={()=>onDecision(true,remember&&request.rememberSupported===true)}>允许本次连接</Button></>}>

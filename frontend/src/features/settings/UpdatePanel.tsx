@@ -1,3 +1,4 @@
+import {Card} from '@weimin96/wiui';
 import {CircleCheck,Download,RefreshCw} from 'lucide-react';
 import {version} from '../../../package.json';
 import {Button} from '../../components/ui';
@@ -7,7 +8,7 @@ import type {OnlineUpdate} from './useOnlineUpdate';
 
 export function UpdatePanel({update:u,disabled,policy}:{update:OnlineUpdate;disabled:boolean;policy:NetworkPolicy}){
   const available=u.result?.status==='available',ready=u.phase==='ready',downloading=u.phase==='downloading';
-  return <section className="settings-section form-panel form-stack text-sm">
+  return <Card.Root className="settings-section form-panel form-stack text-sm">
     <h2>软件更新</h2>
     <div className="flex flex-wrap items-center justify-between gap-3"><div className="space-y-1">
       <p className="font-medium">AgentLink · 当前版本 {u.result?.current_version??version}{u.result?.channel==='internal-update'&&' · 内部更新渠道'}</p>
@@ -30,5 +31,5 @@ export function UpdatePanel({update:u,disabled,policy}:{update:OnlineUpdate;disa
       :<Button disabled={!u.enabled||u.phase==='checking'||!u.result?.token} onClick={u.download}><Download size={16}/>{u.error?'重试下载':'下载更新'}</Button>}
     </div>}
     <OperationNotice source="software-update" error={u.error} context="update" snapshot/>
-  </section>;
+  </Card.Root>;
 }

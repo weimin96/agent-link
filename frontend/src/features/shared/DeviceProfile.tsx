@@ -1,3 +1,4 @@
+import {Card} from '@weimin96/wiui';
 import {useEffect,useId,useRef,useState} from 'react';
 import {Button,Input} from '../../components/ui';
 import {Notification} from '../../components/NotificationProvider';
@@ -42,7 +43,7 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
     }catch(err){if(mounted.current)setError(err instanceof Error?err.message:'设备名称未保存，请重试。');}
     finally{flight.current=false;if(mounted.current)setBusy(false);}
   };
-  return <section className="settings-section form-panel identity-settings" aria-label="本机身份信息">
+  return <Card.Root role="region" className="settings-section form-panel identity-settings" aria-label="本机身份信息">
     <dl>
       <div className="settings-row">
         <dt className="identity-label">本机设备名</dt>
@@ -75,7 +76,7 @@ export function DeviceNameEditor({name,fingerprint,onSave}:{name:string;fingerpr
         <dd className="identity-detail settings-readout"><code>{fingerprint??'未获取设备指纹'}</code></dd>
       </div>
     </dl>
-  </section>;
+  </Card.Root>;
 }
 export function RememberController({sessionId,known,onRemember}:{sessionId:string;known:boolean;onRemember:(id:string)=>Promise<void>}){
   const [saved,setSaved]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState('');

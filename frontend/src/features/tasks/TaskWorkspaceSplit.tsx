@@ -1,4 +1,5 @@
 import {useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
+import {Button} from '../../components/ui';
 import {SplitPanel} from '@weimin96/wiui';
 import {ArrowLeft} from 'lucide-react';
 import type {TaskViewMode} from './useTaskNavigation';
@@ -85,7 +86,7 @@ export function TaskWorkspaceSplit({selectedKey,mode,listAnchorKey,onSelect,onBa
         </SplitPanel.Pane>
         {selectedKey?<SplitPanel.Handle before={left} after={right} className="task-divider" aria-label="任务列表宽度"/>:null}
         {selectedKey?<SplitPanel.Pane id={right} label="任务详情" defaultSize={100-defaultShare} minSize={MIN_DETAIL} className="task-detail-pane">
-          {detail(<button type="button" className="task-back" aria-label="返回任务列表" onClick={()=>{focusIntent.current='list';onBack();}}><ArrowLeft size={16} aria-hidden="true"/>任务列表</button>)}
+          {detail(<Button type="button" variant="ghost" size="sm" className="task-back" aria-label="返回任务列表" onClick={()=>{focusIntent.current='list';onBack();}}><ArrowLeft size={16} aria-hidden="true"/>任务列表</Button>)}
         </SplitPanel.Pane>:null}
       </SplitPanel.Group>
     </section>

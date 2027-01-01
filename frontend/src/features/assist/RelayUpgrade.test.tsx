@@ -58,8 +58,8 @@ describe('relay upgrade notice through native invocation',()=>{
     const {mock,user}=app();
     const button=await screen.findByRole('button',{name:'连接设备'});
     await waitFor(()=>expect(button).toBeEnabled());
-    await user.type(screen.getByPlaceholderText('输入对方设备 ID'),target);
-    await user.type(screen.getByPlaceholderText('输入临时或长期协助码'),'AAAA-BBBB-CCCC');
+    await user.type(screen.getByLabelText('对方设备 ID'),target);
+    await user.type(screen.getByLabelText('对方协助码'),'AAAA-BBBB-CCCC');
     await user.click(button);
     expect(await screen.findByText('中继版本需要升级')).toBeVisible();
     expect(mock.mock.calls.filter(([cmd])=>cmd==='start_shared_connect')).toHaveLength(1);

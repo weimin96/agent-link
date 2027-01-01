@@ -1,5 +1,6 @@
 import {useCallback,useId,useLayoutEffect,useRef,useState} from 'react';
 import {ArrowLeftRight,ChevronLeft,ChevronRight,Network,LayoutDashboard,SquareTerminal} from 'lucide-react';
+import {Button,IconButton} from '../../components/ui';
 import {navigateButtonGroup} from '../../components/navKeys';
 import type {Capability} from '../../lib/types';
 import type {WorkspaceSection} from './RemoteWorkspace';
@@ -71,18 +72,18 @@ export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=fa
     if(n)n.scrollBy({left:direction*Math.max(1,n.clientWidth-34),behavior:'instant'});
   };
   return <><div className="workspace-tab-shell" ref={shell}>
-    {edges.overflow&&<button type="button" className="workspace-tab-page" aria-label="向前滚动工作区导航" aria-controls={navId} disabled={!edges.before} onClick={()=>scroll(-1)}><ChevronLeft size={16} aria-hidden="true"/></button>}
+    {edges.overflow&&<IconButton variant="ghost" type="button" className="workspace-tab-page" aria-label="向前滚动工作区导航" aria-controls={navId} disabled={!edges.before} onClick={()=>scroll(-1)}><ChevronLeft size={16} aria-hidden="true"/></IconButton>}
     <nav id={navId} ref={nav} aria-label="会话工作区" onScroll={updateEdges} onKeyDown={navigateButtonGroup} className="workspace-switcher">
       <div className="workspace-tab-track" ref={track}>
-        {tabs.map(t=><button type="button" aria-current={group===t.id?'page':undefined} key={t.id} onClick={()=>onSelect(t.target)}><t.icon size={16} strokeWidth={1.8} aria-hidden="true"/>{t.label}</button>)}
+        {tabs.map(t=><Button variant="ghost" size="sm" type="button" aria-current={group===t.id?'page':undefined} key={t.id} onClick={()=>onSelect(t.target)}><t.icon size={16} strokeWidth={1.8} aria-hidden="true"/>{t.label}</Button>)}
         <span ref={indicator} className="workspace-tab-indicator" aria-hidden="true"/>
       </div>
     </nav>
-    {edges.overflow&&<button type="button" className="workspace-tab-page" aria-label="向后滚动工作区导航" aria-controls={navId} disabled={!edges.after} onClick={()=>scroll(1)}><ChevronRight size={16} aria-hidden="true"/></button>}
+    {edges.overflow&&<IconButton variant="ghost" type="button" className="workspace-tab-page" aria-label="向后滚动工作区导航" aria-controls={navId} disabled={!edges.after} onClick={()=>scroll(1)}><ChevronRight size={16} aria-hidden="true"/></IconButton>}
   </div>
     {tools.length>0&&<div className="workspace-tool-row"><nav className="workspace-tool-nav" aria-label="命令行功能" onKeyDown={navigateButtonGroup}>
-      {tools.map(tool=><button key={tool.id} type="button" aria-current={section===tool.id?'page':undefined} onClick={()=>onSelect(tool.id)}>{tool.label}</button>)}
-      </nav>{group==='terminal'&&moreTools.length>0&&<details className="workspace-more-tools"><summary>更多工具</summary><div role="group" aria-label="其他协助工具">{moreTools.map(tool=><button key={tool.id} type="button" aria-current={section===tool.id?'page':undefined} onClick={event=>{onSelect(tool.id);const menu=event.currentTarget.closest('details');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}}}>{tool.label}</button>)}</div></details>}
+      {tools.map(tool=><Button variant="ghost" size="sm" key={tool.id} type="button" aria-current={section===tool.id?'page':undefined} onClick={()=>onSelect(tool.id)}>{tool.label}</Button>)}
+      </nav>{group==='terminal'&&moreTools.length>0&&<details className="workspace-more-tools"><summary>更多工具</summary><div role="group" aria-label="其他协助工具">{moreTools.map(tool=><Button variant="ghost" size="sm" key={tool.id} type="button" aria-current={section===tool.id?'page':undefined} onClick={event=>{onSelect(tool.id);const menu=event.currentTarget.closest('details');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}}}>{tool.label}</Button>)}</div></details>}
     </div>}
   </>;
 }

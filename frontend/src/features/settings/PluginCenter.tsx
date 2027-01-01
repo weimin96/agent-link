@@ -1,5 +1,5 @@
 import {PageHeader} from '../../components/layout/PageHeader';
-import {Card,Switch,Badge} from '@weimin96/wiui';
+import {Card,Switch,Badge,Radio} from '@weimin96/wiui';
 import {ReadLifecycle} from '../shared/readLifecycle';
 import {DesktopOperationError} from '../../lib/desktopFeedback';
 import {OperationNotice} from '../../components/OperationNotice';
@@ -343,17 +343,15 @@ function LocalComputerScope({scope,disabled,panelRef,onClose}:{
   scope:ReturnType<typeof useComputerScope>;disabled:boolean;panelRef:React.RefObject<HTMLElement|null>;onClose:()=>void;
 }){
   const {candidates,chosen,working,feedback,list,select,setChosen}=scope;
-  return <section aria-label="电脑操作窗口范围" ref={panelRef} tabIndex={-1} className="form-panel form-stack plugin-scope text-sm">
+  return <Card.Root role="region" aria-label="电脑操作窗口范围" ref={panelRef} tabIndex={-1} className="form-panel form-stack plugin-scope text-sm">
     <h4 className="font-semibold">选择本机窗口</h4>
     <p className="text-[var(--text-secondary)]">本次已批准协助内，仅限所选窗口。</p>
-    {working&&candidates===null?<p role="status">正在读取窗口…</p>:candidates!==null&&<div role="group" aria-label="本机窗口候选" className="form-stack">
-      {candidates.length===0?<p>没有可核实的窗口。</p>:candidates.map(row=><label key={row.candidate_id} className="flex gap-2 items-start">
-        <input type="radio" name="local-computer-window" checked={chosen===row.candidate_id} disabled={disabled||working||row.expires_at_ms<=Date.now()} onChange={()=>setChosen(row.candidate_id)}/><span className="break-all">{row.scope_label}</span>
-      </label>)}
-    </div>}
+    {working&&candidates===null?<p role="status">正在读取窗口…</p>:candidates!==null&&<Radio.Group name="local-computer-window" aria-label="本机窗口候选" className="form-stack" value={chosen??''} disabled={disabled||working} onValueChange={setChosen}>
+      {candidates.length===0?<p>没有可核实的窗口。</p>:candidates.map(row=><Radio.Item key={row.candidate_id} value={row.candidate_id} disabled={row.expires_at_ms<=Date.now()} label={<span className="break-all">{row.scope_label}</span>}/>)}
+    </Radio.Group>}
     {feedback&&<p role="status" className="break-words">{feedback}</p>}
     <div className="form-actions"><Button size="sm" variant="ghost" disabled={disabled||working} onClick={list}>重新读取</Button>
       <Button variant="primary" size="sm" disabled={disabled||working||!chosen} onClick={select}>确认本机窗口</Button>
       <Button size="sm" variant="secondary" disabled={working} onClick={onClose}>取消</Button></div>
-  </section>;
+  </Card.Root>;
 }

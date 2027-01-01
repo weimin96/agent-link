@@ -1,3 +1,4 @@
+import {Checkbox} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
 import {Button,Input,Select} from '../../components/ui';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -84,7 +85,7 @@ export function WorkflowTemplates({bridge,actions,working,disabled,draftTitle,dr
    {editor.draft.steps.map((step,i)=><section key={i} className="rounded border p-2 space-y-1">
     <label>步骤名称<Input aria-label={'模板编辑步骤 '+(i+1)+' 名称'} className={field} value={step.label} disabled={unavailable} onChange={e=>editStep(i,s=>({...s,label:e.target.value}))}/></label>
     <p>允许选择的固定动作（最多16项）</p>
-    {[...new Set([...registered,...step.action_choices])].map(a=><label key={a} className="flex gap-2 items-start"><input type="checkbox" checked={step.action_choices.includes(a)} disabled={unavailable||!step.action_choices.includes(a)&&step.action_choices.length>=16} onChange={e=>editStep(i,s=>({...s,action_choices:e.target.checked?[...s.action_choices,a]:s.action_choices.filter(v=>v!==a)}))}/><span className="break-all">{a}</span></label>)}
+    {[...new Set([...registered,...step.action_choices])].map(a=><Checkbox key={a} className="flex gap-2 items-start" checked={step.action_choices.includes(a)} disabled={unavailable||!step.action_choices.includes(a)&&step.action_choices.length>=16} onChange={e=>editStep(i,s=>({...s,action_choices:e.target.checked?[...s.action_choices,a]:s.action_choices.filter(v=>v!==a)}))} label={<><span className="break-all">{a}</span></>}/>)}
     <div className="grid grid-cols-3 gap-2">{(['min_seconds','default_seconds','max_seconds'] as const).map((k,j)=><label key={k} className="min-w-0">{['最短','默认','最长'][j]} 秒<Input aria-label={'编辑步骤 '+(i+1)+' '+['最短','默认','最长'][j]+' 秒'} className={field} min={1} max={3600} type="number" disabled={unavailable} value={Number.isFinite(step.wait[k])?step.wait[k]:''} onChange={e=>editStep(i,s=>({...s,wait:{...s.wait,[k]:e.target.valueAsNumber}}))}/></label>)}</div>
    </section>)}
    {!validTemplate(editor.draft)&&<p role="alert">请核对名称、允许动作及整数观察时限；最短≤默认≤最长（1–3600秒）。</p>}

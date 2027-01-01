@@ -1,3 +1,4 @@
+import {Checkbox} from '@weimin96/wiui';
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Button,Select} from '../../components/ui';
 import {describeDesktopError,desktopMessage} from '../../lib/desktopFeedback';
@@ -72,9 +73,8 @@ function ComparePanel({api,sessions,referenceSessionId,deviceLabels}:Props){
     {records.some(r=>r.session_id===referenceSessionId)&&<label className="text-sm">参考设备基线<Select className={field} value={reference} onChange={e=>{setReference(e.target.value);setCandidates([]);setReport(null);}}>
      <option value="">选择参考基线</option>{records.filter(r=>r.session_id===referenceSessionId).map(r=><option key={r.id} value={r.id}>{label(r)}</option>)}</Select></label>}
     {start&&available.length===0&&<p className="text-sm">其他活跃设备尚无同采集范围的已批准基线。</p>}
-    {!!available.length&&<div className="space-y-1"><p className="text-sm">对比设备（最多 3 台）</p>{available.map(r=><label key={r.id} className="flex gap-2 items-center text-sm">
-     <input type="checkbox" checked={candidates.includes(r.id)} disabled={!candidates.includes(r.id)&&(candidates.length>=3||selectedDevices.has(r.target_device_id))}
-      onChange={e=>{setCandidates(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id));setReport(null);}}/>{label(r)}</label>)}</div>}
+    {!!available.length&&<div className="space-y-1"><p className="text-sm">对比设备（最多 3 台）</p>{available.map(r=><Checkbox key={r.id} className="flex gap-2 items-center text-sm" checked={candidates.includes(r.id)} disabled={!candidates.includes(r.id)&&(candidates.length>=3||selectedDevices.has(r.target_device_id))}
+      onChange={e=>{setCandidates(old=>e.target.checked?[...old,r.id]:old.filter(id=>id!==r.id));setReport(null);}} label={<>{label(r)}</>}/>)}</div>}
     {valid&&<Button disabled={busy} onClick={compare}>{busy?'正在核对…':'核对所选设备'}</Button>}
    </fieldset>}
    {error&&<p role="alert" className="text-sm">{error}</p>}

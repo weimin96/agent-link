@@ -1,7 +1,7 @@
 import { type ReactNode } from 'react';
 import {Dialog} from '@weimin96/wiui';
 import { Power, ShieldCheck, X } from 'lucide-react';
-import { Button } from './ui';
+import { Button,IconButton } from './ui';
 import './approval-dialog.css';
 
 interface ApprovalDialogProps {
@@ -32,9 +32,9 @@ export function ApprovalDialog({ requestKey, title, children, footer, verificati
       <header className="approval-header">
         <ShieldCheck aria-hidden="true" size={20} />
         <Dialog.Title>{title}</Dialog.Title>{headerDetail}
-        <button type="button" disabled={submitting || stopping} aria-label="关闭授权窗口并拒绝" onClick={onDeny} className="approval-close">
+        <IconButton type="button" disabled={submitting || stopping} aria-label="关闭授权窗口并拒绝" onClick={onDeny} className="approval-close">
           <X aria-hidden="true" size={16}/>
-        </button>
+        </IconButton>
       </header>
       <div data-testid="approval-scroll-body" className="approval-scroll">{children}</div>
       <footer className="approval-footer">

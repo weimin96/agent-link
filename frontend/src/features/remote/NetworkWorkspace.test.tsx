@@ -270,7 +270,7 @@ it('confirms regular clipboard copy on its own control without a toast but keeps
  Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:clip}});
  await u.click(copy);
  expect(clip).toHaveBeenCalledExactlyOnceWith('127.0.0.1:24001');
- expect(copy).toHaveTextContent('已复制');
+ expect(copy).toHaveAttribute('data-state','copied');
  expect(screen.queryByRole('complementary',{name:'通知'})).toBeNull();
  clip.mockRejectedValueOnce(new Error('fixture-denied'));
  await u.click(copy);

@@ -18,7 +18,7 @@
 .task-item-title {font-weight:600}
 .task-item-meta {grid-column:1/-1;color:var(--text-secondary);font-size:13px}
 .task-back,.task-search-nav button,.task-log-copy button {color:var(--accent-soft-ink);cursor:pointer;min-height:30px;border-radius:5px}
-.task-back {display:none;align-items:center;gap:.3rem;font-size:13px}
+[data-wii] .task-back[data-wii-button] {display:none;align-items:center;gap:.3rem;font-size:13px}
 .task-divider {background:var(--bg-subtle);color:var(--text-secondary);display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none;border-inline:1px solid var(--border-default)}
 .task-divider:focus-visible,.task-divider:hover {background:var(--accent-soft);outline:2px solid var(--accent-primary);outline-offset:-2px}
 .task-detail {padding:.7rem .9rem;display:flex;flex-direction:column;gap:.5rem}
@@ -50,7 +50,7 @@
   .task-split .task-divider,.task-split .task-detail-pane {display:none}
   .task-split[data-detail=true] .task-detail-pane {display:flex;flex:1 1 100%!important}
   .task-split[data-detail=true] .task-list-pane {display:none}
-  .task-back {display:inline-flex}
+  [data-wii] .task-back[data-wii-button] {display:inline-flex}
   .task-detail-heading {flex-wrap:wrap}
   .task-list,.task-detail {max-height:none}
   .task-list {max-height:max(12rem,calc(100dvh - 11rem))}

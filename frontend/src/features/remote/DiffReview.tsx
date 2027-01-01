@@ -1,3 +1,4 @@
+import {Checkbox} from '@weimin96/wiui';
 import {memo,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Columns2, List} from 'lucide-react';
 import {lineDiff,splitDiffRows,type DiffLine} from './lineDiff';
@@ -100,7 +101,7 @@ export function DiffReview({files}:{files:DiffFile[]}){
           <div className="diff-actions">
             <Button aria-pressed={!split} onClick={()=>setLayout('unified')}><List size={15} aria-hidden="true"/>统一视图</Button>
             <Button aria-pressed={split} onClick={()=>setLayout('split')}><Columns2 size={15} aria-hidden="true"/>并排对照</Button>
-            <label><input type="checkbox" checked={onlyChanges} onChange={e=>setOnlyChanges(e.target.checked)}/> 只看变更及上下文</label>
+            <Checkbox checked={onlyChanges} onChange={e=>setOnlyChanges(e.target.checked)} label={<> 只看变更及上下文</>}/>
           </div>
           {onlyChanges&&<p className="diff-hint">保留变更前后三行，其他未修改行省略；行号仍为真实原文位置。</p>}
           {diff.coarse&&<p className="diff-hint">大段变更按完整替换展示，未计算最小行差异。</p>}

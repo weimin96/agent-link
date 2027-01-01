@@ -2,7 +2,7 @@ import {Checkbox} from '@weimin96/wiui';
 import { useId, useState } from 'react';
 import {displayPath} from '../../lib/displayPath';
 import { ShieldCheck } from 'lucide-react';
-import { Button,Select} from '../../components/ui';
+import { Button,Select,IconButton} from '../../components/ui';
 import { ApprovalDialog } from '../../components/ApprovalDialog';
 import {VerificationDetails,pairingDeviceId} from './PairingDialog';
 import { CAPABILITY_LABELS, type Capability, type PendingApprovalRequest, type SessionApprovalDecision } from '../../lib/types';
@@ -58,7 +58,7 @@ function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, 
   };
 
   return <ApprovalDialog requestKey={request.sessionId} title="远程协助确认" onDeny={onDeny}
-    headerDetail={<button type="button" className="pairing-check-toggle" title="查看身份核验与数据去向" aria-label="查看身份核验与数据去向" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></button>}
+    headerDetail={<IconButton type="button" className="pairing-check-toggle" title="查看身份核验与数据去向" aria-label="查看身份核验与数据去向" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></IconButton>}
     onStop={stopping||stopUnconfirmed?onStop:undefined} submitting={submitting || stopUnconfirmed} stopping={stopping} stopUnconfirmed={stopUnconfirmed}
     footer={<>
       <Button data-default-deny variant="secondary" disabled={disabled} onClick={onDeny}>拒绝</Button>

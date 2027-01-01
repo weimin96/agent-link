@@ -1,3 +1,4 @@
+import {Checkbox} from '@weimin96/wiui';
 import {EnvironmentBaselinePanel} from './EnvironmentBaselinePanel';
 import type {TaskLinks} from '../tasks/LinkedTask';
 import {useState} from 'react';
@@ -55,8 +56,8 @@ export function EnvironmentCompare({bridge,canProject,disabled,sessionId,deviceI
  if(!bridge.remoteCompareEnvironment)return null;
  return <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3 space-y-2" aria-label="跨设备环境对比">
   <h3 className="font-semibold">跨设备环境对比</h3><p className="text-xs text-[var(--text-secondary)]">固定版本探测及已授权项目的依赖锁摘要、配置/产物存在性可另外批准。不会发送原文件或环境变量。可选回环 TCP 连接检查不等同于服务健康检查。</p>
-  <label className="flex gap-2 text-sm"><input type="checkbox" checked={tools} disabled={disabled||busy} onChange={e=>setTools(e.target.checked)}/>对比固定开发工具版本（目标端再次批准）</label>
-  <label className="flex gap-2 text-sm"><input type="checkbox" checked={targetProject&&canProject} disabled={!canProject||disabled||busy} onChange={e=>setTargetProject(e.target.checked)}/>读取已授权目标项目摘要{!canProject?'（需要项目读取授权）':''}</label>
+  <Checkbox className="flex gap-2 text-sm" checked={tools} disabled={disabled||busy} onChange={e=>setTools(e.target.checked)} label={<>对比固定开发工具版本（目标端再次批准）</>}/>
+  <Checkbox className="flex gap-2 text-sm" checked={targetProject&&canProject} disabled={!canProject||disabled||busy} onChange={e=>setTargetProject(e.target.checked)} label={<>读取已授权目标项目摘要{!canProject?'（需要项目读取授权）':''}</>}/>
   <div className="flex flex-wrap gap-2 items-center text-xs"><span className="min-w-0 break-all">{localProject||'未选择本机项目'}</span>{bridge.pickLocalPath&&<Button variant="secondary" disabled={disabled||busy} onClick={async()=>{try{const p=await bridge.pickLocalPath?.('directory');if(p)setLocalProject(p);}catch(e){setError(String(e));}}}>选择本机项目</Button>}{localProject&&<Button variant="secondary" disabled={disabled||busy} onClick={()=>setLocalProject('')}>取消选择</Button>}</div>
   <label className="block text-xs">本机及目标端回环端口（可选，最多8个明确端口）<Input aria-label="回环端口" placeholder="例如 3000,8080" value={portsText} disabled={disabled||busy} onChange={e=>setPortsText(e.target.value)} className="block w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 mt-1"/></label>
   {!portsValid&&<p role="alert" className="text-xs">请输入不重复的1–65535端口，不支持范围。</p>}

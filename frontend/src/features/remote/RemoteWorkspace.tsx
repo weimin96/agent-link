@@ -1,3 +1,4 @@
+import {Card,Radio} from '@weimin96/wiui';
 import {operational,operationAllowed,type SessionOperation} from '../../lib/sessionReadiness';
 import type {TaskLinks} from '../tasks/LinkedTask';
 import {WorkflowWorkspace} from './WorkflowWorkspace';
@@ -49,7 +50,7 @@ export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {res
     }catch(e){setError(String(e));}
     finally{flight.current=false;setSaving(false);}
   };
-  return <section className="form-panel form-stack">
+  return <Card.Root className="form-panel form-stack">
     <h2 className="font-semibold">工作目录</h2>
     <form onSubmit={e=>{e.preventDefault();void save();}} onBlur={e=>{
       if(!(e.relatedTarget instanceof Node&&e.currentTarget.contains(e.relatedTarget)))void save();
@@ -66,7 +67,7 @@ export function ResourceSettings({resources,disabled,onSave,pickLocalPath}: {res
       </p>}
     </form>
     <OperationNotice source="work-directory-error" error={error} context="settings"/>
-  </section>;
+  </Card.Root>;
 }
 
 export function OperationDialog({operation,onDecision,onStop,stopping,blocked}: {operation: OperationApproval; onDecision: (confirm: boolean, readMode?:'pages'|'project') => Promise<void>; onStop?:()=>void; stopping?:boolean; blocked?:boolean}) {
@@ -101,7 +102,9 @@ export function OperationDialog({operation,onDecision,onStop,stopping,blocked}: 
   </div>}>
     {operation.kind==='workspace_read'&&<fieldset className="mb-3 flex flex-wrap gap-3" disabled={submitting||!!blocked||!!stopping}>
       <legend className="mb-2 font-medium">读取范围</legend>
-      {(['once','pages','project'] as const).map((value,i)=><label className="flex items-center gap-1" key={value}><input type="radio" name="read-mode" checked={mode===value} onChange={()=>setMode(value)}/>{['本次','本查询连续翻页','整个已选项目只读'][i]}</label>)}
+      <Radio.Group name="read-mode" aria-label="读取范围" value={mode} orientation="horizontal" onValueChange={value=>{if(value==='once'||value==='pages'||value==='project')setMode(value);}}>
+        {(['once','pages','project'] as const).map((value,i)=><Radio.Item key={value} value={value} label={['本次','本查询连续翻页','整个已选项目只读'][i]}/>)}
+      </Radio.Group>
       {mode!=='once'&&<p>{mode==='project'?'同时允许浏览整个项目、查找、搜索和读取文件。':'仅允许同一查询按版本连续取下一页。'}最多 5 分钟、32 页，每页至多 24 KiB。暂停或断开后失效。</p>}
     </fieldset>}
     <p className="mb-3 text-sm">{operation.kind==='network_forward'?'仅转发以下服务，停止协助即失效。':operation.kind==='workspace_read'?'脱敏结果将发送至主控端。禁止写入和执行命令。' :operation.kind==='browser'?browserGuidance:operation.kind==='computer'?computerGuidance:operation.kind==='workflow'?'批准内容明确的固定动作计划并不授予额外权限；每个动作仍由目标端逐次确认。':operation.kind==='environment'?'本次仅发送固定开发工具版本及授权项目的依赖锁摘要、配置与产物存在性，不提供源码、变量值或凭据。':operation.kind === 'terminal_open' ? '允许当前对端运行任意用户命令。起始目录不是沙箱，原始输出可能包含秘密且会发送到主控端；随时停止协助即可撤销。' : operation.kind === 'change_review' ? '请核对准确版本、内容与影响，仅批准当前操作。' : operation.kind === 'change_context' ? '以下选定提交内容将发往主控端，仅批准本次读取。' : operation.kind === 'file_pull_resume' ? '只批准本次具体文件、来源版本与起始偏移。对端可保留已下载数据；重新连接仍需本机批准。' : operation.kind === 'file_resume' ? '核对本次具体路径、原件和源摘要；异常断线或主动暂停可能保留临时数据；原编号 24 小时内可申请续传，重新连接仍需本机批准。撤销活动会话将尝试清理。' : operation.kind === 'task_history' ? '仅在当前会话允许读取指定任务状态及脱敏日志，不允许重新执行或取消。核对设备指纹及任务编号。' : '只对下面这一次请求生效。核对程序、参数、路径与摘要，拒绝不确定的操作。'}</p>

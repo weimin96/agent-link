@@ -72,3 +72,10 @@
 
 .workspace-tool-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0}
 .workspace-more-tools[open]{flex-basis:100%}
+
+/* The workbench is page navigation, not a document tablist; WiUI buttons provide
+   control interactions while the product-owned rail preserves its page semantics. */
+[data-wii] .workspace-switcher [data-wii-button][aria-current=page],
+[data-wii] .workspace-tool-nav [data-wii-button][aria-current=page],
+[data-wii] .workspace-more-tools [data-wii-button][aria-current=page]{background:var(--surface-selected);color:var(--accent-soft-ink);box-shadow:none;border-color:transparent}
+[data-wii] .workspace-tab-page[data-wii-button]{min-width:32px;height:auto;min-height:32px}

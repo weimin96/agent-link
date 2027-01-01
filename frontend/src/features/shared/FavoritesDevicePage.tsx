@@ -1,5 +1,5 @@
 import {PageHeader} from '../../components/layout/PageHeader';
-import {DataTable,Badge,Checkbox} from '@weimin96/wiui';
+import {DataTable,Badge,Checkbox,Card} from '@weimin96/wiui';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {ClipboardEvent} from 'react';
 import {Laptop,MoreHorizontal,Plus,Search,Star} from 'lucide-react';
@@ -7,9 +7,10 @@ import {Button,Field,IconButton,InlineAlert,Input} from '../../components/ui';
 import {describeDesktopError} from '../../lib/desktopFeedback';
 import {Notification} from '../../components/NotificationProvider';
 import {isLongTermReaderCode} from '../../lib/assistanceCode';
-import {desktopAssistanceRequest,displayDeviceId,normalizeDeviceId,parseDeviceInvite,validDeviceId} from '../../lib/deviceInvite';
+import {displayDeviceId,normalizeDeviceId,parseDeviceInvite,validDeviceId} from '../../lib/deviceInvite';
 import type {SharedCliApi} from '../../lib/types';
 import type {FavoriteApi,FavoriteDevice,FavoriteInput} from '../../lib/favorites';
+import {connectFavoriteFromSnapshot,favoriteDisplayName,sameFavoriteTarget} from '../../lib/favorites';
 import {ReadLifecycle} from './readLifecycle';
 import {useSharedRefresh} from './sharedEvents';
 import './favorites-device-page.css';
@@ -23,7 +24,7 @@ interface Props {
 }
 type Panel={kind:'add'}|{kind:'menu'|'edit'|'remove'|'connect'|'unbind';row:FavoriteDevice};
 type Feedback=ReturnType<typeof describeDesktopError>;
-const name=(row:FavoriteDevice)=>row.label||displayDeviceId(row.address);
+const name=favoriteDisplayName;
 
 export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabled=false}:Props){
   const [rows,setRows]=useState<FavoriteDevice[]|null>(null);
@@ -88,11 +89,10 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     try{
       const fresh=await api.favoriteList();if(!active())return;
       setRows(fresh);
-      if(row&&!fresh.some(item=>item.id===row.id&&item.address===row.address&&item.device_id===row.device_id))throw Error('RequestConflict');
+      if(row&&!fresh.some(item=>sameFavoriteTarget(item,row)))throw Error('RequestConflict');
       if(action==='connect'){
         if(!row||blocked.current)throw Error('RequestConflict');
-        const req=desktopAssistanceRequest();
-        await api.favoriteConnect!(row.id,value||undefined,req.requestFullTerminal,req.requestedTools);
+        await connectFavoriteFromSnapshot({favoriteConnect:api.favoriteConnect!},row,fresh,value||undefined,()=>active()&&!blocked.current);
         if(active()){reset();onConnecting();}
         return;
       }
@@ -138,7 +138,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     {supported&&!rows&&!readFailure&&<p role="status" className="favorite-empty">正在读取收藏…</p>}
     {!!rows?.length&&<><dl className="favorite-summary"><div><dt>收藏设备</dt><dd>{rows.length}</dd></div><div><dt>协助中</dt><dd>{rows.filter(row=>row.active_sessions.length>0).length}</dd></div><div><dt>已保存协助码</dt><dd>{rows.filter(row=>row.has_code).length}</dd></div></dl>
     <div className="favorite-filterbar"><div className="favorite-category" role="group" aria-label="收藏筛选">{([{id:'all',label:'全部'},{id:'active',label:'协助中'},{id:'saved',label:'已保存协助码'}] as const).map(item=><Button key={item.id} variant={category===item.id?'secondary':'ghost'} size="sm" aria-pressed={category===item.id} onClick={()=>setCategory(item.id)}>{item.label}</Button>)}</div><Input type="search" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" suffix={<Search size={15} aria-hidden="true"/>} value={filter} onChange={event=>setFilter(event.target.value)}/></div></>}
-    {panel?.kind==='add'&&rows&&<div className="favorite-add-panel form-panel" role="group" aria-label="添加收藏">{editor()}</div>}
+    {panel?.kind==='add'&&rows&&<Card.Root className="favorite-add-panel form-panel" role="group" aria-label="添加收藏">{editor()}</Card.Root>}
     {rows?.length===0&&panel?.kind!=='add'&&<div className="favorite-empty"><Star size={26} strokeWidth={1.5} aria-hidden="true"/><p>还没有收藏设备</p></div>}
     {!!rows?.length&&!matchingRows.length&&<p className="favorite-empty">没有匹配的收藏设备</p>}
     {!!matchingRows.length&&<DataTable rows={matchingRows} getRowKey={row=>row.id} selectable={false} pagination={false}

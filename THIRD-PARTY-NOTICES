@@ -71,3 +71,19 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+
+Bundled typography
+------------------
+Instrument Sans, Plus Jakarta Sans, and Red Hat Mono are distributed under
+the SIL Open Font License 1.1. Unmodified Google Fonts Latin WOFF2 subsets
+are included in frontend/public/fonts, with their full original copyright
+and license notices in frontend/public/fonts/licenses. These notices are
+included in the desktop frontend assets. No fonts are fetched at runtime.
+
+Instrument Sans: https://github.com/Instrument/instrument-sans
+  Google Fonts subset v4; SHA-256 6219bc4bfdfc5d9b2201dcdf046218b122a758f932e25ed5f168f929b7ca2311
+Plus Jakarta Sans: https://github.com/tokotype/PlusJakartaSans
+  Google Fonts subset v12; SHA-256 cd8db90cd950e26bc8761f65d323588bd5cd112d326d6d322bc7c8ea86771215
+Red Hat Mono: https://github.com/RedHatOfficial/RedHatFont
+  Google Fonts subset v16; SHA-256 9914ffa64379b1ff4d69d246db13d7d84acceed0872b3a29008ae55020a8ff75

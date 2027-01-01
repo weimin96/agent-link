@@ -1,3 +1,4 @@
+import {Checkbox} from '@weimin96/wiui';
 import {feedbackRole} from '../../lib/desktopFeedback';
 import {useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, Copy, Expand, Search, Shrink, X} from 'lucide-react';
@@ -167,7 +168,7 @@ export function TaskLogReader({page,label,enabled=true,cacheTruncated,remoteTrun
       </span>:<IconButton aria-label="查找当前日志" aria-keyshortcuts="Control+f Meta+f" title="查找日志（Ctrl / ⌘ + F）" onClick={openSearch}><Search size={16}/></IconButton>}
       {readEarlier&&<IconButton aria-label={loading?'加载中…':'加载更早日志'} title="加载更早日志" disabled={!enabled||loading||current.offset<=0} onClick={()=>void load(()=>readEarlier(current.offset))}><ArrowUpFromLine size={16}/></IconButton>}
       {jumpLatest&&<IconButton aria-label="跳到最新" title="跳到最新" disabled={!enabled} onClick={()=>{goLive();jumpLatest();}}><ArrowDownToLine size={16}/></IconButton>}
-      <label className="log-follow"><input type="checkbox" checked={autoScroll} onChange={e=>setFollowing(e.target.checked)}/>实时滚动</label>
+      <Checkbox className="log-follow" checked={autoScroll} onChange={e=>setFollowing(e.target.checked)} label={<>实时滚动</>}/>
       <ReadingSize size={fontSize}/>
       <IconButton ref={expandRef} aria-pressed={expanded} aria-label={expanded?'还原阅读区':'放大阅读'} title={expanded?'还原阅读区（Esc）':'放大阅读'} onClick={toggleExpanded}>{expanded?<Shrink size={16}/>:<Expand size={16}/>}</IconButton>
       <IconButton aria-label="复制选中内容" title="复制选中内容" onMouseDown={e=>e.preventDefault()} onClick={()=>void copySelection()}><Copy size={16}/></IconButton>
@@ -184,9 +185,9 @@ export function TaskLogReader({page,label,enabled=true,cacheTruncated,remoteTrun
     {search&&<div className="log-tools">
       <span role="status">当前窗口 {positions.length} 处匹配</span>
       {positions.length>0&&<span className="task-search-nav">
-        <button type="button" aria-label="上一处匹配" disabled={positions.length<2} onClick={()=>setMatchIndex((activeMatch-1+positions.length)%positions.length)}>↑</button>
+        <IconButton type="button" aria-label="上一处匹配" disabled={positions.length<2} onClick={()=>setMatchIndex((activeMatch-1+positions.length)%positions.length)}>↑</IconButton>
         <span>{activeMatch+1}/{positions.length}</span>
-        <button type="button" aria-label="下一处匹配" disabled={positions.length<2} onClick={()=>setMatchIndex((activeMatch+1)%positions.length)}>↓</button>
+        <IconButton type="button" aria-label="下一处匹配" disabled={positions.length<2} onClick={()=>setMatchIndex((activeMatch+1)%positions.length)}>↓</IconButton>
       </span>}
       {searchAll&&<Button variant="secondary" disabled={!enabled||searching} onClick={()=>void runSearch()}>查找完整已保存日志</Button>}
       {searching&&<Button variant="secondary" onClick={cancelSearch}>停止搜索</Button>}

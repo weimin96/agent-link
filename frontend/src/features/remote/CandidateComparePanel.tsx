@@ -1,3 +1,4 @@
+import {Checkbox} from '@weimin96/wiui';
 import {useRef,useState} from 'react';
 import {Button,Select} from '../../components/ui';
 import {LinkedTask,type TaskLinks} from '../tasks/LinkedTask';
@@ -52,7 +53,7 @@ export function CandidateComparePanel({bridge,current,sessionId,deviceId,changes
   {available.length===0?<p className="text-xs">请先在变更页逐项查询实际状态。未确认项目范围的旧回执不可参与本次比较。</p>:<fieldset disabled={unavailable} className="space-y-1 text-xs"><legend>选择实际变更</legend>{available.map((c,i)=>{
    const checked=selected.includes(c.change_id);
    const blocked=!checked&&(selected.length>=4||!!first&&c.base_commit!==first.base_commit);
-   return <label key={c.change_id} className="flex items-start gap-2 border-t border-[var(--border-default)] py-2"><input type="checkbox" disabled={blocked} checked={checked} onChange={e=>{reset();setSelected(old=>e.target.checked?[...old,c.change_id]:old.filter(id=>id!==c.change_id))}}/><span>候选 {i+1} · {c.file_count} 个文件 · {stateNames[c.state]??c.state}<span className="block text-[var(--text-secondary)]">{formatDate(c.application_recorded_at)}</span>{blocked&&c.base_commit!==first?.base_commit&&<span className="block">与已选 Git 基线不同</span>}</span></label>
+   return <Checkbox key={c.change_id} className="flex items-start gap-2 border-t border-[var(--border-default)] py-2" disabled={blocked} checked={checked} onChange={e=>{reset();setSelected(old=>e.target.checked?[...old,c.change_id]:old.filter(id=>id!==c.change_id))}} label={<><span>候选 {i+1} · {c.file_count} 个文件 · {stateNames[c.state]??c.state}<span className="block text-[var(--text-secondary)]">{formatDate(c.application_recorded_at)}</span>{blocked&&c.base_commit!==first?.base_commit&&<span className="block">与已选 Git 基线不同</span>}</span></>}/>
   })}</fieldset>}
   <Button disabled={unavailable||!ready} onClick={()=>void inspect()}>比较候选方案证据</Button>
   {error&&<p role="alert" className="text-xs break-all">{error}</p>}

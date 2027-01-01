@@ -46,7 +46,7 @@ describe('bundled MCP tools', () => {
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:clip}});
     fireEvent.click(screen.getByRole('button',{name:'复制配置'}));
     await waitFor(()=>expect(clip).toHaveBeenCalledExactlyOnceWith(text()));
-    await waitFor(()=>expect(screen.getByRole('button',{name:'复制配置'})).toHaveTextContent('已复制'));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'复制配置'})).toHaveAttribute('data-state','copied'));
     expect(screen.queryByRole('complementary',{name:'通知'})).toBeNull();
   });
 });
@@ -58,7 +58,7 @@ it('retains actionable clipboard failure instead of falsely reporting copied',as
   await screen.findByRole('textbox',{name:'MCP 配置'});
   fireEvent.click(screen.getByRole('button',{name:'复制配置'}));
   expect(await screen.findByText('剪贴板不可用，请手动复制')).toBeVisible();
-  expect(screen.getByRole('button',{name:'复制配置'})).not.toHaveTextContent('已复制');
+  expect(screen.getByRole('button',{name:'复制配置'})).toHaveAttribute('data-state','error');
 });
 
 it('does not mark a different client configuration as copied when an earlier clipboard write completes',async()=>{
@@ -70,7 +70,7 @@ it('does not mark a different client configuration as copied when an earlier cli
   fireEvent.click(screen.getByRole('button',{name:'复制配置'}));
   fireEvent.click(screen.getByRole('tab',{name:'Cursor'}));
   await act(async()=>finish());
-  expect(screen.getByRole('button',{name:'复制配置'})).toHaveTextContent('复制配置');
+  expect(screen.getByRole('button',{name:'复制配置'})).toHaveAttribute('data-state','idle');
   expect(screen.queryByRole('complementary',{name:'通知'})).toBeNull();
 });
 
