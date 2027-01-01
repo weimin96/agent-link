@@ -7,7 +7,7 @@
 .favorite-toolbar{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;min-width:0}
 .favorite-toolbar-actions{display:flex;align-items:center;justify-content:flex-end;flex:0 1 auto;gap:10px;min-width:0}
 .favorite-search{width:260px;flex:0 1 260px;min-width:0}
-.favorites-table[data-wii-datatable]{border-radius:var(--radius-panel);border:1px solid var(--border-default);overflow:hidden}
+.favorites-table{--wii-radius-container:var(--radius-panel);--wii-shadow-xs:none;--wii-table-header-bg:var(--surface-well)}
 .favorites-table tbody td{padding-block:10px;vertical-align:middle}
 .favorites-table code{font-family:var(--wii-font-mono);font-variant-numeric:tabular-nums;font-size:var(--wii-type-label);white-space:nowrap}
 .favorite-table-identity .favorite-device-text strong{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium);overflow-wrap:anywhere}

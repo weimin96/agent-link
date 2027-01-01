@@ -5,6 +5,7 @@ import {PageHeader} from '../../components/layout/PageHeader';
 import {Button} from '../../components/ui';
 import type {IncomingAction,IncomingOperation,IncomingOutcome} from '../../lib/types';
 import {groupIncomingRows,incomingActionLabels,incomingOutcomeLabels,incomingRows} from './incomingHistoryModel';
+import '../../components/filled-field.css';
 import './incoming-history.css';
 
 const outcomeGroup=(outcome:IncomingOutcome)=>outcome==='confirmed'?'confirmed':outcome==='failed'||outcome==='rejected'?'failed':'other';
@@ -40,13 +41,13 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
       <SegmentedControl className="incoming-history-categories" aria-label="记录筛选" size="md" value={category}
         options={([{value:'all',label:'全部记录',count:searched.length},{value:'confirmed',label:'已确认',count:searched.filter(row=>outcomeGroup(row.outcome)==='confirmed').length},{value:'failed',label:'未执行 / 失败',count:searched.filter(row=>outcomeGroup(row.outcome)==='failed').length},{value:'other',label:'其他状态',count:searched.filter(row=>outcomeGroup(row.outcome)==='other').length}] as const).map(item=>({value:item.value,label:`${item.label} (${item.count})`}))}
         onValueChange={value=>{if(value==='all'||value==='confirmed'||value==='failed'||value==='other'){setCategory(value);setLimit(100);}}}/>
-      <SearchInput className="incoming-history-search" aria-label="设备名称" placeholder="搜索设备名称" value={query} onValueChange={value=>{setQuery(value);setLimit(100);}}/>
+      <SearchInput className="incoming-history-search filled-field" aria-label="设备名称" placeholder="搜索设备名称" value={query} onValueChange={value=>{setQuery(value);setLimit(100);}}/>
     </div>
     {!connected?<p className="incoming-history-empty">桌面核心未连接</p>:!read?<p className="incoming-history-empty">当前客户端不支持操作记录</p>:<>
       {error&&<p role="status" className="incoming-history-empty">记录暂时读取失败</p>}
       {!records&&!error?<p className="incoming-history-empty">读取记录中…</p>:records&&rows.length===0?<p className="incoming-history-empty">{query.trim()||category!=='all'?'没有匹配的设备记录':'最近 7 天暂无远端操作'}</p>:null}
-      {groups.map(({day,rows})=><Card.Root variant="outline" padding="none" gap="none" className="incoming-history-day" aria-label={day} key={day}>
-        <Card.Header appearance="subtle" divider className="incoming-history-date"><h2>{dayLabel(day,now)}</h2><span>{rows.length} 条记录</span></Card.Header>
+      {groups.map(({day,rows})=><Card.Root variant="plain" padding="none" gap="none" className="incoming-history-day" aria-label={day} key={day}>
+        <Card.Header padding="md" divider className="incoming-history-date"><h2>{dayLabel(day,now)}</h2><span>{rows.length} 条记录</span></Card.Header>
         <ul aria-label={day+' 远端操作'}>{rows.map(row=><li className="incoming-history-row" key={row.event_id}>
           <div className="incoming-history-device"><OperationIcon action={row.action}/><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span></div></div>
           <Badge variant="plain" dot tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'}>{incomingOutcomeLabels[row.outcome]}</Badge>

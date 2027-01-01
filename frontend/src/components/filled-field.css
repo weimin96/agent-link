@@ -1,0 +1,12 @@
+/* AgentLink's quiet desktop field surface. Opt in on an actual field or its
+   field-only layout wrapper; WiUI still owns dimensions and all interaction. */
+.filled-field {
+  --wii-surface: var(--surface-well);
+  --wii-surface-raised: var(--surface-well);
+  --wii-surface-sunken: color-mix(in srgb, var(--surface-well) 50%, var(--surface-canvas));
+  --wii-control-border: transparent;
+  --wii-focus-ring: color-mix(in srgb, var(--accent-primary) 20%, transparent);
+}
+@media (prefers-contrast: more) {
+  .filled-field { --wii-control-border: var(--border-strong); }
+}

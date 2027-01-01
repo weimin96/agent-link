@@ -1,12 +1,13 @@
-/* Date groups are cards, with one quiet gray header and consistent audit rows. */
+/* Date headings and fine rules separate chronological groups without nested frames. */
 .incoming-history{display:grid;gap:20px;min-width:0}
 .incoming-history-filter{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;min-width:0}
 .incoming-history-date{color:var(--text-secondary)}
 .incoming-history-date h2{font-size:var(--wii-type-label);font-weight:var(--wii-weight-strong);margin:0;color:var(--text-primary)}
 .incoming-history-date>span{font-size:var(--wii-type-caption)}
+.incoming-history-day{--wii-border:var(--border-subtle)}
 .incoming-history-day ul{padding:0;margin:0;list-style:none}
 .incoming-history-row{display:grid;grid-template-columns:minmax(0,1fr) max-content 9ch;gap:16px;padding:14px 16px;align-items:center;min-height:66px;min-width:0;font-size:var(--wii-type-label)}
-.incoming-history-row+.incoming-history-row{border-top:1px solid var(--border-default)}
+.incoming-history-row+.incoming-history-row{border-top:1px solid var(--border-subtle)}
 .incoming-history-device{display:flex;align-items:center;gap:12px;min-width:0}
 .incoming-history-icon{flex:none;color:var(--accent-primary);background:var(--accent-soft);border-radius:8px}
 .incoming-history-action{display:grid;gap:3px;min-width:0;overflow-wrap:anywhere}

@@ -32,8 +32,7 @@
 .assist-connect-heading h2{font-size:var(--al-type-section);font-weight:var(--wii-weight-strong);line-height:var(--al-leading-heading)}
 .launch-form{min-width:0}
 .launch-peer-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(88px,0.38fr);gap:10px;align-items:start}
-.launch-peer-field{display:grid;gap:4px;min-width:0;--wii-field-height:42px;--wii-surface:var(--surface-well);--wii-surface-raised:var(--surface-well);--wii-surface-sunken:color-mix(in srgb,var(--surface-well) 50%,var(--surface-canvas));--wii-control-border:transparent;--wii-focus-ring:color-mix(in srgb,var(--accent-primary) 20%,transparent);font-size:var(--wii-type-label);color:var(--text-primary);font-weight:var(--wii-weight-medium)}
-@media(prefers-contrast:more){.launch-peer-field{--wii-control-border:var(--border-strong)}}
+.launch-peer-field{display:grid;gap:4px;min-width:0;--wii-field-height:42px;font-size:var(--wii-type-label);color:var(--text-primary);font-weight:var(--wii-weight-medium)}
 .assist-launcher .common-devices{display:flex;flex-direction:column;min-width:0;flex:1;min-height:180px;--wii-radius-container:10px;overflow:hidden}
 .common-devices-header{display:flex;align-items:center;min-height:34px;padding:5px 14px;flex:none}
 .common-devices-header h2{font-size:var(--wii-type-body);font-weight:var(--wii-weight-strong)}

@@ -11,6 +11,7 @@ it('ignores stale read results when the source changed and shows truthful state'
   const {rerender}=render(<IncomingHistory connected read={slow}/>);
   rerender(<IncomingHistory connected read={fresh}/>);
   expect(await screen.findByText('新设备')).toBeVisible();
+  expect(screen.getByText('新设备').closest('article')).toHaveAttribute('data-variant','plain');
   expect(screen.getByText('已发送输入')).toBeVisible();
   await act(async()=>finish([row]));
   expect(screen.queryByText('合成设备')).toBeNull();

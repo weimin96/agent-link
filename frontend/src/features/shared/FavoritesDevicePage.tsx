@@ -16,6 +16,7 @@ import {connectFavoriteFromSnapshot,favoriteDisplayName,sameFavoriteTarget} from
 import {ReadLifecycle} from './readLifecycle';
 import {useSharedRefresh} from './sharedEvents';
 import {FavoriteDeviceIdentity,FavoriteConnectionTime,favoriteDeviceFact,favoriteDevicePlatform,type FavoriteDevicePlatform} from './FavoriteDeviceIdentity';
+import '../../components/filled-field.css';
 import './favorites-device-page.css';
 
 interface Props {
@@ -138,7 +139,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     // explicitly schedule clearing, and saving is still required.
     const actionLabel=code?'清空新输入':clearSavedCode?'保留已保存协助码':'清空已保存协助码';
     return <Field label={longOnly?'长期协助码（可选）':'协助码'} htmlFor="favorite-code">
-      <Input ref={codeRef} id="favorite-code" type="password" autoComplete="off"
+      <Input className="filled-field" ref={codeRef} id="favorite-code" type="password" autoComplete="off"
         placeholder={saved?(clearSavedCode?'保存后清空':'已保存 · 留空保留'):longOnly?'下次连接时也可填写':'输入临时或长期协助码'}
         value={code} disabled={busy}
         onChange={event=>{setCode(event.target.value);setClearSavedCode(false);setFieldError('');}} onPaste={paste}
@@ -152,9 +153,9 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
   const modalError=failure?<InlineAlert tone={failure.tone==='error'?'danger':'warning'}>{failure.title}。{failure.description}</InlineAlert>:null;
   const editor=(row?:FavoriteDevice)=><form className="favorite-dialog-form" onSubmit={event=>{event.preventDefault();void perform('save',row);}}>
     <Dialog.Body className="favorite-editor form-stack">
-      {!row&&<Field label="设备 ID" htmlFor="favorite-address"><Input id="favorite-address" placeholder="9 位 ID 或完整 UUID" value={address} disabled={busy} onChange={e=>setAddress(e.target.value)} onPaste={paste}/></Field>}
+      {!row&&<Field label="设备 ID" htmlFor="favorite-address"><Input className="filled-field" id="favorite-address" placeholder="9 位 ID 或完整 UUID" value={address} disabled={busy} onChange={e=>setAddress(e.target.value)} onPaste={paste}/></Field>}
       {row&&<p className="favorite-id">设备 ID：{displayDeviceId(row.address)}</p>}
-      <Field label="名称（可选）" htmlFor="favorite-label"><Input id="favorite-label" placeholder="设备名称" maxLength={80} value={label} disabled={busy} onChange={e=>setLabel(e.target.value)}/></Field>
+      <Field label="名称（可选）" htmlFor="favorite-label"><Input className="filled-field" id="favorite-label" placeholder="设备名称" maxLength={80} value={label} disabled={busy} onChange={e=>setLabel(e.target.value)}/></Field>
       {codeField(true,row)}
       {fieldError&&<InlineAlert tone="warning">{fieldError}</InlineAlert>}
       {modalError}
@@ -170,7 +171,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
       <SegmentedControl className="favorite-platforms" aria-label="设备系统筛选" size="md" value={platform}
         options={[{value:'all',label:'全部'},{value:'mac',label:'Mac'},{value:'windows',label:'Windows'},{value:'linux',label:'Linux'}]}
         onValueChange={value=>{if(value==='all'||value==='mac'||value==='windows'||value==='linux')setPlatform(value);}}/>
-      <div className="favorite-toolbar-actions"><SearchInput className="favorite-search" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" value={filter} onValueChange={setFilter}/>
+      <div className="favorite-toolbar-actions"><SearchInput className="favorite-search filled-field" aria-label="搜索收藏设备" placeholder="搜索设备名称或 ID" value={filter} onValueChange={setFilter}/>
       <Button ref={addButtonRef} variant="primary" size="md" disabled={!supported||!rows||busy} onClick={event=>openFromTrigger(event,{kind:'add'})}><Plus size={16} aria-hidden="true"/>添加收藏</Button></div>
     </div>
     {!panel&&failure&&<Notification source="favorites-action" content={failure}/>}
