@@ -836,6 +836,39 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     await waitFor(()=>expect(bridge.remoteRefreshTask).toHaveBeenCalledTimes(2),{timeout:700});
   });
 
+  it('pauses passive task-log catchup while hidden and resumes on foreground without overlapping a receipt',async()=>{
+    const bridge=createMockBridge();
+    const snapshot=await bridge.getAppState();
+    const session:ActiveSession={role:'controller',sessionId:'hidden-task',peerDeviceId:'peer',peerAlias:'设备 A',state:'active',capabilities:['diagnostics'],expiresAt:new Date(Date.now()+60000).toISOString()};
+    const task:import('./lib/types').TaskItem={id:'volume',sessionId:session.sessionId,deviceId:'peer',name:'large log',deviceAlias:'设备 A',durationLabel:'—',state:'running',exitCode:null,truncated:false,logs:[]};
+    vi.mocked(bridge.getAppState).mockResolvedValue({...snapshot,activeSession:session,tasks:[task]});
+    type Receipt={has_more:boolean;latest_unavailable:boolean};
+    let settleFirst:(value:Receipt)=>void=()=>{},settleSecond:(value:Receipt)=>void=()=>{};
+    vi.mocked(bridge.remoteRefreshTask)
+      .mockImplementationOnce(()=>new Promise<Receipt>(resolve=>{settleFirst=resolve;}))
+      .mockImplementationOnce(()=>new Promise<Receipt>(resolve=>{settleSecond=resolve;}))
+      .mockResolvedValue({has_more:false,latest_unavailable:false});
+    let shown=true;
+    const visibility=vi.spyOn(document,'visibilityState','get').mockImplementation(()=>shown?'visible':'hidden');
+    const toggle=(visible:boolean)=>{shown=visible;document.dispatchEvent(new Event('visibilitychange'));};
+    const {unmount}=render(<App bridge={bridge}/>);
+    try{
+      const user=userEvent.setup();
+      await user.click(within(await screen.findByRole('navigation',{name:'会话工作区'})).getByRole('button',{name:'命令行'}));
+      await user.click(screen.getByRole('button',{name:'命令行工具'}));
+      await user.click(screen.getByRole('menuitemradio',{name:'任务'}));
+      await waitFor(()=>expect(bridge.remoteRefreshTask).toHaveBeenCalledTimes(1));
+      await act(async()=>{toggle(false);settleFirst({has_more:true,latest_unavailable:false});await new Promise(resolve=>setTimeout(resolve,120));});
+      expect(bridge.remoteRefreshTask).toHaveBeenCalledTimes(1);
+      act(()=>toggle(true));
+      await waitFor(()=>expect(bridge.remoteRefreshTask).toHaveBeenCalledTimes(2));
+      await act(async()=>{window.dispatchEvent(new Event('focus'));window.dispatchEvent(new Event('pageshow'));await new Promise(resolve=>setTimeout(resolve,40));});
+      expect(bridge.remoteRefreshTask).toHaveBeenCalledTimes(2);
+      await act(async()=>settleSecond({has_more:false,latest_unavailable:false}));
+      await waitFor(()=>expect(bridge.remoteRefreshTask).toHaveBeenCalledTimes(3));
+    }finally{unmount();visibility.mockRestore();}
+  });
+
   it('shows only authenticated inbound records and never invokes recovery or a controller history read',async()=>{
     const bridge=createMockBridge();
     const now=new Date();

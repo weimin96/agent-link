@@ -10,6 +10,7 @@ import type {SessionApprovalDecision} from './lib/types';
 import {displayPath} from './lib/displayPath';
 import {describeDesktopError} from './lib/desktopFeedback';
 import {useDeadlineClock} from './features/desktop/displayClock';
+import {isWindowVisible,subscribeWindowActivity} from './lib/windowActivity';
 import {authorizeLinkedTask,type ScopedTask,type TaskReference,type TaskLinks} from './features/tasks/LinkedTask';
 import {ActivityTimeline} from './features/shared/ActivityTimeline';
 import {IncomingHistory} from './features/shared/IncomingHistory';
@@ -263,9 +264,16 @@ export function App({ bridge: providedBridge }: AppProps) {
     if (!showingTaskView || !directObserve||activeSession?.role !== 'controller'||stopPhase==='stopping'||stopPhase==='unconfirmed') return;
     if (!refreshTaskId||!refreshSessionId||refreshSessionId!==activeSession.sessionId) return;
     let stopped = false;
+    let running=false, wakePending=false;
     let timer: number | undefined;
+    const schedule=(delay:number)=>{
+      window.clearTimeout(timer);
+      if(!stopped&&!stoppingRef.current&&isWindowVisible())timer=window.setTimeout(()=>void refresh(),delay);
+    };
     const refresh = async () => {
-      if(stopped||stoppingRef.current)return;
+      if(stopped||stoppingRef.current||!isWindowVisible())return;
+      if(running){wakePending=true;return;}
+      running=true;
       let more=false;
       const key=refreshSessionId+':'+refreshTaskId;
       const latest=latestTaskRequest.current===key;
@@ -282,10 +290,22 @@ export function App({ bridge: providedBridge }: AppProps) {
         }
       }
       catch (error) { if (!stopped) {setLogCatchup(false);setActionError(String(error));} }
-      if (!stopped) timer = window.setTimeout(() => void refresh(), more?25:1500);
+      finally{
+        running=false;
+        const delay=wakePending?0:more?25:1500;
+        wakePending=false;
+        schedule(delay);
+      }
     };
+    const unsubscribe=subscribeWindowActivity(activity=>{
+      if(activity==='hidden'){window.clearTimeout(timer);wakePending=false;}
+      else if(activity==='foreground'){
+        if(running)wakePending=true;
+        else schedule(0);
+      }
+    });
     void refresh();
-    return () => { stopped = true; window.clearTimeout(timer); };
+    return () => { stopped = true; unsubscribe(); window.clearTimeout(timer); };
   }, [showingTaskView, directObserve,activeSession?.sessionId, activeSession?.role, refreshTaskId,refreshSessionId,stopPhase, bridge,refreshSnapshot,nativeEvents]);
 
   const refreshAudit = async () => {
