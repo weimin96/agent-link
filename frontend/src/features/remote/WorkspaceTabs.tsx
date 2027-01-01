@@ -1,5 +1,7 @@
 import {useCallback,useId,useLayoutEffect,useRef,useState,type ReactNode} from 'react';
-import {ArrowLeftRight,ChevronLeft,ChevronRight,Network,LayoutDashboard,SquareTerminal} from 'lucide-react';
+import {ArrowLeftRight,ChevronDown,ChevronLeft,ChevronRight,Network,LayoutDashboard,SquareTerminal} from 'lucide-react';
+import {DropdownMenu} from '@weimin96/wiui';
+import '@weimin96/wiui/styles/dropdown-menu.css';
 import {Button,IconButton} from '../../components/ui';
 import {navigateButtonGroup} from '../../components/navKeys';
 import type {Capability} from '../../lib/types';
@@ -13,6 +15,31 @@ function primarySection(section:WorkspaceSection):PrimarySection {
   if(section==='network')return 'network';
   return 'overview';
 }
+// One flat menu for the existing command-related destinations. The same
+// component is available from the dedicated task workbench header so selecting
+// a task never strands the operator away from the terminal.
+export function WorkspaceToolsMenu({capabilities,section,onSelect,historyAvailable=false}:{capabilities:Capability[];section:WorkspaceSection;onSelect:(section:WorkspaceSection)=>void;historyAvailable?:boolean}){
+  const tools:{id:WorkspaceSection;label:string}[]=[
+    {id:'terminal',label:'终端'},
+    {id:'tasks',label:'任务'},
+    ...(capabilities.includes('predefined_action')&&capabilities.includes('diagnostics')?[{id:'automation' as const,label:'自动化'}]:[]),
+    ...(capabilities.includes('diagnostics')?[{id:'environment' as const,label:'环境诊断'}]:[]),
+    ...(capabilities.includes('browser')?[{id:'browser' as const,label:'浏览器'}]:[]),
+    ...(capabilities.includes('computer')?[{id:'computer' as const,label:'电脑操作'}]:[]),
+    ...(historyAvailable?[{id:'history' as const,label:'会话记录'}]:[]),
+  ];
+  const current=tools.find(tool=>tool.id===section);
+  return <DropdownMenu.Root>
+    <DropdownMenu.Trigger><Button className="workspace-tools-trigger" variant="ghost" size="sm" aria-label="命令行工具" type="button">
+      <span>工具{current&&current.id!=='terminal'&&<span className="workspace-tools-current"> · {current.label}</span>}</span><ChevronDown size={14} aria-hidden="true"/>
+    </Button></DropdownMenu.Trigger>
+    <DropdownMenu.Content className="workspace-tools-menu" aria-label="命令行工具">
+      <DropdownMenu.RadioGroup value={section} onValueChange={value=>{const selection=tools.find(tool=>tool.id===value);if(selection)onSelect(selection.id);}}>
+        {tools.map(tool=><DropdownMenu.RadioItem key={tool.id} value={tool.id}>{tool.label}</DropdownMenu.RadioItem>)}
+      </DropdownMenu.RadioGroup>
+    </DropdownMenu.Content>
+  </DropdownMenu.Root>;
+}
 export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=false,endContent}:{capabilities:Capability[];section:WorkspaceSection;onSelect:(section:WorkspaceSection)=>void;historyAvailable?:boolean;endContent?:ReactNode}){
   const group=primarySection(section);
   const tabs:{id:PrimarySection;label:string;target:WorkspaceSection;icon:typeof Network}[]=[
@@ -20,17 +47,6 @@ export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=fa
     {id:'transfers',icon:ArrowLeftRight,label:'文件传输',target:'transfers'},
     {id:'terminal',icon:SquareTerminal,label:'命令行',target:'terminal'},
     {id:'network',icon:Network,label:'网络转发',target:'network'},
-  ];
-  const tools:{id:WorkspaceSection;label:string}[]=group==='terminal'?[
-    {id:'terminal',label:'终端'},
-    {id:'tasks',label:'任务'},
-    ...(capabilities.includes('predefined_action')&&capabilities.includes('diagnostics')?[{id:'automation' as const,label:'自动化'}]:[]),
-  ]:[];
-  const moreTools:{id:WorkspaceSection;label:string}[]=[
-    ...(capabilities.includes('diagnostics')?[{id:'environment' as const,label:'环境诊断'}]:[]),
-    ...(capabilities.includes('browser')?[{id:'browser' as const,label:'浏览器'}]:[]),
-    ...(capabilities.includes('computer')?[{id:'computer' as const,label:'电脑操作'}]:[]),
-    ...(historyAvailable?[{id:'history' as const,label:'会话记录'}]:[]),
   ];
   const navId=useId();
   const shell=useRef<HTMLDivElement>(null);
@@ -72,7 +88,7 @@ export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=fa
     const n=nav.current;
     if(n)n.scrollBy({left:direction*Math.max(1,n.clientWidth-34),behavior:'instant'});
   };
-  return <><div className="workspace-tab-shell" ref={shell}>
+  return <div className="workspace-tab-shell" ref={shell}>
     {edges.overflow&&<IconButton variant="ghost" type="button" className="workspace-tab-page" aria-label="向前滚动工作区导航" aria-controls={navId} disabled={!edges.before} onClick={()=>scroll(-1)}><ChevronLeft size={16} aria-hidden="true"/></IconButton>}
     <nav id={navId} ref={nav} aria-label="会话工作区" onScroll={updateEdges} onKeyDown={navigateButtonGroup} className="workspace-switcher">
       <div className="workspace-tab-track" ref={track}>
@@ -81,11 +97,9 @@ export function WorkspaceTabs({capabilities,section,onSelect,historyAvailable=fa
       </div>
     </nav>
     {edges.overflow&&<IconButton variant="ghost" type="button" className="workspace-tab-page" aria-label="向后滚动工作区导航" aria-controls={navId} disabled={!edges.after} onClick={()=>scroll(1)}><ChevronRight size={16} aria-hidden="true"/></IconButton>}
-    {endContent&&<div ref={trailing} className="workspace-tab-trailing">{endContent}</div>}
-  </div>
-    {tools.length>0&&<div className="workspace-tool-row"><nav className="workspace-tool-nav" aria-label="命令行功能" onKeyDown={navigateButtonGroup}>
-      {tools.map(tool=><Button variant="ghost" size="sm" key={tool.id} type="button" aria-current={section===tool.id?'page':undefined} onClick={()=>onSelect(tool.id)}>{tool.label}</Button>)}
-      </nav>{group==='terminal'&&moreTools.length>0&&<details className="workspace-more-tools"><summary>更多工具</summary><div role="group" aria-label="其他协助工具">{moreTools.map(tool=><Button variant="ghost" size="sm" key={tool.id} type="button" aria-current={section===tool.id?'page':undefined} onClick={event=>{onSelect(tool.id);const menu=event.currentTarget.closest('details');if(menu){menu.open=false;menu.querySelector('summary')?.focus();}}}>{tool.label}</Button>)}</div></details>}
+    {(group==='terminal'||endContent)&&<div ref={trailing} className="workspace-tab-trailing">
+      {group==='terminal'&&<WorkspaceToolsMenu capabilities={capabilities} section={section} onSelect={onSelect} historyAvailable={historyAvailable}/>}
+      {endContent}
     </div>}
-  </>;
+  </div>;
 }

@@ -12,8 +12,14 @@ it('shows exactly four primary destinations and groups command tools',async()=>{
  expect(navigate).toHaveBeenCalledWith('network');
  await user.click(within(nav).getByRole('button',{name:'命令行'}));expect(navigate).toHaveBeenCalledWith('terminal');
  rerender(<WorkspaceTabs capabilities={capabilities} section="terminal" onSelect={navigate}/>);
- const sub=screen.getByRole('navigation',{name:'命令行功能'});
- await user.click(within(sub).getByRole('button',{name:'自动化'}));expect(navigate).toHaveBeenCalledWith('automation');
+ expect(screen.queryByRole('navigation',{name:'命令行功能'})).toBeNull();
+ await user.click(screen.getByRole('button',{name:'命令行工具'}));
+ const menu=screen.getByRole('menu',{name:'命令行工具'});
+ expect(within(menu).getByRole('menuitemradio',{name:'终端'})).toHaveAttribute('aria-checked','true');
+ for(const label of ['终端','任务','自动化','环境诊断'])expect(within(menu).getByRole('menuitemradio',{name:label})).toBeEnabled();
+ expect(within(menu).getAllByRole('menuitemradio')).toHaveLength(4);
+ await user.click(within(menu).getByRole('menuitemradio',{name:'自动化'}));expect(navigate).toHaveBeenCalledWith('automation');
+ expect(screen.queryByRole('menu',{name:'命令行工具'})).toBeNull();
  rerender(<WorkspaceTabs capabilities={capabilities} section="tasks" onSelect={navigate}/>);
  expect(within(nav).getByRole('button',{name:'命令行'})).toHaveAttribute('aria-current','page');
 });
@@ -58,4 +64,28 @@ it('keeps four primary tabs with restricted grants and does not duplicate file-t
   rerender(<WorkspaceTabs capabilities={['file_write']} section="transfers" onSelect={onSelect}/>);
   expect(within(nav).getByRole('button',{name:'文件传输'})).toHaveAttribute('aria-current','page');
   expect(screen.queryByRole('navigation',{name:'文件传输功能'})).toBeNull();expect(screen.queryByRole('button',{name:'变更审阅'})).toBeNull();
+});
+
+it('keeps all granted related tools in one menu and preserves restricted access/navigation',async()=>{
+  const onSelect=vi.fn(),user=userEvent.setup();
+  const {rerender}=render(<WorkspaceTabs capabilities={['diagnostics','predefined_action','browser','computer']} section="terminal" onSelect={onSelect} historyAvailable/>);
+  const trigger=screen.getByRole('button',{name:'命令行工具'});
+  await user.click(trigger);
+  let menu=screen.getByRole('menu',{name:'命令行工具'});
+  for(const label of ['终端','任务','自动化','环境诊断','浏览器','电脑操作','会话记录'])expect(within(menu).getByRole('menuitemradio',{name:label})).toBeEnabled();
+  expect(menu.querySelectorAll('[role=menuitemradio]')).toHaveLength(7);
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('menu',{name:'命令行工具'})).toBeNull();
+  await user.click(trigger);
+  await user.click(screen.getByRole('menuitemradio',{name:'电脑操作'}));
+  expect(onSelect).toHaveBeenLastCalledWith('computer');
+  rerender(<WorkspaceTabs capabilities={['diagnostics','computer']} section="computer" onSelect={onSelect}/>);
+  await user.click(trigger);menu=screen.getByRole('menu',{name:'命令行工具'});
+  expect(within(menu).getByRole('menuitemradio',{name:'电脑操作'})).toHaveAttribute('aria-checked','true');
+  for(const label of ['自动化','浏览器','会话记录'])expect(within(menu).queryByRole('menuitemradio',{name:label})).toBeNull();
+  await user.click(within(menu).getByRole('menuitemradio',{name:'终端'}));
+  expect(onSelect).toHaveBeenLastCalledWith('terminal');
+  rerender(<WorkspaceTabs capabilities={['file_read']} section="terminal" onSelect={onSelect}/>);
+  await user.click(trigger);
+  expect(screen.getAllByRole('menuitemradio').map(row=>row.getAttribute('aria-checked'))).toEqual(['true','false']);
 });

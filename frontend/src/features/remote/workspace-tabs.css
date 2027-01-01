@@ -25,17 +25,12 @@
 .workspace-tab-page:not(:disabled):hover { background: var(--surface-hover); }
 .workspace-tab-page:focus-visible, .workspace-tab-shell .workspace-switcher button:focus-visible { outline-offset: -2px; }
 
-.workspace-tool-nav {display:flex;align-items:center;flex-wrap:wrap;gap:4px;min-width:0;padding-block:2px;}
-.workspace-tool-nav button {font-size:var(--wii-type-caption);color:var(--text-secondary);min-height:28px;padding:3px 9px;border-radius:var(--radius-control);cursor:pointer;white-space:nowrap;}
-.workspace-tool-nav button[aria-current=page]{background:var(--surface-selected);color:var(--accent-soft-ink);font-weight:var(--wii-weight-strong);}
-.workspace-tool-nav button:hover{background:var(--surface-hover);color:var(--text-primary);}
-@media(max-width:520px){.workspace-tab-track>button svg{display:none}.workspace-tab-track>button{padding-inline:7px}}
-
-.workspace-more-tools{position:relative;color:var(--text-secondary);font-size:var(--wii-type-caption)}
-.workspace-more-tools summary{padding:6px 9px;border-radius:var(--radius-control);list-style:none}
-.workspace-more-tools summary::-webkit-details-marker{display:none}
-.workspace-more-tools summary:hover{background:var(--surface-hover)}
-.workspace-more-tools>div{display:flex;flex-wrap:wrap;gap:2px;padding:4px;border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--surface-panel)}
+/* One compact tool selector outside the horizontally scrollable tab rail. */
+.workspace-tab-trailing{gap:6px}
+.workspace-tools-trigger{flex:none;white-space:nowrap}
+.workspace-tools-current{color:var(--text-secondary)}
+.workspace-tools-menu{min-width:156px}
+@media(max-width:520px){.workspace-tab-track>button svg{display:none}.workspace-tab-track>button{padding-inline:7px}.workspace-tools-current{display:none}}
 
 /* Native terminal workbench: WiUI controls use the application theme;
    the optional Terminal viewport owns raw rendering and selection. */
@@ -66,14 +61,8 @@
 @container (max-width:370px){.remote-console-toolbar{padding-inline:6px;gap:4px}.remote-console-state{gap:4px}.remote-console-state>svg{display:none}.remote-console-controls{gap:2px}.remote-console-settings summary>span{display:none}.remote-console-settings summary{min-width:28px;justify-content:center}.remote-console-output{--wii-terminal-padding:6px}.remote-console-settings-content{top:35px}}
 @media(max-width:980px){.remote-console-toolbar{padding-inline:10px}.remote-console-output{--wii-terminal-padding:8px}}
 
-.workspace-tool-row{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0}
-.workspace-more-tools[open]{flex-basis:100%}
-
-/* The workbench is page navigation, not a document tablist; WiUI buttons provide
-   control interactions while the product-owned rail preserves its page semantics. */
-[data-wii] .workspace-switcher [data-wii-button][aria-current=page],
-[data-wii] .workspace-tool-nav [data-wii-button][aria-current=page],
-[data-wii] .workspace-more-tools [data-wii-button][aria-current=page]{background:var(--surface-selected);color:var(--accent-soft-ink);box-shadow:none;border-color:transparent}
+/* The workbench is page navigation, not a document tablist. */
+[data-wii] .workspace-switcher [data-wii-button][aria-current=page]{background:var(--surface-selected);color:var(--accent-soft-ink);box-shadow:none;border-color:transparent}
 [data-wii] .workspace-tab-page[data-wii-button]{min-width:32px;height:auto;min-height:32px}
 
 /* Keep the terminal viewport in the remaining workspace instead of assigning

@@ -788,12 +788,17 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     const user=userEvent.setup();
     await screen.findByText(/协助进行中/);
     await user.click(within(await screen.findByRole('navigation',{name:'会话工作区'})).getByRole('button',{name:'命令行'}));
-    await user.click(within(screen.getByRole('navigation',{name:'命令行功能'})).getByRole('button',{name:'任务'}));
+    await user.click(screen.getByRole('button',{name:'命令行工具'}));
+    await user.click(screen.getByRole('menuitemradio',{name:'任务'}));
     await waitFor(()=>expect(bridge.remoteRefreshTask).toHaveBeenCalledWith('old-A','session-A'));
     current={...current,activeSession:{...session,sessionId:'session-B',peerDeviceId:'peer-B',peerAlias:'设备 B'},tasks:[old,{...old,id:'new-B',sessionId:'session-B',deviceId:'peer-B',name:'新任务'}]};
     await waitFor(()=>expect(bridge.remoteRefreshTask).toHaveBeenCalledWith('new-B','session-B'),{timeout:3000});
     expect(vi.mocked(bridge.remoteRefreshTask).mock.calls.every(([id,sid])=>id==='old-A'?sid==='session-A':id==='new-B'&&sid==='session-B')).toBe(true);
     expect(screen.queryByText('旧任务')).toBeNull();
+    await user.click(screen.getByRole('button',{name:'命令行工具'}));
+    expect(screen.getByRole('menuitemradio',{name:'任务'})).toHaveAttribute('aria-checked','true');
+    await user.click(screen.getByRole('menuitemradio',{name:'终端'}));
+    expect(screen.getByText('本次会话未授权完整命令行。')).toBeVisible();
   });
 
   it('displays actual ordered RPC pressure without hiding the stop control',async()=>{
@@ -818,7 +823,8 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     const user=userEvent.setup();
     await screen.findByText(/协助进行中/);
     await user.click(within(await screen.findByRole('navigation',{name:'会话工作区'})).getByRole('button',{name:'命令行'}));
-    await user.click(within(screen.getByRole('navigation',{name:'命令行功能'})).getByRole('button',{name:'任务'}));
+    await user.click(screen.getByRole('button',{name:'命令行工具'}));
+    await user.click(screen.getByRole('menuitemradio',{name:'任务'}));
     await waitFor(()=>expect(bridge.remoteRefreshTask).toHaveBeenCalledTimes(2),{timeout:700});
   });
 

@@ -40,7 +40,7 @@ import {PluginCenter} from './features/settings/PluginCenter';
 import {useTaskNavigation} from './features/tasks/useTaskNavigation';
 import { TasksAndTransfersView,TaskWorkbenchHeader } from './features/tasks/TasksAndTransfersView';
 import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,overviewTransferFacts,workspaceEvents} from "./features/remote/WorkspaceOverview";
-import { WorkspaceTabs } from "./features/remote/WorkspaceTabs";
+import { WorkspaceTabs,WorkspaceToolsMenu } from "./features/remote/WorkspaceTabs";
 import { ResourceSettings, RemoteWorkspace, OperationDialog, type WorkspaceSection } from './features/remote/RemoteWorkspace';
 import { createTauriBridge, type DesktopBridge } from './lib/bridge';
 import {
@@ -549,7 +549,7 @@ export function App({ bridge: providedBridge }: AppProps) {
           <Notification source="connection-command-receipt" content={uncertainConnection?.receiptUnknown?{title:'连接结果待核实',description:'请等待原请求的确认，或停止等待后再连接。',tone:'status'}:null} resolved={!uncertainConnection?.receiptUnknown}/>
           <OperationNotice source="software-update" error={update.error} context="update" snapshot/>
           {showSessionWorkspace && activeSession?.role === 'controller' && stopPhase!=='stopping'&&stopPhase!=='unconfirmed' && <section aria-label="当前协助工作台" className="direct-workspace" data-task-view={directSection==='tasks'}>
-            {directSection==='tasks'?<TaskWorkbenchHeader peer={activeSession.peerAlias} onReturn={()=>navigateDirectSection('overview')} controls={sessionControls}/>:<div className="workspace-header-group"><WorkspaceOverview session={activeSession} actions={sessionControls} facts={directOverviewFacts} hasTabs/>
+            {directSection==='tasks'?<TaskWorkbenchHeader peer={activeSession.peerAlias} onReturn={()=>navigateDirectSection('overview')} controls={<>{sessionControls}<WorkspaceToolsMenu capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable/></>}/>:<div className="workspace-header-group"><WorkspaceOverview session={activeSession} actions={sessionControls} facts={directOverviewFacts} hasTabs/>
             <WorkspaceTabs capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable endContent={<WorkspaceDuration session={activeSession}/>}/></div>}
             <div className="workspace-scroll-region" data-fixed-header={directSection!=='tasks'} data-section={directSection} role="region" aria-label="当前工作区内容" tabIndex={directSection!=='tasks'?0:undefined}>
             {directSection==='overview'&&<WorkspaceDashboard session={activeSession} facts={directOverviewFacts} transfers={transfers} tasks={currentTasks.map(t=>({id:t.id,name:t.name,state:t.state}))} events={workspaceEvents(activeSession.sessionId,[],auditEntries)} onNavigate={navigateDirectSection} available={directOperational}/>}
