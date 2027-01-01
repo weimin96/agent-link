@@ -1,6 +1,6 @@
 import {render,screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {expect,it} from 'vitest';
+import {expect,it,vi} from 'vitest';
 import {SettingsGroups} from './SettingsGroups';
 
 it('keeps drafts when switching and never offers a category with unavailable content',async()=>{
@@ -34,4 +34,19 @@ it('allows the toolbar to select identity without losing a previously edited set
   await user.type(screen.getByLabelText('保留网络草稿'),'保留');
   rerender(<SettingsGroups panes={panes} activeGroup="identity"/>);expect(screen.getByText('本机详情')).toBeVisible();
   rerender(<SettingsGroups panes={panes} activeGroup="network"/>);expect(screen.getByLabelText('保留网络草稿')).toHaveValue('保留');
+});
+
+it('uses accessible page navigation with roving keyboard focus and lazy controls',async()=>{
+ const user=userEvent.setup();const changed=vi.fn();
+ render(<SettingsGroups panes={{identity:<p>身份详情</p>,network:<p>网络详情</p>,sharing:<p>目录详情</p>,updates:<p>更新详情</p>}} onGroupChange={changed}/>);
+ const network=screen.getByRole('button',{name:'网络连接'});
+ const identity=screen.getByRole('button',{name:'本机身份'});
+ expect(network).toHaveAttribute('aria-current','page');
+ expect(document.getElementById(network.getAttribute('aria-controls')!)).not.toBeNull();
+ expect(identity).not.toHaveAttribute('aria-controls');
+ network.focus();
+ await user.keyboard('{Home}');
+ expect(identity).toHaveFocus();expect(network).toHaveAttribute('aria-current','page');expect(changed).not.toHaveBeenCalled();
+ await user.keyboard('{Enter}');expect(identity).toHaveAttribute('aria-current','page');expect(changed).toHaveBeenCalledOnce();expect(changed).toHaveBeenCalledWith('identity');
+ expect(screen.getByText('身份详情')).toBeVisible();
 });

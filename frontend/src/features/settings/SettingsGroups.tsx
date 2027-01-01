@@ -1,9 +1,8 @@
 import {PageHeader} from '../../components/layout/PageHeader';
-import {Sidebar} from '@weimin96/wiui';
+import {WorkspaceTabs} from '@weimin96/wiui';
 import {Select} from '../../components/ui';
 import {useEffect,useId, useState, type ReactNode} from 'react';
 import {CircleArrowDown, Fingerprint, FolderLock, Network, type LucideIcon} from 'lucide-react';
-import {navigateButtonGroup} from '../../components/navKeys';
 import './settings.css';
 
 export type SettingsGroup = 'identity' | 'network' | 'sharing' | 'updates';
@@ -32,11 +31,11 @@ export function SettingsGroups({panes,activeGroup,onGroupChange}: {panes: Partia
     <PageHeader title="应用设置"/>
     <div className="settings-layout settings-layout--horizontal">
       <header className="settings-navigation">
-        <Sidebar.Nav aria-label="设置分类" className="settings-rail" onKeyDown={navigateButtonGroup}>
-          {available.map(({id, label, icon: Icon}) => <Sidebar.Item key={id} type="button" active={selected===id} onClick={()=>select(id)}>
-            <Icon size={18} strokeWidth={1.75} aria-hidden="true"/>{label}
-          </Sidebar.Item>)}
-        </Sidebar.Nav>
+        <WorkspaceTabs mode="navigation" label="设置分类" className="settings-section-nav"
+          tabs={available.map(({id,label,icon:Icon})=>({id,label,icon:<Icon size={17} strokeWidth={1.75} aria-hidden="true"/>,
+            controls:id===selected||visited.has(id)?instance+'-'+id:undefined}))}
+          activeId={selected} menuThreshold={available.length}
+          onActiveChange={id=>{const entry=available.find(entry=>entry.id===id);if(entry)select(entry.id);}}/>
         <label className="settings-picker">
           <span>设置分类</span>
           <Select value={selected} aria-controls={instance+'-'+selected}
