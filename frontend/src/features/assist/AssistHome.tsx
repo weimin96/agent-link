@@ -1,3 +1,4 @@
+import {AppTooltip} from '../../components/AppTooltip';
 import {useDisplayClock} from '../desktop/displayClock';
 import {remainingSeconds as until} from '../../lib/sessionClock';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
@@ -91,6 +92,10 @@ export function AssistHome({
     if(disabled)return;
     setSelectedFavorite(row);setDeviceId(row.address);setInputCode('');setShowPeerCode(false);setInvalidId(false);setInvalid(false);field.current?.focus();
   };
+  const selectRecent=(address:string)=>{
+    if(disabled)return;
+    setSelectedFavorite(null);setDeviceId(address);setInputCode('');setShowPeerCode(false);setInvalidId(false);setInvalid(false);field.current?.focus();
+  };
   const connectFavorite=(row:FavoriteDevice)=>{
     if(disabled||!onConnectFavorite)return;
     setInputCode('');setShowPeerCode(false);setSelectedFavorite(null);
@@ -108,7 +113,7 @@ export function AssistHome({
       <section className="assist-identity-cell assist-id-cell" aria-labelledby="accept-assist-heading">
         <header className="assist-cell-heading"><h2 id="accept-assist-heading">本机设备 ID</h2>{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}</header>
         <div className="assist-well launch-local-id">
-          <code aria-label="本设备 ID" data-full-id={longLocalId||undefined} title={localId??undefined}>{displayLocalId}</code>
+          <AppTooltip content={longLocalId?localId:undefined}><code aria-label="本设备 ID" data-full-id={longLocalId||undefined} tabIndex={longLocalId?0:undefined}>{displayLocalId}</code></AppTooltip>
           {localId&&<CopyButton value={localId} size="sm" variant="outline" label="复制" copiedLabel="已复制" errorLabel="失败" resetAfterMs={1800} className="launch-id-copy" aria-label="复制 ID" onCopy={()=>setFailure(null)} onError={()=>setFailure('无法自动复制，请手动复制设备 ID。')}/> }
         </div>
       </section>
@@ -123,8 +128,8 @@ export function AssistHome({
         <div className="assist-well launch-code-field" data-state={activeInvite?'ready':'idle'}>
           {activeInvite&&!hideTemporary?<code data-testid="invite-code-value" className="launch-code">{activeInvite.code.replace(/^(\d{3})(\d{3})$/,'$1 $2')}</code>:<span className="launch-code-placeholder" aria-hidden="true">{activeInvite?'••••••':'—'}</span>}
           <div className="launch-code-actions">
-            <IconButton type="button" className="launch-icon-button" aria-label={hideTemporary?'显示临时协助码':'隐藏临时协助码'} title={hideTemporary?'显示':'隐藏'} disabled={!activeInvite} onClick={()=>setHideTemporary(v=>!v)}>{hideTemporary?<Eye size={16}/>:<EyeOff size={16}/>}</IconButton>
-            <IconButton type="button" className="launch-icon-button" aria-label="复制临时连接信息" title={activeInvite?.copied?'已复制':'复制 ID 和协助码'} disabled={!activeInvite||blocked||pending!==null} onClick={()=>void run('copy',onCopyInvite)}>{activeInvite?.copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
+            <IconButton type="button" className="launch-icon-button" aria-label={hideTemporary?'显示临时协助码':'隐藏临时协助码'} tooltip={hideTemporary?'显示':'隐藏'} disabled={!activeInvite} onClick={()=>setHideTemporary(v=>!v)}>{hideTemporary?<Eye size={16}/>:<EyeOff size={16}/>}</IconButton>
+            <IconButton type="button" className="launch-icon-button" aria-label="复制临时连接信息" tooltip={activeInvite?.copied?'已复制':'复制 ID 和协助码'} disabled={!activeInvite||blocked||pending!==null} onClick={()=>void run('copy',onCopyInvite)}>{activeInvite?.copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
           </div>
         </div>
         {!longTermControl&&onManageLongTermCode&&<Button type="button" variant="ghost" size="sm" className="launch-link" onClick={onManageLongTermCode}>管理长期协助码 <ArrowRight size={14} aria-hidden="true"/></Button>}
@@ -145,6 +150,6 @@ export function AssistHome({
         </div>
       </form>
     </Card.Root>
-    <CommonDevices api={favoritesApi} disabled={disabled||!onConnectFavorite} refreshRevision={refreshRevision} onSelect={selectFavorite} onConnect={connectFavorite} onInspect={onInspectFavorite} onAllFavorites={onAllFavorites}/>
+    <CommonDevices api={favoritesApi} disabled={disabled||!onConnectFavorite} refreshRevision={refreshRevision} onSelect={selectFavorite} onSelectRecent={selectRecent} onConnect={connectFavorite} onInspect={onInspectFavorite} onAllFavorites={onAllFavorites}/>
   </div>;
 }

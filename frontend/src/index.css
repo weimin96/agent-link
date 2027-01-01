@@ -278,3 +278,5 @@ code, pre, .font-mono {
 .favorite-device-text{min-width:0;display:grid;gap:3px}
 .favorite-device-text strong{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .favorite-device-text small{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.favorite-last-connection{font-size:var(--wii-type-caption);color:var(--text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}

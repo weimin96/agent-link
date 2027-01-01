@@ -77,15 +77,66 @@ describe('direct local bookmarks',()=>{
     const f=page([row]);
     await f.u.click(await screen.findByRole('button',{name:'示例电脑 编辑收藏'}));
     await f.u.clear(screen.getByLabelText('名称（可选）'));await f.u.type(screen.getByLabelText('名称（可选）'),'新名称');
-    await f.u.click(screen.getByLabelText('删除已保存的长期协助码'));
+    await f.u.click(screen.getByRole('button',{name:'清空已保存协助码'}));
+    expect(screen.getByLabelText('长期协助码（可选）')).toHaveAttribute('placeholder','保存后清空');
+    expect(f.favoriteSave).not.toHaveBeenCalled();
     await f.u.click(screen.getByRole('button',{name:'保存收藏'}));
     await waitFor(()=>expect(f.favoriteSave).toHaveBeenCalledWith({id:row.id,label:'新名称',code:''}));
     expect(await screen.findByText('新名称')).toBeVisible();
   });
+  it('renames a stored-code favorite without reading or clearing its previous credential',async()=>{
+    const f=page([row]);
+    await f.u.click(await screen.findByRole('button',{name:'示例电脑 编辑收藏'}));
+    const dialog=within(screen.getByRole('dialog',{name:'编辑收藏'}));
+    const field=dialog.getByLabelText('长期协助码（可选）');
+    expect(dialog.getByLabelText('名称（可选）')).toHaveFocus();
+    expect(field).toHaveValue('');expect(field).toHaveAttribute('type','password');
+    expect(field).toHaveAttribute('placeholder','已保存 · 留空保留');
+    expect(dialog.queryByRole('checkbox')).toBeNull();
+    await f.u.clear(dialog.getByLabelText('名称（可选）'));await f.u.type(dialog.getByLabelText('名称（可选）'),'仅改名');
+    await f.u.click(dialog.getByRole('button',{name:'保存收藏'}));
+    expect(f.favoriteSave).toHaveBeenCalledWith({id:row.id,label:'仅改名'});
+    expect(await screen.findByText('仅改名')).toBeVisible();
+  });
+  it('cancels pending clearing, clears a replacement draft without touching the saved credential, and saves only an explicit change',async()=>{
+    const f=page([row]);
+    const trigger=await screen.findByRole('button',{name:'示例电脑 编辑收藏'});
+    await f.u.click(trigger);
+    let dialog=within(screen.getByRole('dialog',{name:'编辑收藏'}));
+    await f.u.click(dialog.getByRole('button',{name:'清空已保存协助码'}));
+    await f.u.click(dialog.getByRole('button',{name:'保留已保存协助码'}));
+    expect(dialog.getByLabelText('长期协助码（可选）')).toHaveAttribute('placeholder','已保存 · 留空保留');
+    await f.u.click(dialog.getByRole('button',{name:'清空已保存协助码'}));
+    await f.u.type(dialog.getByLabelText('长期协助码（可选）'),code);
+    await f.u.click(dialog.getByRole('button',{name:'清空新输入'}));
+    expect(dialog.getByLabelText('长期协助码（可选）')).toHaveValue('');
+    expect(dialog.getByLabelText('长期协助码（可选）')).toHaveAttribute('placeholder','已保存 · 留空保留');
+    await f.u.keyboard('{Escape}');
+    expect(screen.queryByRole('dialog',{name:'编辑收藏'})).toBeNull();
+    expect(f.favoriteSave).not.toHaveBeenCalled();
+    expect(trigger).toHaveFocus();
+    await f.u.click(trigger);
+    dialog=within(screen.getByRole('dialog',{name:'编辑收藏'}));
+    await f.u.click(dialog.getByRole('button',{name:'清空已保存协助码'}));
+    await f.u.type(dialog.getByLabelText('长期协助码（可选）'),code);
+    await f.u.click(dialog.getByRole('button',{name:'保存收藏'}));
+    expect(f.favoriteSave).toHaveBeenCalledWith({id:row.id,label:row.label,code});
+  });
+  it('keeps the warning focused on cancellation and leaves the favorite unchanged on Escape',async()=>{
+    const f=page([row]);
+    const trigger=await screen.findByRole('button',{name:'示例电脑 移除收藏'});
+    await f.u.click(trigger);
+    const dialog=within(screen.getByRole('alertdialog',{name:'移除收藏'}));
+    expect(dialog.getByRole('button',{name:'取消'})).toHaveFocus();
+    expect(dialog.getByText(/本机保存的协助码也将清除/)).toBeVisible();
+    await f.u.keyboard('{Escape}');
+    expect(screen.queryByRole('alertdialog',{name:'移除收藏'})).toBeNull();
+    expect(f.favoriteRemove).not.toHaveBeenCalled();expect(trigger).toHaveFocus();
+  });
   it('removes a record without changing trusted identities or non-favorites',async()=>{
     const f=page([row]);
     await f.u.click(await screen.findByRole('button',{name:'示例电脑 移除收藏'}));
-    await f.u.click(screen.getByRole('button',{name:'确认移除'}));
+    await f.u.click(within(screen.getByRole('alertdialog',{name:'移除收藏'})).getByRole('button',{name:'确认移除'}));
     await waitFor(()=>expect(f.favoriteRemove).toHaveBeenCalledWith(row.id));
     expect(await screen.findByText('还没有收藏设备')).toBeVisible();
     expect(f.devices).toHaveBeenCalled();
@@ -131,7 +182,9 @@ describe('direct local bookmarks',()=>{
   it('shows a compact direct form and no list of other verified devices',async()=>{
     const f=page([row]);
     await f.u.click(await screen.findByRole('button',{name:'添加收藏'}));
-    const panel=within(screen.getByRole('group',{name:'添加收藏'}));
+    const dialog=screen.getByRole('dialog',{name:'添加收藏'});
+    const panel=within(dialog);
+    expect(panel.getByLabelText('设备 ID')).toHaveFocus();
     expect(panel.getByLabelText('设备 ID')).toBeVisible();
     expect(panel.queryByRole('combobox')).toBeNull();
     expect(screen.queryByRole('button',{name:/其他已核验设备/})).toBeNull();
@@ -147,4 +200,60 @@ it('shows metadata only for an exact bound favorite, without inferring live onli
   expect(screen.queryByText('非收藏设备')).toBeNull();
   expect(screen.queryByText('在线',{exact:true})).toBeNull();
   expect(screen.getByRole('button',{name:'连接'})).toBeVisible();
+});
+
+it('filters by exact bound OS only, combines with search, and keeps the concise connection list',async()=>{
+  const bookmarks=[
+    {...row,id:'mac',address:'123456701',device_id:'mac',label:'Windows 名称的 Mac',bound:true},
+    {...row,id:'darwin',address:'123456702',device_id:'darwin',label:'Mac Studio',bound:true},
+    {...row,id:'win',address:'123456703',device_id:'win',label:'工作电脑',bound:true},
+    {...row,id:'win32',address:'123456704',device_id:'win32',label:'兼容设备',bound:true},
+    {...row,id:'linux',address:'123456705',device_id:'linux',label:'服务器',bound:true},
+    {...row,id:'unknown',address:'123456706',device_id:'unknown',label:'Linux 未核验',bound:false},
+  ];
+  const f=fixture(bookmarks);
+  const devices=([['mac','macos'],['darwin','darwin'],['win','windows'],['win32','win32'],['linux','linux'],['unknown','linux']] as const).map(([device_id,os])=>({device_id,bound:true,label:'非收藏显示名',os}));
+  f.devices.mockResolvedValue({manager_running:true,devices,trusted_controllers:[]});
+  render(<FavoritesDevicePage api={f.api} onInspect={vi.fn()} onConnecting={vi.fn()}/>);
+  const table=await screen.findByRole('table',{name:'收藏设备列表'});
+  expect(within(table).getAllByRole('columnheader').map(el=>el.textContent?.trim())).toEqual(['设备名称与系统','设备 ID','最近连接','操作']);
+  expect(screen.queryByLabelText('收藏概况')).toBeNull();expect(screen.queryByRole('button',{name:'已核验'})).toBeNull();
+  const filters=within(screen.getByRole('group',{name:'设备系统筛选'}));
+  const user=userEvent.setup();
+  await user.click(filters.getByRole('button',{name:'Mac'}));
+  expect(await screen.findByText('Windows 名称的 Mac')).toBeVisible();expect(screen.getByText('Mac Studio')).toBeVisible();expect(screen.queryByText('Linux 未核验')).toBeNull();
+  await user.click(filters.getByRole('button',{name:'Windows'}));
+  expect(screen.getByText('工作电脑')).toBeVisible();expect(screen.getByText('兼容设备')).toBeVisible();expect(screen.queryByText('Windows 名称的 Mac')).toBeNull();
+  await user.click(filters.getByRole('button',{name:'Linux'}));
+  expect(screen.getByText('服务器')).toBeVisible();expect(screen.queryByText('Linux 未核验')).toBeNull();
+  await user.click(filters.getByRole('button',{name:'全部'}));
+  await user.type(screen.getByLabelText('搜索收藏设备'),'123 456 706');
+  expect(screen.getByText('Linux 未核验')).toBeVisible();expect(screen.queryByText('服务器')).toBeNull();
+});
+
+it('does not misreport a native deduplicated add that retained an existing saved code',async()=>{
+  const f=page([row]);
+  f.favoriteSave.mockResolvedValueOnce(row);
+  await f.u.click(await screen.findByRole('button',{name:'添加收藏'}));
+  await f.u.type(screen.getByLabelText('设备 ID'),row.address);
+  await f.u.click(screen.getByRole('button',{name:'保存收藏'}));
+  await waitFor(()=>expect(screen.queryByRole('dialog',{name:'添加收藏'})).toBeNull());
+  expect(f.favoriteSave).toHaveBeenCalledWith({address:row.address,label:''});
+  expect(screen.getByRole('button',{name:'连接'})).toBeVisible();
+});
+
+it('displays a confirmed persisted recent connection and never substitutes last_seen or a failed/unconnected favorite',async()=>{
+  const timestamp=Date.UTC(2027,0,1,9,18);
+  const confirmed={...row,id:'connected',label:'成功连接设备',last_connected_at_ms:timestamp,bound:true};
+  const notConnected={...row,id:'unknown',label:'只有核验时间',device_id:'unknown',last_connected_at_ms:null,bound:true};
+  const f=fixture([confirmed,notConnected]);
+  const metadata={device_id:'unknown',bound:true,label:'目录数据',last_seen_ms:timestamp+12345};
+  f.devices.mockResolvedValue({manager_running:true,devices:[metadata],trusted_controllers:[]});
+  render(<FavoritesDevicePage api={f.api} onInspect={vi.fn()} onConnecting={vi.fn()}/>);
+  const exact=await screen.findByText('成功连接设备');
+  const time=exact.closest('tr')!.querySelector('time')!;
+  expect(time).toHaveAttribute('datetime',new Date(timestamp).toISOString());
+  expect(time).not.toHaveTextContent('—');
+  const unknown=screen.getByText('只有核验时间').closest('tr')!.querySelector('time')!;
+  expect(unknown).toHaveTextContent('—');expect(unknown).not.toHaveAttribute('datetime');
 });

@@ -1,3 +1,4 @@
+import {AppTooltip} from '../../components/AppTooltip';
 import {PageHeader} from '../../components/layout/PageHeader';
 import {Card,Switch,Badge,Radio,Avatar} from '@weimin96/wiui';
 import {ReadLifecycle} from '../shared/readLifecycle';
@@ -249,8 +250,8 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
             {windowPlugin&&row.enabled&&<Button size="sm" variant="ghost" disabled={!canDisable} onClick={()=>void change('disable')}>停用旧版扩展</Button>}
           </>}
         </>}
-        <Switch className="plugin-switch" checked={switchChecked} aria-label={row.name+(windowPlugin?' 窗口范围':' 扩展')} aria-describedby={statusId} aria-busy={pending==='enable'||pending==='disable'||scope.working||browserWorking||undefined} data-unverified={unverified} title={switchTitle}
-          disabled={!switchAllowed||pending==='enable'||pending==='disable'||scope.working||browserWorking} onCheckedChange={()=>toggle()}/>
+        <AppTooltip content={switchTitle}><Switch className="plugin-switch" checked={switchChecked} aria-label={row.name+(windowPlugin?' 窗口范围':' 扩展')} aria-describedby={statusId} aria-busy={pending==='enable'||pending==='disable'||scope.working||browserWorking||undefined} data-unverified={unverified}
+          disabled={!switchAllowed||pending==='enable'||pending==='disable'||scope.working||browserWorking} onCheckedChange={()=>toggle()}/></AppTooltip>
       </div>
     </div>
     {row.unavailable_reason&&<p className="plugin-notice">{row.unavailable_reason}</p>}

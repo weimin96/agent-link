@@ -1,3 +1,4 @@
+import {AppTooltip} from '../AppTooltip';
 import {useEffect,useRef,type ReactNode} from 'react';
 import './navigation-motion.css';
 import {NotificationProvider} from '../NotificationProvider';
@@ -57,12 +58,12 @@ export function AppShell({theme="system",updateBadge,toolbar,sessionControls,act
     <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:z-50 focus:rounded focus:bg-[var(--bg-surface)] focus:px-3 focus:py-2" onClick={event=>{event.preventDefault();document.getElementById('main-content')?.focus();}}>跳转到主内容</a>
     <div className="desk-body">
       <Sidebar.Root className="desk-rail" aria-label="AgentLink">
-        <Sidebar.Header className="desk-rail-header"><div className="desk-brand" title="AgentLink"><img src="/favicon.png" alt="AgentLink" width={34} height={34}/></div></Sidebar.Header>
+        <Sidebar.Header className="desk-rail-header"><div className="desk-brand"><img src="/favicon.png" alt="AgentLink" width={34} height={34}/></div></Sidebar.Header>
         <Sidebar.Nav aria-label="主导航" onKeyDown={navigateButtonGroup} className="desk-nav">
         {NAV_ITEMS.map(({id,label,shortLabel,icon:Icon,shortcut})=>
-          <Sidebar.Item key={id} data-nav={id} active={activeTab===id} type="button" className="desk-nav-item" aria-label={label} title={label+' · Alt+'+shortcut} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/><span>{shortLabel}</span></Sidebar.Item>)}
+          <AppTooltip key={id} content={label+' · Alt+'+shortcut}><Sidebar.Item data-nav={id} active={activeTab===id} type="button" className="desk-nav-item" aria-label={label} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}><Icon size={19} strokeWidth={1.8} aria-hidden="true"/><span>{shortLabel}</span></Sidebar.Item></AppTooltip>)}
         </Sidebar.Nav>
-        <div className="desk-rail-footer">{updateBadge}{onIdentity&&<IconButton className="desk-rail-identity" aria-label="本机身份" title="本机身份 · Alt+2" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={19} strokeWidth={1.8} aria-hidden="true"/></IconButton>}</div>
+        <div className="desk-rail-footer">{updateBadge}{onIdentity&&<IconButton className="desk-rail-identity" aria-label="本机身份" tooltip="本机身份 · Alt+2" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={19} strokeWidth={1.8} aria-hidden="true"/></IconButton>}</div>
       </Sidebar.Root>
       <div className="desk-stage">
       {toolbar}

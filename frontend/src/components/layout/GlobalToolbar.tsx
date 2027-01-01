@@ -1,5 +1,7 @@
+import {AppTooltip} from '../AppTooltip';
 import {ArrowLeft,ArrowRight,LoaderCircle,MonitorDown,MonitorUp,Moon,RefreshCw,Sun,Wifi,WifiOff} from 'lucide-react';
-import {StatusBadge,IconButton,Button} from '../ui';
+import {StatusBadge,IconButton} from '../ui';
+import {DropdownMenu} from '@weimin96/wiui';
 import {type ReactNode} from 'react';
 import type {RelayStatus} from '../../lib/types';
 import type {ThemePreference} from '../../lib/theme';
@@ -21,28 +23,28 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
   const RelayIcon=runtimeConnected&&['unverified','connected','reconnecting'].includes(relayStatus)?Wifi:WifiOff;
   return <header className="desk-toolbar" aria-label="状态栏">
     {(onBack||onForward||onRefresh)&&<nav className="toolbar-history" aria-label="页面浏览">
-      {onBack&&<IconButton aria-label="返回上一页" title="返回上一页" disabled={!canGoBack} onClick={onBack}><ArrowLeft size={17} aria-hidden="true"/></IconButton>}
-      {onForward&&<IconButton aria-label="前进一页" title="前进一页" disabled={!canGoForward} onClick={onForward}><ArrowRight size={17} aria-hidden="true"/></IconButton>}
-      {onRefresh&&<IconButton aria-label="刷新当前页" title="刷新当前页" disabled={refreshing} onClick={onRefresh}>{refreshing?<LoaderCircle className="toolbar-refreshing" size={15} aria-hidden="true"/>:<RefreshCw size={15} aria-hidden="true"/>}</IconButton>}
+      {onBack&&<IconButton aria-label="返回上一页" tooltip="返回上一页" disabled={!canGoBack} onClick={onBack}><ArrowLeft size={17} aria-hidden="true"/></IconButton>}
+      {onForward&&<IconButton aria-label="前进一页" tooltip="前进一页" disabled={!canGoForward} onClick={onForward}><ArrowRight size={17} aria-hidden="true"/></IconButton>}
+      {onRefresh&&<IconButton aria-label="刷新当前页" tooltip="刷新当前页" disabled={refreshing} onClick={onRefresh}>{refreshing?<LoaderCircle className="toolbar-refreshing" size={15} aria-hidden="true"/>:<RefreshCw size={15} aria-hidden="true"/>}</IconButton>}
     </nav>}
     {(receiving||assisting||sessionControls)&&<div className="toolbar-session-zone">
       {(receiving||assisting)&&<div className="toolbar-role-status">
-        {receiving&&<span role="img" aria-label="接受协助" title="接受协助"><MonitorDown size={17} aria-hidden="true"/></span>}
-        {assisting&&<span role="img" aria-label="协助对方" title="协助对方"><MonitorUp size={17} aria-hidden="true"/></span>}
+        {receiving&&<span role="img" aria-label="接受协助"><MonitorDown size={17} aria-hidden="true"/></span>}
+        {assisting&&<span role="img" aria-label="协助对方"><MonitorUp size={17} aria-hidden="true"/></span>}
       </div>}
       {sessionControls&&<div className="toolbar-sessions">{sessionControls}</div>}
     </div>}
     <div className="toolbar-actions">
       <div className="toolbar-status-pill">
-        <div className="relay-indicator" aria-label={runtimeConnected?`中继连接状态：${relayLabels[relayStatus]}`:'未连接桌面核心'} title={runtimeConnected?relayDescriptions[relayStatus]:'未连接桌面核心'}><StatusBadge tone={tone} icon={<RelayIcon size={14}/>} label={runtimeConnected?relayLabels[relayStatus]:'未连接桌面核心'}/></div>
-        {name&&<span className="toolbar-device" aria-label="本机协助名称" title={name}><bdi>{name}</bdi></span>}
+        <AppTooltip content={runtimeConnected?relayDescriptions[relayStatus]:'未连接桌面核心'}><div className="relay-indicator" aria-label={runtimeConnected?`中继连接状态：${relayLabels[relayStatus]}`:'未连接桌面核心'}><StatusBadge tone={tone} icon={<RelayIcon size={14}/>} label={runtimeConnected?relayLabels[relayStatus]:'未连接桌面核心'}/></div></AppTooltip>
+        {name&&<AppTooltip content={name}><span className="toolbar-device" aria-label="本机协助名称"><bdi>{name}</bdi></span></AppTooltip>}
       </div>
-      <details className="toolbar-disclosure" onKeyDown={event=>{if(event.key==='Escape'){event.currentTarget.open=false;event.currentTarget.querySelector('summary')?.focus();}}} onBlur={event=>{if(!event.currentTarget.contains(event.relatedTarget))event.currentTarget.open=false;}}>
-        <summary aria-label={'外观主题：'+themeLabels[preference]} title="外观主题">{preference==='system'?<><Sun className="theme-system-light" size={16} aria-hidden="true"/><Moon className="theme-system-dark" size={16} aria-hidden="true"/></>:preference==='dark'?<Moon size={16} aria-hidden="true"/>:<Sun size={16} aria-hidden="true"/>}</summary>
-        <div className="theme-popover" role="group" aria-label="外观主题">
-          {(['system','light','dark'] as const).map(theme=><Button variant="ghost" size="sm" key={theme} type="button" aria-pressed={theme===preference} onClick={event=>{onTheme(theme);const details=event.currentTarget.closest('details');if(details){details.open=false;details.querySelector('summary')?.focus();}}}>{themeLabels[theme]}</Button>)}
-        </div>
-      </details>
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger><IconButton className="toolbar-theme-trigger" aria-label={'外观主题：'+themeLabels[preference]} tooltip="外观主题">{preference==='system'?<><Sun className="theme-system-light" size={16} aria-hidden="true"/><Moon className="theme-system-dark" size={16} aria-hidden="true"/></>:preference==='dark'?<Moon size={16} aria-hidden="true"/>:<Sun size={16} aria-hidden="true"/>}</IconButton></DropdownMenu.Trigger>
+        <DropdownMenu.Content className="toolbar-theme-menu" aria-label="外观主题"><DropdownMenu.RadioGroup value={preference} onValueChange={value=>{if(value==='system'||value==='light'||value==='dark')onTheme(value);}}>
+          {(['system','light','dark'] as const).map(theme=><DropdownMenu.RadioItem key={theme} value={theme}>{themeLabels[theme]}</DropdownMenu.RadioItem>)}
+        </DropdownMenu.RadioGroup></DropdownMenu.Content>
+      </DropdownMenu.Root>
     </div>
   </header>;
 }

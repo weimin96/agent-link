@@ -1,3 +1,4 @@
+import {AppTooltip} from '../../components/AppTooltip';
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {CornerDownLeft,Eraser,Power,RefreshCw,Settings2,Terminal as TerminalIcon} from 'lucide-react';
 import {Button,IconButton,Input,Textarea} from '../../components/ui';
@@ -173,8 +174,8 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
         <div className="remote-console-controls">
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>void send(Uint8Array.of(3))}>Ctrl+C</Button>
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>void send(Uint8Array.of(4))}>Ctrl+D</Button>
-          <IconButton aria-label="清屏显示" title="清屏显示" onClick={()=>setDisplay({text:'',truncated:false})}><Eraser size={15}/></IconButton>
-          <details className="remote-console-settings"><summary aria-label="设置" title="设置"><Settings2 size={15} aria-hidden="true"/><span>设置</span></summary>
+          <IconButton aria-label="清屏显示" tooltip="清屏显示" onClick={()=>setDisplay({text:'',truncated:false})}><Eraser size={15}/></IconButton>
+          <details className="remote-console-settings"><AppTooltip content="设置"><summary aria-label="设置"><Settings2 size={15} aria-hidden="true"/><span>设置</span></summary></AppTooltip>
             <div className="remote-console-settings-content">
               <label>列数<Input aria-label="终端列数" type="number" min="1" max="500" value={cols} onChange={e=>setCols(Number(e.target.value))}/></label>
               <label>行数<Input aria-label="终端行数" type="number" min="1" max="200" value={rows} onChange={e=>setRows(Number(e.target.value))}/></label>
@@ -182,7 +183,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
               {id&&<Button variant="secondary" size="sm" disabled={!canInput||!dimensions} onClick={()=>void resize()}>调整尺寸</Button>}
             </div>
           </details>
-          {id?<>{(state==='exited'||state==='closed')&&<IconButton title="重新连接终端" aria-label="重新连接终端" disabled={!canOpen||closeDisabled} onClick={()=>void close().then(confirmed=>{if(confirmed)void open();})}><RefreshCw size={16}/></IconButton>}<IconButton title={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} aria-label={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} className="remote-console-stop" disabled={!!busy||closeDisabled} onClick={()=>void close()}><Power size={16}/></IconButton></>:(attempted.current||!autoOpenAllowed)&&<IconButton title={attempted.current?'重新连接终端':'连接终端'} aria-label={attempted.current?'重新连接终端':'连接终端'} disabled={!canOpen} onClick={()=>void open()}><RefreshCw size={16}/></IconButton>}
+          {id?<>{(state==='exited'||state==='closed')&&<IconButton tooltip="重新连接终端" aria-label="重新连接终端" disabled={!canOpen||closeDisabled} onClick={()=>void close().then(confirmed=>{if(confirmed)void open();})}><RefreshCw size={16}/></IconButton>}<IconButton tooltip={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} aria-label={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} className="remote-console-stop" disabled={!!busy||closeDisabled} onClick={()=>void close()}><Power size={16}/></IconButton></>:(attempted.current||!autoOpenAllowed)&&<IconButton tooltip={attempted.current?'重新连接终端':'连接终端'} aria-label={attempted.current?'重新连接终端':'连接终端'} disabled={!canOpen} onClick={()=>void open()}><RefreshCw size={16}/></IconButton>}
         </div>
       </header>
       <pre ref={outputRef} style={{fontSize}} aria-label="真实终端输出" className="remote-console-output font-mono" tabIndex={0}>{display.text}</pre>
@@ -191,7 +192,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       <form className="remote-console-command" onSubmit={e=>{e.preventDefault();void send(inputLine());}}>
         <span aria-hidden="true" className="remote-console-cursor">›</span>
         <Textarea ref={inputRef} aria-label="终端输入" placeholder={canInput?'输入命令，Enter 执行':''} style={{fontSize}} className="remote-console-input font-mono" rows={1} disabled={!canInput} value={line} onChange={e=>setLine(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)void send(inputLine());}}}/>
-        <Button type="submit" size="sm" variant="primary" disabled={!canInput} aria-label="发送输入行" title="执行"><CornerDownLeft size={15}/>执行</Button>
+        <Button type="submit" size="sm" variant="primary" disabled={!canInput} aria-label="发送输入行" tooltip="执行"><CornerDownLeft size={15}/>执行</Button>
       </form>
     </div>
   </section>;

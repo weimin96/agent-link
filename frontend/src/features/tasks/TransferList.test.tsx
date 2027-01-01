@@ -79,10 +79,10 @@ it('renders at most 25 newest-first rows and bounds paging as history shrinks',a
   expect(screen.getAllByRole('listitem')).toHaveLength(25);
   expect(screen.getByRole('button',{name:'上一页'})).toBeDisabled();
   expect(screen.getByText('第 1 / 400 页 · 已完成 10000 / 10000')).toBeVisible();
-  expect(screen.getByTitle('f9999')).toBeVisible();
+  expect(screen.getByText('f9999',{exact:true,selector:'strong.transfer-path'})).toBeVisible();
   await userEvent.click(screen.getByRole('button',{name:'下一页'}));
-  expect(screen.getByTitle('f9974')).toBeVisible();
-  expect(screen.queryByTitle('f9999')).not.toBeInTheDocument();
+  expect(screen.getByText('f9974',{exact:true,selector:'strong.transfer-path'})).toBeVisible();
+  expect(screen.queryByText('f9999',{exact:true,selector:'strong.transfer-path'})).not.toBeInTheDocument();
   rerender(<TransferList transfers={rows.slice(0,2)}/>);
   expect(screen.getAllByRole('listitem')).toHaveLength(2);
   expect(screen.queryByRole('navigation')).not.toBeInTheDocument();

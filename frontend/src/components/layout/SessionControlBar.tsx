@@ -1,3 +1,4 @@
+import {AppTooltip} from '../AppTooltip';
 import {useDisplayClock} from '../../features/desktop/displayClock';
 import {remainingSeconds} from '../../lib/sessionClock';
 import {useId, useLayoutEffect, useRef, useState, type ReactNode} from 'react';
@@ -58,12 +59,12 @@ export function SessionControlBar({label,state,peer,remaining,expiresAt,untilDis
   },[open]);
   const hasWarning=caution||!!warning;
   return <section ref={bar} data-grant-open={open} aria-label={label} className="session-control" data-caution={hasWarning}>
-    {onStop&&<Button variant="danger" size="sm" className="session-stop" aria-label={stopLabel} title={stopLabel} disabled={stopPending} onClick={onStop}><Power size={16} aria-hidden="true"/><span>{stopLabel}</span></Button>}
+    {onStop&&<Button variant="danger" size="sm" className="session-stop" aria-label={stopLabel} tooltip={stopLabel} disabled={stopPending} onClick={onStop}><Power size={16} aria-hidden="true"/><span>{stopLabel}</span></Button>}
     <details ref={grant} open={open} className="session-grant" onKeyDown={e=>{if(e.key==='Escape'&&open){e.preventDefault();e.stopPropagation();setOpen(false);e.currentTarget.querySelector('summary')?.focus();}}} onBlur={e=>{if(!e.currentTarget.contains(e.relatedTarget))setOpen(false);}}>
-      <summary aria-label="本次授权范围" title={[state,peer,warning].filter(Boolean).join(' · ')} onClick={e=>{e.preventDefault();setOpen(value=>!value);}}>
+      <AppTooltip disabled={open} content={[state,peer,warning].filter(Boolean).join(' · ')}><summary aria-label="本次授权范围" onClick={e=>{e.preventDefault();setOpen(value=>!value);}}>
         {hasWarning?<AlertCircle size={16} aria-hidden="true"/>:<ShieldCheck size={16} aria-hidden="true"/>}
         {caution&&<span className="session-caution-label" role="status">{state}</span>}
-      </summary>
+      </summary></AppTooltip>
       <div ref={panel} className="session-popover" tabIndex={0} role="region" aria-labelledby={titleId}>
         <strong id={titleId}>当前协助信息</strong>
         <p>{caution?'状态：'+state:state}</p>{peer&&<p className="break-all">对端：{peer}</p>}

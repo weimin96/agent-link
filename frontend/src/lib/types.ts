@@ -489,7 +489,7 @@ export interface SharedTransferReceipt {
 }
 export interface SharedDevice {
   device_id:string; fingerprint:string; label:string|null; remote_alias:string|null; os:string|null; arch:string|null;
-  last_seen_ms:number; bound:boolean; favorite?:boolean; active_sessions:string[];
+  last_seen_ms:number; last_connected_at_ms?:number|null; bound:boolean; favorite?:boolean; active_sessions:string[];
 }
 export interface SharedDeviceDirectory {devices:SharedDevice[];manager_running:boolean;trusted_controllers?:SharedDevice[];favorites_unavailable?:boolean;}
 export type SharedHistoryPayload=

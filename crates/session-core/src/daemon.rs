@@ -1268,8 +1268,16 @@ async fn handle_client(
                 let id = session.target_device_id;
                 let key = session.authenticated_target_key();
                 let alias = session.target_alias.clone();
+                let connected_at_ms =
+                    u64::try_from(session.connected_at.timestamp_millis()).unwrap_or_default();
                 if matches!(
-                    tokio::task::spawn_blocking(move || book.recent(id, key, alias)).await,
+                    tokio::task::spawn_blocking(move || book.record_connected(
+                        id,
+                        key,
+                        alias,
+                        connected_at_ms
+                    ))
+                    .await,
                     Ok(Ok(()))
                 ) {
                     state.events.publish(ChangeKind::Devices, None);

@@ -1,3 +1,4 @@
+import {AppTooltip} from '../../components/AppTooltip';
 import {Button,IconButton} from '../../components/ui';
 import {Checkbox,Card} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
@@ -116,19 +117,19 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
     return <Card.Root role="region" className="db-file-pane" aria-label={caption+'目录'}>
       <Card.Header className="db-pane-heading">
         <span className="db-pane-icon" aria-hidden="true">{isLocal?<Monitor size={20}/>:<HardDriveDownload size={20}/>}</span>
-        <div className="db-pane-identity"><strong>{isLocal?'本机工作目录':'远程授权目录'}</strong>{(isLocal?localName:peer)&&<span className="db-device-name" title={isLocal?localName:peer}>{isLocal?localName:peer}</span>}<span className="db-pane-path" title={label} dir="auto">{label}</span></div>
+        <div className="db-pane-identity"><strong>{isLocal?'本机工作目录':'远程授权目录'}</strong>{(isLocal?localName:peer)&&<AppTooltip content={isLocal?localName:peer}><span className="db-device-name">{isLocal?localName:peer}</span></AppTooltip>}<AppTooltip content={label}><span className="db-pane-path" dir="auto">{label}</span></AppTooltip></div>
         <div className="db-pane-actions">
           <div className="db-file-nav">
-            {isLocal&&<IconButton type="button" disabled={!enabled} aria-label="选择本机目录" title="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
-            <IconButton type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} title="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></IconButton>
-            <IconButton type="button" disabled={!enabled||(isLocal&&!grant)} aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} title="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15}/></IconButton>
+            {isLocal&&<IconButton type="button" disabled={!enabled} aria-label="选择本机目录" tooltip="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
+            <IconButton type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} tooltip="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></IconButton>
+            <IconButton type="button" disabled={!enabled||(isLocal&&!grant)} aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15}/></IconButton>
           </div>
           {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" aria-label="发送到远端" disabled={blocked||!pushable||!grant||!selected.local.length} onClick={()=>void transfer('local')}><ArrowRight size={15}/>推送到远程</Button>:<Button size="sm" variant="primary" className="db-pane-transfer db-pane-download" aria-label="下载到本机" disabled={blocked||!pullable||!grant||!selected.remote.length} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/>拉取到本机</Button>}
         </div>
       </Card.Header>
       <div className="db-file-scroll"><ul className="db-file-list" aria-label={caption+' 文件列表'}>
         {p.entries.map(e=><li key={e.name} className="db-file-row">
-          <div className="db-file-name">{e.is_dir?<Button variant="ghost" size="sm" className="db-open-folder" title={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><Folder size={17}/><bdi>{e.name}</bdi></Button>:<Checkbox className="db-file-select" title={e.name} aria-label={'选择 '+e.name} checked={rows.includes(e.name)} disabled={!enabled||!(isLocal?pushable:pullable)||rows.length>=LIMIT&&!rows.includes(e.name)} onChange={()=>toggle(side,e.name)} label={<><File size={16}/><bdi>{e.name}</bdi></>}/>}</div>
+          <div className="db-file-name">{e.is_dir?<Button variant="ghost" size="sm" className="db-open-folder" tooltip={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><Folder size={17}/><bdi>{e.name}</bdi></Button>:<Checkbox className="db-file-select" aria-label={'选择 '+e.name} checked={rows.includes(e.name)} disabled={!enabled||!(isLocal?pushable:pullable)||rows.length>=LIMIT&&!rows.includes(e.name)} onChange={()=>toggle(side,e.name)} label={<><File size={16}/><bdi>{e.name}</bdi></>}/>}</div>
           <span className="db-file-size">{e.is_dir?'文件夹':size(e.size_bytes)}</span>
           <span className="db-file-modified">{e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString()}</span>
         </li>)}

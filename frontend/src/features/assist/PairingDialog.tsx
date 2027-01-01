@@ -1,3 +1,4 @@
+import {AppTooltip} from '../../components/AppTooltip';
 import {Checkbox} from '@weimin96/wiui';
 import {useEffect,useId,useState} from 'react';
 import {ShieldCheck} from 'lucide-react';
@@ -56,10 +57,10 @@ function PairingDialogContent({request,submitting,stopping,stopUnconfirmed,onDec
   const remaining=useVerificationCountdown(request.verificationExpiresAt);
   const expired=remaining===0;
   const disabled=!!submitting||!!stopping||!!stopUnconfirmed;
-  return <ApprovalDialog compact requestKey={request.id} title="连接确认" headerDetail={<div className="pairing-header-tools"><IconButton type="button" className="pairing-check-toggle" title="查看身份核验码与指纹" aria-label="查看身份核验码与指纹" aria-expanded={detailsOpen} aria-controls={detailId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></IconButton><span className="pairing-timer" aria-label="核验剩余时间">{remaining===null?'时限待核实':expired?'已过期':`${remaining}s`}</span></div>}
+  return <ApprovalDialog compact requestKey={request.id} title="连接确认" headerDetail={<div className="pairing-header-tools"><IconButton type="button" className="pairing-check-toggle" tooltip="查看身份核验码与指纹" aria-label="查看身份核验码与指纹" aria-expanded={detailsOpen} aria-controls={detailId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></IconButton><span className="pairing-timer" aria-label="核验剩余时间">{remaining===null?'时限待核实':expired?'已过期':`${remaining}s`}</span></div>}
     onDeny={()=>onDecision(false)} onStop={disabled||expired?onStop:undefined} submitting={submitting||stopUnconfirmed} stopping={stopping} stopUnconfirmed={stopUnconfirmed}
     verification={<div hidden={!request.rememberSupported}><Checkbox className="pairing-remember" checked={remember} disabled={disabled||expired||!request.rememberSupported} onChange={e=>setRemember(e.target.checked)} label={<>不再提示此设备 <span className="pairing-remember-note">（仅记住身份）</span></>}/></div>}
-    footer={<><Button data-default-deny variant="secondary" disabled={disabled||expired} onClick={()=>onDecision(false)}>拒绝连接</Button><Button variant="primary" disabled={disabled||expired} aria-label="允许本次连接" title="允许表示已通过可信渠道核对身份" onClick={()=>onDecision(true,remember&&request.rememberSupported===true)}>允许本次连接</Button></>}>
+    footer={<><Button data-default-deny variant="secondary" disabled={disabled||expired} onClick={()=>onDecision(false)}>拒绝连接</Button><Button variant="primary" disabled={disabled||expired} aria-label="允许本次连接" tooltip="允许表示已通过可信渠道核对身份" onClick={()=>onDecision(true,remember&&request.rememberSupported===true)}>允许本次连接</Button></>}>
     <div className="pairing-body">
       <dl className="pairing-peer"><dt>对方设备名称</dt><dd>{request.peerName||request.peerAlias||'设备名称待核实'}</dd><dt>对方设备 ID</dt><dd><bdi>{pairingDeviceId(request.peerDeviceId,request.peerPublicAddress)}</bdi></dd></dl>
       <div id={detailId} hidden={!detailsOpen}>
@@ -76,8 +77,8 @@ export function WaitingPairingStatus({request,onStop,stopping,stopUnconfirmed}:{
   return <section className="pairing-wait-strip" aria-label="等待对方确认">
     <div className="pairing-wait-line">
       <span role="status" className="pairing-wait-label">{stopUnconfirmed?'停止待确认':stopping?'正在停止':remaining===0?'核验已过期':'等待对方确认'}</span>
-      {request.peerName&&<bdi className="pairing-wait-peer" title={request.peerName}>{request.peerName}</bdi>}
-      <code className="pairing-wait-code" title="请与对方核对本次核验码"><span>核验码 </span><bdi>{request.verificationCode}</bdi></code>
+      {request.peerName&&<AppTooltip content={request.peerName}><bdi className="pairing-wait-peer">{request.peerName}</bdi></AppTooltip>}
+      <AppTooltip content="请与对方核对本次核验码"><code className="pairing-wait-code"><span>核验码 </span><bdi>{request.verificationCode}</bdi></code></AppTooltip>
       <span className="pairing-timer" aria-label="核验剩余时间">{remaining===null?'时限待核实':remaining===0?'已过期':`${remaining}s`}</span>
       <Button variant="secondary" size="sm" disabled={stopping} onClick={onStop}>{stopUnconfirmed?'重试停止':stopping?'正在停止…':'拒绝连接'}</Button>
     </div>

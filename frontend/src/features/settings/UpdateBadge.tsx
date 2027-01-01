@@ -1,3 +1,4 @@
+import {AppTooltip} from '../../components/AppTooltip';
 import {ArrowDownToLine} from 'lucide-react';
 import type {OnlineUpdate} from './useOnlineUpdate';
 
@@ -7,7 +8,7 @@ export function UpdateBadge({update:u,installBlocked}:{update:OnlineUpdate;insta
   const action=ready?'安装并重启':u.phase==='downloading'?'下载中':u.phase==='installing'?'正在安装':u.error?'重试下载':'下载新版本';
   const label=u.phase==='installing'?'正在安装':ready?'已下载':u.error?'重试下载':'新版本';
   const title=ready&&installBlocked?'协助结束后安装并重启':action;
-  return <button type="button" className="desk-update" aria-label={title+' '+u.result.latest_version} title={title+' · '+u.result.latest_version}
+  return <AppTooltip content={title+' · '+u.result.latest_version}><button type="button" className="desk-update" aria-label={title+' '+u.result.latest_version}
     disabled={busy||u.phase==='checking'||(ready&&installBlocked)} onClick={ready?u.install:u.download}>
     <ArrowDownToLine className="desk-update-icon" size={16} aria-hidden="true"/>
     <span className="desk-update-label">{label} {u.result.latest_version}</span>
@@ -18,5 +19,5 @@ export function UpdateBadge({update:u,installBlocked}:{update:OnlineUpdate;insta
       <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" strokeWidth="2.5" pathLength="100"
         strokeDasharray={`${u.percent??25} 100`} transform="rotate(-90 10 10)"/>
     </svg>}
-  </button>;
+  </button></AppTooltip>;
 }

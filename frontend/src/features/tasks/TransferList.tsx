@@ -28,8 +28,8 @@ export function TransferList({transfers,title='文件传输'}:{transfers:Transfe
         const Status=statusIcon[row.status];
         const percentage=row.status==='completed'?100:row.totalBytes===null||row.totalBytes===0?null:Math.min(99,Math.floor(row.transferredBytes/row.totalBytes*100));
         return <li key={row.id} className="transfer-row">
-          <span className="transfer-direction" title={send?'推送':'下载'}><Direction size={18} aria-hidden="true"/></span>
-          <div className="transfer-main"><strong className="transfer-path" title={row.targetPath}>{row.targetPath} <span>（{send?'推送到远端':'下载到本机'}）</span></strong>
+          <span className="transfer-direction"><Direction size={18} aria-hidden="true"/></span>
+          <div className="transfer-main"><strong className="transfer-path">{row.targetPath} <span>（{send?'推送到远端':'下载到本机'}）</span></strong>
             <span className="transfer-bytes">{send?'目标端已确认':'本机已接收'} {row.transferredBytes.toLocaleString()}{row.totalBytes===null?'':' / '+row.totalBytes.toLocaleString()} B{row.dataPath&&<> · <span>{row.dataPath==="lan_direct"?"局域网直连":row.dataPath==="p2p_direct"?"P2P 直连":row.dataPath==="turn_relay"?"TURN 中继":row.dataPath==="public_tcp_direct"?"公网 TCP 直连":row.dataPath==="routed_private_tcp_direct"?"跨网段直连":row.dataPath==="mixed"?"直连 / 中继":"中继"}</span></>}</span>
           </div>
           <div className="transfer-measure">

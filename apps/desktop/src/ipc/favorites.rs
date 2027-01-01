@@ -27,6 +27,8 @@ pub struct FavoriteRow {
     pub verified: bool,
     pub bound: bool,
     pub active_sessions: Vec<SessionId>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_connected_at_ms: Option<u64>,
 }
 
 #[derive(Deserialize)]
@@ -36,6 +38,10 @@ pub struct FavoriteInput {
     pub label: Option<String>,
     pub code: Option<String>,
     pub session_id: Option<SessionId>,
+    /// Optional fence for an explicit bookmark of an observed successful
+    /// recent device. This is not an identity pin or authorization.
+    #[serde(default)]
+    pub expected_recent_fingerprint: Option<String>,
 }
 
 pub(super) struct FavoriteSessionCode {
@@ -178,6 +184,21 @@ fn legacy_record(
         }),
     )
 }
+fn verified_recent_fingerprint(
+    devices: &[DeviceDirectoryRow],
+    id: DeviceId,
+    expected: &str,
+) -> Result<String, DomainError> {
+    devices
+        .iter()
+        .find(|row| {
+            row.device_id == id
+                && row.fingerprint == expected
+                && row.last_connected_at_ms.is_some_and(|value| value > 0)
+        })
+        .map(|row| row.fingerprint.clone())
+        .ok_or_else(identity_changed)
+}
 fn public(
     record: &SavedFavorite,
     devices: &[DeviceDirectoryRow],
@@ -204,6 +225,9 @@ fn public(
         has_code: record.code.is_some(),
         verified,
         bound: verified && actual.is_some_and(|r| r.bound),
+        last_connected_at_ms: actual
+            .filter(|_| verified)
+            .and_then(|r| r.last_connected_at_ms),
         active_sessions: actual
             .filter(|_| verified && manager_running)
             .map(|r| r.active_sessions.clone())
@@ -265,6 +289,22 @@ impl DesktopAppCore {
         let relay = cfg.relay_url;
         if input.id.is_some() && input.address.is_some() {
             return Err(DomainError::invalid_argument("收藏记录的设备 ID 不可更改"));
+        }
+        let recent_expectation = input.expected_recent_fingerprint;
+        if recent_expectation.is_some()
+            && (input.id.is_some()
+                || input.session_id.is_some()
+                || input.code.is_some()
+                || input
+                    .address
+                    .as_deref()
+                    .and_then(|value| normalized_address(value).ok())
+                    .and_then(|(_, id)| id)
+                    .is_none())
+        {
+            return Err(DomainError::invalid_argument(
+                "最近设备收藏只能保存已确认的设备 ID",
+            ));
         }
         let mut name = label(input.label)?;
         let replace_legacy_code = input.code.is_some();
@@ -369,6 +409,10 @@ impl DesktopAppCore {
             return Err(DomainError::invalid_argument("不能收藏本机"));
         }
         let (devices, running) = self.current_favorite_directory().await;
+        if let Some(expected) = recent_expectation.as_deref() {
+            let id = device_id.ok_or_else(identity_changed)?;
+            fingerprint = Some(verified_recent_fingerprint(&devices, id, expected)?);
+        }
         if self.current_config()?.relay_url != relay {
             return Err(DomainError::new(
                 ErrorCode::RequestConflict,
@@ -648,6 +692,56 @@ impl DesktopAppCore {
 mod tests {
     use super::*;
     use std::os::unix::fs::PermissionsExt;
+    #[test]
+    fn last_successful_connection_is_only_projected_for_the_exact_favorite() {
+        let id = DeviceId::new();
+        let mut favorite = SavedFavorite {
+            id: "fixture".into(),
+            address: "123456789".into(),
+            device_id: Some(id),
+            label: None,
+            fingerprint: Some("exact-pin".into()),
+            code: None,
+        };
+        let observed = DeviceDirectoryRow {
+            device_id: id,
+            fingerprint: "exact-pin".into(),
+            label: None,
+            remote_alias: None,
+            os: None,
+            arch: None,
+            last_seen_ms: 1_800_000_000_999,
+            last_connected_at_ms: Some(1_800_000_000_123),
+            bound: false,
+            active_sessions: vec![],
+        };
+        let rows = [observed.clone()];
+        assert_eq!(
+            verified_recent_fingerprint(&rows, id, "exact-pin").unwrap(),
+            "exact-pin"
+        );
+        assert!(verified_recent_fingerprint(&rows, id, "different-pin").is_err());
+        // The timestamp persists even with the manager stopped, unlike active sessions.
+        assert_eq!(
+            public(&favorite, &rows, false).last_connected_at_ms,
+            observed.last_connected_at_ms
+        );
+        favorite.fingerprint = Some("different-pin".into());
+        assert_eq!(public(&favorite, &rows, true).last_connected_at_ms, None);
+        favorite.device_id = None;
+        assert_eq!(public(&favorite, &rows, true).last_connected_at_ms, None);
+        favorite.device_id = Some(id);
+        favorite.fingerprint = Some("exact-pin".into());
+        let older_record = DeviceDirectoryRow {
+            last_connected_at_ms: None,
+            ..observed
+        };
+        assert!(verified_recent_fingerprint(&[older_record.clone()], id, "exact-pin").is_err());
+        assert_eq!(
+            public(&favorite, &[older_record], true).last_connected_at_ms,
+            None
+        );
+    }
     #[tokio::test]
     #[ignore = "requires explicit isolated HOME in a subprocess; never touch the owner's vault"]
     async fn encrypted_favorites_persist_across_core_restart(
@@ -688,6 +782,7 @@ mod tests {
                     label: Some("离线待核验".into()),
                     code: Some(raw.into()),
                     session_id: None,
+                    expected_recent_fingerprint: None,
                 },
             )
             .await?;

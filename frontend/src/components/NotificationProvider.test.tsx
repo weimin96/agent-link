@@ -66,11 +66,14 @@ it('does not dismiss automatically or move focus, and does not expose raw techni
     expect(screen.queryByText('需要核对的回执')).toBeNull();
   }finally{vi.useRealTimers();}
 });
-it('updates truthful receipt acknowledgement without stacking duplicate notices',()=>{
+it('updates truthful receipt acknowledgement without stacking duplicate notices',async()=>{
   const {rerender}=render(<NotificationProvider><ExplicitReceipt onDismiss={()=>{}}/></NotificationProvider>);
   rerender(<NotificationProvider><ExplicitReceipt remoteAcknowledged onDismiss={()=>{}}/></NotificationProvider>);
   expect(screen.getAllByText('需要核对的回执')).toHaveLength(1);
-  expect(screen.getByTitle('对端已确认')).toBeVisible();
+  const heading=screen.getByText('需要核对的回执').closest('.toast-copy')!;
+  expect(heading).not.toHaveAttribute('title');
+  fireEvent.focus(heading);
+  expect(await screen.findByRole('tooltip')).toHaveTextContent('对端已确认');
 });
 it('expires ordinary success after five seconds without focus changes, but retains persistent results',()=>{
   vi.useFakeTimers();

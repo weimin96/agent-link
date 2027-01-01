@@ -4,7 +4,7 @@
 .workspace-peer-header .workspace-peer-line{gap:8px;line-height:var(--wii-leading-heading)}
 .workspace-peer-header .workspace-peer-line strong{font-size:var(--wii-type-title);font-weight:var(--wii-weight-heading)}
 .workspace-peer-header .workspace-peer-line code{padding:2px 7px;border:1px solid var(--border-default);border-radius:4px;background:var(--surface-well);max-width:min(100%,30ch);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.workspace-peer-meta{font-size:var(--wii-type-label);color:var(--text-secondary);line-height:var(--wii-leading-label);margin-top:4px;min-width:0;overflow-wrap:anywhere}
+.workspace-peer-meta{font-size:var(--wii-type-caption);font-weight:400;color:color-mix(in srgb,var(--wii-muted) 86%,var(--bg-surface));line-height:var(--wii-leading-label);margin-top:4px;min-width:0;overflow-wrap:anywhere}
 .workspace-peer-actions{display:flex;align-items:center;gap:8px;flex:none;min-width:0}
 [data-wii] .workspace-peer-actions .session-stop[data-wii-button]{background:color-mix(in srgb,var(--danger) 9%,var(--bg-surface));border-color:transparent;color:var(--danger-ink);box-shadow:none}
 [data-wii] .workspace-peer-actions .session-stop[data-wii-button]:hover:not(:disabled){background:color-mix(in srgb,var(--danger) 16%,var(--bg-surface))}

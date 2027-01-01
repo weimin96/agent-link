@@ -10,6 +10,7 @@ export interface FavoriteDevice {
   verified:boolean;
   bound:boolean;
   active_sessions:string[];
+  last_connected_at_ms?:number|null;
 }
 export interface FavoriteInput {
   id?:string;
@@ -17,6 +18,7 @@ export interface FavoriteInput {
   label?:string;
   code?:string;
   session_id?:string;
+  expected_recent_fingerprint?:string;
 }
 export interface FavoriteApi {
   favoriteList():Promise<FavoriteDevice[]>;
@@ -25,7 +27,15 @@ export interface FavoriteApi {
   favoriteConnect(id:string,code:string|undefined,requestFullTerminal:boolean,requestedTools:AssistanceTool[]):Promise<void>;
 }
 
-export const favoriteDisplayName=(row:FavoriteDevice)=>row.label||displayDeviceId(row.address);
+export const favoriteDisplayName=(row:Pick<FavoriteDevice,'address'|'label'>)=>row.label||displayDeviceId(row.address);
+export function validLastConnection(value:number|null|undefined):value is number {
+  return typeof value==='number'&&Number.isSafeInteger(value)&&value>0&&Number.isFinite(new Date(value).getTime());
+}
+export function formatLastConnection(value:number|null|undefined){
+  if(!validLastConnection(value))return {label:'—',iso:undefined};
+  const date=new Date(value);
+  return {label:date.toLocaleString('zh-CN',{year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hour12:false}),iso:date.toISOString()};
+}
 export function sameFavoriteTarget(a:FavoriteDevice,b:FavoriteDevice){
   return a.id===b.id&&a.address===b.address&&a.device_id===b.device_id;
 }

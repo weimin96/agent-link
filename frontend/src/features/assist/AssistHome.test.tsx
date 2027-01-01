@@ -125,7 +125,9 @@ it('offers the real full device ID when a short numeric address is unavailable',
  render(<AssistHome {...defaults} localDeviceId={device} numericAddressSupported/>);
  const id=screen.getByLabelText('本设备 ID');
  expect(id).toHaveTextContent(device);
- expect(id).toHaveAttribute('title',device);
+ expect(id).not.toHaveAttribute('title');
+ id.focus();
+ expect(await screen.findByRole('tooltip')).toHaveTextContent(device);
  expect(id).toHaveAttribute('data-full-id','true');
  await user.click(screen.getByRole('button',{name:'复制 ID'}));
  expect(write).toHaveBeenCalledExactlyOnceWith(device);

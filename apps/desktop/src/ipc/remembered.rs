@@ -809,6 +809,7 @@ mod tests {
                     label: None,
                     code: None,
                     session_id: None,
+                    expected_recent_fingerprint: None,
                 },
             )
             .await?;

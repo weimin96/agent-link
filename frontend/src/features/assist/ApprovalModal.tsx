@@ -58,11 +58,11 @@ function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, 
   };
 
   return <ApprovalDialog requestKey={request.sessionId} title="远程协助确认" onDeny={onDeny}
-    headerDetail={<IconButton type="button" className="pairing-check-toggle" title="查看身份核验与数据去向" aria-label="查看身份核验与数据去向" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></IconButton>}
+    headerDetail={<IconButton type="button" className="pairing-check-toggle" tooltip="查看身份核验与数据去向" aria-label="查看身份核验与数据去向" aria-expanded={detailsOpen} aria-controls={detailsId} onClick={()=>setDetailsOpen(open=>!open)}><ShieldCheck size={16} aria-hidden="true"/></IconButton>}
     onStop={stopping||stopUnconfirmed?onStop:undefined} submitting={submitting || stopUnconfirmed} stopping={stopping} stopUnconfirmed={stopUnconfirmed}
     footer={<>
       <Button data-default-deny variant="secondary" disabled={disabled} onClick={onDeny}>拒绝</Button>
-      <Button variant="primary" aria-describedby={summaryId+' '+identityId} title={request.knownPeer?'批准所选权限':'批准表示已核对身份并允许所选权限'} disabled={disabled || selection.length === 0}
+      <Button variant="primary" aria-describedby={summaryId+' '+identityId} tooltip={request.knownPeer?'批准所选权限':'批准表示已核对身份并允许所选权限'} disabled={disabled || selection.length === 0}
         onClick={() => onApprove({capabilities:selection,...(ordinarySelected?{sessionOperationsPreauthorized:true as const}:{}),commandPreauthorized:false,untilDisconnect:!!request.supportsConnectedLifetime&&untilDisconnect})}>批准本次协助</Button>
     </>}>
     <div className="approval-session-review">

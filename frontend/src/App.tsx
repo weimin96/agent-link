@@ -542,9 +542,11 @@ export function App({ bridge: providedBridge }: AppProps) {
           {showSessionWorkspace && activeSession?.role === 'controller' && stopPhase!=='stopping'&&stopPhase!=='unconfirmed' && <section aria-label="当前协助工作台" className="direct-workspace" data-task-view={directSection==='tasks'}>
             {directSection==='tasks'?<TaskWorkbenchHeader peer={activeSession.peerAlias} onReturn={()=>navigateDirectSection('overview')} controls={sessionControls}/>:<div className="workspace-header-group"><WorkspaceOverview session={activeSession} actions={sessionControls} facts={directOverviewFacts} hasTabs/>
             <WorkspaceTabs capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable endContent={<WorkspaceDuration session={activeSession}/>}/></div>}
+            <div className="workspace-scroll-region" data-fixed-header={directSection!=='tasks'} data-section={directSection} role="region" aria-label="当前工作区内容" tabIndex={directSection!=='tasks'?0:undefined}>
             {directSection==='overview'&&<WorkspaceDashboard session={activeSession} facts={directOverviewFacts} transfers={transfers} tasks={currentTasks.map(t=>({id:t.id,name:t.name,state:t.state}))} events={workspaceEvents(activeSession.sessionId,[],auditEntries)} onNavigate={navigateDirectSection} available={directOperational}/>}
             {directSection==='history'&&<ActivityTimeline key={activeSession.sessionId} sessionId={activeSession.sessionId} audit={auditEntries.filter(e=>e.scope?.session_id===activeSession.sessionId)}/>}
             <div className="remote-workspace-content" hidden={directSection==='overview'}><RemoteWorkspace compactTaskDetail={taskViewMode==='detail'&&!!selectedCurrent} onNavigate={navigateDirectSection} taskLinks={directTaskLinks} key={activeSession.sessionId} bridge={directWorkspace} session={activeSession} remoteAvailable={directOperational} transfers={transfers} section={directSection} onTask={() => setDirectSection('tasks')} localName={localDeviceName??undefined}/></div>
+            </div>
           </section>}
           {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><span>等待连接 / 核验</span><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
           {activeTab === 'assist' && !activeSession && !hasSharedWork && (
@@ -583,7 +585,6 @@ export function App({ bridge: providedBridge }: AppProps) {
             : <p className="empty-state">{runtimeConnected?'当前桌面核心不支持插件管理。':'插件中心需要连接桌面核心。'}</p>)}
           {activeTab==='favorites'&&(runtimeConnected&&bridge.shared?.devices?<FavoritesDevicePage api={bridge.shared}
             onInspect={inspectFavorite}
-            onConnect={()=>{setActiveTab('assist');window.setTimeout(()=>document.getElementById('peer-device-input')?.focus(),0);}}
             onConnecting={()=>{setLocalEndConfirmed(false);setActiveTab('assist');setSharedConnecting(true);}}
             connectionDisabled={networkPolicy==='offline'||displayRelayStatus==='policy_blocked'||busy||connecting||sharedConnecting||!!uncertainConnection||!!activeSession||stopPhase==='stopping'||stopPhase==='unconfirmed'||sharedStopUnconfirmed}/>:<p className="empty-state">{runtimeConnected?'当前桌面核心不支持收藏设备管理。':'收藏设备需要连接桌面核心。'}</p>)}
 

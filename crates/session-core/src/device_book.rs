@@ -42,6 +42,9 @@ struct DeviceRecord {
     os: Option<String>,
     arch: Option<String>,
     last_seen_ms: u64,
+    // Only a successfully authorized, published controller session sets this.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    last_connected_at_ms: Option<u64>,
     // Retained only for an explicitly bound device; never serialized to GUI.
     bound_key: Option<[u8; 32]>,
 }
@@ -67,6 +70,8 @@ pub struct DeviceDirectoryRow {
     pub os: Option<String>,
     pub arch: Option<String>,
     pub last_seen_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_connected_at_ms: Option<u64>,
     pub bound: bool,
     pub active_sessions: Vec<SessionId>,
 }
@@ -270,6 +275,7 @@ impl DeviceBook {
                 r.remote_alias = None;
                 r.os = None;
                 r.arch = None;
+                r.last_connected_at_ms = None;
             }
             r.last_seen_ms = now_ms();
             return Ok(r);
@@ -293,18 +299,26 @@ impl DeviceBook {
             os: None,
             arch: None,
             last_seen_ms: now_ms(),
+            last_connected_at_ms: None,
             bound_key: None,
         });
         book.devices.last_mut().ok_or_else(unavailable)
     }
-    pub fn recent(
+    pub fn record_connected(
         &self,
         id: DeviceId,
         key: [u8; 32],
         alias: Option<String>,
+        connected_at_ms: u64,
     ) -> Result<(), DomainError> {
         self.change(|book| {
             let row = Self::upsert(book, id, key)?;
+            if connected_at_ms > 0 {
+                row.last_connected_at_ms = Some(
+                    row.last_connected_at_ms
+                        .map_or(connected_at_ms, |previous| previous.max(connected_at_ms)),
+                );
+            }
             if let Some(value) = alias {
                 row.remote_alias = agentlink_domain::device_name(&value).ok();
             }
@@ -376,6 +390,7 @@ impl DeviceBook {
                 os: row.os.clone(),
                 arch: row.arch.clone(),
                 last_seen_ms: row.last_seen_ms,
+                last_connected_at_ms: row.last_connected_at_ms,
                 bound: row.bound_key.is_some(),
                 active_sessions: active
                     .iter()
@@ -456,7 +471,7 @@ mod tests {
         let key = [7; 32];
         let other = [8; 32];
         let book = DeviceBook::open_path(path.clone(), &PeerRegistry::new())?;
-        book.recent(id, key, None)?;
+        book.record_connected(id, key, None, 1_800_000_000_000)?;
         assert!(!book.list(&[])?[0].bound);
         let recent = PeerRegistry::new();
         DeviceBook::open_path(path.clone(), &recent)?;
@@ -466,7 +481,9 @@ mod tests {
         let restored = DeviceBook::open_path(path.clone(), &pins)?;
         assert!(pins.verify_peer_key(id, &key)?);
         assert!(pins.verify_peer_key(id, &other).is_err());
-        assert!(restored.recent(id, other, None).is_err());
+        assert!(restored
+            .record_connected(id, other, None, 1_800_000_001_000)
+            .is_err());
         let rows = restored.list(&[(id, SessionId::new())])?;
         assert!(rows[0].bound);
         assert_eq!(rows[0].active_sessions.len(), 1);
@@ -476,6 +493,58 @@ mod tests {
         let reopened = DeviceBook::open_path(path.clone(), &pins)?;
         assert!(!pins.verify_peer_key(id, &other)?);
         assert!(!reopened.list(&[])?[0].bound);
+        Ok(())
+    }
+    #[test]
+    fn successful_connection_time_is_durable_and_never_inferred_from_metadata(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let root = tempfile::tempdir()?;
+        let path = root.path().join("test-devices.json");
+        let id = DeviceId::new();
+        let old_key = [7; 32];
+        let new_key = [8; 32];
+        let book = DeviceBook::open_path(path.clone(), &PeerRegistry::new())?;
+        // A legacy record may have a last_seen, but no successful connection.
+        book.bind(id, old_key, Some("旧设备".into()))?;
+        assert_eq!(book.list(&[])?[0].last_connected_at_ms, None);
+        let old_bytes = fs::read(&path)?;
+        assert!(!String::from_utf8_lossy(&old_bytes).contains("last_connected_at_ms"));
+        drop(book);
+        let book = DeviceBook::open_path(path.clone(), &PeerRegistry::new())?;
+        assert_eq!(fs::read(&path)?, old_bytes);
+        assert_eq!(book.list(&[])?[0].last_connected_at_ms, None);
+        let approved = 1_800_000_000_123;
+        book.record_connected(id, old_key, Some("已连接".into()), approved)?;
+        let info = agentlink_protocol::InfoResponseBody {
+            target_paused: None,
+            baseline_approval: None,
+            device_id: id,
+            device_alias: "查询环境".into(),
+            os: "macos".into(),
+            arch: "aarch64".into(),
+            app_version: "test".into(),
+            uptime_seconds: 42,
+            environment: None,
+            workflow_review: None,
+        };
+        book.update_info(id, old_key, &info)?;
+        book.bind(id, old_key, Some("仅改名".into()))?;
+        assert_eq!(book.list(&[])?[0].last_connected_at_ms, Some(approved));
+        book.record_connected(id, old_key, None, approved - 1)?;
+        assert_eq!(book.list(&[])?[0].last_connected_at_ms, Some(approved));
+        assert!(book
+            .record_connected(id, new_key, None, approved + 1)
+            .is_err());
+        drop(book);
+        let book = DeviceBook::open_path(path.clone(), &PeerRegistry::new())?;
+        assert_eq!(book.list(&[])?[0].last_connected_at_ms, Some(approved));
+        // An unbound identity observation can change identity, but must not
+        // inherit the previous key's actual connection timestamp.
+        book.unbind(id)?;
+        book.update_info(id, new_key, &info)?;
+        assert_eq!(book.list(&[])?[0].last_connected_at_ms, None);
+        book.record_connected(id, new_key, None, approved + 10)?;
+        assert_eq!(book.list(&[])?[0].last_connected_at_ms, Some(approved + 10));
         Ok(())
     }
     #[test]

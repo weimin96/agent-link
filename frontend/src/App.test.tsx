@@ -216,8 +216,12 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     await user.click(screen.getByRole('button', { name: '复制临时连接信息' }));
     await waitFor(() => {
       expect(writeText).toHaveBeenCalledWith('设备 ID：11111111-2222-4333-8444-555555555555\n协助码：AB12-CD34-EF56');
-      expect(screen.getByRole('button', { name: '复制临时连接信息' })).toHaveAttribute('title','已复制');
+      expect(screen.getByRole('button', { name: '复制临时连接信息' })).not.toHaveAttribute('title');
     });
+    const copy=screen.getByRole('button',{name:'复制临时连接信息'});
+    await user.unhover(copy);
+    await user.hover(copy);
+    expect(await screen.findByRole('tooltip')).toHaveTextContent('已复制');
   });
 
   it('verifies an unknown peer inline without a modal', async () => {

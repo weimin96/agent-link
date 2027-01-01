@@ -228,6 +228,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   useDeadlineClock([session.expires_at]);
   return <div className="shared-session-body">
     {api.workspace&&section!=='tasks'&&<div className="workspace-header-group"><WorkspaceOverview session={remoteSession} nowMs={nowMs} actions={controls} facts={facts} hasTabs/><WorkspaceTabs capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices} endContent={<WorkspaceDuration session={remoteSession} nowMs={nowMs}/>}/></div>}
+    <div className="workspace-scroll-region" data-fixed-header={!!api.workspace&&section!=='tasks'} data-section={section} role="region" aria-label="当前工作区内容" tabIndex={api.workspace&&section!=='tasks'?0:undefined}>
     {api.workspace&&section==='overview'&&<WorkspaceDashboard session={remoteSession} facts={facts} transfers={transfers} tasks={receipts.tasks.map(t=>({id:t.task_id,name:t.action_name,state:t.state}))} events={workspaceEvents(session.session_id,history.receipts,audit,history.pending_actions??[])} onNavigate={setSection} available={available} nowMs={nowMs}/>}
 
     {overviewExtra&&<div hidden={section!=='environment'}>{overviewExtra}</div>}
@@ -245,7 +246,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     <div hidden={section!=='tasks'} className="shared-tasks"><TaskWorkbenchHeader peer={remoteSession.peerAlias} onReturn={api.workspace?()=>setSection('overview'):undefined} controls={controls}/><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
       <Button variant="secondary" disabled={loading||cancelPending||!allowed('task.actions')} onClick={()=>void loadActions()}>读取可用动作</Button>
       {actions.length>0&&<><Select aria-label="CLI 会话可用动作" className="min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-2 text-sm" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</Select><Button disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
-      <Button variant="secondary" aria-label="刷新任务" title="刷新任务" disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" /></Button>
+      <Button variant="secondary" aria-label="刷新任务" tooltip="刷新任务" disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" /></Button>
       {actionsLoaded&&actions.length===0&&<span role="status">对方未提供可用动作。</span>}
     </div>
     {request&&<div className="shared-receipt-notice">
@@ -316,6 +317,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     {historyError&&<p role={feedbackRole(historyError)} className="text-xs break-all text-[var(--text-secondary)]">本机历史读取未确认，保留上次已知回执：{historyError}</p>}
     {section==='history'&&<ActivityTimeline key={session.session_id} records={history.events} pending={history.pending_actions} audit={audit.filter(e=>e.scope?.session_id===session.session_id)} sessionId={session.session_id}/>}
     {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="remote-workspace-content min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} localName={localName} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
+    </div>
   </div>
 }
 // Stable stop fence: moving this key would lose the pending-stop safety state.

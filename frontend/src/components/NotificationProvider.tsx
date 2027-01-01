@@ -1,6 +1,7 @@
 import {createContext,useCallback,useContext,useEffect,useId,useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
 import {ChevronDown,X} from 'lucide-react';
 import {Toast,IconButton} from '@weimin96/wiui';
+import {AppTooltip} from './AppTooltip';
 import './notification.css';
 
 export type NoticeTone='success'|'status'|'ended'|'error';
@@ -120,16 +121,16 @@ function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason
     const timer=window.setTimeout(()=>latestDismiss.current('timeout'),SUCCESS_LIFETIME_MS);
     return ()=>window.clearTimeout(timer);
   },[transient,hovered,focused,expanded]);
-  return <Toast.Notification className={`toast-card is-${tone}${expanded?' is-expanded':''}${closeLabel==='关闭停止结果提示'?' disconnect-notice-card':''}`} variant={variant} tooltip={tooltip} title={<span className="toast-copy" ref={copy}><strong className="toast-title">{title}</strong>{description&&!expanded&&<span className="sr-only">{description}</span>}</span>}
+  return <Toast.Notification className={`toast-card is-${tone}${expanded?' is-expanded':''}${closeLabel==='关闭停止结果提示'?' disconnect-notice-card':''}`} variant={variant} title={<AppTooltip content={tooltip}><span className="toast-copy" ref={copy} tabIndex={tooltip?0:undefined}><strong className="toast-title">{title}</strong>{description&&!expanded&&<span className="sr-only">{description}</span>}</span></AppTooltip>}
     onMouseEnter={transient?()=>setHovered(true):undefined}
     onMouseLeave={transient?()=>setHovered(false):undefined}
     onFocusCapture={transient?()=>setFocused(true):undefined}
     onBlurCapture={transient?event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);}:undefined}
     onKeyDown={event=>{if(expanded&&event.key==='Escape'){event.stopPropagation();event.preventDefault();setExpanded(false);}}}
     actions={<>
-      {expandable&&<IconButton className="toast-detail-toggle" variant="ghost" size="xs" aria-expanded={expanded} aria-controls={detailsId}
-        aria-label={(expanded?'收起通知详情：':'查看通知详情：')+title} title={expanded?'收起详情':'查看详情'} onClick={()=>setExpanded(value=>!value)}><ChevronDown size={14} aria-hidden="true"/></IconButton>}
-      <IconButton className="toast-close" variant="ghost" size="xs" aria-label={closeLabel??'关闭提示：'+title} title="关闭提示" onClick={()=>onDismiss('close')}><X size={15} aria-hidden="true"/></IconButton>
+      {expandable&&<AppTooltip content={expanded?'收起详情':'查看详情'}><IconButton className="toast-detail-toggle" variant="ghost" size="xs" aria-expanded={expanded} aria-controls={detailsId}
+        aria-label={(expanded?'收起通知详情：':'查看通知详情：')+title} onClick={()=>setExpanded(value=>!value)}><ChevronDown size={14} aria-hidden="true"/></IconButton></AppTooltip>}
+      <AppTooltip content="关闭提示"><IconButton className="toast-close" variant="ghost" size="xs" aria-label={closeLabel??'关闭提示：'+title} onClick={()=>onDismiss('close')}><X size={15} aria-hidden="true"/></IconButton></AppTooltip>
     </>}>
     {expandable&&<div id={detailsId} className="toast-details" hidden={!expanded}>
       {expanded&&<>
