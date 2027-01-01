@@ -101,6 +101,7 @@ class WindowsBranding(unittest.TestCase):
         self.assertIn("Call AgentLinkRemoveRetiredSidecars",hook)
         self.assertIn('ReadRegStr $0 SHCTX "${MANUPRODUCTKEY}" ""',helper)
         self.assertIn('ReadRegStr $0 SHCTX "${UNINSTKEY}" "MainBinaryName"',helper)
+        self.assertIn('StrCmp $0 "${MAINBINARYNAME}.exe" 0 done',helper)
         self.assertIn("GetFinalPathNameByHandleW",helper)
         self.assertIn("GetFileInformationByHandle",helper)
         self.assertIn("StrCmp $2 1 0 done",helper)

@@ -121,7 +121,7 @@ Var AgentLinkSidecarInfo
     GetFullPathName $0 "$0"
     StrCmp $0 "$INSTDIR" 0 done
     ReadRegStr $0 SHCTX "${UNINSTKEY}" "MainBinaryName"
-    StrCmp $0 "${MAINBINARYNAME}" 0 done
+    StrCmp $0 "${MAINBINARYNAME}.exe" 0 done
     ${IfNot} ${FileExists} "$INSTDIR\${MAINBINARYNAME}.exe"
       Goto done
     ${EndIf}
