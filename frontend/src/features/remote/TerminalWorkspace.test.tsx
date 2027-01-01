@@ -308,7 +308,7 @@ it('shows font settings and only exact acknowledged PTY dimensions in a WiUI pop
   act(()=>input.dispatchEvent(new CustomEvent('fixture-resize',{detail:{cols:103,rows:23}})));
   const id=remote.mock.calls.find(([r])=>r.operation==='open')![0].body.terminal_id;
   await waitFor(()=>expect(remote).toHaveBeenCalledWith({operation:'resize',body:{terminal_id:id,cols:103,rows:23}}));
-  expect(screen.getByLabelText('终端尺寸')).toHaveTextContent('80 × 24待确认');
+  expect(screen.getByLabelText('终端尺寸')).toHaveTextContent(/^80 × 24$/);
   await act(async()=>finish({terminal_id:id,cols:103,rows:23}));
   await waitFor(()=>expect(screen.getByLabelText('终端尺寸')).toHaveTextContent('103 × 23'));
   expect(screen.getByLabelText('终端尺寸')).not.toHaveTextContent('待确认');
@@ -326,4 +326,69 @@ it('does not advertise measured defaults as confirmed remote dimensions when no 
   expect(screen.getByLabelText('终端尺寸')).toHaveTextContent('未连接');
   expect(screen.getByLabelText('终端尺寸')).not.toHaveTextContent('80 × 24');
   expect(callCount(remote,'open')).toBe(0);
+});
+
+it('retains the latest exact confirmed size during rapid local changes and rejects a mismatched resize receipt',async()=>{
+  const {bridge,remote}=fixture(),user=userEvent.setup();
+  const original=remote.getMockImplementation()!;
+  const acks:Array<(r:TerminalResponse)=>void>=[];
+  remote.mockImplementation(async request=>request.operation==='resize'?new Promise(resolve=>acks.push(resolve)):original(request));
+  render(<TerminalWorkspace bridge={bridge} disabled={false}/>);
+  await waitRunning();
+  await user.click(screen.getByRole('button',{name:'终端设置'}));
+  const display=screen.getByLabelText('终端尺寸'),input=screen.getByLabelText('终端输入');
+  const observed:string[]=[];
+  const observer=new MutationObserver(()=>observed.push(display.textContent??''));
+  observer.observe(display,{subtree:true,characterData:true,childList:true});
+  const id=remote.mock.calls.find(([r])=>r.operation==='open')![0].body.terminal_id;
+  const resize=(cols:number,rows:number)=>act(()=>input.dispatchEvent(new CustomEvent('fixture-resize',{detail:{cols,rows}})));
+  try{
+    resize(70,21);
+    await waitFor(()=>expect(acks).toHaveLength(1));
+    resize(94,29);resize(101,32);
+    expect(display).toHaveTextContent(/^80 × 24$/);
+    await act(async()=>acks[0]!({terminal_id:id,cols:70,rows:21}));
+    expect(display).toHaveTextContent(/^70 × 21$/);
+    await waitFor(()=>expect(acks).toHaveLength(2));
+    await act(async()=>acks[1]!({terminal_id:'wrong-terminal',cols:101,rows:32}));
+    expect(display).toHaveTextContent(/^70 × 21$/);
+    expect(screen.getByText(/尺寸未确认/)).toBeVisible();
+    resize(102,32);await waitFor(()=>expect(acks).toHaveLength(3));
+    await act(async()=>acks[2]!({terminal_id:id,cols:102,rows:32}));
+    expect(display).toHaveTextContent(/^102 × 32$/);
+    expect(screen.queryByText(/尺寸未确认/)).toBeNull();
+    expect(observed.every(text=>['80 × 24','70 × 21','102 × 32'].includes(text))).toBe(true);
+  }finally{observer.disconnect();}
+});
+
+it('invalidates an old dimensions epoch on read loss, waits for a fresh ACK and resets on a different session key',async()=>{
+  const {bridge,remote}=fixture(),user=userEvent.setup();
+  const original=remote.getMockImplementation()!;
+  const acks:Array<(r:TerminalResponse)=>void>=[];
+  remote.mockImplementation(async request=>request.operation==='resize'?new Promise(resolve=>acks.push(resolve)):original(request));
+  const view=render(<TerminalWorkspace bridge={bridge} disabled={false} sessionKey="dimensions-session-A"/>);
+  await waitRunning();await user.click(screen.getByRole('button',{name:'终端设置'}));
+  const display=screen.getByLabelText('终端尺寸');
+  const id=remote.mock.calls.find(([r])=>r.operation==='open')![0].body.terminal_id;
+  act(()=>screen.getByLabelText('终端输入').dispatchEvent(new CustomEvent('fixture-resize',{detail:{cols:91,rows:30}})));
+  await waitFor(()=>expect(acks).toHaveLength(1));
+  view.rerender(<TerminalWorkspace bridge={bridge} disabled={false} connected={false} sessionKey="dimensions-session-A"/>);
+  expect(display).not.toHaveTextContent(/×/);
+  view.rerender(<TerminalWorkspace bridge={bridge} disabled={false} connected sessionKey="dimensions-session-A"/>);
+  expect(display).not.toHaveTextContent(/×/);
+  await act(async()=>acks[0]!({terminal_id:id,cols:91,rows:30}));
+  expect(display).not.toHaveTextContent(/×/);
+  await waitFor(()=>expect(acks).toHaveLength(2));
+  await act(async()=>acks[1]!({terminal_id:id,cols:91,rows:30}));
+  expect(display).toHaveTextContent(/^91 × 30$/);
+  act(()=>screen.getByLabelText('终端输入').dispatchEvent(new CustomEvent('fixture-resize',{detail:{cols:100,rows:24}})));
+  await waitFor(()=>expect(acks).toHaveLength(3));
+  view.rerender(<TerminalWorkspace bridge={bridge} disabled={false} sessionKey="dimensions-session-B"/>);
+  await waitRunning();
+  await user.click(screen.getByRole('button',{name:'终端设置'}));
+  const newDisplay=screen.getByLabelText('终端尺寸');
+  expect(newDisplay).toHaveTextContent(/^80 × 24$/);
+  await act(async()=>acks[2]!({terminal_id:id,cols:100,rows:24}));
+  expect(newDisplay).toHaveTextContent(/^80 × 24$/);
+  expect(remote).toHaveBeenCalledWith({operation:'close',body:{terminal_id:id}});
 });

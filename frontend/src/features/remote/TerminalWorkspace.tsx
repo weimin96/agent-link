@@ -1,6 +1,6 @@
 import {Popover} from '@weimin96/wiui';
 import '@weimin96/wiui/styles/popover.css';
-import {lazy,Suspense,useCallback,useEffect,useRef,useState} from 'react';
+import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Eraser,Power,RefreshCw,Settings2,Terminal as TerminalIcon} from 'lucide-react';
 import {Button,IconButton} from '../../components/ui';
 import {ReadingSize,useReadingSize} from '../../components/ReadingSize';
@@ -20,20 +20,25 @@ const errorTitle=(error:unknown)=>describeDesktopError(error).title;
 type Props={bridge:Pick<RemoteWorkspaceBridge,'remoteTerminal'>;disabled:boolean;visible?:boolean;sessionKey?:string;autoOpenAllowed?:boolean;connected?:boolean;openDisabled?:boolean;inputDisabled?:boolean;closeDisabled?:boolean};
 type OwnedTerminal={id:string;state:TerminalState};
 type Dimensions={cols:number;rows:number};
+type ConfirmedDimensions=Dimensions&{terminalId:string};
 type Flight='open'|'input'|'resize'|'close';
 const validSize=({cols,rows}:Dimensions)=>Number.isInteger(cols)&&cols>=1&&cols<=500&&Number.isInteger(rows)&&rows>=1&&rows<=200;
 const sameSize=(a:Dimensions|null,b:Dimensions|null)=>!!a&&!!b&&a.cols===b.cols&&a.rows===b.rows;
 const validState=(state:unknown):state is TerminalState=>state==='running'||state==='exited'||state==='closed'||state==='cleanup_unknown';
 
-export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoOpenAllowed=true,connected=true,openDisabled=false,inputDisabled=false,closeDisabled=false}:Props){
+export function TerminalWorkspace(props:Props){
+  // Scope retained display/ownership and late replies to the exact session,
+  // even when a host reuses this workspace element for a different peer.
+  return <TerminalSessionWorkspace key={props.sessionKey??''} {...props}/>;
+}
+function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoOpenAllowed=true,connected=true,openDisabled=false,inputDisabled=false,closeDisabled=false}:Props){
   const fontSize=useReadingSize();
   const [mounted,setMounted]=useState(visible);
   const [ready,setReady]=useState(false);
   const [measured,setMeasured]=useState(false);
   const [viewportFailure,setViewportFailure]=useState(false);
   const [viewportEpoch,setViewportEpoch]=useState(0);
-  const [size,setSize]=useState<Dimensions>({cols:80,rows:24});
-  const [confirmedSize,setConfirmedSize]=useState<Dimensions|null>(null);
+  const [confirmedSize,setConfirmedSize]=useState<ConfirmedDimensions|null>(null);
   const [terminal,setTerminal]=useState<OwnedTerminal|null>(null);
   const [notice,setNotice]=useState('');
   const [inputFailure,setInputFailure]=useState('');
@@ -51,7 +56,8 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
   const inflightBytes=useRef(0);
   const inputTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
   const resizeTimer=useRef<ReturnType<typeof setTimeout>|null>(null);
-  const latestSize=useRef<Dimensions>(size);
+  const latestSize=useRef<Dimensions>({cols:80,rows:24});
+  const dimensionEpoch=useRef(0);
   const reportedSize=useRef<Dimensions|null>(null);
   const requestedSize=useRef<Dimensions|null>(null);
   const latest=useRef({bridge,disabled,visible,connected,openDisabled,inputDisabled,closeDisabled});
@@ -109,13 +115,17 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
     const dims=requestedSize.current;
     requestedSize.current=null;
     if(!dims||sameSize(dims,reportedSize.current))return;
+    const epoch=dimensionEpoch.current;
     flight.current='resize';setBusy('resize');
     try{
       const reply=await scope.bridge.remoteTerminal({operation:'resize',body:{terminal_id:id,...dims}});
       if(reply.terminal_id!==id||!('cols' in reply)||reply.cols!==dims.cols||reply.rows!==dims.rows)throw new Error('终端尺寸回执不匹配');
-      if(alive.current&&owned.current?.id===id){reportedSize.current=dims;setConfirmedSize(dims);}
+      if(alive.current&&latest.current.connected&&owned.current?.id===id&&owned.current.state==='running'&&epoch===dimensionEpoch.current){
+        reportedSize.current=dims;setConfirmedSize({...dims,terminalId:id});
+        setNotice(previous=>previous.startsWith('尺寸未确认')?'':previous);
+      }
     }catch(e){
-      if(alive.current&&owned.current?.id===id&&owned.current.state==='running')setNotice('尺寸未确认 · '+errorTitle(e));
+      if(alive.current&&latest.current.connected&&owned.current?.id===id&&owned.current.state==='running'&&epoch===dimensionEpoch.current)setNotice('尺寸未确认 · '+errorTitle(e));
     }finally{
       flight.current=null;
       if(alive.current){setBusy(null);pump.current();}
@@ -137,7 +147,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
   const resized=useCallback((dims:Dimensions)=>{
     if(!latest.current.visible||!validSize(dims))return;
     setMeasured(true);
-    if(!sameSize(latestSize.current,dims)){latestSize.current=dims;setSize(dims);}
+    latestSize.current=dims;
     if(!permitted())return;
     // Fit locally immediately, debounce target resizing during splitter/window
     // drags. Recheck visibility/grant and exact terminal again before the RPC.
@@ -165,6 +175,15 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
   },[discardPending,cancelResize]);
   const id=terminal?.id;
   const state=terminal?.state;
+  useLayoutEffect(()=>{
+    if(!connected||(state!==undefined&&state!=='running')){
+      // A lost read grant/terminal ends the confirmation epoch. Do not allow
+      // an outstanding resize from that epoch to repopulate the dimensions.
+      dimensionEpoch.current++;
+      reportedSize.current=null;
+      setConfirmedSize(null);
+    }
+  },[connected,state]);
   useEffect(()=>{
     if(!connected||!visible||disabled||inputDisabled||state!=='running'){
       if(discardPending()){failed.current=true;setInputFailure('连接状态变化，未发送的按键已丢弃。请重新连接终端。');}
@@ -227,6 +246,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
     const dims=latestSize.current;if(!validSize(dims))return;
     attempted.current=true;if(sessionKey)attemptedSessions.add(sessionKey);flight.current='open';setBusy('open');setNotice('');setInputFailure('');
     const newId=crypto.randomUUID();
+    const epoch=dimensionEpoch.current;
     let claimed=false;
     const cleanup=()=>void scope.bridge.remoteTerminal({operation:'close',body:{terminal_id:newId}}).catch(()=>{});
     try{
@@ -238,7 +258,10 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       owned.current={id:newId,state:'running'};claimed=true;
       cursor.current=0;decoder.current=new TextDecoder();await emulator.current.reset();
       if(!alive.current||owned.current?.id!==newId)return;
-      failed.current=false;reportedSize.current=dims;setConfirmedSize(dims);discardPending();cancelResize();
+      failed.current=false;discardPending();cancelResize();
+      const accepted=latest.current.connected&&epoch===dimensionEpoch.current;
+      reportedSize.current=accepted?dims:null;
+      setConfirmedSize(accepted?{...dims,terminalId:newId}:null);
       if(!latest.current.connected){updateOwned({id:newId,state:'cleanup_unknown'});setNotice('连接已中断，终端状态待确认。');return;}
       updateOwned({id:newId,state:'running'});
     }catch(e){
@@ -267,6 +290,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       return false;
     }finally{flight.current=null;if(alive.current)setBusy(null);}
   };
+  const displaySize=connected&&state==='running'&&confirmedSize?.terminalId===id?confirmedSize:null;
   const canInput=!!id&&state==='running'&&!failed.current&&busy!=='close'&&!disabled&&!inputDisabled&&connected&&visible&&ready;
   useEffect(()=>{if(visible&&ready&&id&&state==='running'&&connected&&!disabled&&!inputDisabled&&!failed.current)emulator.current?.focus();},[id,state,visible,ready,connected,disabled,inputDisabled]);
   const canOpen=ready&&measured&&visible&&connected&&!disabled&&!openDisabled&&!busy;
@@ -285,7 +309,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
             <Popover.Content className="remote-console-settings-content" aria-label="终端设置">
               <ReadingSize size={fontSize}/>
               <div className="remote-console-setting-row"><span>终端尺寸</span><output className="remote-console-dimensions" aria-label="终端尺寸">
-                {confirmedSize?<>{confirmedSize.cols} × {confirmedSize.rows}{(!sameSize(size,confirmedSize)||state==='cleanup_unknown'||!connected)&&<span className="remote-console-size-pending">待确认</span>}</>:id?'未确认':'未连接'}
+                {displaySize?`${displaySize.cols} × ${displaySize.rows}`:id?'未确认':'未连接'}
               </output></div>
             </Popover.Content>
           </Popover.Root>

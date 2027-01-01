@@ -21,7 +21,6 @@
 .remote-console-settings-content .reading-size-field,.remote-console-setting-row{display:grid;grid-template-columns:minmax(0,1fr) 102px;align-items:center;gap:8px;color:var(--text-primary);font-size:var(--wii-type-label)}
 .remote-console-settings-content .reading-size-field select{min-width:0;width:100%}
 .remote-console-dimensions{font-variant-numeric:tabular-nums;color:var(--text-secondary);overflow-wrap:anywhere}
-.remote-console-size-pending{display:block;font-size:var(--wii-type-caption);color:var(--warning-text)}
 .remote-console-output{display:flex;flex:1 1 0;min-height:0;min-width:0;background:#11151b;color:#e2e8f0;overflow:hidden;position:relative;--wii-terminal-radius:0;--wii-terminal-padding:12px}
 .remote-console-output>*{flex:1;min-width:0;min-height:0}
 .remote-console-notice{margin:0;padding:6px 12px;overflow-wrap:anywhere;color:var(--warning-text);background:var(--surface-well);border-top:1px solid var(--border-default);font-size:var(--wii-type-caption)}
