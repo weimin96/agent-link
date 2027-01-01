@@ -13,7 +13,8 @@ describe('assistance launcher',()=>{
     expect(screen.getByRole('heading',{name:'连接伙伴设备'})).toBeVisible();
     expect(screen.queryByRole('button',{name:'停止全部接收'})).toBeNull();
     rerender(<AssistHome {...defaults} localDeviceId={own} busy canEditHostInvite onStopWaiting={stop}/>);
-    await userEvent.setup().click(screen.getByRole('button',{name:'停止全部接收'}));expect(stop).toHaveBeenCalledOnce();
+    const stopButton=screen.getByRole('button',{name:'停止全部接收'});expect(stopButton).toHaveAttribute('data-variant','outline');expect(stopButton).toHaveAttribute('data-size','md');
+    await userEvent.setup().click(stopButton);expect(stop).toHaveBeenCalledOnce();
     expect(screen.getByRole('button',{name:'生成一次性协助码'})).toBeEnabled();
     expect(screen.getByRole('button',{name:'生成一次性协助码'})).toHaveAttribute('data-size','xs');
     expect(screen.getByRole('button',{name:'连接设备'})).toHaveAttribute('data-size','lg');

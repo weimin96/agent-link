@@ -111,7 +111,7 @@ export function AssistHome({
     void run('connect',()=>onConnectFavorite(row));
   };
   return <div className="assist-launcher">
-    <PageHeader title="远程协助" className="assist-home-heading" actions={receiving&&onStopWaiting?<Button size="sm" variant="outline" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>:undefined}/>
+    <PageHeader title="远程协助" className="assist-home-heading" actions={receiving&&onStopWaiting?<Button size="md" variant="outline" className="launch-stop" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>:undefined}/>
     {!runtimeConnected && <p role="status" className="launch-notice">未连接桌面核心，请在桌面应用中连接。</p>}
     {relayStatus === 'policy_blocked' && <p role="alert" className="launch-error">当前网络策略不允许连接，请联系管理员。</p>}
     {runtimeConnected && relayStatus === 'offline' && <p role="status" className="launch-notice">当前处于离线策略，无法连接或生成协助码。</p>}

@@ -4,6 +4,7 @@
 .desk-content:has(>.assist-launcher){height:100%;min-height:100%;display:flex;flex-direction:column}
 .assist-home-heading{margin:0;display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:30px;flex:none;min-width:0}
 .assist-home-heading h1{margin:0;font-size:var(--al-type-page-title);line-height:var(--al-leading-heading);font-weight:var(--al-weight-page-title)}
+.launch-stop{--wii-button-outline-bg:var(--bg-surface);--wii-button-outline-border:var(--border-default);--wii-text:var(--text-secondary);--wii-button-padding-inline:10px}
 .launch-notice,.launch-error{border-inline-start:2px solid currentColor;padding:4px 8px;font-size:var(--wii-type-caption);overflow-wrap:anywhere}
 .launch-notice{color:var(--warning-text);background:var(--warning-bg)}.launch-error{color:var(--danger);background:var(--bg-surface)}
 .assist-launcher .assist-identity-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));min-width:0;align-items:stretch;--wii-radius-container:10px;border-color:var(--border-default);overflow:hidden;flex:none}
@@ -79,7 +80,7 @@
 .common-device-columns{padding:7px 14px;background:var(--bg-subtle);color:var(--text-secondary);font-size:var(--wii-type-caption);border-bottom:1px solid var(--border-default)}
 .common-device-columns>span:last-child{text-align:center}
 .common-device-actions{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:6px;min-width:0;--wii-button-padding-inline:2px}
-.common-device-star{--favorite-ink:#bd8100;--wii-text:var(--favorite-ink);--wii-primary:var(--favorite-ink);--wii-primary-hover:var(--favorite-ink);--wii-primary-soft:color-mix(in srgb,var(--favorite-ink) 9%,transparent)}
+.common-device-star{--favorite-ink:#bd8100;--wii-text:var(--favorite-ink);--wii-primary-hover:var(--favorite-ink);--wii-icon:20px;--wii-button-pressed-bg:transparent;--wii-button-pressed-border:transparent;--wii-button-pressed-hover:var(--surface-hover);--wii-button-pressed-active:var(--surface-pressed)}
 :root.dark .common-device-star{--favorite-ink:#f6c344}
 .common-device-action{min-width:0}
 .common-device-time{min-width:0;overflow:hidden;text-overflow:ellipsis}

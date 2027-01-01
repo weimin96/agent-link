@@ -27,7 +27,7 @@ it('renders only saved device facts and starts the exact saved target without ex
  expect(common.getByText('731 804 296')).toBeVisible();
  expect(common.queryByText('在线')).toBeNull();expect(common.queryByText('待连接')).toBeNull();
  expect(common.getByRole('button',{name:'取消收藏：构建电脑'})).toHaveAttribute('data-size','sm');
- expect(button).toHaveAttribute('data-size','xs');expect(button).toHaveAttribute('data-full-width');
+ expect(button).toHaveAttribute('data-size','sm');expect(button).toHaveAttribute('data-full-width');
  await f.user.click(button);
  expect(f.favoriteConnect).toHaveBeenCalledExactlyOnceWith('saved',undefined,true,['browser','network_forward','computer']);
  expect(f.favoriteList.mock.calls.length).toBeGreaterThan(1);

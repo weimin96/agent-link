@@ -110,8 +110,8 @@ export function CommonDevices({api,disabled,refreshRevision,onSelect,onSelectRec
               if(!favorite){void addRecent(device!);return;}
               if(favorite.has_code){event.currentTarget.focus({preventScroll:true});setMutationError(null);setPendingRemoval(favorite);}
               else void removeLocalFavorite(favorite,false);
-            }}><Star size={16} fill={favorite?'currentColor':'none'} aria-hidden="true"/></IconButton>
-            <Button className="common-device-action" variant={active?'secondary':'primary'} tone="neutral" size="xs" fullWidth aria-label={(active?'查看协助：':'连接：')+name} disabled={active?!onInspect:disabled||!!savingId} onClick={()=>active?onInspect?.(activeSessions[0]!):favorite?favorite.has_code?onConnect(favorite):onSelect(favorite):onSelectRecent(device!.device_id)}>{active?'查看协助':'连接'}</Button>
+            }}><Star size={20} fill={favorite?'currentColor':'none'} aria-hidden="true"/></IconButton>
+            <Button className="common-device-action" variant={active?'secondary':'primary'} tone="neutral" size="sm" fullWidth aria-label={(active?'查看协助：':'连接：')+name} disabled={active?!onInspect:disabled||!!savingId} onClick={()=>active?onInspect?.(activeSessions[0]!):favorite?favorite.has_code?onConnect(favorite):onSelect(favorite):onSelectRecent(device!.device_id)}>{active?'查看协助':'连接'}</Button>
           </div>
         </li>;
       })}</ul></>}
