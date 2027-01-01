@@ -11,9 +11,17 @@ use tauri::{Emitter, Manager, State, WindowEvent};
 
 type SharedCore = Arc<DesktopAppCore>;
 static WEBVIEW_READY: AtomicBool = AtomicBool::new(false);
+static WEBVIEW_READY_AT_UNIX_MS: std::sync::atomic::AtomicI64 =
+    std::sync::atomic::AtomicI64::new(0);
+static STATE_IPC_REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+static SHARED_IPC_REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+pub(crate) fn record_shared_ipc() {
+    SHARED_IPC_REQUESTS.fetch_add(1, Ordering::Relaxed);
+}
 
 fn mark_webview_ready(core: &DesktopAppCore) -> Result<(), String> {
     if !WEBVIEW_READY.swap(true, Ordering::AcqRel) {
+        WEBVIEW_READY_AT_UNIX_MS.store(chrono::Utc::now().timestamp_millis(), Ordering::Relaxed);
         // Positive evidence of the real WebView invoking native IPC; no identity or content is logged.
         core.audit_sink()
             .record(agentlink_identity::AuditEvent {
@@ -30,6 +38,7 @@ fn mark_webview_ready(core: &DesktopAppCore) -> Result<(), String> {
 }
 #[tauri::command]
 fn get_app_state(core: State<'_, SharedCore>) -> Result<AppStateDto, String> {
+    STATE_IPC_REQUESTS.fetch_add(1, Ordering::Relaxed);
     let state = core
         .get_app_state(core.owner_user())
         .map_err(|e| e.to_string())?;
@@ -42,6 +51,7 @@ fn get_app_state_delta(
     epoch: Option<uuid::Uuid>,
     since: Option<u64>,
 ) -> Result<crate::state_delta::AppStateDelta, String> {
+    STATE_IPC_REQUESTS.fetch_add(1, Ordering::Relaxed);
     let delta = core
         .get_app_state_delta(core.owner_user(), epoch, since)
         .map_err(|e| e.to_string())?;
@@ -55,6 +65,7 @@ fn get_cached_task_log(
     task_id: String,
     known_end: Option<u64>,
 ) -> Result<crate::ipc::CachedTaskLogDelta, String> {
+    STATE_IPC_REQUESTS.fetch_add(1, Ordering::Relaxed);
     core.get_cached_task_log(
         core.owner_user(),
         SessionId::parse(&session_id).map_err(|e| e.to_string())?,
@@ -418,11 +429,13 @@ fn list_audit_events(core: State<'_, SharedCore>) -> Result<Vec<RedactedAuditDto
 #[tauri::command]
 async fn start_shared_connect(
     core: State<'_, SharedCore>,
+    observer: State<'_, crate::shared_observer::SharedObserver>,
     device_id: String,
     invite_code: String,
     request_full_terminal: Option<bool>,
     requested_tools: Option<std::collections::BTreeSet<agentlink_domain::Capability>>,
 ) -> Result<(), String> {
+    observer.wake();
     core.start_shared_connect_with_tools(
         core.owner_user(),
         device_id,
@@ -439,6 +452,7 @@ async fn shared_watch_changes(
     cursor: Option<agentlink_session_core::events::EventCursor>,
     wait_ms: u64,
 ) -> Result<agentlink_session_core::events::ChangeBatch, String> {
+    record_shared_ipc();
     core.shared_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .changes(cursor, wait_ms)
@@ -446,10 +460,14 @@ async fn shared_watch_changes(
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
-async fn ai_connection_check(core: State<'_, SharedCore>) -> Result<serde_json::Value, String> {
+async fn ai_connection_check(
+    core: State<'_, SharedCore>,
+    observer: State<'_, crate::shared_observer::SharedObserver>,
+) -> Result<serde_json::Value, String> {
     core.start_device_management(core.owner_user())
         .await
         .map_err(|e| e.to_string())?;
+    observer.wake();
     let client = core
         .shared_daemon(core.owner_user())
         .map_err(|e| e.to_string())?;
@@ -470,6 +488,7 @@ async fn ai_connection_check(core: State<'_, SharedCore>) -> Result<serde_json::
 async fn shared_sessions(
     core: State<'_, SharedCore>,
 ) -> Result<agentlink_session_core::shared_daemon::SharedSessionList, String> {
+    record_shared_ipc();
     core.shared_daemon(core.owner_user())
         .map_err(|e| e.to_string())?
         .sessions()
@@ -557,20 +576,23 @@ async fn remove_favorite(core: State<'_, SharedCore>, id: String) -> Result<(), 
 #[tauri::command]
 async fn connect_favorite(
     core: State<'_, SharedCore>,
+    observer: State<'_, crate::shared_observer::SharedObserver>,
     id: String,
     code: Option<String>,
     request_full_terminal: bool,
     requested_tools: BTreeSet<agentlink_domain::Capability>,
 ) -> Result<(), String> {
-    core.connect_favorite(
-        core.owner_user(),
-        id,
-        code,
-        request_full_terminal,
-        requested_tools,
-    )
-    .await
-    .map_err(|e| e.to_string())
+    let result = core
+        .connect_favorite(
+            core.owner_user(),
+            id,
+            code,
+            request_full_terminal,
+            requested_tools,
+        )
+        .await;
+    observer.wake();
+    result.map_err(|e| e.to_string())
 }
 #[tauri::command]
 async fn remembered_contact(
@@ -907,6 +929,11 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
             let app = app.handle().clone();
             crate::skill_link::reconcile_on_start(&app);
             let core = app.state::<SharedCore>().inner().clone();
+            if let Ok(client) = core.shared_daemon(core.owner_user()) {
+                let observer = crate::shared_observer::SharedObserver::new(client.clone());
+                app.manage(observer.clone());
+                observer.spawn(app.clone());
+            }
             #[cfg(debug_assertions)]
             plugin_ui_fixture(&app, core.clone());
             let launch_core = core.clone();
@@ -915,19 +942,64 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                     launch_core.record_host_restore_failure(e.code());
                 }
             });
+            if let Some(path) = std::env::var_os("AGENTLINK_PERF_METRICS_FILE") {
+                let perf_core = core.clone();
+                let perf_app = app.clone();
+                tauri::async_runtime::spawn(
+                    agentlink_application::transfer_memory_metrics::perf_metrics_file_future(
+                        std::path::PathBuf::from(path),
+                        move || {
+                            let (passes, sections) = perf_core.perf_state_materializations();
+                            let (probes, watches) = crate::shared_observer::observation_counters();
+                            let (probe_sum_ms, probe_count) = crate::shared_observer::probe_interval_stats();
+                            let window_visible = perf_app
+                                .get_webview_window("main")
+                                .and_then(|window| {
+                                    let visible = window.is_visible().ok()?;
+                                    let minimized = window.is_minimized().ok()?;
+                                    Some(visible && !minimized)
+                                });
+                            let shared_events_emitted = perf_app
+                                .try_state::<crate::shared_observer::SharedObserver>()
+                                .map(|observer| observer.current().seq)
+                                .unwrap_or(0);
+                            let ready_ms = WEBVIEW_READY_AT_UNIX_MS.load(Ordering::Relaxed);
+                            let ready_at = if ready_ms > 0 { Some(ready_ms) } else { None };
+                            serde_json::json!({
+                                "state_materialization_passes": passes,
+                                "state_materialized_sections": sections,
+                                "state_ipc_requests": STATE_IPC_REQUESTS.load(Ordering::Relaxed),
+                                "shared_tauri_ipc_requests": SHARED_IPC_REQUESTS.load(Ordering::Relaxed),
+                                "shared_discovery_probes": probes,
+                                "shared_probe_interval_sum_ms": probe_sum_ms,
+                                "shared_probe_interval_count": probe_count,
+                                "shared_watch_calls": watches,
+                                "shared_events_emitted": shared_events_emitted,
+                                "webview_ready": WEBVIEW_READY.load(Ordering::Relaxed),
+                                "webview_ready_unix_ms": ready_at,
+                                "window_visible": window_visible,
+                            })
+                        },
+                    ),
+                );
+            }
             tauri::async_runtime::spawn(async move {
                 core.publish_state_changes(
-                    |epoch, revision| {
-                        // Only emit the cursor. The journal is already updated, so
-                        // the renderer reads the committed fields without rebuilding.
-                        let _ = app.emit_to(
-                            "main",
-                            "desktop-state-changed",
-                            serde_json::json!({"epoch":epoch,"revision":revision}),
-                        );
-                        app.get_webview_window("main").is_some()
+                    |change: crate::state_delta::StateChanged| {
+                        // Hidden windows receive urgent connection/authority
+                        // changes only. Non-urgent fields stay in the versioned
+                        // journal and are read once on foreground return.
+                        if let Some(window) = app.get_webview_window("main") {
+                            let hidden = !window.is_visible().unwrap_or(true)
+                                || window.is_minimized().unwrap_or(false);
+                            if hidden && !change.urgent {
+                                return true;
+                            }
+                            let _ = app.emit_to("main", "desktop-state-changed", change);
+                        }
+                        true
                     },
-                    || app.get_webview_window("main").is_some(),
+                    || true,
                 )
                 .await;
             });
@@ -961,6 +1033,8 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
             crate::skill_link::manage_skill_link,
             shared_sessions,
             shared_watch_changes,
+            crate::shared_observer::shared_daemon_snapshot,
+            crate::shared_observer::shared_daemon_wake,
             shared_devices,
             shared_history,
             shared_bind_device,
@@ -1032,6 +1106,13 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                 WindowEvent::Destroyed => {
                     core.plugins.cancel_all();
                     let _ = core.on_temporary_window_close(core.owner_user());
+                }
+                WindowEvent::Focused(true) => {
+                    if let Some(observer) =
+                        window.try_state::<crate::shared_observer::SharedObserver>()
+                    {
+                        observer.wake();
+                    }
                 }
                 _ => {}
             }

@@ -9,7 +9,8 @@ pub mod local_terminal_probe;
 mod log_safety;
 pub mod pty;
 pub use interactive_pty::{
-    InteractivePty, TerminalConfig, TerminalRead, MAX_TERMINAL_INPUT, MAX_TERMINAL_READ,
+    InteractivePty, TerminalConfig, TerminalExitWatch, TerminalRead, MAX_TERMINAL_INPUT,
+    MAX_TERMINAL_READ,
 };
 pub mod runner;
 

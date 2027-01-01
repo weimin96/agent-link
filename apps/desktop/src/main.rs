@@ -76,6 +76,14 @@ fn main() -> ExitCode {
             Ok(runtime) => runtime,
             Err(_) => return ExitCode::FAILURE,
         };
+        if let Some(path) = std::env::var_os("AGENTLINK_PERF_METRICS_FILE") {
+            runtime.spawn(
+                agentlink_application::transfer_memory_metrics::perf_metrics_file_future(
+                    std::path::PathBuf::from(path),
+                    || serde_json::json!({}),
+                ),
+            );
+        }
         return match runtime.block_on(agentlink_session_core::daemon::run_daemon(
             &agentlink_session_core::daemon::default_socket_path(),
         )) {

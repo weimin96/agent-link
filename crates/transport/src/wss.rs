@@ -1,6 +1,7 @@
 //! WSS 实时双向传输实现（基于 tokio-tungstenite + rustls）。
 //! 所有内部通道均为有界通道，遵循禁止无界通道红线。
 
+use crate::queue_metrics::{in_add, in_sub, out_add, out_sub};
 use crate::relay_client::RelayHttpClient;
 use crate::{Transport, TransportCapabilities, TransportMode};
 use agentlink_domain::{DeviceId, DomainError, ErrorCode, MessageId, RouteId};
@@ -14,6 +15,44 @@ use tokio::sync::{mpsc, Mutex, Notify};
 use tokio_tungstenite::tungstenite::{protocol::WebSocketConfig, Message};
 
 const BOUNDED_CHANNEL_CAPACITY: usize = RELAY_BATCH_LIMIT;
+
+fn out_frame_bytes(frame: &WsOutFrame) -> usize {
+    match frame {
+        WsOutFrame::Send { envelope, .. } => envelope.payload.len(),
+        WsOutFrame::Ack { .. } => 0,
+    }
+}
+fn in_item_bytes(item: &Result<Envelope, DomainError>) -> usize {
+    item.as_ref().ok().map(|e| e.payload.len()).unwrap_or(0)
+}
+async fn send_out(tx: &mpsc::Sender<WsOutFrame>, frame: WsOutFrame) -> Result<(), DomainError> {
+    let bytes = out_frame_bytes(&frame);
+    out_add(bytes);
+    match tx.send(frame).await {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            out_sub(bytes);
+            Err(DomainError::new(
+                ErrorCode::NetworkFailure,
+                "WSS outbound channel closed",
+            ))
+        }
+    }
+}
+async fn send_in(
+    tx: &mpsc::Sender<Result<Envelope, DomainError>>,
+    item: Result<Envelope, DomainError>,
+) -> bool {
+    let bytes = in_item_bytes(&item);
+    in_add(bytes);
+    match tx.send(item).await {
+        Ok(()) => true,
+        Err(_) => {
+            in_sub(bytes);
+            false
+        }
+    }
+}
 
 #[derive(Serialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -101,16 +140,20 @@ impl WssTransport {
         let (lost, loss) = tokio::sync::watch::channel(false);
         let io_task = tokio::spawn(async move {
             let write_fut = async move {
+                async {
                 loop {
                     let result = tokio::select! {
                         frame = out_rx.recv() => {
                             match frame {
-                                Some(frame) => match serde_json::to_string(&frame) {
-                                    Ok(text) => ws_write.send(Message::Text(text.into())).await,
-                                    Err(_) => {
-                                        let _ = write_error.send(Err(DomainError::new(
-                                            ErrorCode::InternalError, "cannot encode WebSocket frame"))).await;
-                                        return;
+                                Some(frame) => {
+                                    out_sub(out_frame_bytes(&frame));
+                                    match serde_json::to_string(&frame) {
+                                        Ok(text) => ws_write.send(Message::Text(text.into())).await,
+                                        Err(_) => {
+                                            let _ = send_in(&write_error, Err(DomainError::new(
+                                                ErrorCode::InternalError, "cannot encode WebSocket frame"))).await;
+                                            return;
+                                        }
                                     }
                                 },
                                 None => {
@@ -119,20 +162,20 @@ impl WssTransport {
                                 }
                             }
                         },
-                        // Tungstenite queues the Pong when its read half sees Ping.
-                        // Explicitly flush that pending control frame even if no business
-                        // message is being sent (e.g. while the target owner reviews approval).
                         _ = flush.notified() => ws_write.flush().await,
                     };
                     if result.is_err() {
-                        let _ = write_error
-                            .send(Err(DomainError::new(
-                                ErrorCode::NetworkFailure,
-                                "WebSocket write failed",
-                            )))
-                            .await;
+                        let _ = send_in(&write_error, Err(DomainError::new(
+                            ErrorCode::NetworkFailure,
+                            "WebSocket write failed",
+                        ))).await;
                         return;
                     }
+                }
+            }.await;
+                // Release gauges for frames abandoned when the writer loop exits.
+                while let Ok(frame) = out_rx.try_recv() {
+                    out_sub(out_frame_bytes(&frame));
                 }
             };
 
@@ -142,7 +185,7 @@ impl WssTransport {
                         Ok(Message::Text(text)) => {
                             let frame = decode_text(&text);
                             let failed = frame.is_err();
-                            if in_tx.send(frame).await.is_err() || failed {
+                            if !send_in(&in_tx, frame).await || failed {
                                 return;
                             }
                         }
@@ -150,12 +193,14 @@ impl WssTransport {
                         Ok(Message::Close(_)) => break,
                         Ok(_) => {}
                         Err(_) => {
-                            let _ = in_tx
-                                .send(Err(DomainError::new(
+                            let _ = send_in(
+                                &in_tx,
+                                Err(DomainError::new(
                                     ErrorCode::NetworkFailure,
                                     "WebSocket read failed",
-                                )))
-                                .await;
+                                )),
+                            )
+                            .await;
                             return;
                         }
                     }
@@ -194,12 +239,14 @@ impl Transport for WssTransport {
             guard.clone()
         }
         .ok_or_else(|| DomainError::new(ErrorCode::NetworkFailure, "WSS transport is closed"))?;
-        tx.send(WsOutFrame::Send {
-            recipient_device_id: self.peer_device_id,
-            envelope,
-        })
+        send_out(
+            &tx,
+            WsOutFrame::Send {
+                recipient_device_id: self.peer_device_id,
+                envelope,
+            },
+        )
         .await
-        .map_err(|_| DomainError::new(ErrorCode::NetworkFailure, "WSS outbound channel closed"))
     }
 
     async fn recv(&self) -> Result<Option<Envelope>, DomainError> {
@@ -207,7 +254,11 @@ impl Transport for WssTransport {
             return Ok(None);
         }
         let mut rx = self.in_rx.lock().await;
-        rx.recv().await.transpose()
+        let next = rx.recv().await;
+        if let Some(item) = &next {
+            in_sub(in_item_bytes(item));
+        }
+        next.transpose()
     }
 
     async fn ack(&self, message_id: MessageId) -> Result<(), DomainError> {
@@ -219,7 +270,7 @@ impl Transport for WssTransport {
             guard.clone()
         };
         if let Some(tx) = tx {
-            let _ = tx.send(WsOutFrame::Ack { message_id }).await;
+            let _ = send_out(&tx, WsOutFrame::Ack { message_id }).await;
         }
         Ok(())
     }
@@ -248,6 +299,16 @@ impl Transport for WssTransport {
             supports_pty: true,
             supports_realtime_push: true,
             mode: TransportMode::Wss,
+        }
+    }
+}
+
+impl Drop for WssTransport {
+    fn drop(&mut self) {
+        if let Ok(mut rx) = self.in_rx.try_lock() {
+            while let Ok(item) = rx.try_recv() {
+                in_sub(in_item_bytes(&item));
+            }
         }
     }
 }

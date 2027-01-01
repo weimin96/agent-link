@@ -1,6 +1,8 @@
 //! Desktop snapshots and selected-field deltas.
 use super::*;
-use crate::state_delta::{StateJournal, StateVersions, PUBLISH_WINDOW, RECOVERY_INTERVAL};
+use crate::state_delta::{
+    StateChanged, StateJournal, StateVersions, PUBLISH_WINDOW, RECOVERY_INTERVAL,
+};
 use std::time::{Duration as StdDuration, Instant};
 
 #[derive(Serialize)]
@@ -119,8 +121,21 @@ impl DesktopAppCore {
     ) -> Result<crate::state_delta::AppStateDelta, DomainError> {
         self.guard.verify_caller(caller_user)?;
         let mut journal = self.lock_state_journal()?;
-        self.refresh_state(&mut journal, caller_user)?;
+        let _ = self.refresh_state(&mut journal, caller_user)?;
         Ok(journal.read(epoch, since))
+    }
+
+    /// Observation-only counters for external perf scripts (no IPC needed to read here).
+    pub fn perf_state_materializations(&self) -> (u64, u64) {
+        self.state_journal
+            .lock()
+            .map(|journal| {
+                (
+                    journal.materialization_passes,
+                    journal.materialized_sections,
+                )
+            })
+            .unwrap_or((0, 0))
     }
 
     fn lock_state_journal(&self) -> Result<std::sync::MutexGuard<'_, StateJournal>, DomainError> {
@@ -128,7 +143,7 @@ impl DesktopAppCore {
             DomainError::new(ErrorCode::StateUnknown, "desktop state journal unavailable")
         })
     }
-    fn refresh_state(&self, journal: &mut StateJournal, caller: &str) -> Result<(), DomainError> {
+    fn refresh_state(&self, journal: &mut StateJournal, caller: &str) -> Result<u32, DomainError> {
         // Capture before reads. Mutations during materialization are never
         // acknowledged by this commit; the next pass observes their versions.
         let observed = self.state_changes.current();
@@ -150,6 +165,17 @@ impl DesktopAppCore {
             || dirty(Section::Connection)
             || dirty(Section::Settings)
             || dirty(Section::ControllerMetrics);
+        let materialized_count = usize::from(refresh_connection)
+            + usize::from(dirty(Section::Settings))
+            + usize::from(dirty(Section::Tasks))
+            + usize::from(dirty(Section::Transfers))
+            + usize::from(dirty(Section::Audit));
+        if materialized_count > 0 {
+            journal.materialization_passes = journal.materialization_passes.saturating_add(1);
+            journal.materialized_sections = journal
+                .materialized_sections
+                .saturating_add(materialized_count as u64);
+        }
         let mut connection_deadline = journal.connection_deadline;
         if refresh_connection {
             #[cfg(test)]
@@ -192,14 +218,14 @@ impl DesktopAppCore {
                 audit_cursor = Some(cursor);
             }
         }
-        journal.commit(fields)?;
+        let changed_mask = journal.commit(fields)?;
         journal.audit_cursor = audit_cursor;
         journal.connection_deadline = connection_deadline;
         journal.observed = Some(observed);
         if recover {
             journal.next_recovery = Instant::now() + RECOVERY_INTERVAL;
         }
-        Ok(())
+        Ok(changed_mask)
     }
 
     fn settings_projection(&self) -> Result<SettingsProjection, DomainError> {
@@ -235,7 +261,7 @@ impl DesktopAppCore {
     /// half second. Notifications contain just the committed cursor.
     pub(crate) async fn publish_state_changes(
         &self,
-        mut publish: impl FnMut(Uuid, u64) -> bool,
+        mut publish: impl FnMut(StateChanged) -> bool,
         still_open: impl Fn() -> bool,
     ) {
         let mut versions = self.state_changes.subscribe();
@@ -243,7 +269,7 @@ impl DesktopAppCore {
         let mut failed = false;
         while still_open() {
             let result = self.lock_state_journal().and_then(|mut journal| {
-                self.refresh_state(&mut journal, self.owner_user())?;
+                let mask = self.refresh_state(&mut journal, self.owner_user())?;
                 let observed = journal.observed.unwrap_or_default();
                 let repair = journal
                     .next_recovery
@@ -255,9 +281,10 @@ impl DesktopAppCore {
                     journal.cursor(),
                     observed,
                     expiry.map_or(repair, |until| until.min(repair)),
+                    mask,
                 ))
             });
-            let (cursor, observed, wait) = match result {
+            let (cursor, observed, wait, mask) = match result {
                 Ok(value) => value,
                 Err(_) => {
                     // A poisoned or unavailable source must not publish a false
@@ -265,7 +292,12 @@ impl DesktopAppCore {
                     // to read and surface the authoritative error immediately.
                     if !failed {
                         if let Some((epoch, revision)) = last_cursor {
-                            if !publish(epoch, revision) {
+                            if !publish(StateChanged {
+                                epoch,
+                                revision,
+                                changed_sections: StateVersions::ALL_MASK,
+                                urgent: true,
+                            }) {
                                 return;
                             }
                         }
@@ -276,7 +308,20 @@ impl DesktopAppCore {
                 }
             };
             if failed || last_cursor != Some(cursor) {
-                if !publish(cursor.0, cursor.1) {
+                let initial = last_cursor.is_none();
+                let changed_sections = if failed || mask == 0 {
+                    StateVersions::ALL_MASK
+                } else {
+                    mask
+                };
+                let urgent =
+                    failed || initial || (changed_sections & StateVersions::URGENT_MASK) != 0;
+                if !publish(StateChanged {
+                    epoch: cursor.0,
+                    revision: cursor.1,
+                    changed_sections,
+                    urgent,
+                }) {
                     return;
                 }
                 last_cursor = Some(cursor);
@@ -587,12 +632,17 @@ mod event_journal_tests {
             full.as_object().ok_or("snapshot object")?.clone()
         );
         let counts = core.lock_state_journal()?.materializations;
+        let (passes_before, sections_before) = core.perf_state_materializations();
         for _ in 0..200 {
             assert!(core
                 .get_app_state_delta("owner", Some(initial.epoch), Some(initial.revision))?
                 .changes
                 .is_empty());
         }
+        assert_eq!(
+            core.perf_state_materializations(),
+            (passes_before, sections_before)
+        );
         assert_eq!(core.lock_state_journal()?.materializations, counts);
         let transfer_id = Uuid::new_v4();
         core.transfers
@@ -664,9 +714,9 @@ mod event_journal_tests {
             let publications = publications.clone();
             async move {
                 core.publish_state_changes(
-                    |epoch, revision| {
+                    |change: StateChanged| {
                         publications.fetch_add(1, Ordering::Relaxed);
-                        send.send((epoch, revision)).is_ok()
+                        send.send(change).is_ok()
                     },
                     || true,
                 )
@@ -676,6 +726,7 @@ mod event_journal_tests {
         let first = tokio::time::timeout(StdDuration::from_secs(2), events.recv())
             .await?
             .ok_or("initial event")?;
+        assert!(first.urgent);
         let counts = core.lock_state_journal()?.materializations;
         tokio::time::sleep(StdDuration::from_millis(1600)).await;
         assert_eq!(
@@ -701,6 +752,36 @@ mod event_journal_tests {
             "identical data does not emit"
         );
 
+        // Real non-urgent progress emits a non-urgent section hint so a hidden
+        // window can defer it without mistaking the hint for a consumed cursor.
+        core.transfers
+            .lock()
+            .map_err(|_| "transfers lock")?
+            .push(DesktopTransferDto {
+                transfer_request_id: None,
+                id: Uuid::new_v4(),
+                session_id: SessionId::new(),
+                direction: "push".into(),
+                target_path: "progress-test".into(),
+                state: "running".into(),
+                transferred_bytes: 1024,
+                sent_bytes: Some(1024),
+                data_path: None,
+                total_bytes: Some(4096),
+                error: None,
+                owner_controlled: true,
+                can_continue: false,
+                entry_kind: Some("file".into()),
+                can_retry: None,
+                recovered_only: false,
+            });
+        let progress = tokio::time::timeout(StdDuration::from_secs(2), events.recv())
+            .await?
+            .ok_or("progress event")?;
+        assert!(!progress.urgent);
+        assert_eq!(progress.changed_sections, Section::Transfers.bit());
+        assert!(progress.revision > first.revision);
+
         // Exact pending-pairing write bypasses the coalescing window, even
         // while a normal transfer hint is pending.
         core.state_changes.mark(Section::Transfers);
@@ -719,13 +800,23 @@ mod event_journal_tests {
             tokio::time::timeout(PUBLISH_WINDOW - StdDuration::from_millis(50), events.recv())
                 .await?
                 .ok_or("approval event")?;
-        let delta = core.get_app_state_delta("owner", Some(first.0), Some(first.1))?;
+        assert!(approval.urgent);
+        assert_ne!(approval.changed_sections & StateVersions::URGENT_MASK, 0);
+        // A reader that deferred the non-urgent progress cursor still receives
+        // both the deferred transfer and the urgent approval in one delta.
+        let delta = core.get_app_state_delta("owner", Some(first.epoch), Some(first.revision))?;
+        assert_eq!(
+            delta.changes["transfers"][0]["target_path"],
+            "progress-test"
+        );
         assert!(!delta.changes["pending_pairing"].is_null());
         let expired = tokio::time::timeout(StdDuration::from_secs(2), events.recv())
             .await?
             .ok_or("deadline event")?;
-        assert!(expired.1 > approval.1);
-        let delta = core.get_app_state_delta("owner", Some(approval.0), Some(approval.1))?;
+        assert!(expired.urgent);
+        assert!(expired.revision > approval.revision);
+        let delta =
+            core.get_app_state_delta("owner", Some(approval.epoch), Some(approval.revision))?;
         assert!(
             delta.changes["pending_pairing"].is_null(),
             "backend deadline retirement"

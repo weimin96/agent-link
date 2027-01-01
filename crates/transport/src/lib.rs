@@ -9,6 +9,8 @@ pub use mailbox::MailboxCredential;
 #[cfg(feature = "local-interfaces")]
 pub mod interfaces;
 pub mod network_lane;
+pub mod queue_metrics;
+pub use queue_metrics::{relay_ws_queue_snapshot, RelayWsQueueSnapshot};
 pub mod relay_client;
 #[cfg(feature = "rtc")]
 pub mod rtc;

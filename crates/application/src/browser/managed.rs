@@ -13,7 +13,10 @@ use serde_json::Value;
 use std::{
     path::{Path, PathBuf},
     process::Stdio,
-    sync::Arc,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    },
     time::Duration,
 };
 use tokio::{
@@ -230,17 +233,20 @@ impl ManagedFormDriver {
             }
         });
         let run = Arc::new(Run {
-            bin: runtime,
-            chrome: self.chrome.clone(),
-            _root: root,
-            work,
-            challenge,
-            url,
-            proxy,
-            server: Some(srv),
-            cleanup: Mutex::new(ClosePhase::Open),
-            allowed_host: "agentlink-check.invalid".into(),
-            idle: "12000",
+            inner: Arc::new(RunInner {
+                bin: runtime,
+                chrome: self.chrome.clone(),
+                _root: root,
+                work,
+                challenge,
+                url,
+                proxy,
+                server: std::sync::Mutex::new(Some(srv)),
+                cleanup: Mutex::new(ClosePhase::Open),
+                allowed_host: "agentlink-check.invalid".into(),
+                idle: "12000",
+                launched: AtomicBool::new(false),
+            }),
         });
         *slot = Some(run.clone());
         Ok(run)
@@ -272,6 +278,9 @@ enum ClosePhase {
     Released,
 }
 struct Run {
+    inner: Arc<RunInner>,
+}
+struct RunInner {
     bin: PathBuf,
     chrome: PathBuf,
     _root: tempfile::TempDir,
@@ -279,19 +288,49 @@ struct Run {
     url: String,
     challenge: String,
     proxy: String,
-    server: Option<JoinHandle<()>>,
+    server: std::sync::Mutex<Option<JoinHandle<()>>>,
     cleanup: Mutex<ClosePhase>,
     allowed_host: String,
     idle: &'static str,
+    launched: AtomicBool,
+}
+impl std::ops::Deref for Run {
+    type Target = RunInner;
+    fn deref(&self) -> &Self::Target {
+        &self.inner
+    }
 }
 impl Drop for Run {
     fn drop(&mut self) {
-        if let Some(s) = self.server.as_ref() {
-            s.abort()
+        if let Ok(mut server) = self.inner.server.lock() {
+            if let Some(handle) = server.take() {
+                handle.abort();
+            }
+        }
+        let released = self
+            .inner
+            .cleanup
+            .try_lock()
+            .map(|phase| *phase == ClosePhase::Released)
+            .unwrap_or(false);
+        if released {
+            return;
+        }
+        // A task abort or dropped SessionBrowser can drop the last Surface/Run
+        // before its async close runs. Spawn one bounded idempotent retry on the
+        // live runtime; explicit close() remains the primary deterministic path.
+        let inner = self.inner.clone();
+        let launched = inner.launched.load(Ordering::Acquire);
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            handle.spawn(async move {
+                if inner.close_owned(launched).await.is_err() {
+                    eprintln!("AGENTLINK_BROWSER stage=DROP_CLOSE_UNCONFIRMED");
+                }
+            });
         }
     }
 }
-impl Run {
+impl RunInner {
     fn pid_file(&self) -> PathBuf {
         self.work.join("socket/namespaces/owned/run/one.pid")
     }
@@ -306,8 +345,10 @@ impl Run {
             return Ok(());
         }
         if *phase == ClosePhase::Open {
-            if let Some(s) = self.server.as_ref() {
-                s.abort();
+            if let Ok(mut server) = self.server.lock() {
+                if let Some(handle) = server.take() {
+                    handle.abort();
+                }
             }
             if launched {
                 let result = self.cmd(&["close"]).await.inspect_err(|_| {
@@ -373,6 +414,9 @@ impl Run {
         Ok(())
     }
     async fn cmd(&self, args: &[&str]) -> Result<Value, DomainError> {
+        if args.first().is_some_and(|arg| *arg == "open") {
+            self.launched.store(true, Ordering::Release);
+        }
         let r = self.work.as_path();
         let mut cmd = Command::new(&self.bin);
         cmd.env_clear();
@@ -575,6 +619,111 @@ impl ScopedBrowserNavigator for ManagedFormDriver {
         };
         run.close_owned(true).await?;
         *state = None;
+        Ok(())
+    }
+}
+
+#[cfg(all(test, unix))]
+mod run_lifecycle_tests {
+    use super::*;
+    use std::os::unix::fs::PermissionsExt;
+
+    struct Fixture {
+        run: Option<Run>,
+        root_path: PathBuf,
+        log_path: PathBuf,
+        _outer: tempfile::TempDir,
+    }
+
+    fn make_fixture(launched: bool) -> Result<Fixture, DomainError> {
+        let outer = tempfile::tempdir().map_err(|_| unavailable())?;
+        let log_path = outer.path().join("calls.log");
+        let (root, work) = private_work().map_err(|_| unavailable())?;
+        let root_path = root.path().to_path_buf();
+        let script = work.join("fake-agent-browser");
+        let script_body = format!(
+            "#!/bin/sh\npid=\"$AGENT_BROWSER_SOCKET_DIR/namespaces/owned/run/one.pid\"\nlast=\"\"\nfor arg in \"$@\"; do last=\"$arg\"; done\nprintf '%s\\n' \"$last\" >> \"{}\"\nif [ \"$last\" = \"close\" ]; then\n  rm -f \"$pid\"\n  printf '{{\"success\":true,\"data\":{{\"closed\":true}}}}\\n'\nelse\n  printf '{{\"success\":true,\"data\":{{}}}}\\n'\nfi\n",
+            log_path.display()
+        );
+        std::fs::write(&script, script_body).map_err(|_| unavailable())?;
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700))
+            .map_err(|_| unavailable())?;
+        if launched {
+            let pid_file = work.join("socket/namespaces/owned/run/one.pid");
+            if let Some(parent) = pid_file.parent() {
+                std::fs::create_dir_all(parent).map_err(|_| unavailable())?;
+            }
+            std::fs::write(&pid_file, b"12345\n").map_err(|_| unavailable())?;
+        }
+        let run = Run {
+            inner: Arc::new(RunInner {
+                bin: script.clone(),
+                chrome: script,
+                _root: root,
+                work,
+                url: "http://127.0.0.1:1/nonce".into(),
+                challenge: "fixture".into(),
+                proxy: "http://127.0.0.1:1".into(),
+                server: std::sync::Mutex::new(None),
+                cleanup: Mutex::new(ClosePhase::Open),
+                allowed_host: "agentlink-check.invalid".into(),
+                idle: "12000",
+                launched: AtomicBool::new(launched),
+            }),
+        };
+        Ok(Fixture {
+            run: Some(run),
+            root_path,
+            log_path,
+            _outer: outer,
+        })
+    }
+
+    async fn wait_removed(path: &Path) -> Result<(), DomainError> {
+        tokio::time::timeout(Duration::from_secs(6), async {
+            while tokio::fs::try_exists(path).await.unwrap_or(true) {
+                tokio::time::sleep(Duration::from_millis(25)).await;
+            }
+        })
+        .await
+        .map_err(|_| unknown())
+    }
+
+    #[tokio::test]
+    async fn dropped_launched_run_closes_provider_and_removes_profile() -> Result<(), DomainError> {
+        let mut fixture = make_fixture(true)?;
+        drop(fixture.run.take());
+        wait_removed(&fixture.root_path).await?;
+        let log = std::fs::read_to_string(&fixture.log_path).map_err(|_| unavailable())?;
+        assert_eq!(log.lines().collect::<Vec<_>>(), vec!["close"]);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn dropped_unlaunched_run_removes_profile_without_provider_close(
+    ) -> Result<(), DomainError> {
+        let mut fixture = make_fixture(false)?;
+        drop(fixture.run.take());
+        wait_removed(&fixture.root_path).await?;
+        assert!(
+            !fixture.log_path.exists(),
+            "unlaunched run must not issue provider close"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn explicit_close_is_idempotent_and_drop_after_release_is_noop() -> Result<(), DomainError>
+    {
+        let mut fixture = make_fixture(true)?;
+        let run = fixture.run.take().ok_or_else(unavailable)?;
+        run.close_owned(true).await?;
+        run.close_owned(true).await?;
+        drop(run);
+        tokio::time::sleep(Duration::from_millis(200)).await;
+        assert!(!fixture.root_path.exists());
+        let log = std::fs::read_to_string(&fixture.log_path).map_err(|_| unavailable())?;
+        assert_eq!(log.lines().collect::<Vec<_>>(), vec!["close"]);
         Ok(())
     }
 }

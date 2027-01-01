@@ -114,11 +114,11 @@ it('keeps a pending tool request scoped to the session across workspace navigati
   const props={bridge,session,onTask:()=>{},transfers:[]};
   const {rerender}=render(<RemoteWorkspace {...props} section="browser"/>);
   const u=userEvent.setup();
-  await u.type(screen.getByLabelText('目标网页地址'),'https://fixture.test/');
+  await u.type(await screen.findByLabelText('目标网页地址'),'https://fixture.test/');
   await u.click(screen.getByRole('button',{name:'申请读取网页静态正文'}));
   expect(remoteBrowserRead).toHaveBeenCalledTimes(1);
   rerender(<RemoteWorkspace {...props} section="computer"/>);
-  expect(screen.getByRole('button',{name:'申请识别窗口控件'})).toBeDisabled();
+  expect(await screen.findByRole('button',{name:'申请识别窗口控件'})).toBeDisabled();
   expect(screen.getByText(/浏览器操作仍在等待目标端处理/)).toBeVisible();
   expect(remoteComputerOperate).not.toHaveBeenCalled();
   complete?.({request_id:requestId,untrusted_document_text:'retained result'});
@@ -360,7 +360,7 @@ it('allows a verified browser close after target pauses new browser actions',asy
  const session:import('../../lib/types').ActiveSession={sessionId:'s',peerDeviceId:'d',peerAlias:'Fixture',state:'active',capabilities:['browser'],expiresAt:'',readiness:{state:'active',target_admission:'open',operations:{'browser.operate':'target_check','browser.read':'target_check','browser.close':'target_check'}}};
  const props={bridge,session,section:'browser' as const,onTask:vi.fn(),transfers:[]};
  const v=render(<RemoteWorkspace {...props}/>);const u=userEvent.setup();
- await u.click(screen.getByRole('button',{name:'申请打开并识别网页'}));
+ await u.click(await screen.findByRole('button',{name:'申请打开并识别网页'}));
  await screen.findByRole('button',{name:'关闭受管浏览器'});
  v.rerender(<RemoteWorkspace {...props} session={{...session,readiness:{state:'active',target_admission:'paused',operations:{'browser.operate':'paused','browser.read':'paused','browser.close':'target_check'}}}}/>);
  expect(screen.getByRole('button',{name:'申请重新识别网页'})).toBeDisabled();

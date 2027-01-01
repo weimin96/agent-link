@@ -15,6 +15,7 @@ mod file_io;
 mod file_window;
 mod file_window_memory;
 mod rpc_queue;
+pub mod transfer_memory_metrics;
 pub mod workspace_explore;
 pub use rpc_queue::RpcQueueSnapshot;
 mod connection_watch;

@@ -520,8 +520,13 @@ export type SharedChangeKind='sessions'|'devices'|'tasks'|'transfers'|'history'|
 export interface SharedChangeScope {kind:SharedChangeKind;session_id:string|null;}
 export interface SharedEventCursor {epoch:string;revision:number;}
 export interface SharedChangeBatch {cursor:SharedEventCursor;reset:boolean;scopes:SharedChangeScope[];}
+export interface SharedDaemonSnapshot {seq:number;endpointPresent:boolean;watching:boolean;cursor:SharedEventCursor|null;}
+export interface SharedDaemonChange extends SharedDaemonSnapshot {batch?:SharedChangeBatch|null;}
 export interface SharedCliApi extends Partial<FavoriteApi> {
   watchChanges?(cursor:SharedEventCursor|null,waitMs:number):Promise<SharedChangeBatch>;
+  daemonSnapshot?():Promise<SharedDaemonSnapshot>;
+  subscribeDaemonChanges?(handler:(change:SharedDaemonChange)=>void):Promise<()=>void>;
+  wakeDaemonDiscovery?():Promise<void>;
   history?(deviceId?:string|null,sessionId?:string|null):Promise<SharedHistoryView>;
   devices?():Promise<SharedDeviceDirectory>;
   rememberController?(sessionId:string):Promise<void>;

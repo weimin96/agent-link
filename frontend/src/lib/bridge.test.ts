@@ -26,7 +26,9 @@ describe('native state and output cursors',()=>{
     const task={id:'task',session_id:'sess',peer_device_id:'peer',device_alias:'peer',name:'build',state:'running',exit_code:null,truncated:false,log_start_offset:0,next_offset:3,total_output_bytes:3,logs:[]};
     const transfer={id:'transfer',session_id:'sess',direction:'push',target_path:'synthetic',state:'streaming',transferred_bytes:4096,total_bytes:8192,error:null};
     const audit={event_id:'audit',actor:'local-owner',action:'session.approve',decision:'approved',result:'ok',at:'2027-01-01T00:00:00Z'};
-    const base={device_id:'device',local_fingerprint:'fp',network_policy:'auto',relay_url:'https://relay',relay_status:'connected',active_session:null,pending_approval:null,pending_fingerprint:null,pending_operation:null,busy:false,connection_error:null,resources:{project_root:null,allow_file_write:false,actions_file:null,task_db:null},tasks:[task],transfers:[transfer],audit_events:[audit]};
+    const session={session_id:'sess',peer_device_id:'peer',peer_alias:'peer',state:'active',role:'controller',capabilities:['diagnostics'],expires_at:new Date(Date.now()+60000).toISOString(),rpc_queue:{waiting:1,active:1,acquired:1,cancelled_waiters:0,max_waiting:2,last_wait_us:10,max_wait_us:20}};
+    const approval={session_id:'pending-1',peer_device_id:'peer',peer_alias:'peer',peer_fingerprint:'fp',local_fingerprint:'lfp',requested_capabilities:['file_read'],requested_ttl_seconds:60};
+    const base={device_id:'device',local_fingerprint:'fp',network_policy:'auto',relay_url:'https://relay',relay_status:'connected',active_session:session,pending_approval:approval,pending_fingerprint:null,pending_operation:null,busy:false,connection_error:null,resources:{project_root:null,allow_file_write:false,actions_file:null,task_db:null},tasks:[task],transfers:[transfer],audit_events:[audit]};
     const mocked=vi.mocked(invoke);
     mocked
       .mockResolvedValueOnce({epoch:'sections-1',revision:1,changes:base})
@@ -41,6 +43,8 @@ describe('native state and output cursors',()=>{
     expect(progress.auditEvents).toBe(first.auditEvents);
     expect(progress.transfers).not.toBe(first.transfers);
     expect(progress.transfers[0]?.transferredBytes).toBe(8192);
+    expect(progress.activeSession).toBe(first.activeSession);
+    expect(progress.pendingApproval).toBe(first.pendingApproval);
     const audited=await bridge.getAppState();
     expect(audited.tasks).toBe(progress.tasks);
     expect(audited.transfers).toBe(progress.transfers);
@@ -54,6 +58,8 @@ describe('native state and output cursors',()=>{
     expect(restarted.tasks).not.toBe(finished.tasks);
     expect(restarted.transfers).not.toBe(finished.transfers);
     expect(restarted.auditEvents).not.toBe(finished.auditEvents);
+    expect(restarted.activeSession).not.toBe(finished.activeSession);
+    expect(restarted.pendingApproval).not.toBe(finished.pendingApproval);
     expect(restarted.transfers[0]?.transferredBytes).toBe(4096);
     expect(mocked.mock.calls.every(([name])=>name==='get_app_state_delta')).toBe(true);
   });

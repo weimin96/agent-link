@@ -1,0 +1,36 @@
+{
+  "schema_version": 1,
+  "cpu_unit": "single-core percent (100% = one full logical core, delta CPU time / delta wall time * 100)",
+  "targets": {
+    "macos_app_mib_max_stage1": 65.0,
+    "macos_app_mib_ideal": 55.0,
+    "macos_update_package_mib_max_stage1": 32.0,
+    "macos_update_package_mib_ideal": 26.0,
+    "entry_js_kb_max_stage1": 720.0,
+    "entry_js_kb_ideal": 600.0,
+    "core_idle_cpu_pct_max_stage1": 0.3,
+    "core_idle_cpu_pct_ideal": 0.1,
+    "client_background_idle_cpu_pct_max_stage1": 0.5,
+    "client_background_idle_cpu_pct_ideal": 0.2,
+    "daemon_absent_probes_per_min_max_stage1": 4.0,
+    "background_display_updates_ideal": 0.0,
+    "terminal_idle_reads_per_sec_max_stage1": 1.0,
+    "unexpected_managed_processes_max": 0
+  },
+  "scenarios": [
+    {"id": "P01", "name": "cold_start", "duration_seconds": 0, "repetitions": 3, "auto_macos": true, "requires": []},
+    {"id": "P02", "name": "disconnected_foreground_idle", "duration_seconds": 60, "auto_macos": true, "requires": []},
+    {"id": "P03", "name": "disconnected_background_idle", "duration_seconds": 60, "auto_macos": true, "requires": []},
+    {"id": "P04", "name": "connected_background_idle", "duration_seconds": 60, "auto_macos": false, "requires": ["second_authorized_peer", "relay_fixture"]},
+    {"id": "P05", "name": "daemon_absent", "duration_seconds": 60, "auto_macos": true, "requires": []},
+    {"id": "P06", "name": "daemon_running_idle", "duration_seconds": 60, "auto_macos": true, "requires": ["local_shared_daemon_binary"]},
+    {"id": "P07", "name": "remote_terminal_idle", "duration_seconds": 60, "auto_macos": false, "requires": ["second_authorized_peer", "granted_full_terminal"]},
+    {"id": "P08", "name": "terminal_high_output", "duration_seconds": 30, "auto_macos": false, "requires": ["second_authorized_peer", "granted_full_terminal"]},
+    {"id": "P09", "name": "concurrent_file_transfers", "duration_seconds": 120, "auto_macos": false, "requires": ["second_authorized_peer", "transfer_workload_fixture"]},
+    {"id": "P10", "name": "large_task_history", "duration_seconds": 60, "auto_macos": false, "requires": ["second_authorized_peer", "seeded_task_history_fixture"]},
+    {"id": "P11", "name": "browser_and_computer_control_lifecycle", "duration_seconds": 180, "auto_macos": false, "requires": ["installed_agent_browser_plugin", "explicit_external_workload_opt_in"]},
+    {"id": "P12", "name": "connect_disconnect_50_cycles", "duration_seconds": 300, "auto_macos": false, "requires": ["second_authorized_peer", "connect_fixture"]},
+    {"id": "P13", "name": "update_download_and_install", "duration_seconds": 180, "auto_macos": false, "requires": ["internal_update_endpoint", "explicit_update_install_opt_in"]},
+    {"id": "P14", "name": "long_running_background_8h", "duration_seconds": 28800, "auto_macos": false, "requires": ["long_soak_window", "explicit_soak_opt_in"]}
+  ]
+}

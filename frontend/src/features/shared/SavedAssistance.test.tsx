@@ -27,7 +27,8 @@ describe('long-term assistance authoritative status',()=>{
     render(<HostAssistanceCode api={{hostCode} as unknown as SharedCliApi}/>);
     await act(async()=>{});
     expect(screen.getByText('已关闭')).toBeVisible();
-    await act(async()=>{vi.advanceTimersByTime(2500);});
+    // Disconnected/unsubscribed status uses the shared 60s calibration clock.
+    await act(async()=>{vi.advanceTimersByTime(60500);});
     expect(polls).toBe(2);
     fireEvent.click(screen.getByRole('button',{name:'启用长期码'}));
     await act(async()=>{});
@@ -165,7 +166,7 @@ it('keeps at most two status reads and never exposes an old API response after s
  const api={hostCode} as unknown as SharedCliApi;
  const view=render(<HostAssistanceCode api={api}/>);
  await act(async()=>{});
- await act(async()=>vi.advanceTimersByTime(2500));
+ await act(async()=>vi.advanceTimersByTime(60500));
  expect(count).toBe(2);
  fireEvent.click(screen.getByRole('button',{name:'启用长期码'}));
  await act(async()=>{});

@@ -24,9 +24,43 @@ const SECTION_COUNT: usize = 6;
 pub(crate) const RECOVERY_INTERVAL: Duration = Duration::from_secs(15);
 pub(crate) const PUBLISH_WINDOW: Duration = Duration::from_millis(250);
 
+impl Section {
+    pub(crate) const fn bit(self) -> u32 {
+        1u32 << (self as usize)
+    }
+
+    pub(crate) fn for_field(key: &str) -> Option<Self> {
+        match key {
+            "relay_status"
+            | "host_short_available"
+            | "host_long_available"
+            | "host_invite_expires_at"
+            | "host_invite_editable"
+            | "active_session"
+            | "preferred_shared_session"
+            | "shared_connect_pending"
+            | "pending_approval"
+            | "pending_fingerprint"
+            | "pending_pairing"
+            | "pending_operation"
+            | "busy"
+            | "connection_error" => Some(Self::Connection),
+            "device_id" | "local_device_name" | "local_fingerprint" | "network_policy"
+            | "relay_url" | "stun_endpoint" | "turn_endpoint" | "resources" => Some(Self::Settings),
+            "tasks" => Some(Self::Tasks),
+            "transfers" => Some(Self::Transfers),
+            "audit_events" => Some(Self::Audit),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct StateVersions([u64; SECTION_COUNT]);
 impl StateVersions {
+    pub(crate) const ALL_MASK: u32 = (1u32 << SECTION_COUNT) - 1;
+    pub(crate) const URGENT_MASK: u32 = Section::Connection.bit() | Section::Settings.bit();
+
     pub(crate) fn differs(self, previous: Self, section: Section) -> bool {
         self.0[section as usize] != previous.0[section as usize]
     }
@@ -141,6 +175,17 @@ pub struct AppStateDelta {
     pub changes: Map<String, Value>,
 }
 
+/// Cursor notification hint. `changed_sections` only describes fields changed
+/// since the previous committed notification; readers must still read deltas
+/// from their own last consumed revision so skipped display updates survive.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct StateChanged {
+    pub epoch: Uuid,
+    pub revision: u64,
+    pub changed_sections: u32,
+    pub urgent: bool,
+}
+
 pub(crate) struct StateJournal {
     epoch: Uuid,
     revision: u64,
@@ -148,6 +193,8 @@ pub(crate) struct StateJournal {
     pub(crate) audit_cursor: Option<Uuid>,
     pub(crate) observed: Option<StateVersions>,
     pub(crate) next_recovery: Instant,
+    pub(crate) materialization_passes: u64,
+    pub(crate) materialized_sections: u64,
     pub(crate) connection_deadline: Option<chrono::DateTime<chrono::Utc>>,
     #[cfg(test)]
     pub(crate) materializations: [u64; SECTION_COUNT],
@@ -161,6 +208,8 @@ impl Default for StateJournal {
             audit_cursor: None,
             observed: None,
             next_recovery: Instant::now(),
+            materialization_passes: 0,
+            materialized_sections: 0,
             connection_deadline: None,
             #[cfg(test)]
             materializations: [0; SECTION_COUNT],
@@ -168,7 +217,9 @@ impl Default for StateJournal {
     }
 }
 impl StateJournal {
-    pub(crate) fn commit(&mut self, values: Map<String, Value>) -> Result<(), DomainError> {
+    /// Commits changed values and returns the bitmask of sections whose
+    /// encoded projection actually changed.
+    pub(crate) fn commit(&mut self, values: Map<String, Value>) -> Result<u32, DomainError> {
         let changed: Vec<_> = values
             .into_iter()
             .filter(|(key, value)| {
@@ -177,15 +228,19 @@ impl StateJournal {
                     .is_none_or(|(_, previous)| previous != value)
             })
             .collect();
+        let mut mask = 0u32;
         if !changed.is_empty() {
             self.revision = self.revision.checked_add(1).ok_or_else(|| {
                 DomainError::new(ErrorCode::StateUnknown, "desktop state revision exhausted")
             })?;
             for (key, value) in changed {
+                if let Some(section) = Section::for_field(&key) {
+                    mask |= section.bit();
+                }
                 self.sections.insert(key, (self.revision, value));
             }
         }
-        Ok(())
+        Ok(mask)
     }
     pub(crate) fn cursor(&self) -> (Uuid, u64) {
         (self.epoch, self.revision)
@@ -256,6 +311,42 @@ mod tests {
         assert_eq!(third.changes.len(), 2);
         let restarted = journal.update(Map::new(), Some(Uuid::new_v4()), Some(third.revision))?;
         assert_eq!(restarted.changes.len(), 2);
+        Ok(())
+    }
+
+    #[test]
+    fn commit_reports_only_sections_whose_projection_changed(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut journal = StateJournal::default();
+        assert_eq!(
+            journal.commit(Map::from_iter([
+                ("tasks".into(), serde_json::json!([1])),
+                ("transfers".into(), serde_json::json!([1])),
+            ]))?,
+            Section::Tasks.bit() | Section::Transfers.bit(),
+        );
+        assert_eq!(
+            journal.commit(Map::from_iter([(
+                "transfers".into(),
+                serde_json::json!([2])
+            )]))?,
+            Section::Transfers.bit(),
+        );
+        assert_eq!(
+            journal.commit(Map::from_iter([(
+                "pending_approval".into(),
+                serde_json::json!({"id": 1})
+            )]))?,
+            Section::Connection.bit(),
+        );
+        assert_ne!(
+            StateVersions::URGENT_MASK & Section::Transfers.bit(),
+            Section::Transfers.bit()
+        );
+        assert_eq!(
+            StateVersions::URGENT_MASK & Section::Connection.bit(),
+            Section::Connection.bit()
+        );
         Ok(())
     }
 }

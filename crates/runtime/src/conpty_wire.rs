@@ -1,9 +1,148 @@
 //! Bounded private helper protocol, also exercised on Unix.
 use std::{
+    collections::VecDeque,
     io::{self, Read, Write},
     sync::mpsc::SyncSender,
+    time::Duration,
 };
 pub(crate) const MAX_FRAME: usize = 32 * 1024;
+pub(crate) const OPEN: u8 = 1;
+pub(crate) const INPUT: u8 = 2;
+pub(crate) const RESIZE: u8 = 3;
+pub(crate) const END_INPUT: u8 = 4;
+pub(crate) const READY: u8 = 10;
+pub(crate) const OUTPUT: u8 = 11;
+pub(crate) const EXIT: u8 = 12;
+pub(crate) const RESIZE_ACK: u8 = 13;
+pub(crate) const ERROR: u8 = 14;
+pub(crate) const SHELL_EXIT: u8 = 15;
+const RING_CAP: usize = 256 * 1024;
+
+/// Parent-side ConPTY receive state and pure frame transition. Kept in this
+/// cross-compiled module so frame/deadline rules are unit-tested on Unix too.
+#[derive(Default)]
+pub(crate) struct ConptyReceive {
+    pub(crate) ready: bool,
+    pub(crate) failed: bool,
+    /// A late input-end frame can lose its helper pipe to normal exit;
+    /// await the independent final output/exit receipt, never retry input.
+    pub(crate) end_write_lost: Option<tokio::time::Instant>,
+    pub(crate) eof: bool,
+    pub(crate) exit_code: Option<u32>,
+    pub(crate) shell_exit_code: Option<u32>,
+    pub(crate) shell_exit_at: Option<tokio::time::Instant>,
+    pub(crate) resize_ack: Option<(u64, bool)>,
+    pub(crate) output: VecDeque<u8>,
+    pub(crate) first: u64,
+    pub(crate) produced: u64,
+}
+impl ConptyReceive {
+    pub(crate) fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
+        self.produced = self
+            .produced
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(invalid_io)?;
+        self.output.extend(bytes);
+        while self.output.len() > RING_CAP {
+            self.output.pop_front();
+            self.first += 1;
+        }
+        Ok(())
+    }
+
+    /// Applies one decoded helper frame; returns whether the reader thread
+    /// should keep reading. Caller notifies watchers after every frame and on
+    /// exit so no branch (including early breaks) can drop a wake-up.
+    pub(crate) fn apply_helper_frame(&mut self, frame: io::Result<Option<(u8, Vec<u8>)>>) -> bool {
+        match frame {
+            Ok(Some((READY, data))) if data.is_empty() && !self.ready => {
+                self.ready = true;
+                true
+            }
+            Ok(Some((OUTPUT, data))) if self.ready && self.exit_code.is_none() => {
+                if self.append(&data).is_err() {
+                    self.failed = true;
+                    false
+                } else {
+                    true
+                }
+            }
+            Ok(Some((SHELL_EXIT, data)))
+                if data.len() == 4 && self.ready && self.shell_exit_code.is_none() =>
+            {
+                if let Ok(bytes) = data.as_slice().try_into() {
+                    self.shell_exit_code = Some(u32::from_le_bytes(bytes));
+                    if self.shell_exit_at.is_none() {
+                        self.shell_exit_at = Some(tokio::time::Instant::now());
+                    }
+                    true
+                } else {
+                    self.failed = true;
+                    false
+                }
+            }
+            Ok(Some((EXIT, data))) if data.len() == 4 && self.ready && self.exit_code.is_none() => {
+                if let Ok(bytes) = data.as_slice().try_into() {
+                    let code = u32::from_le_bytes(bytes);
+                    if self.shell_exit_code != Some(code) {
+                        self.failed = true;
+                        false
+                    } else {
+                        self.exit_code = Some(code);
+                        true
+                    }
+                } else {
+                    self.failed = true;
+                    false
+                }
+            }
+            Ok(Some((RESIZE_ACK, data))) if data.len() == 9 && self.ready => {
+                if let Ok(seq) = data[..8].try_into() {
+                    self.resize_ack = Some((u64::from_le_bytes(seq), data[8] == 1));
+                    true
+                } else {
+                    self.failed = true;
+                    false
+                }
+            }
+            Ok(Some((ERROR, _))) => {
+                self.failed = true;
+                false
+            }
+            Ok(None) => {
+                self.eof = true;
+                if self.exit_code.is_none() {
+                    self.failed = true;
+                }
+                false
+            }
+            _ => {
+                self.failed = true;
+                false
+            }
+        }
+    }
+
+    /// Earliest 2-second failure deadlines after input-end loss or shell exit.
+    /// Caller only queries while terminal state is still Running.
+    pub(crate) fn next_deadline(
+        &self,
+        exit_seen: Option<tokio::time::Instant>,
+    ) -> Option<tokio::time::Instant> {
+        let margin = Duration::from_secs(2) + Duration::from_millis(5);
+        let end_lost = self
+            .end_write_lost
+            .filter(|_| self.shell_exit_code.is_none())
+            .map(|at| at + margin);
+        let exit_base = match (self.shell_exit_at, exit_seen) {
+            (Some(a), Some(b)) => Some(a.max(b)),
+            (Some(a), None) => Some(a),
+            (None, b) => b,
+        };
+        let exit = exit_base.map(|at| at + margin);
+        [end_lost, exit].into_iter().flatten().min()
+    }
+}
 pub(crate) fn invalid_io() -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, "invalid local terminal frame")
 }
@@ -98,6 +237,45 @@ pub(crate) fn forward_shell_exit(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn frame_kinds_unique_and_receive_machine_preserves_exit_and_deadlines() {
+        let kinds = [
+            OPEN, INPUT, RESIZE, END_INPUT, READY, OUTPUT, EXIT, RESIZE_ACK, ERROR, SHELL_EXIT,
+        ];
+        for (i, a) in kinds.iter().enumerate() {
+            assert!(kinds[i + 1..].iter().all(|b| a != b));
+        }
+
+        let mut early = ConptyReceive::default();
+        assert!(!early.apply_helper_frame(Ok(Some((OUTPUT, b"x".to_vec())))));
+        assert!(early.failed);
+
+        let mut state = ConptyReceive::default();
+        assert!(state.apply_helper_frame(Ok(Some((READY, Vec::new())))));
+        assert!(state.apply_helper_frame(Ok(Some((OUTPUT, b"abc".to_vec())))));
+        assert_eq!(state.produced, 3);
+        assert!(state.next_deadline(None).is_none());
+
+        state.end_write_lost = Some(tokio::time::Instant::now());
+        let lost_deadline = state.next_deadline(None);
+        assert!(lost_deadline.is_some());
+        assert!(state.apply_helper_frame(Ok(Some((SHELL_EXIT, 7u32.to_le_bytes().to_vec(),)))));
+        assert!(state.next_deadline(None).is_some());
+        let expected_exit = state
+            .shell_exit_at
+            .map(|at| at + Duration::from_secs(2) + Duration::from_millis(5));
+        assert_eq!(state.next_deadline(None), expected_exit);
+        assert!(state.next_deadline(None) >= lost_deadline);
+        assert!(!state.apply_helper_frame(Ok(Some((EXIT, 9u32.to_le_bytes().to_vec(),)))));
+        assert!(state.failed);
+
+        let mut clean = ConptyReceive::default();
+        assert!(clean.apply_helper_frame(Ok(Some((READY, Vec::new())))));
+        assert!(clean.apply_helper_frame(Ok(Some((SHELL_EXIT, 7u32.to_le_bytes().to_vec(),)))));
+        assert!(clean.apply_helper_frame(Ok(Some((EXIT, 7u32.to_le_bytes().to_vec(),)))));
+        assert!(!clean.apply_helper_frame(Ok(None)));
+        assert!(clean.eof && !clean.failed);
+    }
     #[test]
     fn command_and_shell_events_are_independent_and_parent_eof_is_explicit() -> io::Result<()> {
         use std::{sync::mpsc, thread, time::Duration};

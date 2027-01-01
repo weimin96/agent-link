@@ -1386,7 +1386,7 @@ pub async fn serve_host_session_with_services(
     } else {
         Ok(())
     };
-    let browser_cleanup = browser.close_live().await;
+    let browser_cleanup = browser.shutdown().await;
     let computer_cleanup = computer.stop().await;
     let terminal_cleanup = session_terminal.stop().await;
     // Cleanup can wait on an in-flight fsync. Never block the control executor

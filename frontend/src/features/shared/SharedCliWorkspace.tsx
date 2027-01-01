@@ -9,7 +9,7 @@ import {feedbackRole} from '../../lib/desktopFeedback';
 import type {LocalBrowser} from '../../lib/localBrowser';
 import {authorizeLinkedTask,type ScopedTask,type TaskReference,type TaskLinks} from '../tasks/LinkedTask';
 import {useTaskNavigation} from '../tasks/useTaskNavigation';
-import {TaskWorkbenchHeader} from '../tasks/TasksAndTransfersView';
+import {TaskWorkbenchHeader} from '../tasks/TaskWorkbenchHeader';
 import {TaskWorkspaceSplit} from '../tasks/TaskWorkspaceSplit';
 import {TaskDetailTabs} from '../tasks/TaskDetailTabs';
 import './shared-task-workbench.css';
@@ -23,10 +23,10 @@ import {RemoteWorkspace,type WorkspaceSection} from '../remote/RemoteWorkspace';
 import {sharedWorkspaceBridge} from './sharedWorkspaceBridge';
 import {useTransferObservations} from '../remote/useTransferObservations';
 import {historyTitle,historyStatus} from './historyLabels';
-import {ActivityTimeline} from './ActivityTimeline';
 import {BindCurrentDevice} from './DeviceDirectory';
 import {CAPABILITY_LABELS} from '../../lib/types';
-import {TaskLogReader} from '../tasks/TaskLogReader';
+import {createLazyPage} from '../../components/LazyModule';
+import {preloadWorkspaceSection} from '../remote/workspaceLoaders';
 import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,workspaceEvents,type OverviewFacts} from '../remote/WorkspaceOverview';
 import {WorkspaceTabs,WorkspaceToolsMenu} from '../remote/WorkspaceTabs';
 import {useSharedRefresh} from './sharedEvents';
@@ -34,6 +34,9 @@ import {ReadLifecycle} from './readLifecycle';
 import type {SharedChangeBatch} from '../../lib/types';
 import {appendLogWindow} from '../tasks/logWindow';
 import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
+
+const LazyActivityTimeline=createLazyPage(()=>import('./ActivityTimeline').then(m=>({default:m.ActivityTimeline})));
+const LazyTaskLogReader=createLazyPage(()=>import('../tasks/TaskLogReader').then(m=>({default:m.TaskLogReader})),<p role="status" className="empty-state">加载中…</p>);
 
 const statusLabel=(state:string)=>({pending:'等待',awaiting_approval:'等待目标端批准',accepted:'已受理',running:'运行中',cancelling:'取消中',succeeded:'已完成',failed:'失败',denied:'已拒绝',expired:'已过期',cancelled:'已取消',unknown:'结果待核实'}[state]??state);
 const fileLaneLabel=(kind:SharedCliSession['direct_file_kind'])=>kind?({lan:'局域网 TCP',public_tcp:'公网 TCP',routed_private_tcp:'跨网段直连',p2p:'WebRTC P2P',turn_relay:'TURN 中继'}[kind]??'未识别通道'):'中继';
@@ -142,7 +145,14 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     if(!selected.action)return;
     persistActionDraft(session,selected);
     setRequest(selected);
-    const receipt=await api.run(session.session_id,selected.id,selected.action);
+    let receipt:Awaited<ReturnType<SharedCliApi['run']>>;
+    try{receipt=await api.run(session.session_id,selected.id,selected.action);}
+    catch(error){
+      // An error response may already be an authenticated daemon rejection;
+      // reconcile receipts immediately instead of relying on timer polling.
+      await refresh();
+      throw error;
+    }
     clearActionDraft(session,selected.id);
     if(alive.current){setRequest(null);setSelectedTask(receipt.task_id);setObservation(null);await refresh();}
   });
@@ -246,7 +256,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   },[api,session.session_id,section,allowObservation,selectedTask,liveTask,queueBusy,refresh]);
   useDeadlineClock([session.expires_at]);
   return <div className="shared-session-body">
-    {api.workspace&&section!=='tasks'&&<div className="workspace-header-group"><WorkspaceOverview session={remoteSession} nowMs={nowMs} actions={controls} facts={facts} hasTabs/><WorkspaceTabs capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices} endContent={<WorkspaceDuration session={remoteSession} nowMs={nowMs}/>}/></div>}
+    {api.workspace&&section!=='tasks'&&<div className="workspace-header-group"><WorkspaceOverview session={remoteSession} nowMs={nowMs} actions={controls} facts={facts} hasTabs/><WorkspaceTabs capabilities={session.granted_capabilities} section={section} onSelect={setSection} onIntent={preloadWorkspaceSection} historyAvailable={!!api.history||!!api.devices} endContent={<WorkspaceDuration session={remoteSession} nowMs={nowMs}/>}/></div>}
     <div className="workspace-scroll-region" data-fixed-header={!!api.workspace&&section!=='tasks'} data-section={section} role="region" aria-label="当前工作区内容" tabIndex={api.workspace&&section!=='tasks'?0:undefined}>
     {api.workspace&&section==='overview'&&<WorkspaceDashboard session={remoteSession} facts={facts} transfers={transfers} tasks={receipts.tasks.map(t=>({id:t.task_id,name:t.action_name,state:t.state}))} events={workspaceEvents(session.session_id,history.receipts,audit,history.pending_actions??[])} onNavigate={setSection} available={available} nowMs={nowMs}/>}
 
@@ -262,7 +272,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     </section>}
     {section==='history'&&api.devices&&api.bindDevice&&<BindCurrentDevice api={api} sessionId={session.session_id} deviceId={session.target_device_id} disabled={!available}/>}
     {(section==='history'||!api.workspace)&&<Disclosure className="shared-channel-details" label="授权及传输通道详情"><p>{session.granted_capabilities.map(cap=>CAPABILITY_LABELS[cap]).join('、')} · {session.transport_mode==='wss'?'WSS':'HTTPS 轮询'}{session.rpc_queue?.waiting?(' · '+session.rpc_queue.waiting+' 项排队'):''}{session.rpc_queue?.bulk_active?' · 文件传输中，取消优先':''}{session.rpc_queue?.control_waiting?(' · '+session.rpc_queue.control_waiting+' 项控制请求等待'):''}</p>{session.direct_file_negotiation&&<p>文件通道：{fileLaneLabel(session.direct_file_lane_available===false?null:session.direct_file_kind)} · 初始择路 {session.direct_file_negotiation.stages.map(fileLaneLabel).join(' → ')} · {session.direct_file_negotiation.elapsed_ms} ms{session.direct_file_negotiation.budget_exhausted?' · 候选尝试预算已用完':''}{session.direct_file_negotiation.initial_path&&session.direct_file_lane_available===false?' · 直连已失效，未确认的传输须核实':''}</p>}</Disclosure>}
-    <div hidden={section!=='tasks'} className="shared-tasks"><TaskWorkbenchHeader peer={remoteSession.peerAlias} onReturn={api.workspace?()=>setSection('overview'):undefined} controls={<>{controls}{api.workspace&&<WorkspaceToolsMenu capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices}/>}</>}/><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
+    <div hidden={section!=='tasks'} className="shared-tasks"><TaskWorkbenchHeader peer={remoteSession.peerAlias} onReturn={api.workspace?()=>setSection('overview'):undefined} controls={<>{controls}{api.workspace&&<WorkspaceToolsMenu capabilities={session.granted_capabilities} section={section} onSelect={setSection} onIntent={preloadWorkspaceSection} historyAvailable={!!api.history||!!api.devices}/>}</>}/><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
       <Button size="md" variant="secondary" disabled={loading||cancelPending||!allowed('task.actions')} onClick={()=>void loadActions()}>读取可用动作</Button>
       {actions.length>0&&<><Select aria-label="CLI 会话可用动作" className="min-w-0" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</Select><Button size="md" variant="primary" disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
       <Button variant="secondary" aria-label="刷新任务" tooltip="刷新任务" feedback="rotate" loading={loading} disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" data-wii-feedback-icon="" /></Button>
@@ -311,7 +321,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
         </div>
         <TaskDetailTabs key={selectedTask}
           logs={observation?<><p className="shared-window-status">{observation.latest_confirmed?'最新日志窗口':'当前日志片段，尚未确认已到末尾'}</p>
-          <TaskLogReader key={session.session_id+':'+selectedTask} page={observation.logs} label="共享任务日志" enabled={allowed('task.observe')}
+          <LazyTaskLogReader key={session.session_id+':'+selectedTask} page={observation.logs} label="共享任务日志" enabled={allowed('task.observe')}
         catchup={logCatchup&&!observation.latest_confirmed} notice={logGap} remoteTruncated={observation.logs.truncated}
         readEarlier={api.observePage?async before=>{const start=Math.max(0,before-4096);return checkedObservation(await api.observePage!(session.session_id,selectedTask,start,before-start),selectedTask).logs;}:undefined}
         searchAll={api.searchLogs?request=>api.searchLogs!(session.session_id,selectedTask,request):undefined}
@@ -331,7 +341,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     />
     </div>
     {historyError&&<p role={feedbackRole(historyError)} className="text-xs break-all text-[var(--text-secondary)]">本机历史读取未确认，保留上次已知回执：{historyError}</p>}
-    {section==='history'&&<ActivityTimeline key={session.session_id} records={history.events} pending={history.pending_actions} audit={audit.filter(e=>e.scope?.session_id===session.session_id)} sessionId={session.session_id}/>}
+    {section==='history'&&<LazyActivityTimeline key={session.session_id} records={history.events} pending={history.pending_actions} audit={audit.filter(e=>e.scope?.session_id===session.session_id)} sessionId={session.session_id}/>}
     {api.workspace&&<fieldset disabled={!available} hidden={section==='overview'} className="remote-workspace-content min-w-0"><RemoteWorkspace compactTaskDetail={!!selected&&taskViewMode==='detail'} onNavigate={setSection} taskLinks={links} knownChanges={history.receipts.filter(row=>row.payload.kind==='change')} remoteAvailable={available} bridge={workspaceBridge} session={remoteSession} transfers={transfers} onTransferRefresh={refreshTransfers} section={section} onTask={()=>{setSection('tasks');void refresh();}} showActions={false}/></fieldset>}
     </div>
   </div>

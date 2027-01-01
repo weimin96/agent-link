@@ -22,13 +22,13 @@ describe('native observation wiring', ()=>{
     view.unmount();notify();await act(async()=>{resolve(snap);await vi.advanceTimersByTimeAsync(20000);});
     expect(dispose).toHaveBeenCalledOnce();expect(getAppState).toHaveBeenCalledTimes(2);expect(apply).toHaveBeenCalledTimes(1);
   });
-  it('keeps critical native events and bounded reconciliation while hidden; refreshes on wake',async()=>{
+  it('pauses non-urgent updates and timers while hidden, delivers urgent pushes and refreshes once on wake',async()=>{
     vi.useFakeTimers();
     const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
-    let notify=()=>{};
+    let notify:(change?:{epoch?:string;revision?:number;changed_sections?:number;urgent?:boolean})=>void=()=>{};
     const snap={} as AppStateSnapshot;
     const getAppState=vi.fn(async()=>snap), apply=vi.fn();
-    const bridge={getAppState,subscribeStateChanges:async(fn:()=>void)=>{notify=fn;return ()=>{};}} as unknown as DesktopBridge;
+    const bridge={getAppState,subscribeStateChanges:async(fn:(change?:{epoch?:string;revision?:number;changed_sections?:number;urgent?:boolean})=>void)=>{notify=fn;return ()=>{};}} as unknown as DesktopBridge;
     const selected={current:null}, stopping={current:false};
     const view=renderHook(()=>useDesktopSnapshot({bridge,apply,selected,stopping,connected:true,watching:true}));
     try{
@@ -36,14 +36,22 @@ describe('native observation wiring', ()=>{
       const initial=getAppState.mock.calls.length;
       await act(async()=>{visibility.mockReturnValue('hidden');document.dispatchEvent(new Event('visibilitychange'));await vi.advanceTimersByTimeAsync(5000);});
       expect(getAppState).toHaveBeenCalledTimes(initial);
-      await act(async()=>{notify();});
+      // Display-only transfer progress (Section::Transfers = bit 3) never reads while hidden.
+      await act(async()=>{notify({changed_sections:1<<3,urgent:false});notify({changed_sections:1<<3});});
+      await act(async()=>{await vi.advanceTimersByTimeAsync(60000);});
+      expect(getAppState).toHaveBeenCalledTimes(initial);
+      // Urgent authority/approval events (Connection/Settings) still push immediately.
+      await act(async()=>{notify({changed_sections:1,urgent:true});await vi.advanceTimersByTimeAsync(1);});
       expect(getAppState).toHaveBeenCalledTimes(initial+1);
-      // Deliberately omit a native event: the hidden reconciliation still
-      // reads after its own 15-second bound, never pausing the security path.
-      await act(async()=>{await vi.advanceTimersByTimeAsync(10000);});
+      // Unclassified notifications from an older host stay fail-safe (treated urgent).
+      await act(async()=>{notify();await vi.advanceTimersByTimeAsync(1);});
       expect(getAppState).toHaveBeenCalledTimes(initial+2);
-      await act(async()=>{visibility.mockReturnValue('visible');window.dispatchEvent(new Event('pageshow'));});
+      // Resume with a single visibility transition: one coalesced read, then idle.
+      await act(async()=>{visibility.mockReturnValue('visible');document.dispatchEvent(new Event('visibilitychange'));await vi.advanceTimersByTimeAsync(1);});
       expect(getAppState).toHaveBeenCalledTimes(initial+3);
+      // Back in the foreground `watching` keeps its existing bounded 5s calibration.
+      await act(async()=>vi.advanceTimersByTimeAsync(10000));
+      expect(getAppState.mock.calls.length).toBeLessThanOrEqual(initial+5);
     }finally{view.unmount();visibility.mockRestore();}
   });
   it('shares display ticks without re-rendering the authority owner before expiry',async()=>{

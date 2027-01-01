@@ -8,7 +8,6 @@ use portable_pty::{native_pty_system, CommandBuilder, PtySize};
 use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::VecDeque,
     io::{self, Read, Write},
     path::{Component, Path, PathBuf, Prefix},
     process::{Command, Stdio},
@@ -20,21 +19,11 @@ use std::{
     time::{Duration, Instant},
 };
 pub const HELPER_ARG: &str = "--agentlink-conpty-helper";
-const OPEN: u8 = 1;
-const INPUT: u8 = 2;
-const RESIZE: u8 = 3;
-const END_INPUT: u8 = 4;
-const READY: u8 = 10;
-const OUTPUT: u8 = 11;
-const EXIT: u8 = 12;
-const RESIZE_ACK: u8 = 13;
-const ERROR: u8 = 14;
-const SHELL_EXIT: u8 = 15;
 use crate::conpty_wire::{
     forward_commands, forward_shell_exit, invalid_io, negotiate_startup_cursor, read_frame,
-    write_frame, HelperEvent, MAX_FRAME,
+    write_frame, ConptyReceive, HelperEvent, END_INPUT, ERROR, EXIT, INPUT, MAX_FRAME, OPEN,
+    OUTPUT, READY, RESIZE, RESIZE_ACK, SHELL_EXIT,
 };
-const RING_CAP: usize = 256 * 1024;
 const CREATE_NO_WINDOW: u32 = 0x0800_0000;
 const ENV_KEYS: &[&str] = &[
     "SystemRoot",
@@ -136,41 +125,20 @@ fn valid_config(open: &OpenRequest) -> Result<PathBuf, DomainError> {
     }
     cmd_working_directory(&open.config.cwd)
 }
-#[derive(Default)]
-struct Receive {
-    ready: bool,
-    failed: bool,
-    /// A late input-end frame can lose its helper pipe to normal exit;
-    /// await the independent final output/exit receipt, never retry input.
-    end_write_lost: Option<Instant>,
-    eof: bool,
-    exit_code: Option<u32>,
-    shell_exit_code: Option<u32>,
-    resize_ack: Option<(u64, bool)>,
-    output: VecDeque<u8>,
-    first: u64,
-    produced: u64,
+type Receive = ConptyReceive;
+struct SharedReceive {
+    state: Mutex<Receive>,
+    wake: tokio::sync::watch::Sender<()>,
 }
-impl Receive {
-    fn append(&mut self, bytes: &[u8]) -> io::Result<()> {
-        self.produced = self
-            .produced
-            .checked_add(bytes.len() as u64)
-            .ok_or_else(invalid_io)?;
-        self.output.extend(bytes);
-        while self.output.len() > RING_CAP {
-            self.output.pop_front();
-            self.first += 1;
-        }
-        Ok(())
-    }
-}
-struct SharedReceive(Mutex<Receive>);
 impl SharedReceive {
+    fn notify(&self) {
+        self.wake.send_replace(());
+    }
     fn fail(&self) {
-        if let Ok(mut r) = self.0.lock() {
+        if let Ok(mut r) = self.state.lock() {
             r.failed = true;
         }
+        self.notify();
     }
 }
 enum CommandToHelper {
@@ -182,11 +150,16 @@ pub(crate) struct WindowsTerminal {
     child: Option<Box<dyn ChildWrapper>>,
     tx: Option<SyncSender<CommandToHelper>>,
     receive: Arc<SharedReceive>,
-    exit_seen: Option<Instant>,
+    exit_seen: Option<tokio::time::Instant>,
     seq: u64,
 }
 impl WindowsTerminal {
-    pub fn spawn(config: &TerminalConfig, cols: u16, rows: u16) -> Result<Self, DomainError> {
+    pub fn spawn(
+        config: &TerminalConfig,
+        cols: u16,
+        rows: u16,
+        wake: tokio::sync::watch::Sender<()>,
+    ) -> Result<Self, DomainError> {
         let open = OpenRequest {
             config: config.clone(),
             cols,
@@ -226,7 +199,10 @@ impl WindowsTerminal {
             .stdout()
             .take()
             .ok_or_else(|| unavailable("helper output unavailable"))?;
-        let receive = Arc::new(SharedReceive(Mutex::new(Receive::default())));
+        let receive = Arc::new(SharedReceive {
+            state: Mutex::new(Receive::default()),
+            wake,
+        });
         let (tx, rx) = mpsc::sync_channel(4);
         let writer_receive = receive.clone();
         thread::Builder::new()
@@ -251,9 +227,12 @@ impl WindowsTerminal {
                     };
                     if result.is_err() {
                         if ending {
-                            if let Ok(mut state) = writer_receive.0.lock() {
-                                state.end_write_lost.get_or_insert_with(Instant::now);
+                            if let Ok(mut state) = writer_receive.state.lock() {
+                                state
+                                    .end_write_lost
+                                    .get_or_insert_with(tokio::time::Instant::now);
                             }
+                            writer_receive.notify();
                         } else {
                             writer_receive.fail();
                         }
@@ -269,69 +248,13 @@ impl WindowsTerminal {
                 let mut reader = stdout;
                 loop {
                     let frame = read_frame(&mut reader);
-                    let Ok(mut state) = reader_receive.0.lock() else {
-                        break;
+                    let keep_going = match reader_receive.state.lock() {
+                        Ok(mut state) => state.apply_helper_frame(frame),
+                        Err(_) => false,
                     };
-                    match frame {
-                        Ok(Some((READY, data))) if data.is_empty() && !state.ready => {
-                            state.ready = true
-                        }
-                        Ok(Some((OUTPUT, data))) if state.ready && state.exit_code.is_none() => {
-                            if state.append(&data).is_err() {
-                                state.failed = true;
-                                break;
-                            }
-                        }
-                        Ok(Some((SHELL_EXIT, data)))
-                            if data.len() == 4
-                                && state.ready
-                                && state.shell_exit_code.is_none() =>
-                        {
-                            if let Ok(bytes) = data.as_slice().try_into() {
-                                state.shell_exit_code = Some(u32::from_le_bytes(bytes));
-                            } else {
-                                state.failed = true;
-                                break;
-                            }
-                        }
-                        Ok(Some((EXIT, data)))
-                            if data.len() == 4 && state.ready && state.exit_code.is_none() =>
-                        {
-                            if let Ok(bytes) = data.as_slice().try_into() {
-                                let code = u32::from_le_bytes(bytes);
-                                if state.shell_exit_code != Some(code) {
-                                    state.failed = true;
-                                    break;
-                                }
-                                state.exit_code = Some(code);
-                            } else {
-                                state.failed = true;
-                                break;
-                            }
-                        }
-                        Ok(Some((RESIZE_ACK, data))) if data.len() == 9 && state.ready => {
-                            if let Ok(seq) = data[..8].try_into() {
-                                state.resize_ack = Some((u64::from_le_bytes(seq), data[8] == 1));
-                            } else {
-                                state.failed = true;
-                                break;
-                            }
-                        }
-                        Ok(Some((ERROR, _))) => {
-                            state.failed = true;
-                            break;
-                        }
-                        Ok(None) => {
-                            state.eof = true;
-                            if state.exit_code.is_none() {
-                                state.failed = true;
-                            }
-                            break;
-                        }
-                        _ => {
-                            state.failed = true;
-                            break;
-                        }
+                    reader_receive.notify();
+                    if !keep_going {
+                        break;
                     }
                 }
             })
@@ -347,7 +270,7 @@ impl WindowsTerminal {
         while Instant::now() < deadline {
             let (ready, failed) = result
                 .receive
-                .0
+                .state
                 .lock()
                 .map(|r| (r.ready, r.failed))
                 .map_err(|_| uncertain("terminal helper state unavailable"))?;
@@ -380,7 +303,7 @@ impl WindowsTerminal {
     pub fn end_input(&self) -> Result<bool, DomainError> {
         if self
             .receive
-            .0
+            .state
             .lock()
             .map_err(|_| uncertain("terminal input state unavailable"))?
             .shell_exit_code
@@ -422,7 +345,7 @@ impl WindowsTerminal {
         }
         let deadline = Instant::now() + Duration::from_millis(500);
         while Instant::now() < deadline {
-            if let Ok(state) = self.receive.0.lock() {
+            if let Ok(state) = self.receive.state.lock() {
                 if let Some((got, ok)) = state.resize_ack {
                     if got == seq {
                         return if ok {
@@ -444,7 +367,7 @@ impl WindowsTerminal {
         let (start, data, failed, eof, exit, shell_exit, end_lost) = {
             let state = self
                 .receive
-                .0
+                .state
                 .lock()
                 .map_err(|_| uncertain("terminal output unavailable"))?;
             let start = cursor.max(state.first);
@@ -472,7 +395,7 @@ impl WindowsTerminal {
             ));
         }
         if shell_exit.is_some() {
-            self.exit_seen.get_or_insert_with(Instant::now);
+            self.exit_seen.get_or_insert_with(tokio::time::Instant::now);
             let done = self
                 .child
                 .as_mut()
@@ -507,9 +430,15 @@ impl WindowsTerminal {
         }
         Ok((start, data, None))
     }
+    pub fn next_deadline(&self) -> Option<tokio::time::Instant> {
+        match self.receive.state.lock() {
+            Ok(state) => state.next_deadline(self.exit_seen),
+            Err(_) => None,
+        }
+    }
     pub fn close(&mut self) -> bool {
         self.tx.take();
-        if let Ok(mut state) = self.receive.0.lock() {
+        if let Ok(mut state) = self.receive.state.lock() {
             state.output.clear();
             state.first = state.produced;
         }

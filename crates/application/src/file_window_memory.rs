@@ -64,6 +64,13 @@ fn reserve_at_most(
 pub(super) fn reserve_target(bytes: usize) -> Result<SemaphorePermit<'static>, DomainError> {
     reserve(&TARGET, bytes)
 }
+/// Exact semaphore-reserved plaintext window bytes (including detached disk owners).
+pub(super) fn reserved_bytes() -> (usize, usize) {
+    (
+        CONTROLLER_BYTES.saturating_sub(CONTROLLER.available_permits()),
+        TARGET_BYTES.saturating_sub(TARGET.available_permits()),
+    )
+}
 
 #[cfg(test)]
 mod tests {

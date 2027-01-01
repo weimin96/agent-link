@@ -1,14 +1,17 @@
 import {useRef,useEffect,useMemo,type ReactNode} from 'react';
 import type {TaskViewMode} from './useTaskNavigation';
 import {TaskDetailTabs} from './TaskDetailTabs';
-import {ArrowLeft,Ban, CheckCircle2, CircleHelp, CircleStop, Clock, ListChecks, Loader2, XCircle} from 'lucide-react';
+import {Ban, CheckCircle2, CircleHelp, CircleStop, Clock, ListChecks, Loader2, XCircle} from 'lucide-react';
 import {Button, StatusBadge} from '../../components/ui';
 import {Description,List,Spinner} from '@weimin96/wiui';
 import {EmptyState} from '../../components/EmptyState';
 import {TaskEvidence} from './TaskEvidence';
-import {TaskLogReader} from './TaskLogReader';
+import {createLazyPage} from '../../components/LazyModule';
 import {taskKey, type LogSearchRequest, type LogSearchPage, type TaskLogPage, type TaskItem, type TaskState} from '../../lib/types';
 import {TaskWorkspaceSplit} from './TaskWorkspaceSplit';
+import {TaskWorkbenchHeader} from './TaskWorkbenchHeader';
+
+const LazyTaskLogReader=createLazyPage(()=>import('./TaskLogReader').then(m=>({default:m.TaskLogReader})),<p role="status" className="empty-state">加载中…</p>);
 
 interface TasksAndTransfersViewProps {
   tasks: TaskItem[];
@@ -59,7 +62,7 @@ function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier
     </div>
     <TaskDetailTabs logs={<>
       {task.logCacheError&&<p role="alert">本机日志读取失败：{task.logCacheError}</p>}
-      <TaskLogReader label="任务增量日志输出" page={{offset:task.logStartOffset??0,next_offset:task.nextOffset??0,data:logText,truncated:!!task.remoteTruncated||!!task.truncated&&!task.cacheTruncated,total_output_bytes:task.totalOutputBytes}}
+      <LazyTaskLogReader label="任务增量日志输出" page={{offset:task.logStartOffset??0,next_offset:task.nextOffset??0,data:logText,truncated:!!task.remoteTruncated||!!task.truncated&&!task.cacheTruncated,total_output_bytes:task.totalOutputBytes}}
         cacheTruncated={task.cacheTruncated} remoteTruncated={task.remoteTruncated}
         catchup={logCatchup} notice={logNotice} readEarlier={onReadEarlier?before=>onReadEarlier(task,before):undefined}
         readNext={onReadAt?offset=>onReadAt(task,offset):undefined}
@@ -77,8 +80,6 @@ function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier
     }/>
   </div>;
 }
-
-export function TaskWorkbenchHeader({peer,onReturn,controls}:{peer?:string;onReturn?:()=>void;controls?:ReactNode}){return <header className="task-workbench-header"><div><h2>任务与传输详情</h2>{peer&&<p>{peer}</p>}</div><div className="task-workbench-actions">{controls}{onReturn&&<Button size="sm" variant="secondary" onClick={onReturn}><ArrowLeft size={15} aria-hidden="true"/>返回工作台</Button>}</div></header>;}
 
 export function TasksAndTransfersView({tasks,selectedTaskId,taskViewMode,onSelectTask,onBack,onReturnWorkspace,hideHeading,...operations}:TasksAndTransfersViewProps){
   const selected=selectedTaskId?tasks.find(t=>taskKey(t)===selectedTaskId):tasks[0];

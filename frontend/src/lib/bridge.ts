@@ -41,6 +41,7 @@ export interface OnlineUpdateCheck {
   token: string|null;
 }
 export interface UpdateProgress { token?:string; received:number; total:number|null }
+export interface StateChangeNotice { epoch?:string; revision?:number; changed_sections?:number; urgent?:boolean }
 export type LocalPickerKind='file'|'directory'|'new_file';
 export interface DesktopBridge {
   plugins?:PluginCenterApi;
@@ -53,7 +54,7 @@ export interface DesktopBridge {
   shared?:SharedCliApi;
   directWorkspace?(sessionId:string):RemoteWorkspaceBridge;
   getAppState(selected?:{id:string;sessionId:string}|null): Promise<AppStateSnapshot>;
-  subscribeStateChanges?(onChange:()=>void):Promise<()=>void>;
+  subscribeStateChanges?(onChange:(change?:StateChangeNotice)=>void):Promise<()=>void>;
   publicDeviceAddress?():Promise<number|null>;
   resolveDeviceAddress?(deviceId:string):Promise<string>;
   createInvite(): Promise<DesktopInviteResult>;
@@ -330,8 +331,15 @@ export function createTauriBridge(): DesktopBridge {
         }catch(error){windowCache=failedLogWindow(key,error);}
       }
       if(raw===previousRaw&&windowCache===previousWindow&&previousMapped&&(!previousMapped.activeSession||Date.parse(previousMapped.activeSession.expiresAt)>Date.now()))return previousMapped;
-      const activeSession: ActiveSession | null = raw.active_session && ["active","paused"].includes(raw.active_session.state) && Date.parse(raw.active_session.expires_at) > Date.now()
-        ? {
+      // Preserve observer object identity across unrelated section deltas
+      // (e.g. transfers progress must not rebuild activeSession props).
+      const reuseSession=!!(previousMapped&&previousRaw?.active_session===raw.active_session
+        &&(!previousMapped.activeSession||Date.parse(previousMapped.activeSession.expiresAt)>Date.now()));
+      let activeSession: ActiveSession | null = null;
+      if(reuseSession){
+        activeSession=previousMapped?.activeSession??null;
+      }else if(raw.active_session && ["active","paused"].includes(raw.active_session.state) && Date.parse(raw.active_session.expires_at) > Date.now()){
+        activeSession={
             sessionId: raw.active_session.session_id,
             peerDeviceId: raw.active_session.peer_device_id,
             peerPublicAddress: raw.active_session.peer_public_address,
@@ -347,10 +355,12 @@ export function createTauriBridge(): DesktopBridge {
             commandPreauthorized: raw.active_session.command_preauthorized ?? false,
             rpcQueue:raw.active_session.rpc_queue,
             readiness:parseReadiness(raw.active_session.readiness),
-          }
-        : null;
-      if(activeSession)activeSession.state=sessionState(activeSession,true);
-      const pendingApproval: PendingApprovalRequest | null = raw.pending_approval
+          };
+        activeSession.state=sessionState(activeSession,true);
+      }
+      const pendingApproval: PendingApprovalRequest | null = previousMapped&&previousRaw?.pending_approval===raw.pending_approval
+        ? previousMapped.pendingApproval
+        : raw.pending_approval
         ? {
             sessionId: raw.pending_approval.session_id,
             knownPeer: raw.pending_approval.known_peer===true,
@@ -367,7 +377,9 @@ export function createTauriBridge(): DesktopBridge {
             dataDestination: raw.pending_approval.data_destination,
           }
         : null;
-      const pendingFingerprint: PendingFingerprint | null = raw.pending_fingerprint
+      const pendingFingerprint: PendingFingerprint | null = previousMapped&&previousRaw?.pending_fingerprint===raw.pending_fingerprint
+        ? previousMapped.pendingFingerprint
+        : raw.pending_fingerprint
         ? {
             id: raw.pending_fingerprint.id,
             peerDeviceId: raw.pending_fingerprint.peer_device_id,
@@ -382,6 +394,18 @@ export function createTauriBridge(): DesktopBridge {
             peerPublicAddress: raw.pending_fingerprint.peer_public_address,
           }
         : null;
+      const pendingPairing = previousMapped&&previousRaw?.pending_pairing===raw.pending_pairing
+        ? previousMapped.pendingPairing
+        : raw.pending_pairing?{
+          routeId:raw.pending_pairing.route_id,
+          peerDeviceId:raw.pending_pairing.peer_device_id,
+          peerName:raw.pending_pairing.peer_name,
+          peerPublicAddress:raw.pending_pairing.peer_public_address,
+          peerFingerprint:raw.pending_pairing.peer_fingerprint,
+          localFingerprint:raw.pending_pairing.local_fingerprint,
+          verificationCode:raw.pending_pairing.verification_code,
+          expiresAt:raw.pending_pairing.expires_at,
+        }:null;
       // Delta application preserves the raw reference of every unchanged
       // section. Reuse the corresponding immutable observer arrays too:
       // one transfer progress update must not remap task history or audit.
@@ -431,16 +455,7 @@ export function createTauriBridge(): DesktopBridge {
         sharedConnectPending:raw.shared_connect_pending,
         pendingApproval,
         pendingFingerprint,
-        pendingPairing: raw.pending_pairing?{
-          routeId:raw.pending_pairing.route_id,
-          peerDeviceId:raw.pending_pairing.peer_device_id,
-          peerName:raw.pending_pairing.peer_name,
-          peerPublicAddress:raw.pending_pairing.peer_public_address,
-          peerFingerprint:raw.pending_pairing.peer_fingerprint,
-          localFingerprint:raw.pending_pairing.local_fingerprint,
-          verificationCode:raw.pending_pairing.verification_code,
-          expiresAt:raw.pending_pairing.expires_at,
-        }:null,
+        pendingPairing,
         tasks,
         transfers,
         auditEvents,
@@ -460,6 +475,9 @@ export function createTauriBridge(): DesktopBridge {
     shared:{
       sessions:()=>invoke('shared_sessions'),
       watchChanges:(cursor,waitMs)=>invoke('shared_watch_changes',{cursor,waitMs}),
+      daemonSnapshot:()=>invoke('shared_daemon_snapshot'),
+      subscribeDaemonChanges:handler=>listen('shared-daemon-changed',event=>handler(event.payload as import('./types').SharedDaemonChange)),
+      wakeDaemonDiscovery:async()=>{await invoke('shared_daemon_wake');},
       devices:()=>invoke('shared_devices'),
       favoriteList:()=>invoke('list_favorites'),
       favoriteSave:input=>invoke('save_favorite',{input}),
@@ -489,7 +507,7 @@ export function createTauriBridge(): DesktopBridge {
     async downloadUpdate(token){if(!isTauriRuntime())throw new Error('请使用桌面应用下载升级');await invoke('download_update',{token});},
     async installUpdate(token){if(!isTauriRuntime())throw new Error('请使用桌面应用安装升级');await invoke('install_update',{token});},
     async subscribeUpdateProgress(handler){if(!isTauriRuntime())return ()=>{};return listen<UpdateProgress>('desktop-update-progress',event=>handler(event.payload));},
-    async subscribeStateChanges(onChange){if(!isTauriRuntime())return ()=>{};return listen("desktop-state-changed",()=>onChange());},
+    async subscribeStateChanges(onChange){if(!isTauriRuntime())return ()=>{};return listen<StateChangeNotice>("desktop-state-changed",event=>onChange(event.payload));},
     getAppState(selected){
       const read=pendingRead.then(()=>readState(selected),()=>readState(selected));
       pendingRead=read;

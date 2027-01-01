@@ -13,7 +13,9 @@ mod protected_install;
 pub mod scope;
 mod sensitive_path;
 mod stream_digest;
-pub use stream_digest::{read_file_digests, FileDigest, FileDigests};
+pub use stream_digest::{
+    digest_pipeline_stats, read_file_digests, DigestPipelineStats, FileDigest, FileDigests,
+};
 pub mod transfer;
 mod transfer_fs;
 

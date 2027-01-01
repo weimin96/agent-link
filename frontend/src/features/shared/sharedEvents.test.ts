@@ -1,10 +1,29 @@
 import {afterEach,describe,it,expect,vi} from 'vitest';
 import {SharedEventHub,useSharedRefresh} from './sharedEvents';
 import {act,renderHook} from '@testing-library/react';
-import type {SharedChangeBatch,SharedCliApi} from '../../lib/types';
+import type {SharedChangeBatch,SharedCliApi,SharedDaemonChange,SharedDaemonSnapshot} from '../../lib/types';
+
+afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+
+function nativeApi(initial:{endpointPresent:boolean;watching:boolean}){
+  let handler:((change:SharedDaemonChange)=>void)|undefined;
+  const state={...initial,seq:0,cursor:null as {epoch:string;revision:number}|null};
+  const api={
+    watchChanges:vi.fn(async()=>{throw Error('renderer must not call watchChanges in native mode');}),
+    daemonSnapshot:vi.fn(async():Promise<SharedDaemonSnapshot>=>({seq:state.seq,endpointPresent:state.endpointPresent,watching:state.watching,cursor:state.cursor})),
+    subscribeDaemonChanges:vi.fn(async(h:(change:SharedDaemonChange)=>void)=>{handler=h;return ()=>{if(handler===h)handler=undefined;};}),
+    wakeDaemonDiscovery:vi.fn(async()=>{}),
+  };
+  const emit=(endpointPresent:boolean,watching:boolean,batch?:SharedChangeBatch)=>{
+    state.endpointPresent=endpointPresent;state.watching=watching;state.seq+=1;
+    if(batch)state.cursor=batch.cursor;
+    const change:SharedDaemonChange={seq:state.seq,endpointPresent,watching,cursor:state.cursor,batch:batch??null};
+    handler?.(change);
+  };
+  return {api:api as unknown as SharedCliApi,spies:api,emit,hasListener:()=>!!handler};
+}
 
 describe('shared event invalidation hub',()=>{
-  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
   it('multiplexes subscribers, detects epoch changes, recovers and never starts a second in-flight watch on remount',async()=>{
     vi.useFakeTimers();
     let settle:(value:SharedChangeBatch)=>void=()=>{};
@@ -26,7 +45,7 @@ describe('shared event invalidation hub',()=>{
     expect(three).toHaveBeenCalledWith(expect.objectContaining({batch:expect.objectContaining({reset:true})}));
     fail(Error('daemon unavailable'));
     await vi.advanceTimersByTimeAsync(3000);
-    expect(three).toHaveBeenCalledWith({available:false});
+    expect(three).toHaveBeenCalledWith(expect.objectContaining({available:false}));
     expect(watch).toHaveBeenLastCalledWith(null,5000);
     settle({cursor:{epoch:'c',revision:0},reset:true,scopes:[]});
     await vi.advanceTimersByTimeAsync(150);
@@ -34,7 +53,8 @@ describe('shared event invalidation hub',()=>{
     settle({cursor:{epoch:'c',revision:0},reset:false,scopes:[]});
     await vi.advanceTimersByTimeAsync(150);
   });
-  it('avoids independent fast snapshots when subscribed, filters unrelated events and calibrates after failures',async()=>{
+
+  it('avoids independent fast snapshots when subscribed, filters unrelated events and stops disconnected fallback polling',async()=>{
     vi.useFakeTimers();
     let settle:(value:SharedChangeBatch)=>void=()=>{};
     let fail:(error:Error)=>void=()=>{};
@@ -51,27 +71,145 @@ describe('shared event invalidation hub',()=>{
     expect(refresh).toHaveBeenCalledTimes(afterReset);
     await act(async()=>{settle({cursor:{epoch:'a',revision:3},reset:false,scopes:[{kind:'transfers',session_id:'selected'}]});await vi.advanceTimersByTimeAsync(250);});
     expect(refresh).toHaveBeenCalledTimes(afterReset+1);
-    await act(async()=>{fail(Error('local endpoint lost'));await vi.advanceTimersByTimeAsync(2400);});
-    expect(refresh.mock.calls.length).toBeGreaterThan(afterReset+1);
+    // Failure emits one status reconciliation, then hub backoff takes over:
+    // no per-hook 2s/3s fallback timer keeps refreshing an unavailable daemon.
+    await act(async()=>{fail(Error('local endpoint lost'));await vi.advanceTimersByTimeAsync(60000);});
+    expect(refresh.mock.calls.length).toBeLessThanOrEqual(afterReset+2);
     unmount();
+    await act(async()=>vi.advanceTimersByTimeAsync(0));
+    expect(vi.getTimerCount()).toBe(0);
   });
 
-  it('backs off background calibration and reconciles immediately when visible',async()=>{
+  it('uses bounded exponential backoff for legacy watch failures',async()=>{
+    vi.useFakeTimers();
+    const watch=vi.fn(async()=>{throw Error('daemon unavailable');});
+    const api={watchChanges:watch} as unknown as SharedCliApi;
+    const refresh=vi.fn(async()=>{});
+    const {unmount}=renderHook(()=>useSharedRefresh(api,refresh,()=>true,2000));
+    await act(async()=>vi.advanceTimersByTimeAsync(60000));
+    // Old fixed 3s retry produced ~20 watch + ~21 refresh calls in 60s.
+    expect(watch.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(refresh.mock.calls.length).toBeLessThanOrEqual(5);
+    unmount();
+    await act(async()=>vi.advanceTimersByTimeAsync(0));
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('does no hidden periodic calibration and reconciles on visibility return',async()=>{
     vi.useFakeTimers();
     const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
     const api={} as SharedCliApi;
     const refresh=vi.fn(async()=>{});
     const {unmount}=renderHook(()=>useSharedRefresh(api,refresh,()=>true,2000));
-    expect(refresh).toHaveBeenCalledTimes(1);
-    await act(async()=>vi.advanceTimersByTimeAsync(10000));
-    expect(refresh).toHaveBeenCalledTimes(1);
+    // Mounting hidden records dirtiness without reading; no hidden timer polls.
+    expect(refresh).toHaveBeenCalledTimes(0);
+    await act(async()=>vi.advanceTimersByTimeAsync(60000));
+    expect(refresh).toHaveBeenCalledTimes(0);
     visibility.mockReturnValue('visible');
-    await act(async()=>document.dispatchEvent(new Event('visibilitychange')));
+    await act(async()=>{document.dispatchEvent(new Event('visibilitychange'));await vi.advanceTimersByTimeAsync(300);});
+    expect(refresh).toHaveBeenCalledTimes(1);
+    // Absent-daemon visible calibration is 60s, not fallbackMs (2s).
+    await act(async()=>vi.advanceTimersByTimeAsync(30000));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async()=>vi.advanceTimersByTimeAsync(30000));
     expect(refresh).toHaveBeenCalledTimes(2);
-    await act(async()=>vi.advanceTimersByTimeAsync(2000));
-    expect(refresh).toHaveBeenCalledTimes(3);
     unmount();
     await act(async()=>vi.advanceTimersByTimeAsync(2000));
-    expect(refresh).toHaveBeenCalledTimes(3);
+    expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('native transport: daemon absent foreground <=4 renderer calls/min and zero watchChanges',async()=>{
+    vi.useFakeTimers();
+    const {api,spies}=nativeApi({endpointPresent:false,watching:false});
+    await act(async()=>{}); // settle any prior hub microtasks
+    const refresh=vi.fn(async()=>{});
+    const view=renderHook(()=>useSharedRefresh(api,refresh,()=>true,3000,true));
+    await act(async()=>vi.advanceTimersByTimeAsync(1));
+    await act(async()=>vi.advanceTimersByTimeAsync(59000));
+    expect(spies.watchChanges).not.toHaveBeenCalled();
+    expect(spies.daemonSnapshot).toHaveBeenCalledTimes(1);
+    expect(refresh.mock.calls.length).toBeLessThanOrEqual(4);
+    view.unmount();
+  });
+
+  it('native transport: daemon absent background does zero probes for 5 minutes and refreshes once on return',async()=>{
+    vi.useFakeTimers();
+    const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+    const {api,spies,emit}=nativeApi({endpointPresent:false,watching:false});
+    const refresh=vi.fn(async()=>{});
+    const view=renderHook(()=>useSharedRefresh(api,refresh,()=>true,3000,true));
+    await act(async()=>vi.advanceTimersByTimeAsync(1));
+    const initial=refresh.mock.calls.length;
+    expect(initial).toBe(1);
+
+    await act(async()=>{visibility.mockReturnValue('hidden');document.dispatchEvent(new Event('visibilitychange'));await vi.advanceTimersByTimeAsync(300000);});
+    expect(refresh).toHaveBeenCalledTimes(initial);
+    expect(spies.watchChanges).not.toHaveBeenCalled();
+
+    // External CLI starts the daemon while hidden: observer pushes state, UI defers read.
+    await act(async()=>{
+      emit(true,true,{cursor:{epoch:'ext',revision:1},reset:true,scopes:[]});
+      await vi.advanceTimersByTimeAsync(60000);
+    });
+    expect(refresh).toHaveBeenCalledTimes(initial);
+
+    await act(async()=>{
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    expect(refresh.mock.calls.length).toBeGreaterThan(initial);
+    expect(refresh.mock.calls.length-initial).toBeLessThanOrEqual(2);
+    expect(spies.wakeDaemonDiscovery).toHaveBeenCalled();
+    expect(spies.watchChanges).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it('native transport: healthy daemon background pushes defer non-urgent scopes and deliver status on return',async()=>{
+    vi.useFakeTimers();
+    const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+    const {api,spies,emit}=nativeApi({endpointPresent:true,watching:true});
+    const refresh=vi.fn(async()=>{});
+    const view=renderHook(()=>useSharedRefresh(api,refresh,batch=>batch.scopes.some(scope=>scope.kind==='sessions'),3000,true));
+    await act(async()=>vi.advanceTimersByTimeAsync(1));
+    await act(async()=>{
+      visibility.mockReturnValue('hidden');document.dispatchEvent(new Event('visibilitychange'));
+    });
+    const beforeHidden=refresh.mock.calls.length;
+    await act(async()=>{
+      for(let i=1;i<=12;i++){
+        emit(true,true,{cursor:{epoch:'e',revision:i},reset:false,scopes:[{kind:'transfers',session_id:'s1'}]});
+        await vi.advanceTimersByTimeAsync(5000);
+      }
+    });
+    expect(refresh).toHaveBeenCalledTimes(beforeHidden);
+    expect(spies.watchChanges).not.toHaveBeenCalled();
+
+    await act(async()=>{visibility.mockReturnValue('visible');document.dispatchEvent(new Event('visibilitychange'));await vi.advanceTimersByTimeAsync(300);});
+    expect(refresh.mock.calls.length).toBe(beforeHidden+1);
+    view.unmount();
+  });
+
+  it('closes native snapshot/listen gaps by cursor and ignores stale sequence replays',async()=>{
+    vi.useFakeTimers();
+    const changes:((change:SharedDaemonChange)=>void)[]=[];
+    const current:SharedDaemonSnapshot={seq:5,endpointPresent:true,watching:true,cursor:{epoch:'e',revision:9}};
+    const api={
+      subscribeDaemonChanges:vi.fn(async(h:(change:SharedDaemonChange)=>void)=>{changes.push(h);return ()=>{};}),
+      daemonSnapshot:vi.fn(async()=>current),
+    } as unknown as SharedCliApi;
+    const signals:unknown[]=[];
+    const hub=new SharedEventHub(api);
+    const stop=hub.subscribe(signal=>signals.push(signal));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(1);});
+    // Missed events 1..5 happened before listen; snapshot cursor 9 differs from null -> one reset invalidation.
+    const resets=signals.filter((s):s is {batch?:SharedChangeBatch}=>!!(s as {batch?:SharedChangeBatch}).batch?.reset);
+    expect(resets).toHaveLength(1);
+    expect(resets[0]?.batch?.cursor.revision).toBe(9);
+    // Re-delivering seq 5 or an older sequence never duplicates signals.
+    const count=signals.length;
+    for(const fn of changes)fn({seq:5,endpointPresent:true,watching:true,cursor:{epoch:'e',revision:9},batch:{cursor:{epoch:'e',revision:9},reset:false,scopes:[]}});
+    expect(signals).toHaveLength(count);
+    stop();
   });
 });

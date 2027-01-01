@@ -8,6 +8,9 @@ pub use host_admission::{HostOperationGate, PendingAdmission};
 #[cfg(feature = "native-adapters")]
 include!("native.rs");
 
+#[cfg(feature = "native-adapters")]
+pub use transfer_memory_metrics::{transfer_memory_snapshot, TransferMemorySnapshot};
+
 /// Normalize the existing owner-controlled stream receipt. In directory mode
 /// archive bytes are transport progress; content bytes are disclosed only
 /// when known from the validated data-only manifest.

@@ -947,7 +947,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     });
 
     await user.click(screen.getByRole('button', { name: '设置' }));
-    const relayInput = screen.getByRole('textbox',{name:'中继地址'});
+    const relayInput = await screen.findByRole('textbox',{name:'中继地址'});
     await user.clear(relayInput);
     await user.type(relayInput, 'http://127.0.0.1:8443');
     expect(screen.queryByRole('button', { name: '保存地址' })).toBeNull();

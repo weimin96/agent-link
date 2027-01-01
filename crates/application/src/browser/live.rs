@@ -69,6 +69,24 @@ impl SessionBrowser {
         }
         Ok(())
     }
+    /// Session-end teardown: close live surface AND the driver's own preflight
+    /// Run (check_form `state` slot is not covered by close_live alone).
+    pub(crate) async fn shutdown(&mut self) -> Result<(), DomainError> {
+        let live = self.close_live().await;
+        let driver_closed = match self.driver.as_ref() {
+            Some(driver) => matches!(
+                tokio::time::timeout(Duration::from_secs(10), driver.close()).await,
+                Ok(Ok(()))
+            ),
+            None => true,
+        };
+        live?;
+        if !driver_closed {
+            self.cleanup_unknown = true;
+            return Err(unknown());
+        }
+        Ok(())
+    }
     pub(crate) fn has_live(&self) -> bool {
         self.live.is_some()
     }
@@ -285,5 +303,109 @@ impl SessionBrowser {
             },
         )?;
         Ok(receipt)
+    }
+}
+
+#[cfg(test)]
+mod shutdown_tests {
+    use super::*;
+    use agentlink_identity::InMemoryAuditSink;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    struct MockSurface {
+        closes: AtomicUsize,
+        fail: bool,
+    }
+    #[async_trait]
+    impl LiveBrowserSurface for MockSurface {
+        async fn inspect(&self) -> Result<LiveSnapshot, DomainError> {
+            Err(unavailable())
+        }
+        async fn perform(&self, _: &BrowserOperation) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn close(&self) -> Result<(), DomainError> {
+            self.closes.fetch_add(1, Ordering::SeqCst);
+            if self.fail {
+                Err(DomainError::new(
+                    ErrorCode::StateUnknown,
+                    "synthetic surface close failure",
+                ))
+            } else {
+                Ok(())
+            }
+        }
+        fn available(&self) -> bool {
+            true
+        }
+    }
+
+    struct MockDriver {
+        closes: AtomicUsize,
+        fail: bool,
+    }
+    #[async_trait]
+    impl ScopedBrowserNavigator for MockDriver {
+        async fn navigate_exact(&self, _: &BrowserNavigationRequest) -> Result<(), DomainError> {
+            Ok(())
+        }
+        async fn close(&self) -> Result<(), DomainError> {
+            self.closes.fetch_add(1, Ordering::SeqCst);
+            if self.fail {
+                Err(DomainError::new(
+                    ErrorCode::StateUnknown,
+                    "synthetic driver close failure",
+                ))
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    fn build_browser(
+        surface_fail: bool,
+        driver_fail: bool,
+    ) -> (SessionBrowser, Arc<MockSurface>, Arc<MockDriver>) {
+        let audit = Arc::new(InMemoryAuditSink::new());
+        let surface = Arc::new(MockSurface {
+            closes: AtomicUsize::new(0),
+            fail: surface_fail,
+        });
+        let driver = Arc::new(MockDriver {
+            closes: AtomicUsize::new(0),
+            fail: driver_fail,
+        });
+        let mut browser = SessionBrowser::new(
+            Some(driver.clone()),
+            None,
+            audit,
+            SessionId::new(),
+            DeviceId::new(),
+        );
+        browser.live = Some(surface.clone());
+        (browser, surface, driver)
+    }
+
+    #[tokio::test]
+    async fn shutdown_closes_both_live_surface_and_driver() -> Result<(), DomainError> {
+        let (mut browser, surface, driver) = build_browser(false, false);
+        browser.shutdown().await?;
+        assert_eq!(surface.closes.load(Ordering::SeqCst), 1);
+        assert_eq!(driver.closes.load(Ordering::SeqCst), 1);
+        assert!(!browser.has_live());
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn shutdown_does_not_skip_driver_close_when_surface_close_fails() {
+        let (mut browser, surface, driver) = build_browser(true, false);
+        assert!(browser.shutdown().await.is_err());
+        assert_eq!(surface.closes.load(Ordering::SeqCst), 1);
+        assert_eq!(driver.closes.load(Ordering::SeqCst), 1);
+
+        let (mut browser, _surface, driver) = build_browser(false, true);
+        assert!(browser.shutdown().await.is_err());
+        assert_eq!(driver.closes.load(Ordering::SeqCst), 1);
+        assert!(browser.cleanup_unknown);
     }
 }

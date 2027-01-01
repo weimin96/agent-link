@@ -19,7 +19,7 @@ describe('历史任务', () => {
     const latest=vi.fn();
     render(<TasksAndTransfersView tasks={[task]} selectedTaskId="session:now" taskViewMode="detail" onBack={vi.fn()} onSelectTask={vi.fn()} onCancelTask={vi.fn()} onReadEarlier={earlier} onJumpToLatest={latest}/>);
     const user=userEvent.setup();
-    await user.click(screen.getByRole('button',{name:'加载更早日志'}));
+    await user.click(await screen.findByRole('button',{name:'加载更早日志'}));
     expect(await screen.findByText('earlier')).toBeInTheDocument();
     expect(earlier).toHaveBeenCalledWith(task,4096);
     await user.click(screen.getByRole('button',{name:'跳到最新'}));
@@ -47,7 +47,7 @@ it('opens the exact selected receipt, offers a keyboard return, and separates ev
  const user=userEvent.setup();
  await user.click(screen.getByRole('button',{name:'任务 1'}));
  expect(screen.getByRole('tab',{name:'输出日志'})).toHaveAttribute('aria-selected','true');
- expect(screen.getByLabelText('任务增量日志输出')).toHaveTextContent('输出 1');
+ expect(await screen.findByLabelText('任务增量日志输出')).toHaveTextContent('输出 1');
  await user.click(screen.getByRole('tab',{name:'执行凭证'}));
  expect(screen.getByText(/尚未收到结构化执行凭证/)).toBeVisible();
  expect(screen.queryByRole('region',{name:'任务增量日志输出'})).toBeNull();

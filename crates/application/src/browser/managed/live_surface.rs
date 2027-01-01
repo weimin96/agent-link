@@ -169,17 +169,20 @@ impl Surface {
         let (renewed, mut renewal) = watch::channel(Instant::now());
         let surface = Arc::new(Self {
             run: Run {
-                bin: runtime,
-                chrome: driver.chrome.clone(),
-                _root: root,
-                work,
-                url: request.url.clone(),
-                challenge: String::new(),
-                proxy: format!("http://{}", proxy.address()),
-                server: None,
-                cleanup: Mutex::new(ClosePhase::Open),
-                allowed_host: host,
-                idle: "300000",
+                inner: Arc::new(super::RunInner {
+                    bin: runtime,
+                    chrome: driver.chrome.clone(),
+                    _root: root,
+                    work,
+                    url: request.url.clone(),
+                    challenge: String::new(),
+                    proxy: format!("http://{}", proxy.address()),
+                    server: std::sync::Mutex::new(None),
+                    cleanup: Mutex::new(ClosePhase::Open),
+                    allowed_host: host,
+                    idle: "300000",
+                    launched: std::sync::atomic::AtomicBool::new(false),
+                }),
             },
             proxy: Mutex::new(proxy),
             lease: driver.lease.clone(),
@@ -490,11 +493,17 @@ impl LiveBrowserSurface for Surface {
             return Ok(());
         }
         s.view = None;
-        self.proxy.lock().await.close().await.inspect_err(|_| {
+        // Never skip closing the browser/Chrome just because origin proxy close
+        // failed; attempt both and surface the first failure afterwards.
+        let proxy_result = self.proxy.lock().await.close().await.inspect_err(|_| {
             eprintln!("AGENTLINK_BROWSER stage=ORIGIN_PROXY_CLOSE_UNCONFIRMED");
-        })?;
-        self.run.close_owned(s.launched).await?;
-        s.closed = true;
+        });
+        let run_result = self.run.close_owned(s.launched).await;
+        if run_result.is_ok() {
+            s.closed = true;
+        }
+        proxy_result?;
+        run_result?;
         Ok(())
     }
 }

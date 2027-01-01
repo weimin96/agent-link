@@ -4,6 +4,8 @@ pub mod ui;
 
 pub mod state_delta;
 
+pub(crate) mod shared_observer;
+
 mod picker;
 
 mod update;

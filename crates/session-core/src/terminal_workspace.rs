@@ -6,7 +6,7 @@ use crate::{
     ipc::{read_frame, write_frame, IpcReader, IpcWriter, REQUEST_TIMEOUT},
 };
 use agentlink_domain::{DomainError, ErrorCode, RequestId, TerminalState};
-use agentlink_runtime::{InteractivePty, TerminalConfig, TerminalRead};
+use agentlink_runtime::{InteractivePty, TerminalConfig, TerminalExitWatch, TerminalRead};
 use serde::{Deserialize, Serialize};
 use std::{
     path::{Path, PathBuf},
@@ -220,6 +220,18 @@ impl Attachments {
             .filter(|a| a.id == id)
             .ok_or_else(|| denied("workspace attachment is not active"))
     }
+    fn deadline(&self) -> Option<Instant> {
+        let pending = self.pending.as_ref().map(|p| p.until);
+        let active = self.active.as_ref().map(|a| a.last + LEASE);
+        [pending, active].into_iter().flatten().min()
+    }
+}
+
+async fn wait_deadline(deadline: Option<Instant>) {
+    match deadline {
+        Some(at) => tokio::time::sleep_until(at).await,
+        None => std::future::pending::<()>().await,
+    }
 }
 
 async fn connection(pending: PendingConnection, tx: mpsc::Sender<ClientRequest>) {
@@ -289,64 +301,188 @@ pub async fn run(
     let mut workers = JoinSet::new();
     let mut grants = Attachments::default();
     let mut owner_cursor = 0;
-    let mut tick = tokio::time::interval(Duration::from_millis(50));
-    tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
-    let result:Result<(),DomainError>=async{
-        loop{
-            let was_active=grants.active.is_some();grants.expire();
-            if was_active&&grants.active.is_none(){let _=events.try_send(OwnerEvent::Detached);}
-            tokio::select!{biased;
-                cmd=owner.recv()=> match cmd{
-                    None|Some(OwnerCommand::Stop)=>break Ok(()),
-                    Some(OwnerCommand::Detach)=>{if grants.detach_all(){let _=events.try_send(OwnerEvent::Detached);}},
-                    Some(OwnerCommand::TakeControl(ack))=>{if grants.detach_all(){let _=events.try_send(OwnerEvent::Detached);}let _=ack.send(());},
-                    Some(OwnerCommand::Deny(id))=>grants.deny(id),
-                    Some(OwnerCommand::Approve(id))=>{
+    let mut pty_events = pty.activity();
+    let mut pty_events_open = true;
+    let mut exit_watch = TerminalExitWatch::new()?;
+    let mut owner_closed = false;
+    let result: Result<(), DomainError> = async {
+        loop {
+            let was_active = grants.active.is_some();
+            grants.expire();
+            if was_active && grants.active.is_none() {
+                let _ = events.try_send(OwnerEvent::Detached);
+            }
+
+            // Bounded non-blocking drain (<= 8 pages per pass). Advance
+            // owner_cursor only after a reserved slot guarantees delivery.
+            let mut owner_backpressured = false;
+            if !owner_closed {
+                for _ in 0..8 {
+                    match events.try_reserve() {
+                        Ok(permit) => {
+                            let chunk = pty.read(owner_cursor, READ_LIMIT)?;
+                            if chunk.data.is_empty() {
+                                drop(permit);
+                                owner_cursor = chunk.next_offset;
+                                break;
+                            }
+                            let next = chunk.next_offset;
+                            let produced = chunk.produced_offset;
+                            permit.send(OwnerEvent::Output(chunk.data));
+                            owner_cursor = next;
+                            if owner_cursor >= produced {
+                                break;
+                            }
+                        }
+                        Err(mpsc::error::TrySendError::Full(_)) => {
+                            owner_backpressured = true;
+                            break;
+                        }
+                        Err(mpsc::error::TrySendError::Closed(_)) => {
+                            owner_closed = true;
+                            break;
+                        }
+                    }
+                }
+            }
+            let snap = pty.read(owner_cursor, 1)?;
+            if snap.state == TerminalState::Exited && owner_cursor == snap.produced_offset {
+                if owner_closed {
+                    break Ok(());
+                }
+                match events.try_reserve() {
+                    Ok(permit) => {
+                        permit.send(OwnerEvent::Exit(snap.exit_code));
+                        break Ok(());
+                    }
+                    Err(mpsc::error::TrySendError::Full(_)) => {
+                        owner_backpressured = true;
+                    }
+                    Err(mpsc::error::TrySendError::Closed(_)) => {
+                        break Ok(());
+                    }
+                }
+            }
+            if snap.state == TerminalState::CleanupUnknown {
+                break Err(unknown("workspace terminal cleanup unconfirmed"));
+            }
+            let ring_pending =
+                !owner_backpressured && !owner_closed && owner_cursor < snap.produced_offset;
+            let deadline = [grants.deadline(), pty.next_deadline()]
+                .into_iter()
+                .flatten()
+                .min();
+
+            tokio::select! {
+                biased;
+                cmd = owner.recv() => match cmd {
+                    None | Some(OwnerCommand::Stop) => break Ok(()),
+                    Some(OwnerCommand::Detach) => {
+                        if grants.detach_all() {
+                            let _ = events.try_send(OwnerEvent::Detached);
+                        }
+                    }
+                    Some(OwnerCommand::TakeControl(ack)) => {
+                        if grants.detach_all() {
+                            let _ = events.try_send(OwnerEvent::Detached);
+                        }
+                        let _ = ack.send(());
+                    }
+                    Some(OwnerCommand::Deny(id)) => grants.deny(id),
+                    Some(OwnerCommand::Approve(id)) => {
                         // Never expose output that existed before this approval.
-                        let floor=pty.read(0,1)?.produced_offset;
-                        if grants.approve(id,floor){let _=events.try_send(OwnerEvent::Attached(id));}
+                        let floor = pty.read(0, 1)?.produced_offset;
+                        if grants.approve(id, floor) {
+                            let _ = events.try_send(OwnerEvent::Attached(id));
+                        }
                     }
-                    Some(OwnerCommand::Input(bytes))=>{
+                    Some(OwnerCommand::Input(bytes)) => {
                         // Local typing takes back the terminal before sending any bytes.
-                        if grants.detach_all(){let _=events.try_send(OwnerEvent::Detached);}
-                        if !bytes.is_empty(){if let Err(e)=pty.enqueue(&bytes){if e.code()==ErrorCode::StateUnknown {break Err(e);}let _=events.try_send(OwnerEvent::Notice("本机输入未被接收"));}}
+                        if grants.detach_all() {
+                            let _ = events.try_send(OwnerEvent::Detached);
+                        }
+                        if !bytes.is_empty() {
+                            if let Err(e) = pty.enqueue(&bytes) {
+                                if e.code() == ErrorCode::StateUnknown {
+                                    break Err(e);
+                                }
+                                let _ = events.try_send(OwnerEvent::Notice("本机输入未被接收"));
+                            }
+                        }
                     }
                 },
-                _=tick.tick()=>{
-                    let chunk=pty.read(owner_cursor,READ_LIMIT)?;
-                    if !chunk.data.is_empty(){
-                        if events.try_send(OwnerEvent::Output(chunk.data)).is_ok(){owner_cursor=chunk.next_offset;}
-                    }else{owner_cursor=chunk.next_offset;}
-                    if chunk.state==TerminalState::Exited && owner_cursor==chunk.produced_offset{
-                        let _=events.try_send(OwnerEvent::Exit(chunk.exit_code));break Ok(());
-                    }
-                    if chunk.state==TerminalState::CleanupUnknown{break Err(unknown("workspace terminal cleanup unconfirmed"));}
-                },
-                r=rx.recv()=>if let Some(ClientRequest{id,request,response})=r{
-                    let result=match request{
-                        Request::Attach=>{
-                            if grants.active.is_some()||grants.pending.is_some(){Err(denied("workspace already has an attachment or pending request"))}
-                            else if events.try_send(OwnerEvent::AttachRequested(id)).is_err(){Err(denied("owner approval unavailable"))}
-                            else{grants.pending=Some(Pending{id,until:Instant::now()+ATTACH_WAIT,response});continue;}
-                        },
-                        Request::Detach=>{if grants.detach(id){let _=events.try_send(OwnerEvent::Detached);}Ok(Response::Detached)},
-                        Request::Input{data}=>grants.grant(id).and_then(|grant|{
-                            if response.is_closed(){return Err(denied("attachment disconnected"));}
-                            if data.is_empty()||data.len()>MAX_INPUT{return Err(DomainError::invalid_argument("workspace input outside bounds"));}
-                            let n=pty.enqueue(&data)?;grant.last=Instant::now();Ok(Response::Accepted{bytes:n})
+                r = rx.recv() => if let Some(ClientRequest { id, request, response }) = r {
+                    let result = match request {
+                        Request::Attach => {
+                            if grants.active.is_some() || grants.pending.is_some() {
+                                Err(denied("workspace already has an attachment or pending request"))
+                            } else if events.try_send(OwnerEvent::AttachRequested(id)).is_err() {
+                                Err(denied("owner approval unavailable"))
+                            } else {
+                                grants.pending = Some(Pending {
+                                    id,
+                                    until: Instant::now() + ATTACH_WAIT,
+                                    response,
+                                });
+                                continue;
+                            }
+                        }
+                        Request::Detach => {
+                            if grants.detach(id) {
+                                let _ = events.try_send(OwnerEvent::Detached);
+                            }
+                            Ok(Response::Detached)
+                        }
+                        Request::Input { data } => grants.grant(id).and_then(|grant| {
+                            if response.is_closed() {
+                                return Err(denied("attachment disconnected"));
+                            }
+                            if data.is_empty() || data.len() > MAX_INPUT {
+                                return Err(DomainError::invalid_argument("workspace input outside bounds"));
+                            }
+                            let n = pty.enqueue(&data)?;
+                            grant.last = Instant::now();
+                            Ok(Response::Accepted { bytes: n })
                         }),
-                        Request::Read{cursor}=>grants.grant(id).and_then(|grant|{
-                            if cursor<grant.floor{return Err(denied("workspace output before approval is not accessible"));}
-                            let r=pty.read(cursor,READ_LIMIT)?;grant.last=Instant::now();Ok(r.into())
+                        Request::Read { cursor } => grants.grant(id).and_then(|grant| {
+                            if cursor < grant.floor {
+                                return Err(denied("workspace output before approval is not accessible"));
+                            }
+                            let r = pty.read(cursor, READ_LIMIT)?;
+                            grant.last = Instant::now();
+                            Ok(r.into())
                         }),
                     };
-                    let uncertain=result.as_ref().is_err_and(|e|e.code()==ErrorCode::StateUnknown);
-                    let _=response.send(result.unwrap_or_else(error_response));
-                    if uncertain&&grants.detach(id){let _=events.try_send(OwnerEvent::Detached);}
+                    let uncertain = result.as_ref().is_err_and(|e| e.code() == ErrorCode::StateUnknown);
+                    let _ = response.send(result.unwrap_or_else(error_response));
+                    if uncertain && grants.detach(id) {
+                        let _ = events.try_send(OwnerEvent::Detached);
+                    }
                 },
-                _=workers.join_next(), if !workers.is_empty()=>{},
-                accepted=listener.accept()=>if let Ok(stream)=accepted{if workers.len()<MAX_CONNECTIONS{workers.spawn(connection(stream,tx.clone()));}}
-                else{break Err(unknown("workspace listener failed"));}
+                res = pty_events.changed(), if pty_events_open => {
+                    if res.is_err() {
+                        pty_events_open = false;
+                    }
+                },
+                _ = exit_watch.recv() => {},
+                res = events.reserve(), if owner_backpressured && !owner_closed => {
+                    // Permit drops at arm end, freeing the slot before next drain.
+                    if res.is_err() {
+                        owner_closed = true;
+                    }
+                },
+                _ = wait_deadline(deadline) => {},
+                _ = workers.join_next(), if !workers.is_empty() => {},
+                accepted = listener.accept() => {
+                    if let Ok(stream) = accepted {
+                        if workers.len() < MAX_CONNECTIONS {
+                            workers.spawn(connection(stream, tx.clone()));
+                        }
+                    } else {
+                        break Err(unknown("workspace listener failed"));
+                    }
+                }
+                _ = std::future::ready(()), if ring_pending => {},
             }
         }
     }.await;
@@ -473,6 +609,65 @@ mod tests {
             last: Instant::now() - LEASE,
         });
         assert!(a.grant(id).is_err());
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn pending_deadline_wakes_expire_at_60s_without_io(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut a = Attachments::default();
+        let id = RequestId::new();
+        let (response, rx) = oneshot::channel();
+        a.pending = Some(Pending {
+            id,
+            until: Instant::now() + ATTACH_WAIT,
+            response,
+        });
+        tokio::time::advance(ATTACH_WAIT - Duration::from_millis(1)).await;
+        a.expire();
+        assert!(a.pending.is_some());
+        tokio::time::advance(Duration::from_millis(1)).await;
+        a.expire();
+        assert!(a.pending.is_none());
+        assert!(a.deadline().is_none());
+        let reply = rx.await?;
+        assert!(matches!(
+            reply,
+            Response::Error {
+                code: ErrorCode::PermissionDenied,
+                ..
+            }
+        ));
+        // None deadline parks forever (bounded here by virtual timeout).
+        assert!(
+            tokio::time::timeout(Duration::from_secs(30), wait_deadline(None))
+                .await
+                .is_err()
+        );
+        Ok(())
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn active_lease_deadline_follows_read_refresh() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut a = Attachments::default();
+        let id = RequestId::new();
+        let t0 = Instant::now();
+        a.active = Some(Active {
+            id,
+            floor: 7,
+            last: t0,
+        });
+        assert_eq!(a.deadline(), Some(t0 + LEASE));
+        tokio::time::advance(Duration::from_secs(10)).await;
+        a.grant(id).map(|grant| grant.last = Instant::now())?;
+        assert_eq!(a.deadline(), Some(t0 + Duration::from_secs(22)));
+        tokio::time::advance(Duration::from_secs(11)).await;
+        a.expire();
+        assert!(a.grant(id).is_ok());
+        tokio::time::advance(Duration::from_secs(1)).await;
+        a.expire();
+        assert!(a.grant(id).is_err());
+        Ok(())
     }
 
     #[cfg(unix)]
@@ -613,6 +808,111 @@ mod tests {
             owner.send(OwnerCommand::Stop).await?;
             tokio::time::timeout(Duration::from_secs(5), &mut server).await???;
             assert!(!endpoint.exists());
+            Ok(())
+        }
+
+        #[tokio::test]
+        async fn exit_tail_pages_and_exit_event_survive_full_events_channel(
+        ) -> Result<(), Box<dyn std::error::Error>> {
+            let dir = tempfile::Builder::new()
+                .prefix("db-owner-workspace-full-")
+                .tempdir_in("/tmp")?;
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+            let endpoint = dir.path().join("terminal.sock");
+            let config = TerminalConfig::for_project(dir.path())?;
+            let (owner, commands) = mpsc::channel(8);
+            // Capacity 1 forces immediate backpressure on the very first output chunk.
+            let (events, mut observation) = mpsc::channel(1);
+            let path = endpoint.clone();
+            let mut server =
+                tokio::spawn(async move { run(&path, config, commands, events).await });
+            tokio::select! {
+                early=&mut server=>return Err(format!("workspace terminated early: {early:?}").into()),
+                ready=tokio::time::timeout(Duration::from_secs(5),async{
+                    while !endpoint.exists(){tokio::time::sleep(Duration::from_millis(10)).await;}
+                })=>ready?,
+            }
+            const REPEATS: usize = 2500; // 40,000 bytes < 256 KiB ring: no wrap gap allowed
+            let command = format!(
+                "i=0; while [ $i -lt {REPEATS} ]; do printf '0123456789abcdef'; i=$((i+1)); done; printf '\\nTAIL_DONE_%s\\n' end; exit 7\n"
+            );
+            owner
+                .send(OwnerCommand::Input(command.into_bytes()))
+                .await?;
+            // Hold the only channel slot closed to readers long enough for the shell
+            // to finish producing into the PTY ring and exit silently.
+            tokio::time::sleep(Duration::from_millis(250)).await;
+            assert!(
+                !server.is_finished(),
+                "must not exit before queued output is delivered"
+            );
+
+            let mut bytes = Vec::new();
+            let mut exit_code = None;
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while let Some(event) = observation.recv().await {
+                    match event {
+                        OwnerEvent::Output(chunk) => bytes.extend(chunk),
+                        OwnerEvent::Exit(code) => {
+                            exit_code = code;
+                            break;
+                        }
+                        _ => {}
+                    }
+                }
+            })
+            .await?;
+            assert_eq!(exit_code, Some(7));
+            let text = String::from_utf8_lossy(&bytes);
+            assert!(
+                text.contains(&"0123456789abcdef".repeat(REPEATS)),
+                "tail bytes incomplete or out of order: collected {} bytes",
+                bytes.len()
+            );
+            assert!(text.contains("TAIL_DONE_end"));
+            tokio::time::timeout(Duration::from_secs(5), &mut server).await???;
+            assert!(!endpoint.exists());
+            Ok(())
+        }
+
+        #[tokio::test]
+        async fn owner_take_control_and_stop_are_not_blocked_by_full_events_channel(
+        ) -> Result<(), Box<dyn std::error::Error>> {
+            let dir = tempfile::Builder::new()
+                .prefix("db-owner-workspace-ctl-")
+                .tempdir_in("/tmp")?;
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+            let endpoint = dir.path().join("terminal.sock");
+            let config = TerminalConfig::for_project(dir.path())?;
+            let (owner, commands) = mpsc::channel(8);
+            let (events, observation) = mpsc::channel(1);
+            let path = endpoint.clone();
+            let mut server =
+                tokio::spawn(async move { run(&path, config, commands, events).await });
+            tokio::time::timeout(Duration::from_secs(5), async {
+                while !endpoint.exists() {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await?;
+            // Fill the single events slot with initial shell output and keep it full.
+            tokio::time::sleep(Duration::from_millis(150)).await;
+            owner
+                .send(OwnerCommand::Input(
+                    b"i=0; while [ $i -lt 4000 ]; do printf 'abcdefghij'; i=$((i+1)); done\n"
+                        .to_vec(),
+                ))
+                .await?;
+            tokio::time::sleep(Duration::from_millis(50)).await;
+            let (ack_tx, ack_rx) = oneshot::channel();
+            owner.send(OwnerCommand::TakeControl(ack_tx)).await?;
+            tokio::time::timeout(Duration::from_secs(1), ack_rx).await??;
+
+            owner.send(OwnerCommand::Stop).await?;
+            tokio::time::timeout(Duration::from_secs(5), &mut server).await???;
+            assert!(!endpoint.exists());
+            // Receiver was never drained until after Stop: prove nothing hung on it.
+            drop(observation);
             Ok(())
         }
     }

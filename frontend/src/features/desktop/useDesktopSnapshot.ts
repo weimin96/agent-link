@@ -11,6 +11,10 @@ type Options = {
   connected: boolean; watching: boolean;
 };
 const always = () => true;
+// Mirrors Section::Connection (bit 0) and Section::Settings (bit 1) in
+// apps/desktop/src/state_delta.rs. Payloads carry `urgent` explicitly; the mask
+// is only a compatibility hint when `urgent` is omitted.
+const URGENT_SECTIONS = 0b11;
 
 export function useDesktopSnapshot({bridge, apply, selected, stopping, connected, watching}: Options) {
   const owner = useMemo(() => ({bridge, order:new SnapshotOrder()}), [bridge]);
@@ -55,7 +59,16 @@ export function useDesktopSnapshot({bridge, apply, selected, stopping, connected
     setEvents(false);
     if (!connected || !bridge.subscribeStateChanges) return;
     let alive = true, unlisten: (() => void) | undefined;
-    void bridge.subscribeStateChanges(() => { if (alive) void pump(); }).then(dispose => {
+    void bridge.subscribeStateChanges((change) => {
+      if (!alive) return;
+      const urgent = change?.urgent ?? (change?.changed_sections !== undefined
+        ? (change.changed_sections & URGENT_SECTIONS) !== 0
+        : true);
+      // Skipping a hint never consumes data: bridge cursors only advance inside
+      // readState, so the next pump reads every section committed since then.
+      if (!isWindowVisible() && !urgent) return;
+      void pump();
+    }).then(dispose => {
       if (!alive) { dispose(); return; }
       unlisten = dispose;
       setEvents(true);
@@ -68,11 +81,13 @@ export function useDesktopSnapshot({bridge, apply, selected, stopping, connected
     let timer: number | undefined;
     const schedule = () => {
       window.clearTimeout(timer);
+      // With native push active, a hidden window has no periodic display
+      // timer. Real authority/approval changes push immediately; everything
+      // else is read once on foreground return. Without native push retain
+      // the bounded fallback poll.
+      if (!isWindowVisible() && events) return;
       const delay = watching ? (events ? 5000 : 1000) : 15000;
-      timer = window.setTimeout(() => {
-        void pump();
-        schedule();
-      }, !isWindowVisible() && events ? Math.max(delay, 15000) : delay);
+      timer = window.setTimeout(() => { void pump(); schedule(); }, delay);
     };
     const unsubscribe = subscribeWindowActivity(activity => {
       schedule();

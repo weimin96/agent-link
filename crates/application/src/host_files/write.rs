@@ -890,7 +890,7 @@ pub(super) async fn dispatch(
             let raw = chunk.data;
             // Already decoded at the protocol boundary; no application Base64 step.
             let decode_us = 0;
-            let (offset, raw, decode_us, memory) = if let Some(part) = chunk.window {
+            let (live, offset, raw, decode_us, memory) = if let Some(part) = chunk.window {
                 let (cap, durable_offset) = session_transfers
                     .upload_windows
                     .get(&chunk.transfer_id)
@@ -921,6 +921,7 @@ pub(super) async fn dispatch(
                     },
                 )? {
                     Some(complete) => (
+                        complete.live,
                         complete.offset,
                         complete.data,
                         complete.decode_us,
@@ -929,8 +930,9 @@ pub(super) async fn dispatch(
                     None => return Ok(()),
                 }
             } else {
+                let live = crate::transfer_memory_metrics::RecvLiveGuard::new(raw.len());
                 let memory = crate::file_window_memory::reserve_target(raw.len())?;
-                (chunk.offset, raw, decode_us, memory)
+                (live, chunk.offset, raw, decode_us, memory)
             };
             if *local_revoke_rx.borrow()
                 || authority
@@ -948,6 +950,7 @@ pub(super) async fn dispatch(
             let id = chunk.transfer_id;
             let sid = msg.session_id;
             let outcome = crate::file_io::run(move || {
+                let _live = live;
                 let _memory = memory;
                 manager.write_chunk_checked(id, offset, &raw, || {
                     if *revoke.borrow() || revoke.has_changed().is_err() {

@@ -1,0 +1,344 @@
+"""Shared schemas, artifact measurements and counter math for AgentLink perf runs.
+
+Standard library only. All unmeasured fields stay None (JSON null); this module
+never substitutes synthetic/example values for missing measurements.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import math
+import platform
+import statistics
+import subprocess
+import tarfile
+import time
+from pathlib import Path
+from typing import Any, Callable, Iterable, Optional
+
+MIB = 1024.0 * 1024.0
+
+BASE_FIELDS = (
+    "scenario",
+    "status",
+    "reason",
+    "duration_seconds",
+    "cpu_average",
+    "core_cpu_average",
+    "memory_private_mib",
+    "memory_physical_footprint_mib",
+    "memory_physical_footprint_peak_mib",
+    "webkit_footprint_mib",
+    "state_materializations",
+    "ipc_requests",
+    "database_reads",
+    "daemon_absent_probes_per_min",
+    "shared_tauri_ipc_per_min",
+    "window_hidden_fraction",
+    "unexpected_managed_processes",
+)
+
+
+def now_ms() -> int:
+    return time.time_ns() // 1_000_000
+
+
+def base_result(scenario_id: str, status: str = "not_executed", reason: Optional[str] = None) -> dict[str, Any]:
+    out: dict[str, Any] = {key: None for key in BASE_FIELDS}
+    out["scenario"] = scenario_id
+    out["status"] = status
+    out["reason"] = reason
+    out["observations"] = {}
+    return out
+
+
+def run_capture(argv: list[str], timeout: float = 30.0, env: Optional[dict[str, str]] = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, env=env)
+
+
+def mean(values: Iterable[Optional[float]]) -> Optional[float]:
+    vals = [float(v) for v in values if v is not None and math.isfinite(float(v))]
+    return statistics.fmean(vals) if vals else None
+
+
+def peak(values: Iterable[Optional[float]]) -> Optional[float]:
+    vals = [float(v) for v in values if v is not None and math.isfinite(float(v))]
+    return max(vals) if vals else None
+
+
+def round_or_none(value: Optional[float], digits: int = 4) -> Optional[float]:
+    return round(value, digits) if value is not None and math.isfinite(value) else None
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    if not path.exists():
+        return []
+    rows: list[dict[str, Any]] = []
+    with path.open("rb") as handle:
+        for raw in handle:
+            try:
+                value = json.loads(raw.decode("utf-8"))
+            except (UnicodeDecodeError, json.JSONDecodeError):
+                continue
+            if isinstance(value, dict) and isinstance(value.get("ts_unix_ms"), int):
+                rows.append(value)
+    rows.sort(key=lambda item: item["ts_unix_ms"])
+    return rows
+
+
+def nearest_row(rows: list[dict[str, Any]], t_ms: float) -> Optional[dict[str, Any]]:
+    if not rows:
+        return None
+    return min(rows, key=lambda row: abs(row["ts_unix_ms"] - t_ms))
+
+
+def counter_delta(
+    rows: list[dict[str, Any]],
+    start_ms: float,
+    end_ms: float,
+    getter: Callable[[dict[str, Any]], Optional[float]],
+) -> tuple[Optional[float], Optional[float]]:
+    """Returns (delta, rate_per_minute) between rows bracketing the window."""
+    before = [r for r in rows if r["ts_unix_ms"] <= start_ms and getter(r) is not None]
+    after = [r for r in rows if r["ts_unix_ms"] <= end_ms and getter(r) is not None]
+    s0 = max(before, key=lambda r: r["ts_unix_ms"]) if before else None
+    s1 = max(after, key=lambda r: r["ts_unix_ms"]) if after else None
+    if s0 is None:
+        inside = [r for r in rows if start_ms <= r["ts_unix_ms"] <= end_ms and getter(r) is not None]
+        s0 = min(inside, key=lambda r: r["ts_unix_ms"]) if inside else None
+    if s0 is None or s1 is None or s1["ts_unix_ms"] <= s0["ts_unix_ms"]:
+        return None, None
+    v0, v1 = getter(s0), getter(s1)
+    if v0 is None or v1 is None:
+        return None, None
+    span_s = (s1["ts_unix_ms"] - s0["ts_unix_ms"]) / 1000.0
+    if span_s < 0.2:
+        return None, None
+    delta = v1 - v0
+    return delta, delta * 60.0 / span_s
+
+
+def git_info(repo: Path) -> dict[str, Any]:
+    proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=False)
+    status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=False)
+    return {
+        "head": proc.stdout.strip() if proc.returncode == 0 else None,
+        "dirty_files": len([line for line in status.stdout.splitlines() if line.strip()]),
+    }
+
+
+def host_info() -> dict[str, Any]:
+    sysctl_model = run_capture(["sysctl", "-n", "machdep.cpu.brand_string"]).stdout.strip()
+    return {
+        "platform": platform.system(),
+        "release": platform.release(),
+        "arch": platform.machine(),
+        "cpu_model": sysctl_model or None,
+        "logical_cores": __import__("os").cpu_count(),
+    }
+
+
+def official_style_updater_targz_bytes(app_path: Path, scratch_dir: Path) -> int:
+    """Uses the exact archive command from scripts/release/macos.sh (unsigned payload)."""
+    import os
+    scratch_dir.mkdir(parents=True, exist_ok=True)
+    out = scratch_dir / "updater-experiment.tar.gz"
+    out.unlink(missing_ok=True)
+    env = dict(os.environ, COPYFILE_DISABLE="1")
+    proc = subprocess.run(
+        ["/usr/bin/tar", "--no-mac-metadata", "-czf", str(out), "-C", str(app_path.parent), app_path.name],
+        capture_output=True, text=True, timeout=120, check=False, env=env,
+    )
+    if proc.returncode != 0 or not out.is_file():
+        return None
+    size = out.stat().st_size
+    out.unlink(missing_ok=True)
+    return size
+
+
+def app_bundle_file_bytes(app_path: Path) -> int:
+    return sum(p.stat().st_size for p in app_path.rglob("*") if p.is_file() and not p.is_symlink())
+
+
+def gzip_stream_files_bytes(app_path: Path) -> int:
+    """Sum of per-file gzip(mtime=0, level=9) sizes, comparable across runs."""
+    total = 0
+    for path in sorted(p for p in app_path.rglob("*") if p.is_file() and not p.is_symlink()):
+        total += len(gzip.compress(path.read_bytes(), compresslevel=9, mtime=0))
+    return total
+
+
+def measure_artifacts(repo: Path, app_path: Optional[Path], frontend_dir: Optional[Path] = None) -> dict[str, Any]:
+    dist = frontend_dir or (repo / "frontend" / "dist")
+    result: dict[str, Any] = {"app_path": str(app_path) if app_path else None}
+    if app_path and app_path.is_dir():
+        total_bytes = app_bundle_file_bytes(app_path)
+        tar_bytes = official_style_updater_targz_bytes(app_path, repo / "target" / "perf-tmp")
+        result.update({
+            "app_file_total_mib": round(total_bytes / MIB, 3),
+            "app_per_file_gzip9_mib": round(gzip_stream_files_bytes(app_path) / MIB, 3),
+            "app_official_format_targz_mib": round(tar_bytes / MIB, 3) if tar_bytes is not None else None,
+        })
+        macos_dir = app_path / "Contents" / "MacOS"
+        bins = {}
+        for name in ("devbridge-desktop", "agentlink", "agentlink-mcp"):
+            entry = macos_dir / name
+            bins[name] = round(entry.stat().st_size / MIB, 3) if entry.is_file() else None
+        result["app_binary_mib"] = bins
+    html = dist / "index.html"
+    if html.is_file():
+        import re
+        match = re.search(r'src="[^"]*/(assets/index-[^"]+\.js)"', html.read_text(encoding="utf-8"))
+        css_match = re.search(r'href="[^"]*/(assets/index-[^"]+\.css)"', html.read_text(encoding="utf-8"))
+        if match:
+            entry = dist / match.group(1)
+            data = entry.read_bytes()
+            result.update({
+                "entry_js_file": entry.name,
+                "entry_js_bytes": len(data),
+                "entry_js_kib": round(len(data) / 1024.0, 2),
+                "entry_js_decimal_kb": round(len(data) / 1000.0, 2),
+                "entry_js_gzip9_bytes": len(gzip.compress(data, compresslevel=9, mtime=0)),
+                "entry_js_gzip9_decimal_kb": round(len(gzip.compress(data, compresslevel=9, mtime=0)) / 1000.0, 2),
+            })
+        if css_match:
+            css_data = (dist / css_match.group(1)).read_bytes()
+            result.update({
+                "entry_css_decimal_kb": round(len(css_data) / 1000.0, 2),
+                "entry_css_bytes": len(css_data),
+            })
+    return result
+
+
+def ols_rate_per_min(rows: list[dict[str, Any]], start_ms: float, end_ms: float, getter: Callable[[dict[str, Any]], Optional[float]]) -> Optional[float]:
+    """Least-squares slope (count per minute) of a counter over window samples."""
+    pts = [(r["ts_unix_ms"] / 1000.0, getter(r)) for r in rows if start_ms <= r["ts_unix_ms"] <= end_ms and getter(r) is not None]
+    if len(pts) < 3:
+        return None
+    n = len(pts)
+    mx = sum(p[0] for p in pts) / n
+    my = sum(p[1] for p in pts) / n
+    var = sum((p[0] - mx) ** 2 for p in pts)
+    if var < 1e-6:
+        return None
+    cov = sum((p[0] - mx) * (p[1] - my) for p in pts)
+    return (cov / var) * 60.0
+
+
+def event_interval_rate_per_min(rows: list[dict[str, Any]], start_ms: float, end_ms: float, getter: Callable[[dict[str, Any]], Optional[float]]) -> Optional[float]:
+    """Mean rate from spacing BETWEEN observed counter transition timestamps.
+
+    - Unchanged counter returns 0.0.
+    - Fewer than two observed transition timestamps -> None (never extrapolates
+      one event over a short window, nor treats sample width as event spacing).
+    - N transition timestamps span N-1 inter-event gaps: rate = 60 * (N-1) / span.
+    """
+    pts = [(r["ts_unix_ms"] / 1000.0, getter(r)) for r in rows if start_ms <= r["ts_unix_ms"] <= end_ms and getter(r) is not None]
+    if len(pts) < 2:
+        return None
+    if pts[-1][1] - pts[0][1] == 0:
+        return 0.0
+    event_times: list[float] = []
+    for (t0, v0), (t1, v1) in zip(pts, pts[1:]):
+        if v1 > v0:
+            event_times.append((t0 + t1) / 2.0)
+    if len(event_times) < 2:
+        return None
+    span_s = event_times[-1] - event_times[0]
+    if span_s <= 0:
+        return None
+    return (len(event_times) - 1) * 60.0 / span_s
+
+
+def counter_rate_per_min(rows: list[dict[str, Any]], start_ms: float, end_ms: float, getter: Callable[[dict[str, Any]], Optional[float]]) -> Optional[float]:
+    """Robust periodic counter rate per minute over a phase window.
+
+    - Unchanged counter -> exact 0.0.
+    - >= 3 increments observed (>= 4 cycles/points at regular cadence) -> OLS
+      slope over all samples in window (averages 1s sampling-grid quantization).
+    - 1..2 increments -> spacing between transition midpoints, or window-average
+      rate over >=10s span when only a single transition was observed; None only
+      for very short windows.
+    """
+    pts = [(r["ts_unix_ms"] / 1000.0, float(getter(r))) for r in rows if start_ms <= r["ts_unix_ms"] <= end_ms and getter(r) is not None]
+    if len(pts) < 3:
+        return None
+    dv = pts[-1][1] - pts[0][1]
+    if dv == 0:
+        return 0.0
+    if dv >= 3:
+        n = len(pts)
+        mx = sum(p[0] for p in pts) / n
+        my = sum(p[1] for p in pts) / n
+        var = sum((p[0] - mx) ** 2 for p in pts)
+        if var > 1e-6:
+            cov = sum((p[0] - mx) * (p[1] - my) for p in pts)
+            return (cov / var) * 60.0
+    event_times = [(t0 + t1) / 2.0 for (t0, v0), (t1, v1) in zip(pts, pts[1:]) if v1 > v0]
+    if len(event_times) < 2:
+        span_s = pts[-1][0] - pts[0][0]
+        return dv * 60.0 / span_s if span_s >= 10.0 else None
+    span_s = event_times[-1] - event_times[0]
+    return (len(event_times) - 1) * 60.0 / span_s if span_s > 0 else None
+
+
+def probe_rate_from_interval_sums(rows: list[dict[str, Any]], start_ms: float, end_ms: float) -> Optional[float]:
+    """Exact mean probe rate (per minute) from native inter-probe interval sums.
+
+    Native sums only complete intervals between consecutive discovery probes, so
+    window boundaries only include whole intervals and 1s file cadence adds zero
+    timestamp quantization to the mean.
+    """
+    def desk(row, key):
+        return (row.get("desktop") or {}).get(key)
+    p_delta, _ = counter_delta(rows, start_ms, end_ms, lambda r: desk(r, "shared_discovery_probes"))
+    sum_ms, _ = counter_delta(rows, start_ms, end_ms, lambda r: desk(r, "shared_probe_interval_sum_ms"))
+    cnt, _ = counter_delta(rows, start_ms, end_ms, lambda r: desk(r, "shared_probe_interval_count"))
+    if p_delta == 0 and (cnt is None or cnt == 0):
+        return 0.0
+    if sum_ms is None or cnt is None or cnt <= 0:
+        return None
+    mean_ms = sum_ms / cnt
+    return 60000.0 / mean_ms if mean_ms > 0 else None
+
+
+def build_frontend_and_parse(repo: Path, skip: bool = False) -> dict[str, Any]:
+    import re
+    if skip:
+        return {"frontend_build_executed": False}
+    proc = subprocess.run(
+        ["pnpm", "--dir", str(repo / "frontend"), "build"],
+        cwd=str(repo), capture_output=True, text=True, timeout=180, check=False,
+    )
+    text = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    info: dict[str, Any] = {
+        "frontend_build_executed": True,
+        "frontend_build_exit_code": proc.returncode,
+        "frontend_build_log_tail": text.strip().splitlines()[-5:] if text.strip() else [],
+    }
+    for line in text.splitlines():
+        clean = line.strip()
+        m_js = re.search(r"dist/assets/(index-[^\s]+\.js)\s+([0-9.]+)\s+kB\s+│\s+gzip:\s+([0-9.]+)\s+kB", clean)
+        m_css = re.search(r"dist/assets/(index-[^\s]+\.css)\s+([0-9.]+)\s+kB\s+│\s+gzip:\s+([0-9.]+)\s+kB", clean)
+        if m_js:
+            info.update({
+                "entry_js_vite_file": m_js.group(1),
+                "entry_js_vite_kb": float(m_js.group(2)),
+                "entry_js_vite_gzip_kb": float(m_js.group(3)),
+            })
+        if m_css:
+            info["entry_css_vite_kb"] = float(m_css.group(2))
+    return info
+
+
+def write_results(out_dir: Path, results: list[dict[str, Any]], metadata: dict[str, Any]) -> Path:
+    out_dir.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "schema_version": 1,
+        "generated_at_unix_ms": now_ms(),
+        "metadata": metadata,
+        "results": results,
+    }
+    target = out_dir / "results.json"
+    target.write_text(json.dumps(payload, ensure_ascii=False, indent=2, sort_keys=False) + "\n", encoding="utf-8")
+    return target

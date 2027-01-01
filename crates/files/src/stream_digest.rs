@@ -12,6 +12,30 @@ const SERIAL_BLOCK: usize = 64 * 1024;
 const LARGE_SCAN: u64 = 1024 * 1024;
 const BLOCK: usize = 256 * 1024;
 static HELPERS: AtomicUsize = AtomicUsize::new(0);
+static ACTIVE_OPS: AtomicUsize = AtomicUsize::new(0);
+static QUEUED_BYTES: std::sync::atomic::AtomicIsize = std::sync::atomic::AtomicIsize::new(0);
+struct ActiveDigestOp;
+impl Drop for ActiveDigestOp {
+    fn drop(&mut self) {
+        ACTIVE_OPS.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DigestPipelineStats {
+    pub active_operations: usize,
+    pub active_helpers: usize,
+    pub queued_block_bytes: usize,
+    pub block_bytes: usize,
+}
+pub fn digest_pipeline_stats() -> DigestPipelineStats {
+    DigestPipelineStats {
+        active_operations: ACTIVE_OPS.load(Ordering::Relaxed),
+        active_helpers: HELPERS.load(Ordering::Relaxed),
+        queued_block_bytes: usize::try_from(QUEUED_BYTES.load(Ordering::Relaxed).max(0))
+            .unwrap_or(0),
+        block_bytes: BLOCK,
+    }
+}
 struct Slot;
 impl Slot {
     fn acquire() -> Option<Self> {
@@ -89,6 +113,10 @@ pub fn read_file_digests(
     prefix_at: u64,
     mut check: impl FnMut() -> Result<(), DomainError>,
 ) -> Result<FileDigests, DomainError> {
+    let _active_op = {
+        ACTIVE_OPS.fetch_add(1, Ordering::Relaxed);
+        ActiveDigestOp
+    };
     if prefix_at > max_bytes {
         return Err(size_error());
     }
@@ -136,7 +164,8 @@ pub fn read_file_digests(
             let Ok(worker) = std::thread::Builder::new()
                 .name("file-digest".into())
                 .spawn_scoped(scope, move || {
-                    for (buf, n) in receive {
+                    while let Ok((buf, n)) = receive.recv() {
+                        QUEUED_BYTES.fetch_sub(BLOCK as isize, Ordering::Relaxed);
                         digest.update(&buf[..n]);
                         if recycle.send(buf).is_err() {
                             break;
@@ -153,8 +182,11 @@ pub fn read_file_digests(
                 if n == 0 {
                     return Ok(());
                 }
-                send.send((std::mem::take(&mut buf), n))
-                    .map_err(|_| io_error())?;
+                QUEUED_BYTES.fetch_add(BLOCK as isize, Ordering::Relaxed);
+                if send.send((std::mem::take(&mut buf), n)).is_err() {
+                    QUEUED_BYTES.fetch_sub(BLOCK as isize, Ordering::Relaxed);
+                    return Err(io_error());
+                }
                 buf = match next.take() {
                     Some(buf) => buf,
                     None => spare.recv().map_err(|_| io_error())?,
@@ -186,4 +218,27 @@ fn finish(state: State) -> Result<FileDigests, DomainError> {
         full_sha256: hex::encode(state.sha.finalize()),
         prefix: FileDigest(state.prefix.ok_or_else(size_error)?),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn pipeline_counters_balance_after_serial_and_pipelined_digests() -> Result<(), DomainError> {
+        let before = digest_pipeline_stats();
+        assert_eq!(before.active_operations, 0);
+        assert_eq!(before.active_helpers, 0);
+        assert_eq!(before.queued_block_bytes, 0);
+        let small = vec![3u8; 4096];
+        let d1 = read_file_digests(&small[..], u64::MAX, 0, || Ok(()))?;
+        assert_eq!(d1.full_sha256, hex::encode(Sha256::digest(&small)));
+        let large = vec![7u8; 2 * 1024 * 1024 + 123];
+        let d2 = read_file_digests(&large[..], u64::MAX, 1024, || Ok(()))?;
+        assert_eq!(d2.full_sha256, hex::encode(Sha256::digest(&large)));
+        let after = digest_pipeline_stats();
+        assert_eq!(after.active_operations, 0);
+        assert_eq!(after.active_helpers, 0);
+        assert_eq!(after.queued_block_bytes, 0);
+        Ok(())
+    }
 }

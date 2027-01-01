@@ -1358,6 +1358,7 @@ dependencies = [
  "agentlink-domain",
  "agentlink-storage",
  "agentlink-transport",
+ "mio",
  "nix 0.29.0",
  "portable-pty",
  "process-wrap",

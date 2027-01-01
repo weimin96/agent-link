@@ -152,6 +152,59 @@ fn natural_shell_exit_reports_real_status_and_final_output() -> TestResult {
     Ok(())
 }
 
+#[tokio::test]
+async fn pty_activity_watch_delivers_output_and_exit_without_sleep_polling() -> TestResult {
+    let dir = tempfile::tempdir()?;
+    let config = TerminalConfig::for_project(dir.path())?;
+    let mut terminal =
+        tokio::task::spawn_blocking(move || InteractivePty::spawn(&config, 80, 24)).await??;
+    let mut activity = terminal.activity();
+    terminal.enqueue(b"printf '\\nEVT_%s\\n' OK\n")?;
+    let mut cursor = 0u64;
+    let mut output = Vec::new();
+    // Zero sleeps: every iteration either has data in the ring already or awaits
+    // the watch version. Bytes arriving between read() and changed() bump the
+    // version so changed() completes immediately without losing wakeups.
+    tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let chunk = terminal.read(cursor, MAX_TERMINAL_READ)?;
+            cursor = chunk.next_offset;
+            output.extend(&chunk.data);
+            if String::from_utf8_lossy(&output).contains("EVT_OK") {
+                break;
+            }
+            activity
+                .changed()
+                .await
+                .map_err(|_| "pty activity channel closed")?;
+        }
+        Ok::<(), Box<dyn std::error::Error>>(())
+    })
+    .await??;
+    assert!(String::from_utf8_lossy(&output).contains("EVT_OK"));
+
+    terminal.enqueue(b"exit 23\n")?;
+    let status = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let chunk = terminal.read(cursor, MAX_TERMINAL_READ)?;
+            cursor = chunk.next_offset;
+            if chunk.state != TerminalState::Running {
+                break Ok::<_, Box<dyn std::error::Error>>(chunk);
+            }
+            activity
+                .changed()
+                .await
+                .map_err(|_| "pty activity channel closed")?;
+        }
+    })
+    .await??;
+    assert_eq!(status.state, TerminalState::Exited);
+    assert_eq!(status.exit_code, Some(23));
+    assert_eq!(cursor, status.produced_offset);
+    assert_eq!(terminal.close(), TerminalState::Closed);
+    Ok(())
+}
+
 /// No timing heuristic: observe named process/stream boundaries, then exercise
 /// both legal orderings. A final receipt cannot disappear between pages.
 #[test]

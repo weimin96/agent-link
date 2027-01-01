@@ -3,7 +3,12 @@
 use agentlink_domain::{DomainError, ErrorCode};
 use tokio::sync::Semaphore;
 
-static DISK_WORKERS: Semaphore = Semaphore::const_new(4);
+const MAX_DISK_WORKERS: usize = 4;
+static DISK_WORKERS: Semaphore = Semaphore::const_new(MAX_DISK_WORKERS);
+
+pub(super) fn active_workers() -> usize {
+    MAX_DISK_WORKERS.saturating_sub(DISK_WORKERS.available_permits())
+}
 
 pub(super) async fn run<T: Send + 'static>(
     job: impl FnOnce() -> Result<T, DomainError> + Send + 'static,

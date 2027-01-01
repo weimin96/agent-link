@@ -81,6 +81,8 @@ struct DownloadProfile {
 /// before releasing the ordered RPC gate. The local write/checkpoint follows.
 pub(super) struct PullWindow {
     pub bytes: Vec<u8>,
+    #[allow(dead_code)]
+    live: crate::transfer_memory_metrics::RecvLiveGuard,
     pub next: u64,
     pub total: u64,
     pub final_sha: Option<String>,
@@ -115,6 +117,7 @@ impl ControllerSession {
         let mut total = expected_total;
         let mut remaining = None;
         let mut bytes = Vec::new();
+        let mut live_guard = crate::transfer_memory_metrics::RecvLiveGuard::new(0);
         let mut frames = 0u64;
         let mut decode_us = 0u64;
         let mut direct_bytes = 0u64;
@@ -197,6 +200,7 @@ impl ControllerSession {
             } else {
                 bytes.extend_from_slice(&raw);
             }
+            live_guard.set(bytes.len());
             decode_us = decode_us.saturating_add(micros(started));
             total = Some(chunk.total_size);
             next = end;
@@ -204,6 +208,7 @@ impl ControllerSession {
                 receipt.confirm();
                 return Ok(PullWindow {
                     bytes,
+                    live: live_guard,
                     next,
                     total: chunk.total_size,
                     final_sha: chunk.eof.then_some(chunk.sha256),
@@ -764,6 +769,7 @@ impl ControllerSession {
             let mut sent_offset = offset;
             let ack_started = std::time::Instant::now();
             let group_deadline = Utc::now() + Duration::seconds(60);
+            let mut inflight = crate::transfer_memory_metrics::WindowInflightGuard::new();
             for index in 0..count {
                 if self.is_closed() {
                     return Err(DomainError::new(
@@ -813,6 +819,7 @@ impl ControllerSession {
                         ),
                     )
                     .await?;
+                inflight.add(n);
                 profile.wire_payload_bytes = profile
                     .wire_payload_bytes
                     .saturating_add(sent.relay_payload_bytes);
@@ -860,6 +867,7 @@ impl ControllerSession {
                     );
                     profile.ack(sent_offset - offset, ack.timing);
                     offset = ack.confirmed_offset;
+                    inflight.reset();
                     receipt.confirm();
                     drop(receipt);
                     drop(wire);

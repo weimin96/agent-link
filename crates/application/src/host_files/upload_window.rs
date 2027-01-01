@@ -14,12 +14,14 @@ pub(super) struct PendingWindow {
     next_seq: u64,
     data: Vec<u8>,
     memory: tokio::sync::SemaphorePermit<'static>,
+    live: crate::transfer_memory_metrics::RecvLiveGuard,
     decode_us: u64,
 }
 pub(super) struct CompleteWindow {
     pub offset: u64,
     pub data: Vec<u8>,
     pub memory: tokio::sync::SemaphorePermit<'static>,
+    pub live: crate::transfer_memory_metrics::RecvLiveGuard,
     pub decode_us: u64,
 }
 fn invalid() -> DomainError {
@@ -75,6 +77,7 @@ pub(super) fn collect(
                 memory: crate::file_window_memory::reserve_target(
                     usize::from(part.count) * MAX_UPLOAD_WINDOW_PART_BYTES,
                 )?,
+                live: crate::transfer_memory_metrics::RecvLiveGuard::new(0),
                 decode_us: 0,
             }
         }
@@ -100,6 +103,7 @@ pub(super) fn collect(
     } else {
         state.data.extend_from_slice(&raw);
     }
+    state.live.set(state.data.len());
     state.decode_us = state.decode_us.saturating_add(decode_us);
     state.next += 1;
     state.next_seq = seq.checked_add(1).ok_or_else(invalid)?;
@@ -108,6 +112,7 @@ pub(super) fn collect(
             offset: state.start_offset,
             data: state.data,
             memory: state.memory,
+            live: state.live,
             decode_us: state.decode_us,
         }))
     } else {

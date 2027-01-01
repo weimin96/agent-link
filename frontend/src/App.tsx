@@ -1,4 +1,5 @@
 import {disconnectedFacts} from './features/desktop/desktopFacts';
+import {createSnapshotStore,useSnapshotSelector,type SnapshotStore} from './features/desktop/snapshotStore';
 import {classifyReceiving} from './features/desktop/receivingStatus';
 import {useDesktopSnapshot} from './features/desktop/useDesktopSnapshot';
 import {connectionCommandSettled,type ConnectionCommand} from './features/desktop/connectAttempt';
@@ -12,12 +13,11 @@ import {describeDesktopError} from './lib/desktopFeedback';
 import {useDeadlineClock} from './features/desktop/displayClock';
 import {isWindowVisible,subscribeWindowActivity} from './lib/windowActivity';
 import {authorizeLinkedTask,type ScopedTask,type TaskReference,type TaskLinks} from './features/tasks/LinkedTask';
-import {ActivityTimeline} from './features/shared/ActivityTimeline';
-import {IncomingHistory} from './features/shared/IncomingHistory';
 import {FavoritesDevicePage,CurrentFavoriteButton} from './features/shared/FavoritesDevicePage';
 import { SharedWorkspaceView,useSharedSessionModel } from './features/shared/SharedCliWorkspace';
-import { lazy, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { Button } from './components/ui';
+import { createLazyPage } from './components/LazyModule';
 import {Spinner} from '@weimin96/wiui';
 import {AppShell} from './components/layout/AppShell';
 import {GlobalToolbar} from './components/layout/GlobalToolbar';
@@ -33,15 +33,15 @@ import { ConnectionNotice } from './components/ConnectionNotice';
 import {OperationNotice} from './components/OperationNotice';
 import {Notification} from './components/NotificationProvider';
 import {SettingsGroups,type SettingsGroup} from './features/settings/SettingsGroups';
-import { SettingsView } from './features/settings/SettingsView';
 import {UpdateBadge} from './features/settings/UpdateBadge';
 import {useOnlineUpdate} from './features/settings/useOnlineUpdate';
 import { UpdatePanel } from './features/settings/UpdatePanel';
 import {useTaskNavigation} from './features/tasks/useTaskNavigation';
-import { TasksAndTransfersView,TaskWorkbenchHeader } from './features/tasks/TasksAndTransfersView';
-import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,overviewTransferFacts,workspaceEvents} from "./features/remote/WorkspaceOverview";
+import {TaskWorkbenchHeader} from './features/tasks/TaskWorkbenchHeader';
+import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,overviewTransferFacts,workspaceEvents,type OverviewFacts} from "./features/remote/WorkspaceOverview";
 import { WorkspaceTabs,WorkspaceToolsMenu } from "./features/remote/WorkspaceTabs";
 import { ResourceSettings, RemoteWorkspace, OperationDialog, type WorkspaceSection } from './features/remote/RemoteWorkspace';
+import {preloadWorkspaceSection} from './features/remote/workspaceLoaders';
 import { createTauriBridge, type DesktopBridge } from './lib/bridge';
 import {
   CAPABILITY_LABELS, taskKey,
@@ -50,17 +50,54 @@ import {
   type NavTab,
   type NetworkPolicy,
   type RelayStatus,
+  type ActiveSession,
   type TaskItem,
 } from './lib/types';
 
-const AiAccess=lazy(()=>import('./features/settings/AiAccess').then(module=>({default:module.AiAccess})));
-const PluginCenter=lazy(()=>import('./features/settings/PluginCenter').then(module=>({default:module.PluginCenter})));
+const AiAccess=createLazyPage(()=>import('./features/settings/AiAccess').then(module=>({default:module.AiAccess})),<p role="status" className="empty-state">加载 AI 接入…</p>);
+const PluginCenter=createLazyPage(()=>import('./features/settings/PluginCenter').then(module=>({default:module.PluginCenter})),<p role="status" className="empty-state">加载插件中心…</p>);
+const LazyActivityTimeline=createLazyPage(()=>import('./features/shared/ActivityTimeline').then(module=>({default:module.ActivityTimeline})));
+const LazyIncomingHistory=createLazyPage(()=>import('./features/shared/IncomingHistory').then(module=>({default:module.IncomingHistory})));
+const LazySettingsView=createLazyPage(()=>import('./features/settings/SettingsView').then(module=>({default:module.SettingsView})));
+const LazyTasksAndTransfersView=createLazyPage(()=>import('./features/tasks/TasksAndTransfersView').then(module=>({default:module.TasksAndTransfersView})));
 
 interface AppProps {
   bridge?: DesktopBridge;
 }
 
 function stoppedSnapshot(snap:AppStateSnapshot){return snap.runtimeConnected&&!snap.activeSession&&!snap.pendingApproval&&!snap.pendingFingerprint&&!snap.pendingPairing&&!snap.pendingOperation&&snap.busy!==true;}
+
+type ShellFacts=Pick<AppStateSnapshot,'runtimeConnected'|'deviceId'|'localDeviceName'|'localFingerprint'|'networkPolicy'|'relayUrl'|'stunEndpoint'|'turnEndpoint'|'relayStatus'|'enterpriseLocked'|'enterpriseLockReason'|'activeSession'|'preferredSharedSession'|'sharedConnectPending'|'pendingApproval'|'pendingFingerprint'|'pendingPairing'|'pendingOperation'|'busy'|'hostInviteEditable'|'hostShortAvailable'|'hostLongAvailable'|'hostInviteExpiresAt'|'connectionError'|'resources'>;
+const selectShellFacts=(s:AppStateSnapshot):ShellFacts=>({
+  runtimeConnected:s.runtimeConnected,deviceId:s.deviceId,localDeviceName:s.localDeviceName,localFingerprint:s.localFingerprint,
+  networkPolicy:s.networkPolicy,relayUrl:s.relayUrl,stunEndpoint:s.stunEndpoint,turnEndpoint:s.turnEndpoint,relayStatus:s.relayStatus,
+  enterpriseLocked:s.enterpriseLocked,enterpriseLockReason:s.enterpriseLockReason,activeSession:s.activeSession,
+  preferredSharedSession:s.preferredSharedSession,sharedConnectPending:s.sharedConnectPending,
+  pendingApproval:s.pendingApproval,pendingFingerprint:s.pendingFingerprint,pendingPairing:s.pendingPairing,
+  pendingOperation:s.pendingOperation,busy:s.busy,hostInviteEditable:s.hostInviteEditable,
+  hostShortAvailable:s.hostShortAvailable,hostLongAvailable:s.hostLongAvailable,hostInviteExpiresAt:s.hostInviteExpiresAt,
+  connectionError:s.connectionError,resources:s.resources,
+});
+// Shell and static views read only rpcQueue.waiting; per-chunk RPC latency/acquire
+// counters must not wake the whole App tree.
+function sameShellSession(a:ActiveSession|null,b:ActiveSession|null):boolean{
+  if(a===b)return true;
+  if(!a||!b)return false;
+  if((a.rpcQueue?.waiting??0)!==(b.rpcQueue?.waiting??0))return false;
+  if(a.capabilities.length!==b.capabilities.length||a.capabilities.some((cap,i)=>cap!==b.capabilities[i]))return false;
+  const keys=['sessionId','peerDeviceId','peerPublicAddress','knownPeer','peerAlias','state','connectedAt','expiresAt','role','newOperationsPaused','commandPreauthorized','untilDisconnect'] as const;
+  for(const key of keys)if(!Object.is(a[key],b[key]))return false;
+  return JSON.stringify(a.readiness)===JSON.stringify(b.readiness);
+}
+function sameShellFacts(a:ShellFacts,b:ShellFacts):boolean{
+  return (Object.keys(a) as (keyof ShellFacts)[]).every(key=>key==='activeSession'?sameShellSession(a.activeSession,b.activeSession):Object.is(a[key],b[key]));
+}
+const selectTasks=(s:AppStateSnapshot)=>s.tasks;
+const selectTransfers=(s:AppStateSnapshot)=>s.transfers;
+const selectAudit=(s:AppStateSnapshot)=>s.auditEvents;
+function scopeDirectTasks(rows:TaskItem[],sessionId:string,peerDeviceId:string|undefined):ScopedTask[]{
+  return rows.filter(t=>t.sessionId===sessionId&&t.deviceId===peerDeviceId).map(t=>({taskId:t.id,sessionId:t.sessionId,requestId:t.requestId??t.evidence?.request_id,originalSessionId:t.originalSessionId,readOnly:t.historyReadOnly,state:t.state,actionName:t.name,observedAt:t.evidence?.terminal_recorded_at}));
+}
 
 export function App({ bridge: providedBridge }: AppProps) {
   const bridge = useMemo(() => providedBridge ?? createTauriBridge(), [providedBridge]);
@@ -84,12 +121,13 @@ export function App({ bridge: providedBridge }: AppProps) {
   const showIdentity=()=>{setSettingsGroup('identity');setActiveTab('settings');};
   const [directSection,setDirectSection]=useState<WorkspaceSection>('overview');
 
-  const [facts, setFacts] = useState(disconnectedFacts);
-  const patchFacts = useCallback((patch: Partial<AppStateSnapshot>) => setFacts(prev => ({...prev, ...patch})), []);
+  const store=useMemo(()=>createSnapshotStore(disconnectedFacts),[]);
+  const patchFacts = useCallback((patch: Partial<AppStateSnapshot>) => store.patch(patch), [store]);
+  const facts=useSnapshotSelector(store,selectShellFacts,sameShellFacts);
   const {runtimeConnected, deviceId: localDeviceId, localFingerprint, localDeviceName=null,
     networkPolicy, relayUrl, relayStatus, enterpriseLocked, enterpriseLockReason,
     resources, pendingOperation, busy=false, hostInviteEditable=false, pendingApproval,
-    pendingFingerprint, pendingPairing, activeSession, tasks, transfers, auditEvents:auditEntries,
+    pendingFingerprint, pendingPairing, activeSession,
     preferredSharedSession=null} = facts;
   const stunEndpoint = facts.stunEndpoint ?? '', turnEndpoint = facts.turnEndpoint ?? '';
   const publicKey=runtimeConnected&&networkPolicy!=='offline'&&relayStatus!=='policy_blocked'&&localDeviceId?`${relayUrl}|${localDeviceId}`:null;
@@ -132,7 +170,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const [pausePending,setPausePending] = useState(false);
   const [operationError, setActionError] = useState<string | null>(null);
   const [uncertainConnection,setUncertainConnection]=useState<ConnectionCommand|null>(null);
-  const currentSnapshot=useRef(facts);
+  const currentSnapshot=useRef<AppStateSnapshot>(store.getSnapshot());
   const connectSubmission=useRef(false);
   const connectionEpoch=useRef(0);
   // Bound to a confirmed owner-local reject/stop, not a generic remote revoke.
@@ -145,10 +183,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const lastSession=useRef<string|null>(null);
   const setStop=useCallback((phase:typeof stopPhase)=>{stopRef.current=phase;setStopPhase(phase);if(phase==='stopped')setLocalEndConfirmed(true);},[]);
 
-  const latestTaskRequest=useRef<string|null>(null);
   const selectedLog=useRef<{id:string;sessionId:string}|null>(null);
-  const [logCatchup,setLogCatchup]=useState(false);
-  const [logNotice,setLogNotice]=useState('');
   const {id:selectedTaskId,mode:taskViewMode,select:setSelectedTaskId,back:backToTasks,retain:retainTask}=useTaskNavigation();
   const nowMs=useDeadlineClock([facts.hostInviteExpiresAt,invite?.expiresAt,activeSession?.expiresAt,...sharedModel.sessions.map(session=>session.expires_at)]);
   const directOperational=!!activeSession&&operational(activeSession,runtimeConnected&&networkPolicy!=='offline'&&stopPhase!=='stopping'&&stopPhase!=='unconfirmed',nowMs);
@@ -156,7 +191,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const sharedAuthority=sharedCurrent?mapSharedSession(sharedCurrent,sharedModel.available&&!sharedModel.stopPending&&!sharedModel.stopFences.includes(sharedCurrent.session_id)&&networkPolicy!=='offline'):null;
   const sharedOperational=!!sharedAuthority&&operational(sharedAuthority);
   const showSessionWorkspace=activeTab==='assist';
-  const navigateDirectSection=(section:WorkspaceSection)=>setDirectSection(section);
+  const navigateDirectSection=useCallback((section:WorkspaceSection)=>setDirectSection(section),[]);
   const directNetworkActive=activeSession?.role==='controller'&&directOperational&&operationAllowed(activeSession,'network.list',directOperational,nowMs);
   const sharedNetworkActive=!activeSession&&!!sharedAuthority&&sharedOperational&&operationAllowed(sharedAuthority,'network.list',sharedOperational,nowMs);
   const networkAuthority=directNetworkActive?activeSession:sharedNetworkActive?sharedAuthority:null;
@@ -175,7 +210,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const applySnapshot = useCallback(
     (snap: AppStateSnapshot) => {
       currentSnapshot.current=snap;
-      setFacts(snap);
+      store.setSnapshot(snap);
       setUncertainConnection(command=>command&&connectionCommandSettled(command,snap)?null:command);
       if(snap.activeSession||snap.pendingApproval||snap.pendingFingerprint||snap.pendingPairing)setLocalEndConfirmed(false);
       const preferred=snap.preferredSharedSession??null;
@@ -189,7 +224,7 @@ export function App({ bridge: providedBridge }: AppProps) {
       if (!connectSubmission.current&&(snap.connectionError || snap.busy === false || snap.activeSession || snap.pendingFingerprint)) setConnecting(false);
       if (snap.hostShortAvailable===false || snap.pendingApproval || snap.pendingPairing || snap.busy===false) setInvite(null);
     },
-    [setStop,setSelectedTaskId,retainTask,setActiveTab],
+    [store,setStop,setSelectedTaskId,retainTask,setActiveTab],
   );
   const assistancePending = stopPhase==='unconfirmed' || busy || invite !== null || connecting ||
     activeSession !== null || pendingApproval !== null || pendingFingerprint !== null || !!pendingPairing || !!uncertainConnection;
@@ -197,8 +232,9 @@ export function App({ bridge: providedBridge }: AppProps) {
   const {read:refreshSnapshot, retire:retireSnapshot, error:observationError, events:nativeEvents} = useDesktopSnapshot({
     bridge,apply:applySnapshot,selected:selectedLog,stopping:stoppingRef,connected:runtimeConnected,watching:assistancePending,
   });
+  const observedSnapshot=useSnapshotSelector(store,s=>s!==disconnectedFacts);
   const receivingIndicator=classifyReceiving(facts,{
-    observed:facts!==disconnectedFacts,observationFailed:!!observationError,nowMs,sharedRelayConnected,
+    observed:observedSnapshot,observationFailed:!!observationError,nowMs,sharedRelayConnected,
     occupied:hasSharedWork||connecting||sharedConnecting||!!uncertainConnection||stopPhase==='stopping'||stopPhase==='unconfirmed',
     opening:!!invite&&facts.hostInviteEditable!==true,
   });
@@ -236,77 +272,6 @@ export function App({ bridge: providedBridge }: AppProps) {
     void refreshSnapshot().catch(()=>{});
     return saved;
   },[bridge,refreshSnapshot,retireSnapshot,patchFacts]);
-
-  const currentTasks=useMemo(()=>activeSession?.role==='controller'
-    ?tasks.filter(t=>t.sessionId===activeSession.sessionId&&(!t.deviceId||t.deviceId===activeSession.peerDeviceId)):[],
-    [tasks,activeSession?.role,activeSession?.sessionId,activeSession?.peerDeviceId]);
-  const directOverviewFacts=useMemo(()=>activeSession?.role==='controller'?overviewTransferFacts(activeSession.sessionId,transfers):{},[activeSession?.role,activeSession?.sessionId,transfers]);
-  const selectedCurrent=currentTasks.find(t=>taskKey(t)===selectedTaskId);
-  const refreshTask=selectedTaskId?selectedCurrent:currentTasks[0];
-  const showingTaskView=activeTab==='assist'&&activeSession?.role==='controller'&&directSection==='tasks';
-  const logSelection=showingTaskView?(selectedTaskId?selectedCurrent:currentTasks[0]):undefined;
-  const logId=logSelection?.id;
-  const logSessionId=logSelection?.sessionId;
-  const selection=useMemo(()=>logId&&logSessionId?{id:logId,sessionId:logSessionId}:null,[logId,logSessionId]);
-  const selectedLogKey=selection?taskKey(selection):null;
-  useLayoutEffect(()=>{selectedLog.current=selection;},[selection]);
-  // Load the selected local cache without waiting for an unrelated session poll.
-  useEffect(()=>{
-    setLogCatchup(false);setLogNotice('');
-    if(!selectedLogKey)return;
-    let current=true;
-    void refreshSnapshot(()=>current&&!stoppingRef.current).catch(error=>{if(current)setActionError(String(error));});
-    return()=>{current=false;};
-  },[selectedLogKey,refreshSnapshot]);
-  const refreshTaskId=refreshTask?.id;
-  const refreshSessionId=refreshTask?.sessionId;
-  useEffect(() => {
-    if (!showingTaskView || !directObserve||activeSession?.role !== 'controller'||stopPhase==='stopping'||stopPhase==='unconfirmed') return;
-    if (!refreshTaskId||!refreshSessionId||refreshSessionId!==activeSession.sessionId) return;
-    let stopped = false;
-    let running=false, wakePending=false;
-    let timer: number | undefined;
-    const schedule=(delay:number)=>{
-      window.clearTimeout(timer);
-      if(!stopped&&!stoppingRef.current&&isWindowVisible())timer=window.setTimeout(()=>void refresh(),delay);
-    };
-    const refresh = async () => {
-      if(stopped||stoppingRef.current||!isWindowVisible())return;
-      if(running){wakePending=true;return;}
-      running=true;
-      let more=false;
-      const key=refreshSessionId+':'+refreshTaskId;
-      const latest=latestTaskRequest.current===key;
-      if(latest)latestTaskRequest.current=null;
-      try {
-        const result=latest?await bridge.remoteRefreshTask(refreshTaskId,refreshSessionId,true):await bridge.remoteRefreshTask(refreshTaskId,refreshSessionId);
-        if(!stopped) {
-          more=!!result?.has_more;
-          setLogCatchup(more);
-          if(latest)setLogNotice(result?.latest_unavailable?'目标端版本不支持定位最新日志，仍按顺序追赶。':more?'已跳至最新日志附近，正在追赶。':'已定位最新日志窗口。');
-          // A connected native event reports the updated local log revision.
-          // Fallback cores without events still reconcile immediately.
-          if(!nativeEvents)await refreshSnapshot(()=>!stopped&&!stoppingRef.current);
-        }
-      }
-      catch (error) { if (!stopped) {setLogCatchup(false);setActionError(String(error));} }
-      finally{
-        running=false;
-        const delay=wakePending?0:more?25:1500;
-        wakePending=false;
-        schedule(delay);
-      }
-    };
-    const unsubscribe=subscribeWindowActivity(activity=>{
-      if(activity==='hidden'){window.clearTimeout(timer);wakePending=false;}
-      else if(activity==='foreground'){
-        if(running)wakePending=true;
-        else schedule(0);
-      }
-    });
-    void refresh();
-    return () => { stopped = true; unsubscribe(); window.clearTimeout(timer); };
-  }, [showingTaskView, directObserve,activeSession?.sessionId, activeSession?.role, refreshTaskId,refreshSessionId,stopPhase, bridge,refreshSnapshot,nativeEvents]);
 
   const refreshAudit = async () => {
     try {
@@ -476,36 +441,30 @@ export function App({ bridge: providedBridge }: AppProps) {
     return next;
   };
 
-  const directScope=(rows:TaskItem[]):ScopedTask[]=>rows.filter(t=>t.sessionId===directSessionId&&t.deviceId===activeSession?.peerDeviceId).map(t=>({taskId:t.id,sessionId:t.sessionId,requestId:t.requestId??t.evidence?.request_id,originalSessionId:t.originalSessionId,readOnly:t.historyReadOnly,state:t.state,actionName:t.name,observedAt:t.evidence?.terminal_recorded_at}));
-  const openLinkedTask=async(reference:TaskReference)=>{
-    const sessionId=directSessionId;
-    const assertActive=()=>{if(!sessionId||lastSession.current!==sessionId||stoppingRef.current||stopRef.current==='unconfirmed')throw Error('会话已变化或停止结果待确认')};
-    assertActive();
-    const scope=directScope(currentTasks);
-    const task=await authorizeLinkedTask({sessionId:sessionId!,tasks:scope,open:openLinkedTask},reference,async ref=>{
-      assertActive();if(!activeSession||!operationAllowed(activeSession,'task.history',directOperational))throw Error('当前会话不能申请历史任务授权');
-      return ref.requestId?directWorkspace.remoteRequestTaskHistoryByRequest(ref.requestId):directWorkspace.remoteRequestTaskHistory(ref.taskId);
-    },async()=>{
+  const openLinkedTask=useCallback((reference:TaskReference):Promise<void>=>{
+    const openTask=async(target:TaskReference):Promise<void>=>{
+      const snapNow=store.getSnapshot();
+      const session=snapNow.activeSession?.role==='controller'?snapNow.activeSession:null;
+      const sessionId=session?.sessionId??null;
+      const assertActive=()=>{if(!sessionId||lastSession.current!==sessionId||stoppingRef.current||stopRef.current==='unconfirmed')throw Error('会话已变化或停止结果待确认')};
       assertActive();
-      const snap=await refreshSnapshot(()=>lastSession.current===sessionId&&!stoppingRef.current);
-      if(snap?.activeSession?.sessionId!==sessionId)throw Error('不能确认当前会话；请选择实际任务');
-      return directScope(snap.tasks);
-    });
-    assertActive();setSelectedTaskId(task.sessionId+':'+task.taskId);setDirectSection('tasks');
-  };
-  const directTaskLinks:TaskLinks|undefined=directSessionId?{sessionId:directSessionId,tasks:directScope(currentTasks),open:openLinkedTask}:undefined;
-
-  const handleCancelTask = async (id: string) => {
-    try {
-      setActionError(null);
-      const task=currentTasks.find(t=>taskKey(t)===id);
-      if(!task||task.historyReadOnly||!activeSession||!directCancel||stoppingRef.current)return;
-      await bridge.cancelTask(task.id,task.sessionId);retireSnapshot();
-      await refreshSnapshot();
-    } catch (err) {
-      setActionError(err instanceof Error ? err.message : '取消任务失败。');
-    }
-  };
+      if(!session||!sessionId)throw Error('会话已变化或停止结果待确认');
+      const liveOperational=operational(session,snapNow.runtimeConnected&&snapNow.networkPolicy!=='offline'&&stopRef.current!=='stopping'&&stopRef.current!=='unconfirmed');
+      const taskRows=snapNow.tasks.filter(t=>t.sessionId===sessionId&&(!t.deviceId||t.deviceId===session.peerDeviceId));
+      const scope=scopeDirectTasks(taskRows,sessionId,session.peerDeviceId);
+      const task=await authorizeLinkedTask({sessionId,tasks:scope,open:openTask},target,async ref=>{
+        assertActive();if(!operationAllowed(session,'task.history',liveOperational))throw Error('当前会话不能申请历史任务授权');
+        return ref.requestId?directWorkspace.remoteRequestTaskHistoryByRequest(ref.requestId):directWorkspace.remoteRequestTaskHistory(ref.taskId);
+      },async()=>{
+        assertActive();
+        const snap=await refreshSnapshot(()=>lastSession.current===sessionId&&!stoppingRef.current);
+        if(snap?.activeSession?.sessionId!==sessionId)throw Error('不能确认当前会话；请选择实际任务');
+        return scopeDirectTasks(snap.tasks,sessionId,session.peerDeviceId);
+      });
+      assertActive();setSelectedTaskId(task.sessionId+':'+task.taskId);setDirectSection('tasks');
+    };
+    return openTask(reference);
+  },[store,directWorkspace,refreshSnapshot,setSelectedTaskId]);
 
   const isWorkspace=activeTab==='assist'&&(activeSession?.role==='controller'||hasSharedWork&&!!sharedCurrent);
   const inlineSessionControls=!!(isWorkspace&&(activeSession?.role==='controller'&&stopPhase!=='stopping'&&stopPhase!=='unconfirmed'||!activeSession&&sharedCurrent&&!!bridge.shared?.workspace&&!sharedStopUnconfirmed&&!sharedModel.stopPending));
@@ -575,15 +534,14 @@ export function App({ bridge: providedBridge }: AppProps) {
           <Notification source="connection-observation" content={readNotice} resolved={!observationError}/>
           <Notification source="connection-command-receipt" content={uncertainConnection?.receiptUnknown?{title:'连接结果待核实',description:'请等待原请求的确认，或停止等待后再连接。',tone:'status'}:null} resolved={!uncertainConnection?.receiptUnknown}/>
           <OperationNotice source="software-update" error={update.error} context="update" snapshot/>
-          {showSessionWorkspace && activeSession?.role === 'controller' && stopPhase!=='stopping'&&stopPhase!=='unconfirmed' && <section aria-label="当前协助工作台" className="direct-workspace" data-task-view={directSection==='tasks'}>
-            {directSection==='tasks'?<TaskWorkbenchHeader peer={activeSession.peerAlias} onReturn={()=>navigateDirectSection('overview')} controls={<>{sessionControls}<WorkspaceToolsMenu capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable/></>}/>:<div className="workspace-header-group"><WorkspaceOverview session={activeSession} actions={sessionControls} facts={directOverviewFacts} hasTabs/>
-            <WorkspaceTabs capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable endContent={<WorkspaceDuration session={activeSession}/>}/></div>}
+          {activeSession?.role === 'controller' && stopPhase!=='stopping'&&stopPhase!=='unconfirmed' && <div hidden={!showSessionWorkspace}><section aria-label="当前协助工作台" className="direct-workspace" data-task-view={directSection==='tasks'}>
+            <WorkspaceHeaderSlot store={store} session={activeSession} section={directSection} actions={sessionControls} onNavigate={navigateDirectSection}/>
             <div className="workspace-scroll-region" data-fixed-header={directSection!=='tasks'} data-section={directSection} role="region" aria-label="当前工作区内容" tabIndex={directSection!=='tasks'?0:undefined}>
-            {directSection==='overview'&&<WorkspaceDashboard session={activeSession} facts={directOverviewFacts} transfers={transfers} tasks={currentTasks.map(t=>({id:t.id,name:t.name,state:t.state}))} events={workspaceEvents(activeSession.sessionId,[],auditEntries)} onNavigate={navigateDirectSection} available={directOperational}/>}
-            {directSection==='history'&&<ActivityTimeline key={activeSession.sessionId} sessionId={activeSession.sessionId} audit={auditEntries.filter(e=>e.scope?.session_id===activeSession.sessionId)}/>}
-            <div className="remote-workspace-content" hidden={directSection==='overview'}><RemoteWorkspace compactTaskDetail={taskViewMode==='detail'&&!!selectedCurrent} onNavigate={navigateDirectSection} taskLinks={directTaskLinks} key={activeSession.sessionId} bridge={directWorkspace} session={activeSession} remoteAvailable={directOperational} transfers={transfers} section={directSection} onTask={() => setDirectSection('tasks')}/></div>
+            {directSection==='overview'&&<OverviewDashboardSlot store={store} session={activeSession} onNavigate={navigateDirectSection} available={directOperational}/>}
+            {directSection==='history'&&<HistoryAuditSlot store={store} sessionId={activeSession.sessionId}/>}
+            <RemoteWorkspaceSlot store={store} session={activeSession} bridge={directWorkspace} section={directSection} taskViewMode={taskViewMode} selectedTaskId={selectedTaskId} onNavigate={navigateDirectSection} remoteAvailable={directOperational} openLinkedTask={openLinkedTask} onTask={() => setDirectSection('tasks')}/>
             </div>
-          </section>}
+          </section></div>}
           {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><span className="inline-flex items-center gap-2">{(connecting||sharedConnecting)&&<Spinner size="sm" label="正在连接"/>}等待连接 / 核验</span><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
           {activeTab === 'assist' && !activeSession && !hasSharedWork && (
             <AssistHome
@@ -615,40 +573,28 @@ export function App({ bridge: providedBridge }: AppProps) {
             sessionId={activeSession?.sessionId??sharedCurrent!.session_id}
             deviceId={activeSession?.peerDeviceId??sharedCurrent!.target_device_id}/></div>}
           {showSessionWorkspace&&!activeSession&&hasSharedWork&&bridge.shared&&
-            <SharedWorkspaceView model={sharedModel} api={bridge.shared} audit={auditEntries} pickLocalPath={bridge.pickLocalPath} localBrowser={bridge.localBrowser} remoteAllowed={networkPolicy!=='offline'} controls={inlineSessionControls?<>{sharedCurrent&&sharedOperational&&<CurrentFavoriteButton api={bridge.shared} sessionId={sharedCurrent.session_id} deviceId={sharedCurrent.target_device_id}/>}<div className="toolbar-sessions">{sessionControls}</div></>:undefined}/>}
+            <SharedWorkspaceSlot store={store} model={sharedModel} api={bridge.shared} pickLocalPath={bridge.pickLocalPath} localBrowser={bridge.localBrowser} remoteAllowed={networkPolicy!=='offline'} controls={inlineSessionControls?<>{sharedCurrent&&sharedOperational&&<CurrentFavoriteButton api={bridge.shared} sessionId={sharedCurrent.session_id} deviceId={sharedCurrent.target_device_id}/>}<div className="toolbar-sessions">{sessionControls}</div></>:undefined}/>}
           {activeTab==='assist'&&activeSession?.role==='host'&&<WorkspaceOverview session={activeSession} label="当前连接"/>}
-          {activeTab==='ai'&&<Suspense fallback={<p role="status" className="empty-state">加载 AI 接入…</p>}><AiAccess/></Suspense>}
+          {activeTab==='ai'&&<AiAccess/>}
           {activeTab==='plugins'&&(runtimeConnected&&bridge.plugins
-            ? <Suspense fallback={<p role="status" className="empty-state">加载插件中心…</p>}><PluginCenter api={bridge.plugins} networkAllowed={networkPolicy!=='offline'&&networkPolicy!=='relay-only'} remoteAllowed={networkPolicy==='auto'||networkPolicy==='lan-direct'||networkPolicy==='p2p-direct'}/></Suspense>
+            ? <PluginCenter api={bridge.plugins} networkAllowed={networkPolicy!=='offline'&&networkPolicy!=='relay-only'} remoteAllowed={networkPolicy==='auto'||networkPolicy==='lan-direct'||networkPolicy==='p2p-direct'}/>
             : <p className="empty-state">{runtimeConnected?'当前桌面核心不支持插件管理。':'插件中心需要连接桌面核心。'}</p>)}
           {activeTab==='favorites'&&(runtimeConnected&&bridge.shared?.devices?<FavoritesDevicePage api={bridge.shared}
             onInspect={inspectFavorite}
             onConnecting={draft=>{transferredFavoriteDraft.current=draft??null;setLocalEndConfirmed(false);setActiveTab('assist');setSharedConnecting(true);}}
             connectionDisabled={networkPolicy==='offline'||displayRelayStatus==='policy_blocked'||busy||connecting||sharedConnecting||!!uncertainConnection||!!activeSession||stopPhase==='stopping'||stopPhase==='unconfirmed'||sharedStopUnconfirmed}/>:<p className="empty-state">{runtimeConnected?'当前桌面核心不支持收藏设备管理。':'收藏设备需要连接桌面核心。'}</p>)}
 
-          {showingTaskView && (!hasSharedWork||!!activeSession) && (
-            <TasksAndTransfersView
-              hideHeading
-              tasks={currentTasks}
-              selectedTaskId={selectedTaskId}
-              taskViewMode={taskViewMode} onBack={backToTasks} onReturnWorkspace={()=>navigateDirectSection('overview')}
-              onSelectTask={setSelectedTaskId}
-              onCancelTask={(id) => void handleCancelTask(id)} canCancel={directCancel}
-              logCatchup={logCatchup}
-              logNotice={logNotice}
-              onJumpToLatest={directObserve?task=>{latestTaskRequest.current=taskKey(task);setLogNotice('正在定位最新日志…');}:undefined}
-              onReadAt={directObserve?async(task,offset)=>bridge.remoteReadTaskLogAt(task.id,task.sessionId,offset):undefined}
-              onSearchLogs={directObserve?async(task,request)=>bridge.remoteSearchTaskLogs(task.id,task.sessionId,request):undefined}
-              onReadEarlier={directObserve?async(task,before)=>bridge.remoteReadTaskLogBefore(task.id,task.sessionId,before):undefined}
+          <TasksViewSlot store={store} bridge={bridge} session={activeSession} activeTab={activeTab} directSection={directSection} hasSharedWork={hasSharedWork}
+            stopPhase={stopPhase} directObserve={directObserve} directCancel={directCancel} nativeEvents={nativeEvents}
+            stopping={stoppingRef} selectedLog={selectedLog} selectedTaskId={selectedTaskId} taskViewMode={taskViewMode}
+            onSelectTask={setSelectedTaskId} onBack={backToTasks} onNavigate={navigateDirectSection}
+            refreshSnapshot={refreshSnapshot} retireSnapshot={retireSnapshot} setActionError={setActionError}/>
 
-            />
-          )}
-
-          {activeTab === 'audit' && <IncomingHistory connected={runtimeConnected} read={bridge.listIncomingOperations}/>}
+          {activeTab === 'audit' && <LazyIncomingHistory connected={runtimeConnected} read={bridge.listIncomingOperations}/>}
 
           {activeTab === 'settings' && <SettingsGroups activeGroup={settingsGroup} onGroupChange={setSettingsGroup} panes={{
             identity:<DeviceNameEditor name={runtimeConnected?localDeviceName??'未获取设备名':'桌面核心未连接'} fingerprint={runtimeConnected?localFingerprint:null} onSave={runtimeConnected&&localDeviceName&&bridge.updateDeviceName?handleDeviceNameSave:undefined}/>,
-            network: <SettingsView
+            network: <LazySettingsView
               runtimeConnected={runtimeConnected}
               networkPolicy={networkPolicy}
               relayUrl={relayUrl}
@@ -668,6 +614,154 @@ export function App({ bridge: providedBridge }: AppProps) {
             updates: <UpdatePanel update={update} policy={networkPolicy} disabled={updateBlocked} unavailableReason={updateUnavailableReason}/>,
           }}/>}
   </AppShell></NetworkSessionContext.Provider>;
+}
+
+function WorkspaceHeaderSlot({store,session,section,actions,onNavigate}:{store:SnapshotStore;session:ActiveSession;section:WorkspaceSection;actions:React.ReactNode;onNavigate:(section:WorkspaceSection)=>void}){
+  const route=useSnapshotSelector(store,s=>overviewTransferFacts(session.sessionId,s.transfers).route??'');
+  const facts=useMemo<OverviewFacts>(()=>route?{route,routeDetail:'来自本次文件传输回执'}:{},[route]);
+  return <>{section==='tasks'?<TaskWorkbenchHeader peer={session.peerAlias} onReturn={()=>onNavigate('overview')} controls={<>{actions}<WorkspaceToolsMenu capabilities={session.capabilities} section={section} onSelect={onNavigate} onIntent={preloadWorkspaceSection} historyAvailable/></>}/>:<div className="workspace-header-group"><WorkspaceOverview session={session} actions={actions} facts={facts} hasTabs/>
+    <WorkspaceTabs capabilities={session.capabilities} section={section} onSelect={onNavigate} onIntent={preloadWorkspaceSection} historyAvailable endContent={<WorkspaceDuration session={session}/>}/></div>}</>;
+}
+
+function OverviewDashboardSlot({store,session,onNavigate,available}:{store:SnapshotStore;session:ActiveSession;onNavigate:(section:WorkspaceSection)=>void;available:boolean}){
+  const transfers=useSnapshotSelector(store,selectTransfers);
+  const tasks=useSnapshotSelector(store,selectTasks);
+  const audit=useSnapshotSelector(store,selectAudit);
+  const currentTasks=useMemo(()=>tasks.filter(t=>t.sessionId===session.sessionId&&(!t.deviceId||t.deviceId===session.peerDeviceId)),[tasks,session.sessionId,session.peerDeviceId]);
+  const facts=useMemo(()=>overviewTransferFacts(session.sessionId,transfers),[session.sessionId,transfers]);
+  const events=useMemo(()=>workspaceEvents(session.sessionId,[],audit),[session.sessionId,audit]);
+  const summaries=useMemo(()=>currentTasks.map(t=>({id:t.id,name:t.name,state:t.state})),[currentTasks]);
+  return <WorkspaceDashboard session={session} facts={facts} transfers={transfers} tasks={summaries} events={events} onNavigate={onNavigate} available={available}/>;
+}
+
+function HistoryAuditSlot({store,sessionId}:{store:SnapshotStore;sessionId:string}){
+  const audit=useSnapshotSelector(store,selectAudit);
+  const filtered=useMemo(()=>audit.filter(e=>e.scope?.session_id===sessionId),[audit,sessionId]);
+  return <LazyActivityTimeline key={sessionId} sessionId={sessionId} audit={filtered}/>;
+}
+
+function RemoteWorkspaceSlot({store,session,bridge,section,taskViewMode,selectedTaskId,onNavigate,remoteAvailable,openLinkedTask,onTask}:{store:SnapshotStore;session:ActiveSession;bridge:ComponentProps<typeof RemoteWorkspace>['bridge'];section:WorkspaceSection;taskViewMode:'list'|'detail';selectedTaskId:string|null;onNavigate:(section:WorkspaceSection)=>void;remoteAvailable:boolean;openLinkedTask:(reference:TaskReference)=>Promise<void>;onTask:()=>void}){
+  const transfers=useSnapshotSelector(store,selectTransfers);
+  const tasks=useSnapshotSelector(store,selectTasks);
+  const currentTasks=useMemo(()=>tasks.filter(t=>t.sessionId===session.sessionId&&(!t.deviceId||t.deviceId===session.peerDeviceId)),[tasks,session.sessionId,session.peerDeviceId]);
+  const compactTaskDetail=taskViewMode==='detail'&&currentTasks.some(t=>taskKey(t)===selectedTaskId);
+  const taskLinks=useMemo<TaskLinks>(()=>({sessionId:session.sessionId,tasks:scopeDirectTasks(currentTasks,session.sessionId,session.peerDeviceId),open:openLinkedTask}),[currentTasks,session.sessionId,session.peerDeviceId,openLinkedTask]);
+  return <div className="remote-workspace-content" hidden={section==='overview'}><RemoteWorkspace compactTaskDetail={compactTaskDetail} onNavigate={onNavigate} taskLinks={taskLinks} key={session.sessionId} bridge={bridge} session={session} remoteAvailable={remoteAvailable} transfers={transfers} section={section} onTask={onTask}/></div>;
+}
+
+function SharedWorkspaceSlot({store,...props}:{store:SnapshotStore}&Omit<ComponentProps<typeof SharedWorkspaceView>,'audit'>){
+  const audit=useSnapshotSelector(store,selectAudit);
+  return <SharedWorkspaceView {...props} audit={audit}/>;
+}
+
+/** Always mounted at App level so selection, cursor and catch-up effects run on
+ * the exact same lifetimes as before, while their state/renders stay local. */
+function TasksViewSlot({store,bridge,session,activeTab,directSection,hasSharedWork,stopPhase,directObserve,directCancel,nativeEvents,stopping:stoppingRef,selectedLog,selectedTaskId,taskViewMode,onSelectTask,onBack,onNavigate,refreshSnapshot,retireSnapshot,setActionError}:{
+  store:SnapshotStore;bridge:DesktopBridge;session:ActiveSession|null;activeTab:NavTab;directSection:WorkspaceSection;hasSharedWork:boolean;
+  stopPhase:'idle'|'stopping'|'unconfirmed'|'stopped';directObserve:boolean;directCancel:boolean;nativeEvents:boolean;
+  stopping:RefObject<boolean>;selectedLog:RefObject<{id:string;sessionId:string}|null>;selectedTaskId:string|null;taskViewMode:'list'|'detail';
+  onSelectTask:(id:string|null)=>void;onBack:()=>void;onNavigate:(section:WorkspaceSection)=>void;
+  refreshSnapshot:(current?:()=>boolean)=>Promise<AppStateSnapshot|null>;retireSnapshot:()=>void;setActionError:(value:string|null)=>void;
+}){
+  const tasks=useSnapshotSelector(store,selectTasks);
+  const sessionId=session?.sessionId??null;
+  const sessionRole=session?.role;
+  const peerDeviceId=session?.peerDeviceId;
+  const [logCatchup,setLogCatchup]=useState(false);
+  const [logNotice,setLogNotice]=useState('');
+  const latestTaskRequest=useRef<string|null>(null);
+  const currentTasks=useMemo(()=>sessionRole==='controller'
+    ?tasks.filter(t=>t.sessionId===sessionId&&(!t.deviceId||t.deviceId===peerDeviceId)):[],
+    [tasks,sessionId,sessionRole,peerDeviceId]);
+  const selectedCurrent=currentTasks.find(t=>taskKey(t)===selectedTaskId);
+  const refreshTask=selectedTaskId?selectedCurrent:currentTasks[0];
+  const showingTaskView=activeTab==='assist'&&sessionRole==='controller'&&directSection==='tasks';
+  const logSelection=showingTaskView?(selectedTaskId?selectedCurrent:currentTasks[0]):undefined;
+  const logId=logSelection?.id;
+  const logSessionId=logSelection?.sessionId;
+  const selection=useMemo(()=>logId&&logSessionId?{id:logId,sessionId:logSessionId}:null,[logId,logSessionId]);
+  const selectedLogKey=selection?taskKey(selection):null;
+  useLayoutEffect(()=>{selectedLog.current=selection;},[selectedLog,selection]);
+  useEffect(()=>{
+    setLogCatchup(false);setLogNotice('');
+    if(!selectedLogKey)return;
+    let current=true;
+    void refreshSnapshot(()=>current&&!stoppingRef.current).catch(error=>{if(current)setActionError(String(error));});
+    return()=>{current=false;};
+  },[selectedLogKey,refreshSnapshot,stoppingRef,setActionError]);
+  const refreshTaskId=refreshTask?.id;
+  const refreshSessionId=refreshTask?.sessionId;
+  useEffect(() => {
+    if (!showingTaskView || !directObserve||sessionRole !== 'controller'||stopPhase==='stopping'||stopPhase==='unconfirmed') return;
+    if (!refreshTaskId||!refreshSessionId||refreshSessionId!==sessionId) return;
+    let stopped = false;
+    let running=false, wakePending=false;
+    let timer: number | undefined;
+    const schedule=(delay:number)=>{
+      window.clearTimeout(timer);
+      if(!stopped&&!stoppingRef.current&&isWindowVisible())timer=window.setTimeout(()=>void refresh(),delay);
+    };
+    const refresh = async () => {
+      if(stopped||stoppingRef.current||!isWindowVisible())return;
+      if(running){wakePending=true;return;}
+      running=true;
+      let more=false;
+      const key=refreshSessionId+':'+refreshTaskId;
+      const latest=latestTaskRequest.current===key;
+      if(latest)latestTaskRequest.current=null;
+      try {
+        const result=latest?await bridge.remoteRefreshTask(refreshTaskId,refreshSessionId,true):await bridge.remoteRefreshTask(refreshTaskId,refreshSessionId);
+        if(!stopped) {
+          more=!!result?.has_more;
+          setLogCatchup(more);
+          if(latest)setLogNotice(result?.latest_unavailable?'目标端版本不支持定位最新日志，仍按顺序追赶。':more?'已跳至最新日志附近，正在追赶。':'已定位最新日志窗口。');
+          if(!nativeEvents)await refreshSnapshot(()=>!stopped&&!stoppingRef.current);
+        }
+      }
+      catch (error) { if (!stopped) {setLogCatchup(false);setActionError(String(error));} }
+      finally{
+        running=false;
+        const delay=wakePending?0:more?25:1500;
+        wakePending=false;
+        schedule(delay);
+      }
+    };
+    const unsubscribe=subscribeWindowActivity(activity=>{
+      if(activity==='hidden'){window.clearTimeout(timer);wakePending=false;}
+      else if(activity==='foreground'){
+        if(running)wakePending=true;
+        else schedule(0);
+      }
+    });
+    void refresh();
+    return () => { stopped = true; unsubscribe(); window.clearTimeout(timer); };
+  }, [showingTaskView, directObserve,sessionId, sessionRole, refreshTaskId,refreshSessionId,stopPhase, bridge,refreshSnapshot,nativeEvents,stoppingRef,setActionError]);
+
+  const handleCancelTask = async (id: string) => {
+    try {
+      setActionError(null);
+      const task=currentTasks.find(t=>taskKey(t)===id);
+      if(!task||task.historyReadOnly||!sessionId||!directCancel||stoppingRef.current)return;
+      await bridge.cancelTask(task.id,task.sessionId);retireSnapshot();
+      await refreshSnapshot();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : '取消任务失败。');
+    }
+  };
+  return showingTaskView && (!hasSharedWork||!!session) ? <LazyTasksAndTransfersView
+    hideHeading
+    tasks={currentTasks}
+    selectedTaskId={selectedTaskId}
+    taskViewMode={taskViewMode} onBack={onBack} onReturnWorkspace={()=>onNavigate('overview')}
+    onSelectTask={onSelectTask}
+    onCancelTask={(id) => void handleCancelTask(id)} canCancel={directCancel}
+    logCatchup={logCatchup}
+    logNotice={logNotice}
+    onJumpToLatest={directObserve?task=>{latestTaskRequest.current=taskKey(task);setLogNotice('正在定位最新日志…');}:undefined}
+    onReadAt={directObserve?async(task,offset)=>bridge.remoteReadTaskLogAt(task.id,task.sessionId,offset):undefined}
+    onSearchLogs={directObserve?async(task,request)=>bridge.remoteSearchTaskLogs(task.id,task.sessionId,request):undefined}
+    onReadEarlier={directObserve?async(task,before)=>bridge.remoteReadTaskLogBefore(task.id,task.sessionId,before):undefined}
+  /> : null;
 }
 
 export default App;

@@ -8,6 +8,10 @@ use std::{
 #[cfg(unix)]
 use std::{
     io::{ErrorKind, Read, Write},
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc, Mutex,
+    },
     time::{Duration, Instant},
 };
 pub const MAX_TERMINAL_INPUT: usize = 8 * 1024;
@@ -120,25 +124,202 @@ enum InputPhase {
     Finishing,
     Closed,
 }
+
+#[cfg(unix)]
+const PTY_DATA_TOKEN: mio::Token = mio::Token(0);
+#[cfg(unix)]
+const PTY_WAKE_TOKEN: mio::Token = mio::Token(1);
+
+/// Coalescing PTY activity signal. Payload lives in the bounded terminal ring,
+/// so notifications carry no bytes and `changed()` is the only wait primitive.
+pub struct TerminalExitWatch {
+    #[cfg(unix)]
+    inner: tokio::signal::unix::Signal,
+}
+impl TerminalExitWatch {
+    pub fn new() -> Result<Self, DomainError> {
+        #[cfg(unix)]
+        {
+            tokio::runtime::Handle::try_current()
+                .map_err(|_| uncertain("terminal exit watch requires runtime"))?;
+            let inner = tokio::signal::unix::signal(tokio::signal::unix::SignalKind::child())
+                .map_err(|_| unavailable("terminal exit signal unavailable"))?;
+            Ok(Self { inner })
+        }
+        #[cfg(not(unix))]
+        {
+            Ok(Self {})
+        }
+    }
+    pub async fn recv(&mut self) {
+        #[cfg(unix)]
+        {
+            // Tokio's Signal::recv is cancel-safe and never returns None.
+            let _ = self.inner.recv().await;
+        }
+        #[cfg(not(unix))]
+        std::future::pending::<()>().await;
+    }
+}
+
+#[cfg(unix)]
+struct UnixOutputRing {
+    output: VecDeque<u8>,
+    first_offset: u64,
+    produced_offset: u64,
+    eof: bool,
+    io_error: bool,
+}
+#[cfg(unix)]
+impl UnixOutputRing {
+    fn append(&mut self, bytes: &[u8]) -> Result<(), DomainError> {
+        self.produced_offset = self
+            .produced_offset
+            .checked_add(bytes.len() as u64)
+            .ok_or_else(|| uncertain("terminal output cursor exhausted"))?;
+        self.output.extend(bytes);
+        while self.output.len() > OUTPUT_CAPACITY {
+            let _ = self.output.pop_front();
+            self.first_offset += 1;
+        }
+        Ok(())
+    }
+}
+
+/// Single blocking event-poll reader per Unix PTY. Master fd stays O_NONBLOCK
+/// so nonblocking writes/resize/pump semantics stay unchanged. Drains until
+/// WouldBlock each readiness edge into the bounded 256 KiB ring (no unbounded
+/// channel queue and no busy loop when the producer floods).
+#[cfg(unix)]
+fn run_unix_pty_reader(
+    mut poll: mio::Poll,
+    mut reader: Box<dyn Read + Send>,
+    ring: Arc<Mutex<UnixOutputRing>>,
+    stop: Arc<AtomicBool>,
+    wake: tokio::sync::watch::Sender<()>,
+) {
+    let mut events = mio::Events::with_capacity(16);
+    let mut buf = [0u8; 8192];
+    'outer: loop {
+        match poll.poll(&mut events, None) {
+            Ok(()) => {}
+            Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+            Err(_) => {
+                if !stop.load(Ordering::Acquire) {
+                    if let Ok(mut state) = ring.lock() {
+                        state.io_error = true;
+                    }
+                    wake.send_replace(());
+                }
+                break;
+            }
+        }
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
+        for event in events.iter() {
+            if event.token() != PTY_DATA_TOKEN {
+                continue;
+            }
+            let mut changed = false;
+            let mut terminate = false;
+            let mut drained = false;
+            loop {
+                match reader.read(&mut buf) {
+                    Ok(0) => {
+                        if let Ok(mut state) = ring.lock() {
+                            state.eof = true;
+                        }
+                        changed = true;
+                        terminate = true;
+                        break;
+                    }
+                    Ok(n) => match ring.lock() {
+                        Ok(mut state) => {
+                            if state.append(&buf[..n]).is_err() {
+                                state.io_error = true;
+                                terminate = true;
+                            }
+                            changed = true;
+                            if terminate {
+                                break;
+                            }
+                        }
+                        Err(_) => {
+                            changed = true;
+                            terminate = true;
+                            break;
+                        }
+                    },
+                    Err(error) if error.kind() == ErrorKind::WouldBlock => {
+                        drained = true;
+                        break;
+                    }
+                    Err(error) if error.kind() == ErrorKind::Interrupted => continue,
+                    Err(error) if error.raw_os_error() == Some(nix::libc::EIO) => {
+                        if let Ok(mut state) = ring.lock() {
+                            state.eof = true;
+                        }
+                        changed = true;
+                        terminate = true;
+                        break;
+                    }
+                    Err(_) => {
+                        if let Ok(mut state) = ring.lock() {
+                            state.io_error = true;
+                        }
+                        changed = true;
+                        terminate = true;
+                        break;
+                    }
+                }
+            }
+            // All buffered bytes were already drained when read returned
+            // WouldBlock, so a read-closed readiness can be completed now.
+            if drained && !terminate && event.is_read_closed() {
+                if let Ok(mut state) = ring.lock() {
+                    state.eof = true;
+                }
+                changed = true;
+                terminate = true;
+            }
+            if changed {
+                wake.send_replace(());
+            }
+            if terminate || stop.load(Ordering::Acquire) {
+                break 'outer;
+            }
+        }
+    }
+}
+
 pub struct InteractivePty {
     input_phase: InputPhase,
     #[cfg(windows)]
     windows: crate::windows_terminal::WindowsTerminal,
+    activity_tx: tokio::sync::watch::Sender<()>,
     #[cfg(unix)]
     master: Option<Box<dyn portable_pty::MasterPty + Send>>,
     #[cfg(unix)]
-    reader: Option<Box<dyn Read + Send>>,
+    reader_ring: Arc<Mutex<UnixOutputRing>>,
     #[cfg(unix)]
-    writer: Option<Box<dyn Write + Send>>,
+    reader_stop: Arc<AtomicBool>,
+    #[cfg(unix)]
+    reader_waker: Arc<mio::Waker>,
     #[cfg(unix)]
     child: Option<Box<dyn portable_pty::Child + Send + Sync>>,
     #[cfg(unix)]
+    writer: Option<Box<dyn Write + Send>>,
+    #[cfg(unix)]
     session_pid: nix::unistd::Pid,
     #[cfg(unix)]
-    reaped_at: Option<Instant>,
+    reaped_at: Option<tokio::time::Instant>,
     input: VecDeque<u8>,
+    #[cfg(not(unix))]
     output: VecDeque<u8>,
+    #[cfg(not(unix))]
     first_offset: u64,
+    #[cfg(not(unix))]
     produced_offset: u64,
     state: TerminalState,
     exit_code: Option<u32>,
@@ -160,6 +341,12 @@ impl InteractivePty {
         // Revalidate the exact target-local executable before invoking it. The
         // requesting peer cannot choose a shell program, arguments or profile.
         validate_local_shell(&config.program)?;
+        let poll =
+            mio::Poll::new().map_err(|_| unavailable("native PTY event poll unavailable"))?;
+        let reader_waker = Arc::new(
+            mio::Waker::new(poll.registry(), PTY_WAKE_TOKEN)
+                .map_err(|_| unavailable("native PTY wakeup unavailable"))?,
+        );
         let pair = native_pty_system()
             .openpty(PtySize {
                 rows,
@@ -227,18 +414,56 @@ impl InteractivePty {
                 "terminal child is not an isolated process group/session",
             ));
         };
-        Ok(Self {
-            master: Some(pair.master),
-            reader: Some(reader),
-            writer: Some(writer),
-            child: Some(child),
-            session_pid: pid,
-            reaped_at: None,
-            input_phase: InputPhase::Open,
-            input: VecDeque::new(),
+        if poll
+            .registry()
+            .register(
+                &mut mio::unix::SourceFd(&fd),
+                PTY_DATA_TOKEN,
+                mio::Interest::READABLE,
+            )
+            .is_err()
+        {
+            let mut child = child;
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(unavailable("native PTY event registration unavailable"));
+        }
+        let reader_ring = Arc::new(Mutex::new(UnixOutputRing {
             output: VecDeque::new(),
             first_offset: 0,
             produced_offset: 0,
+            eof: false,
+            io_error: false,
+        }));
+        let (activity_tx, _) = tokio::sync::watch::channel(());
+        let reader_stop = Arc::new(AtomicBool::new(false));
+        if std::thread::Builder::new()
+            .name("agentlink-pty-read".into())
+            .spawn({
+                let ring = reader_ring.clone();
+                let stop = reader_stop.clone();
+                let wake = activity_tx.clone();
+                move || run_unix_pty_reader(poll, reader, ring, stop, wake)
+            })
+            .is_err()
+        {
+            let mut child = child;
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(unavailable("cannot start PTY reader thread"));
+        }
+        Ok(Self {
+            master: Some(pair.master),
+            reader_ring,
+            reader_stop,
+            reader_waker,
+            child: Some(child),
+            writer: Some(writer),
+            session_pid: pid,
+            reaped_at: None,
+            activity_tx,
+            input_phase: InputPhase::Open,
+            input: VecDeque::new(),
             state: TerminalState::Running,
             exit_code: None,
         })
@@ -246,8 +471,15 @@ impl InteractivePty {
     #[cfg(windows)]
     pub fn spawn(config: &TerminalConfig, cols: u16, rows: u16) -> Result<Self, DomainError> {
         dimensions(cols, rows)?;
+        let (activity_tx, _) = tokio::sync::watch::channel(());
         Ok(Self {
-            windows: crate::windows_terminal::WindowsTerminal::spawn(config, cols, rows)?,
+            windows: crate::windows_terminal::WindowsTerminal::spawn(
+                config,
+                cols,
+                rows,
+                activity_tx.clone(),
+            )?,
+            activity_tx,
             input_phase: InputPhase::Open,
             input: VecDeque::new(),
             output: VecDeque::new(),
@@ -267,7 +499,33 @@ impl InteractivePty {
     pub fn exit_code(&self) -> Option<u32> {
         self.exit_code
     }
-    #[cfg(any(unix, windows))]
+    pub fn activity(&self) -> tokio::sync::watch::Receiver<()> {
+        self.activity_tx.subscribe()
+    }
+    pub fn next_deadline(&self) -> Option<tokio::time::Instant> {
+        if self.state != TerminalState::Running {
+            return None;
+        }
+        #[cfg(unix)]
+        {
+            self.reaped_at
+                .map(|at| at + Duration::from_secs(1) + Duration::from_millis(5))
+        }
+        #[cfg(windows)]
+        {
+            self.windows.next_deadline()
+        }
+        #[cfg(not(any(unix, windows)))]
+        {
+            None
+        }
+    }
+    #[cfg(unix)]
+    fn stop_reader(&self) {
+        self.reader_stop.store(true, Ordering::Release);
+        let _ = self.reader_waker.wake();
+    }
+    #[cfg(windows)]
     fn append(&mut self, bytes: &[u8]) -> Result<(), DomainError> {
         self.produced_offset = self
             .produced_offset
@@ -286,30 +544,18 @@ impl InteractivePty {
         if self.state != TerminalState::Running {
             return Ok(());
         }
-        let mut buf = [0u8; 8192];
-        let mut eof = false;
-        for _ in 0..8 {
-            let Some(reader) = self.reader.as_mut() else {
-                eof = true;
-                break;
-            };
-            match reader.read(&mut buf) {
-                Ok(0) => {
-                    eof = true;
-                    break;
-                }
-                Ok(n) => self.append(&buf[..n])?,
-                Err(e) if e.kind() == ErrorKind::WouldBlock => break,
-                Err(e) if e.kind() == ErrorKind::Interrupted => continue,
-                Err(e) if e.raw_os_error() == Some(nix::libc::EIO) => {
-                    eof = true;
-                    break;
-                }
-                Err(_) => {
-                    self.close();
-                    return Err(uncertain("native terminal read failed"));
-                }
-            }
+        // The reader thread already drained bytes into the bounded ring and
+        // notified activity. Pump only synchronizes process/input/reap state.
+        let (eof, io_error) = {
+            let ring = self
+                .reader_ring
+                .lock()
+                .map_err(|_| uncertain("terminal output state unavailable"))?;
+            (ring.eof, ring.io_error)
+        };
+        if io_error {
+            self.close();
+            return Err(uncertain("native terminal read failed"));
         }
         if let Some(child) = self.child.as_mut() {
             match child.try_wait() {
@@ -318,7 +564,7 @@ impl InteractivePty {
                     // The leader is reaped; retain final bytes until the PTY
                     // reaches EOF. Never signal a reused PID.
                     self.child.take();
-                    self.reaped_at = Some(Instant::now());
+                    self.reaped_at = Some(tokio::time::Instant::now());
                     self.input.clear();
                     self.input_phase = InputPhase::Closed;
                     self.writer.take();
@@ -370,16 +616,14 @@ impl InteractivePty {
                 .reaped_at
                 .is_some_and(|t| t.elapsed() > Duration::from_secs(1))
         {
-            self.reader.take();
+            self.stop_reader();
             self.master.take();
             self.state = TerminalState::CleanupUnknown;
         }
-        if eof {
-            self.reader.take();
-            if self.child.is_none() {
-                self.master.take();
-                self.state = TerminalState::Exited;
-            }
+        if eof && self.child.is_none() {
+            self.stop_reader();
+            self.master.take();
+            self.state = TerminalState::Exited;
         }
         Ok(())
     }
@@ -451,6 +695,8 @@ impl InteractivePty {
         if self.input_phase == InputPhase::Open {
             self.input_phase = InputPhase::Finishing;
         }
+        // Flush accepted input and EOF/EOT immediately without waiting for a tick.
+        self.pump()?;
         Ok(())
     }
     /// All or none for local queue acceptance; this is not a command-success
@@ -480,6 +726,9 @@ impl InteractivePty {
             ));
         }
         self.input.extend(bytes);
+        // Deliver queued bytes now; remaining WouldBlock bytes flush on the next
+        // activity/read pump. `StateUnknown` on enqueue is already never replayed.
+        self.pump()?;
         Ok(bytes.len())
     }
     pub fn read(&mut self, cursor: u64, limit: usize) -> Result<TerminalRead, DomainError> {
@@ -487,27 +736,65 @@ impl InteractivePty {
             return Err(invalid("terminal read limit exceeds bounds"));
         }
         self.pump()?;
-        if cursor > self.produced_offset {
-            return Err(DomainError::new(
-                ErrorCode::RequestConflict,
-                "terminal cursor exceeds produced bytes",
-            ));
-        }
-        let start_offset = cursor.max(self.first_offset);
-        let start = usize::try_from(start_offset - self.first_offset)
-            .map_err(|_| uncertain("terminal cursor unavailable"))?;
-        let data: Vec<u8> = self
-            .output
-            .iter()
-            .skip(start)
-            .take(limit)
-            .copied()
-            .collect();
+        #[cfg(unix)]
+        let (start_offset, data, produced_offset, gap) = {
+            let ring = self
+                .reader_ring
+                .lock()
+                .map_err(|_| uncertain("terminal output state unavailable"))?;
+            if cursor > ring.produced_offset {
+                return Err(DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "terminal cursor exceeds produced bytes",
+                ));
+            }
+            let start_offset = cursor.max(ring.first_offset);
+            let start = usize::try_from(start_offset - ring.first_offset)
+                .map_err(|_| uncertain("terminal cursor unavailable"))?;
+            let data: Vec<u8> = ring
+                .output
+                .iter()
+                .skip(start)
+                .take(limit)
+                .copied()
+                .collect();
+            (
+                start_offset,
+                data,
+                ring.produced_offset,
+                cursor < ring.first_offset,
+            )
+        };
+        #[cfg(not(unix))]
+        let (start_offset, data, produced_offset, gap) = {
+            if cursor > self.produced_offset {
+                return Err(DomainError::new(
+                    ErrorCode::RequestConflict,
+                    "terminal cursor exceeds produced bytes",
+                ));
+            }
+            let start_offset = cursor.max(self.first_offset);
+            let start = usize::try_from(start_offset - self.first_offset)
+                .map_err(|_| uncertain("terminal cursor unavailable"))?;
+            let data: Vec<u8> = self
+                .output
+                .iter()
+                .skip(start)
+                .take(limit)
+                .copied()
+                .collect();
+            (
+                start_offset,
+                data,
+                self.produced_offset,
+                cursor < self.first_offset,
+            )
+        };
         Ok(TerminalRead {
             start_offset,
             next_offset: start_offset + data.len() as u64,
-            produced_offset: self.produced_offset,
-            gap: cursor < self.first_offset,
+            produced_offset,
+            gap,
             data,
             state: self.state,
             exit_code: self.exit_code,
@@ -598,12 +885,14 @@ impl InteractivePty {
                 let _ = child.kill();
             }
         }
-        self.reader.take();
+        self.stop_reader();
         self.writer.take();
         self.master.take();
         self.input.clear();
-        self.output.clear();
-        self.first_offset = self.produced_offset;
+        if let Ok(mut ring) = self.reader_ring.lock() {
+            ring.output.clear();
+            ring.first_offset = ring.produced_offset;
+        }
         if let Some(mut child) = self.child.take() {
             let deadline = Instant::now() + Duration::from_millis(500);
             let mut reaped = false;

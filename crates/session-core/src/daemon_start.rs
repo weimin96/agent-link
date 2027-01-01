@@ -44,6 +44,7 @@ pub async fn ensure_local_daemon(
     let mut command = Command::new(exe);
     command
         .args(args)
+        .env_remove("AGENTLINK_PERF_METRICS_FILE")
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null());
