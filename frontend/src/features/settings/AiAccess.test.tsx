@@ -5,7 +5,7 @@ import type {ToolAccess} from './BundledCommandTools';
 import {NotificationProvider} from '../../components/NotificationProvider';
 const tools:ToolAccess={native:false,bundled:false,resolve:vi.fn(),check:vi.fn()};
 describe('owner skill link',()=>{
-  it('has just two sections, status is read-only, and exact native receipts drive install and delete',async()=>{
+  it('uses separate Skill, CLI and MCP panels, status is read-only, and exact native receipts drive install and delete',async()=>{
     let finish!:(value:SkillReceipt)=>void;
     const manage=vi.fn<SkillAccess['manage']>().mockResolvedValueOnce({status:'unlinked',managed:false})
       .mockReturnValueOnce(new Promise(resolve=>{finish=resolve;}))
@@ -15,7 +15,7 @@ describe('owner skill link',()=>{
     expect(manage).toHaveBeenCalledExactlyOnceWith('status');
     const install=screen.getByRole('button',{name:'安装 Skill'}),remove=screen.getByRole('button',{name:/^删除$/});
     expect(remove).toBeDisabled();
-    expect(screen.getAllByRole('heading',{level:2}).map(x=>x.textContent)).toEqual(['Skill','MCP 接入']);
+    expect(screen.getAllByRole('heading',{level:2}).map(x=>x.textContent)).toEqual(['Skill','内置 CLI 工具','MCP 接入']);
     fireEvent.click(install);
     expect(install).toBeDisabled();expect(remove).toBeDisabled();expect(screen.queryByText('已链接')).toBeNull();
     finish({status:'linked',managed:true});

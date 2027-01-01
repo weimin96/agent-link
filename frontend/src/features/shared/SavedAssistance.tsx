@@ -1,5 +1,5 @@
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Input} from '../../components/ui';
 import {Check,Copy,Ellipsis,Eye,EyeOff} from 'lucide-react';
 import '../assist/assist-home.css';
 import {ConnectionNotice} from '../../components/ConnectionNotice';
@@ -93,7 +93,7 @@ export function HostAssistanceCode({api,disabled=false,publicAddress}:{api:Share
       </div>
     </div>}
     {editing&&<form className="launch-code-editor" onSubmit={e=>{e.preventDefault();if(valid&&!disabled&&!busy)void act('set','DB2-'+custom);}}>
-      <label className="launch-peer-field form-field">自定义协助码<input type="password" autoComplete="new-password" spellCheck={false} maxLength={36} value={draft} onChange={e=>setDraft(e.target.value)} aria-describedby="host-code-format" placeholder="6–32 位字母与数字"/></label>
+      <label className="launch-peer-field form-field">自定义协助码<Input type="password" autoComplete="new-password" spellCheck={false} maxLength={36} value={draft} onChange={e=>setDraft(e.target.value)} aria-describedby="host-code-format" placeholder="6–32 位字母与数字"/></label>
       <p id="host-code-format" className="launch-code-hint">可包含 - 或 _，分享时自动加 DB2- 前缀。</p>
       <div className="launch-manage-actions"><Button variant="secondary" size="sm" onClick={()=>{setEditing(false);setDraft('');}}>取消</Button><Button type="submit" size="sm" disabled={!valid||disabled||busy}>保存并启用</Button></div>
     </form>}

@@ -45,6 +45,8 @@
 git clone https://github.com/weimin96/agent-link.git
 cd agent-link
 pnpm --dir frontend install --frozen-lockfile
+# 本地 WiUI 开发：先在指定 WiUI 源码仓运行 pnpm install 和 pnpm build:ui
+node frontend/scripts/link-wiui.mjs /path/to/wiui
 ```
 
 本地开发时，先在一个终端启动前端，再在另一个终端启动桌面窗口：

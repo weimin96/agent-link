@@ -1,8 +1,10 @@
+import {PageHeader} from '../../components/layout/PageHeader';
+import {Card,Switch,Badge} from '@weimin96/wiui';
 import {ReadLifecycle} from '../shared/readLifecycle';
 import {DesktopOperationError} from '../../lib/desktopFeedback';
 import {OperationNotice} from '../../components/OperationNotice';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Input} from '../../components/ui';
 import {Globe, Monitor, CircleCheck, CircleAlert, Circle, RefreshCw} from 'lucide-react';
 import './settings.css';
 import type {ComputerWindowCandidate, CuaPreflight,LocalPlugin,PluginCenterApi,PluginOperation} from '../../lib/plugins';
@@ -77,9 +79,7 @@ export function PluginCenter({api,networkAllowed}:Props) {
     setUncertain(ids=>new Set(ids).add(id));
   }
   return <section aria-label="本机插件" className="plugin-center">
-    <header className="plugin-center-header">
-      <Button size="sm" variant="secondary" aria-label="刷新插件" onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true"/>刷新</Button>
-    </header>
+    <PageHeader title="插件中心" actions={<Button size="sm" variant="primary" aria-label="刷新插件" onClick={refreshSoon}><RefreshCw size={14} aria-hidden="true"/>刷新</Button>}/>
     {!networkAllowed&&<p className="plugin-notice">当前网络策略禁止下载插件。</p>}
     <PluginNotice source="plugin:catalog" feedback={error} snapshot/>
     {error&&<div className="plugin-notice"><p>本机插件状态待核实</p><Button size="sm" onClick={refreshSoon}>重新读取</Button></div>}
@@ -216,14 +216,14 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
   const PluginIcon=row.id==='cua-driver'?Monitor:Globe;
   const canRemove=installed&&!row.enabled&&!localScopeSelected&&!busy&&!stale&&!row.management_blocked;
   const recovering=row.id==='cua-driver'&&row.management_blocked;
-  return <article aria-label={row.name} className="plugin-list-item">
+  return <Card.Root aria-label={row.name} className="plugin-list-item">
     <div className="plugin-summary">
       <div className="plugin-identity">
         <span className="plugin-icon"><PluginIcon size={22} strokeWidth={1.75} aria-hidden="true"/></span>
         <div className="plugin-heading">
           <div className="plugin-title">
             <h2>{row.name}</h2>
-            <span id={statusId} className="plugin-status" data-tone={tone}><StateIcon size={14} aria-hidden="true"/>{status}</span>
+            <Badge id={statusId} className="plugin-status" tone={tone}><StateIcon size={14} aria-hidden="true"/>{status}</Badge>
           </div>
           <p className="plugin-description">{descriptions[row.id]}</p>
           <div className="plugin-metadata">
@@ -249,10 +249,8 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
             {windowPlugin&&row.enabled&&<Button size="sm" variant="ghost" disabled={!canDisable} onClick={()=>void change('disable')}>停用旧版扩展</Button>}
           </>}
         </>}
-        <Button variant="ghost" size="sm" role="switch" className="plugin-switch" aria-checked={switchChecked} aria-label={row.name+(windowPlugin?' 窗口范围':' 扩展')} aria-describedby={statusId} loading={pending==='enable'||pending==='disable'||scope.working||browserWorking} data-unverified={unverified} title={switchTitle}
-          disabled={!switchAllowed} onClick={toggle}>
-          <span className="plugin-switch-track" aria-hidden="true"><span/></span>
-        </Button>
+        <Switch className="plugin-switch" checked={switchChecked} aria-label={row.name+(windowPlugin?' 窗口范围':' 扩展')} aria-describedby={statusId} aria-busy={pending==='enable'||pending==='disable'||scope.working||browserWorking||undefined} data-unverified={unverified} title={switchTitle}
+          disabled={!switchAllowed||pending==='enable'||pending==='disable'||scope.working||browserWorking} onCheckedChange={()=>toggle()}/>
       </div>
     </div>
     {row.unavailable_reason&&<p className="plugin-notice">{row.unavailable_reason}</p>}
@@ -282,12 +280,12 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
     {browserScopeAvailable&&row.enabled&&!browserPickerOpen&&<div className="plugin-scope-action"><Button size="sm" variant="secondary" disabled={busy||stale||!!row.health_error} onClick={openBrowserPicker}>{browserScopeSelected?'更换网页范围':'选择网页范围'}</Button></div>}
     {browserPickerOpen&&browserScopeAvailable&&<form aria-label="本机网页范围" className="plugin-confirm plugin-browser-scope" onSubmit={saveBrowserScope}>
       <label htmlFor={statusId+'-browser-url'}>网页地址</label>
-      <input ref={browserInput} id={statusId+'-browser-url'} className="ui-field" type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/ 或本机回环地址" value={browserUrl} disabled={browserWorking} onChange={event=>setBrowserUrl(event.target.value)}/>
+      <Input ref={browserInput} id={statusId+'-browser-url'} className="ui-field" type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/ 或本机回环地址" value={browserUrl} disabled={browserWorking} onChange={event=>setBrowserUrl(event.target.value)}/>
       <p>已批准协助内，仅此网站同源操作免逐次确认。</p>
       <div className="form-actions"><Button type="submit" variant="primary" disabled={busy||stale||!browserUrl.trim()}>{browserWorking?'正在核实…':row.enabled?'确认范围':'开启并确认'}</Button><Button type="button" disabled={browserWorking} variant="secondary" onClick={()=>setBrowserPickerOpen(false)}>取消</Button></div>
     </form>}
     {scopePickerOpen&&scopeAvailable&&<LocalComputerScope panelRef={scopePanel} scope={scope} disabled={!allowSelection} onClose={()=>{scope.reset();setScopePickerOpen(false);}}/>}
-  </article>;
+  </Card.Root>;
 }
 
 /** This is a target-local user action. No window lookup runs on mount; no

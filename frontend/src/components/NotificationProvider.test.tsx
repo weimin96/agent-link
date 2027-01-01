@@ -94,7 +94,7 @@ it('pauses a success while hovered or focused and resumes after leaving',()=>{
   try{
     render(<NotificationProvider><OperationNotice source="save" message="保存成功" tone="success"/><button>继续操作</button></NotificationProvider>);
     const closeButton=close('保存成功');
-    const card=closeButton.closest('article')!;
+    const card=closeButton.closest('[data-wii-toast]')!;
     fireEvent.mouseEnter(card);
     act(()=>vi.advanceTimersByTime(10000));
     expect(closeButton).toBeVisible();
@@ -175,7 +175,7 @@ it('keeps a long status title available on demand and short success bars free of
   expect(screen.queryByRole('button',{name:'查看通知详情：已保存'})).toBeNull();
   const details=screen.getByRole('button',{name:/查看通知详情：此次任务/});
   fireEvent.click(details);
-  expect(screen.getByText(/此次任务的结果/).closest('article')).toHaveClass('is-expanded');
+  expect(screen.getByText(/此次任务的结果/).closest('[data-wii-toast]')).toHaveClass('is-expanded');
   expect(screen.getByRole('button',{name:/收起通知详情：此次任务/})).toBeVisible();
 });
 

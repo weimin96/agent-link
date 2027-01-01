@@ -11,7 +11,7 @@ import './shared-task-workbench.css';
 import {TaskEvidence} from '../tasks/TaskEvidence';
 import {useEffect,useState,useRef,useCallback,useMemo,type ReactNode} from 'react';
 import {Terminal, RefreshCw, ListChecks, FileClock} from 'lucide-react';
-import {Button} from '../../components/ui';
+import {Button,Select} from '../../components/ui';
 import type {DesktopBridge} from '../../lib/bridge';
 import type {AuditEntry,SharedCliApi,SharedCliSession,SharedCliTask,SharedCliTasks,SharedCliObservation,RemoteAction,SharedTransferReceipt,TransferItem,SharedHistoryView} from '../../lib/types';
 import {RemoteWorkspace,type WorkspaceSection} from '../remote/RemoteWorkspace';
@@ -219,8 +219,8 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   },[api,session.session_id,section,allowObservation,selectedTask,liveTask,queueBusy,refresh]);
   useDeadlineClock([session.expires_at]);
   return <div className="shared-session-body">
-    {api.workspace&&<><WorkspaceTabs capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices}/>
-      {section==='overview'&&<WorkspaceOverview session={remoteSession} nowMs={nowMs}/>}</>}
+    {api.workspace&&<><WorkspaceOverview session={remoteSession} nowMs={nowMs}/><WorkspaceTabs capabilities={session.granted_capabilities} section={section} onSelect={setSection} historyAvailable={!!api.history||!!api.devices}/>
+      </>}
 
     {overviewExtra&&<div hidden={section!=='environment'}>{overviewExtra}</div>}
     {section==='history'&&api.history&&api.workspace&&<section aria-label="跨会话交接" className="space-y-2 rounded border border-[var(--border-default)] p-3">
@@ -234,9 +234,9 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
     </section>}
     {section==='history'&&api.devices&&api.bindDevice&&<BindCurrentDevice api={api} sessionId={session.session_id} deviceId={session.target_device_id} disabled={!available}/>}
     {(section==='history'||!api.workspace)&&<details className="shared-channel-details"><summary>授权及传输通道详情</summary><p>{session.granted_capabilities.map(cap=>CAPABILITY_LABELS[cap]).join('、')} · {session.transport_mode==='wss'?'WSS':'HTTPS 轮询'}{session.rpc_queue?.waiting?(' · '+session.rpc_queue.waiting+' 项排队'):''}{session.rpc_queue?.bulk_active?' · 文件传输中，取消优先':''}{session.rpc_queue?.control_waiting?(' · '+session.rpc_queue.control_waiting+' 项控制请求等待'):''}</p>{session.direct_file_negotiation&&<p>文件通道：{fileLaneLabel(session.direct_file_lane_available===false?null:session.direct_file_kind)} · 初始择路 {session.direct_file_negotiation.stages.map(fileLaneLabel).join(' → ')} · {session.direct_file_negotiation.elapsed_ms} ms{session.direct_file_negotiation.budget_exhausted?' · 候选尝试预算已用完':''}{session.direct_file_negotiation.initial_path&&session.direct_file_lane_available===false?' · 直连已失效，未确认的传输须核实':''}</p>}</details>}
-    <div hidden={section!=='tasks'} className="shared-tasks"><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
+    <div hidden={section!=='tasks'} className="shared-tasks"><header className="task-workbench-header"><h2>任务与传输详情</h2><Button size="sm" variant="primary" onClick={()=>setSection('overview')}>返回工作台</Button></header><div className="shared-actionbar" data-task-detail={!!selected&&taskViewMode==='detail'}><h3>任务</h3>
       <Button variant="secondary" disabled={loading||cancelPending||!allowed('task.actions')} onClick={()=>void loadActions()}>读取可用动作</Button>
-      {actions.length>0&&<><select aria-label="CLI 会话可用动作" className="min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-2 text-sm" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</select><Button disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
+      {actions.length>0&&<><Select aria-label="CLI 会话可用动作" className="min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 py-2 text-sm" value={action} onChange={e=>setAction(e.target.value)} disabled={loading||cancelPending||!allowed('task.submit')||!!request}>{actions.map(a=><option key={a.name} value={a.name}>{a.name}{a.is_high_privilege?'（需目标端确认）':''}</option>)}</Select><Button disabled={loading||cancelPending||!allowed('task.submit')||!action||!!request||!!api.history&&(!historyLoaded||!!historyError)} onClick={()=>void run()}>申请执行</Button></>}
       <Button variant="secondary" aria-label="刷新任务" title="刷新任务" disabled={loading||cancelPending||!allowed('task.list')} onClick={()=>void refresh()}><RefreshCw size={16} aria-hidden="true" /></Button>
       {actionsLoaded&&actions.length===0&&<span role="status">对方未提供可用动作。</span>}
     </div>

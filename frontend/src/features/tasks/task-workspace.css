@@ -1,8 +1,8 @@
-.task-workspace {display:grid;gap:1rem;min-width:0}
-.task-frame {container:taskdesk / inline-size}
-.task-split {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:9px;overflow:hidden}
-.task-split[data-selected=true] {grid-template-columns: minmax(0,var(--task-list-width)) 9px minmax(0,1fr)}
-.task-list,.task-detail {min-width:0;overflow:auto;overscroll-behavior:contain;max-height:max(16rem,calc(100dvh - 14rem))}
+.task-workspace {display:flex;flex-direction:column;flex:1;gap:12px;min-width:0;min-height:0}
+.task-frame {container:taskdesk / inline-size;flex:1;display:flex;flex-direction:column;min-height:300px;min-width:0}
+.task-split {display:flex;flex:1;flex-direction:column;min-height:0;min-width:0;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:9px;overflow:hidden}
+
+.task-list,.task-detail {min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;flex:1}
 .task-list {scroll-padding-block-start:2.75rem}
 .task-list button {scroll-margin-block:1px}
 .task-state-token {display:inline-flex}
@@ -46,10 +46,10 @@
 .task-log-copy {color:var(--text-secondary)}
 .task-split button:focus-visible,.task-log-reader :focus-visible {outline:2px solid var(--accent-primary);outline-offset:-2px}
 @container taskdesk (max-width:700px) {
-  .task-split[data-selected=true] {grid-template-columns:minmax(0,1fr)}
-  .task-divider,.task-detail {display:none}
-  .task-split[data-detail=true] .task-detail {display:flex}
-  .task-split[data-detail=true] .task-list {display:none}
+
+  .task-split .task-divider,.task-split .task-detail-pane {display:none}
+  .task-split[data-detail=true] .task-detail-pane {display:flex;flex:1 1 100%!important}
+  .task-split[data-detail=true] .task-list-pane {display:none}
   .task-back {display:inline-flex}
   .task-detail-heading {flex-wrap:wrap}
   .task-list,.task-detail {max-height:none}
@@ -85,3 +85,35 @@
 @keyframes task-in-detail {from{opacity:.65;transform:translateX(8px)}to{opacity:1;transform:none}}
 @keyframes task-in-list {from{opacity:.65;transform:translateX(-8px)}to{opacity:1;transform:none}}
 @keyframes task-confirmed {from{opacity:.5}to{opacity:1}}
+
+/* Fill the remaining workspace height rather than leaving an empty bottom area. */
+.desk-content--workspace:has(> .task-workspace),.desk-content--workspace:has(.shared-tasks:not([hidden])){height:100%;min-height:0}
+.shared-session-body:has(.shared-tasks:not([hidden])),.shared-tasks:not([hidden]){display:flex;flex-direction:column;flex:1;min-height:0}
+.task-split .wii-split-panes{display:flex;flex:1;min-height:0;min-width:0}
+.task-list-pane,.task-detail-pane{display:flex;min-height:0;min-width:0}
+.task-list-pane>.task-list,.task-detail-pane>.task-detail{display:flex;flex-direction:column;flex:1;min-height:0}
+.task-list>ul{flex:1;overflow:auto;min-height:0}
+.task-detail-panel,.task-detail-tabs-root,.task-log-reader{display:flex;flex-direction:column;flex:1;min-height:0}
+.task-detail-panel[hidden]{display:none}
+.task-log-reader .task-log-output,.task-log-reader[data-expanded=true] .task-log-output{
+  flex:1;min-height:160px;height:auto;max-height:none;background:#1f242d;color:#e7edf7;
+}
+.task-log-output mark{color:#1d2129}
+@container taskdesk (max-width:700px){
+ .task-list-pane,.task-detail-pane{flex-basis:100%!important;max-width:100%}
+ .task-frame{min-height:260px}
+}
+/* WiUI Tabs is a two-row grid. Explicit tracks keep a compact header and
+ * assign all remaining height to the active detail panel, not the tab strip. */
+.task-detail > .wii-tabs.task-detail-tabs-root{display:grid;grid-template-rows:auto minmax(0,1fr);gap:8px}
+.task-detail [data-wii-tabs-list].task-detail-tabs{align-self:start;flex-wrap:nowrap;max-width:100%;min-height:0}
+
+.task-workbench-header{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;flex:none;padding:0 4px}
+.task-workbench-header h2{font-size:20px;font-weight:650;line-height:1.35}
+.task-split .task-list-pane,.task-split .task-detail-pane{padding:0}
+.task-split .task-list-pane>.task-list{border-inline-end:0}
+.task-detail{padding:14px 16px}
+.task-detail-heading{flex:none}
+.task-detail-tabs-root{flex:1}
+.task-log-output{border-radius:3px}
+@container taskdesk(max-width:700px){.task-detail{padding:10px 12px}}

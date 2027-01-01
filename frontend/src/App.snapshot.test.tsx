@@ -42,7 +42,7 @@ it('keeps direct collection distinct from connecting and no obsolete star next t
   const bridge={getAppState:vi.fn(async()=>({...base,deviceId:id})),publicDeviceAddress:vi.fn(async()=>456123789),shared:{devices:vi.fn(async()=>({devices:[],manager_running:true})),favoriteList:vi.fn(async()=>entries),favoriteSave:save,favoriteRemove:vi.fn(),favoriteConnect:vi.fn(),sessions:vi.fn(async()=>({sessions:[]}))}} as unknown as DesktopBridge;
   const u=userEvent.setup();render(<App bridge={bridge}/>);
   expect(await screen.findByText('456 123 789')).toBeVisible();
-  expect(within(screen.getByRole('heading',{name:'连接伙伴设备'}).closest('section')!).queryByRole('button',{name:'收藏设备'})).toBeNull();
+  expect(within(screen.getByRole('heading',{name:'连接伙伴设备'}).closest('[data-wii-card]')!).queryByRole('button',{name:'收藏设备'})).toBeNull();
   await u.click(screen.getByRole('button',{name:'收藏设备'}));
   await u.click(await screen.findByRole('button',{name:'添加收藏'}));
   await u.type(screen.getByLabelText('设备 ID'),'123456789');

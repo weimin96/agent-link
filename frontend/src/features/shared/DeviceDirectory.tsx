@@ -1,5 +1,5 @@
 import {useEffect,useState,useRef,useCallback} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Input} from '../../components/ui';
 import type {SharedCliApi,SharedDevice} from '../../lib/types';
 
 export function deviceLabel(row:SharedDevice):string {
@@ -38,5 +38,5 @@ export function BindCurrentDevice({api,sessionId,deviceId,disabled}:{api:SharedC
     catch(e){if(revision===version.current)setNotice('绑定未确认：'+String(e));}
     finally{if(revision===version.current){lock.current=false;setWorking(false);}}
   };
-  return <section className="space-y-2 rounded border border-[var(--border-default)] p-3"><h3 className="font-medium text-sm">{row?.bound?'管理设备绑定':'绑定当前已核验设备'}</h3><p className="text-xs text-[var(--text-secondary)]">已绑定的设备会自动核验身份。要一键连接，请在“收藏设备”中添加并保存对方的长期协助码。</p><label className="block text-xs">本机设备名称（可选）<input className="w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 text-sm" maxLength={40} value={label} disabled={disabled||working} onChange={e=>{edited.current=true;setLabel(e.target.value);}} /></label><Button variant="secondary" disabled={disabled||working} onClick={()=>void bind()}>{row?.bound?'保存设备名称':'确认绑定当前设备'}</Button>{notice&&<p role="status" className="text-xs break-all">{notice}</p>}</section>
+  return <section className="space-y-2 rounded border border-[var(--border-default)] p-3"><h3 className="font-medium text-sm">{row?.bound?'管理设备绑定':'绑定当前已核验设备'}</h3><p className="text-xs text-[var(--text-secondary)]">已绑定的设备会自动核验身份。要一键连接，请在“收藏设备”中添加并保存对方的长期协助码。</p><label className="block text-xs">本机设备名称（可选）<Input className="w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 text-sm" maxLength={40} value={label} disabled={disabled||working} onChange={e=>{edited.current=true;setLabel(e.target.value);}} /></label><Button variant="secondary" disabled={disabled||working} onClick={()=>void bind()}>{row?.bound?'保存设备名称':'确认绑定当前设备'}</Button>{notice&&<p role="status" className="text-xs break-all">{notice}</p>}</section>
 }

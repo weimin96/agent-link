@@ -1,7 +1,7 @@
-import {render,screen,fireEvent} from '@testing-library/react';
+import {render,screen} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {it,expect,vi} from 'vitest';
-import {ApprovalDialog,dialogTabStops} from './ApprovalDialog';
+import {ApprovalDialog} from './ApprovalDialog';
 function Fixture({open=true,onDeny=()=>{}}:{open?:boolean;onDeny?:()=>void}){
   return <><button>Background</button>{open&&<ApprovalDialog requestKey="request" title="审批" onDeny={onDeny} onStop={()=>{}} footer={<button data-default-deny>拒绝</button>}>
     <details><summary>详情</summary><button>隐藏详情操作</button></details><button hidden>隐藏</button><button disabled>不可用</button>
@@ -11,17 +11,21 @@ it('excludes closed details and hidden controls and makes the background inert',
   const {rerender}=render(<Fixture open={false}/>);
   const background=screen.getByText('Background');background.focus();
   rerender(<Fixture/>);
-  const panel=screen.getByRole('dialog').querySelector('section')!;
-  expect(background).toHaveAttribute('inert');
+  const user=userEvent.setup();
+  expect(background.closest('[inert]')).not.toBeNull();
   expect(screen.getByRole('button',{name:'拒绝'})).toHaveFocus();
-  expect(dialogTabStops(panel).map(e=>e.textContent)).not.toContain('隐藏详情操作');
-  expect(dialogTabStops(panel).map(e=>e.textContent)).not.toContain('不可用');
-  fireEvent.keyDown(window,{key:'Tab',shiftKey:true});
-  const stop=screen.getByRole('button',{name:'立即停止整个协助'});stop.focus();
-  fireEvent.keyDown(window,{key:'Tab'});
+  // jsdom permits programmatic focus in collapsed details unlike a browser.
+  // Simulate stale focus on that node: the trap must exclude it and recover
+  // to the visible last action, then wrap without reaching the background.
+  screen.getByText('隐藏详情操作').focus();
+  await user.tab({shift:true});
+  expect(screen.getByRole('button',{name:'立即停止整个协助'})).toHaveFocus();
+  await user.tab();
   expect(screen.getByRole('button',{name:'关闭授权窗口并拒绝'})).toHaveFocus();
+  await user.tab({shift:true});
+  expect(screen.getByRole('button',{name:'立即停止整个协助'})).toHaveFocus();
   rerender(<Fixture open={false}/>);
-  expect(background).not.toHaveAttribute('inert');
+  expect(background.closest('[inert]')).toBeNull();
   expect(background).toHaveFocus();
 });
 it('Escape denies only the current request and keyboard nav is not stolen by polling',async()=>{

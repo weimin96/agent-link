@@ -2,7 +2,7 @@ import {useEffect,useLayoutEffect,useMemo,useState,useSyncExternalStore} from 'r
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
 export {readServices} from './networkServices';
-import {Button} from '../../components/ui';
+import {Button,Input,Select,Textarea} from '../../components/ui';
 import {OperationNotice} from '../../components/OperationNotice';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {NetworkMode,NetworkRequest,NetworkRule} from '../../lib/types';
@@ -111,11 +111,11 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   function reapply(row:NetworkRequest){start({mode:row.mode,local_port:row.local_port,targets:row.targets.map(({host,port})=>({host,port}))});}
   return <section aria-label="网络转发" className={card}><h2 className="font-semibold">网络转发</h2>
     <fieldset className="form-stack text-sm" disabled={startDisabled}>
-      <label className="form-field">服务地址<textarea className={input} rows={mode==='tcp'?1:3} value={services} placeholder={mode==='tcp'?'主机:端口':'每行一个主机:端口，最多 8 个'} onChange={e=>setServices(e.target.value)}/></label>
+      <label className="form-field">服务地址<Textarea className={input} rows={mode==='tcp'?1:3} value={services} placeholder={mode==='tcp'?'主机:端口':'每行一个主机:端口，最多 8 个'} onChange={e=>setServices(e.target.value)}/></label>
       <p className="text-[var(--text-secondary)]">{mode==='tcp'?'本机程序可访问，服务登录验证仍有效。':mode==='socks5'?'使用认证 SOCKS5，由对方一次批准整组服务。':browserRisk}</p>
       <details><summary className="cursor-pointer">连接选项</summary><div className="mt-2 form-grid">
-        <label className="form-field">模式<select className={input} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}><option value="socks5">SOCKS5（认证）</option><option value="tcp">TCP（单服务）</option><option value="browser_socks5">浏览器代理（本机免密）</option></select></label>
-        <label className="form-field">本地端口（可选）<input className={input} type="text" inputMode="numeric" placeholder="自动分配" value={port} onChange={e=>setPort(e.target.value)}/></label>
+        <label className="form-field">模式<Select className={input} value={mode} onChange={e=>{if(knownMode(e.target.value))setMode(e.target.value);}}><option value="socks5">SOCKS5（认证）</option><option value="tcp">TCP（单服务）</option><option value="browser_socks5">浏览器代理（本机免密）</option></Select></label>
+        <label className="form-field">本地端口（可选）<Input className={input} type="text" inputMode="numeric" placeholder="自动分配" value={port} onChange={e=>setPort(e.target.value)}/></label>
       </div></details>
       {!!services.trim()&&!targets&&<p role="status">地址或端口无效（IPv6 用 [地址]:端口）。不支持网段、通配符或重复地址。</p>}
       <div className="form-actions">{!editing&&<Button disabled={!valid||startDisabled} onClick={()=>start()}>{requestOnly?'申请网络转发':'开启转发'}</Button>}

@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Input,Select} from '../../components/ui';
 import type {AuditEntry,PendingActionReceipt,SharedHistoryRecord} from '../../lib/types';
 import {toActivityRows,type ActivityRow} from './activityModel';
 import {historyTitle,historyStatus} from './historyLabels';
@@ -27,13 +27,13 @@ export function ActivityTimeline({records=[],audit=[],pending=[],sessionId}:{rec
   return <section aria-label="协助活动记录" className="space-y-2 min-w-0">
     <p className="text-xs text-[var(--text-secondary)]">仅展示实际本机审计、共享核心回执（可能仅本机确认）和待核实请求。最多200条最近共享事件；本机审计独立保留。时间不代表远端执行时间，历史状态不代表当前状态。</p>
     <div className="flex flex-wrap gap-2 text-xs">
-      <select aria-label="筛选协助会话" value={scopeSession} onChange={e=>{setSession(e.target.value);setRelated(null);setLimit(50);}} className="min-w-0 max-w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2">
+      <Select aria-label="筛选协助会话" value={scopeSession} onChange={e=>{setSession(e.target.value);setRelated(null);setLimit(50);}} className="min-w-0 max-w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2">
         <option value="all">全部会话</option><option value="unbound">未关联会话的本机记录</option>
         {sessionId&&!sessions.has(sessionId)&&<option value={sessionId}>当前会话</option>}
         {[...sessions].map(([id,row],i)=><option key={id} value={id}>{id===sessionId?'当前会话':('协助 '+(i+1)+' · '+new Date(row.at).toLocaleString())}</option>)}
-      </select>
-      <select aria-label="事件类型" value={kind} onChange={e=>{setKind(e.target.value);setLimit(50);}} className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2">{[{id:'all',label:'全部类型'},{id:'session',label:'会话'},{id:'task',label:'任务'},{id:'change',label:'变更'},{id:'transfer',label:'传输'},{id:'audit',label:'本机审计'}].map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</select>
-      <input aria-label="搜索协助活动" placeholder="搜索动作、状态、结果" value={query} onChange={e=>{setQuery(e.target.value);setLimit(50);}} className="flex-1 min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2"/>
+      </Select>
+      <Select aria-label="事件类型" value={kind} onChange={e=>{setKind(e.target.value);setLimit(50);}} className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2">{[{id:'all',label:'全部类型'},{id:'session',label:'会话'},{id:'task',label:'任务'},{id:'change',label:'变更'},{id:'transfer',label:'传输'},{id:'audit',label:'本机审计'}].map(k=><option key={k.id} value={k.id}>{k.label}</option>)}</Select>
+      <Input aria-label="搜索协助活动" placeholder="搜索动作、状态、结果" value={query} onChange={e=>{setQuery(e.target.value);setLimit(50);}} className="flex-1 min-w-0 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2"/>
     </div>
     {related&&<div className="flex gap-2 items-center text-xs"><span>已按同一会话和请求筛选关联记录</span><Button variant="secondary" onClick={()=>setRelated(null)}>取消关联筛选</Button></div>}
     {!filtered.length?<p className="text-sm text-[var(--text-secondary)]">暂无匹配的真实记录。</p>:<ol aria-label="共享协助时间轴" className="divide-y divide-[var(--border-default)]">

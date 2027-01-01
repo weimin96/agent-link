@@ -1,8 +1,10 @@
 /// <reference types="vite/client" />
+import {Card,Tabs} from '@weimin96/wiui';
 import {useEffect,useState} from 'react';
 import {isTauri} from '@tauri-apps/api/core';
 import {resolveExternalBin} from '@tauri-apps/api/path';
-import {Button} from '../../components/ui';
+import {Terminal,Braces} from 'lucide-react';
+import {Button,Textarea} from '../../components/ui';
 import {OperationNotice} from '../../components/OperationNotice';
 import {Notification} from '../../components/NotificationProvider';
 import {describeDesktopError} from '../../lib/desktopFeedback';
@@ -62,28 +64,24 @@ export function BundledCommandTools({access=native}:{access?:ToolAccess}){
     catch(e){setCheck({ok:false,error:e});}
     finally{setChecking(false);}
   }
-  return <section aria-label="MCP 接入" className="form-panel form-stack">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h2 className="font-semibold">MCP 接入</h2>
-      {access.native&&<div className="flex flex-wrap gap-2">
-        {tools&&<Button size="sm" variant="ghost" aria-label="CLI" title={cliCopied?'已复制':'复制 CLI 检查命令'} onClick={()=>void copy(versionCommand(tools.cli),'cli')}>{cliCopied?'已复制':'CLI'}</Button>}
-        <Button size="sm" variant="secondary" loading={checking} onClick={()=>void checkLocal()}>检查服务</Button>
-      </div>}
-    </div>
-    <div className="form-field">
-      <label htmlFor="ai-mcp-client">客户端</label>
-      <select id="ai-mcp-client" className="ui-field" value={client} onChange={e=>setClient(e.target.value as AgentClient)}>
-        {Object.entries(clients).map(([id,c])=><option key={id} value={id}>{c.name}</option>)}
-      </select>
-    </div>
-    {!access.bundled?<p className="text-sm text-[var(--text-secondary)]">请在桌面安装包中查看本机配置。</p>:busy?<p role="status" className="text-sm">正在读取安装位置…</p>:loadError?<div className="flex flex-wrap gap-2 items-center"><p>未找到内置工具。</p><Button size="sm" onClick={()=>setRetry(n=>n+1)}>重试</Button></div>:tools&&<>
-      <div className="flex flex-wrap items-center justify-between gap-2 min-w-0 text-sm">
-        <label htmlFor="ai-mcp-config" className="form-label break-all">{selected.location}</label>
-        <Button size="sm" variant="secondary" aria-label="复制配置" onClick={()=>void copy(config,'mcp')}>{mcpCopied?'已复制':'复制配置'}</Button>
-      </div>
-      <textarea id="ai-mcp-config" aria-label="MCP 配置" className="ui-field w-full min-w-0 font-mono text-xs" readOnly rows={Math.max(10,config.split('\n').length+1)} value={config}/>
-    </>}
+  return <>
+    <Card.Root aria-label="内置 CLI 工具" className="form-panel form-stack ai-cli-card">
+      <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="ai-card-heading"><Terminal size={18} aria-hidden="true"/>内置 CLI 工具</h2>{access.native&&<Button size="sm" variant="secondary" loading={checking} onClick={()=>void checkLocal()}>检查服务</Button>}</div>
+      {tools?<div className="ai-cli-command"><code className="ai-path-field">{versionCommand(tools.cli)}</code><Button size="sm" variant="ghost" aria-label="CLI" title={cliCopied?'已复制':'复制 CLI 检查命令'} onClick={()=>void copy(versionCommand(tools.cli),'cli')}>{cliCopied?'已复制':'复制命令'}</Button></div>:<span className="text-sm text-[var(--text-secondary)]">{access.bundled?(busy?'正在读取安装位置…':loadError?'未找到内置工具。':'等待读取'):'仅桌面安装包'}</span>}
+    </Card.Root>
+    <Card.Root aria-label="MCP 接入" className="form-panel form-stack ai-mcp-card">
+      <header className="ai-mcp-header"><h2 className="ai-card-heading"><Braces size={18} aria-hidden="true"/>MCP 接入</h2>{tools&&<Button size="sm" variant="primary" aria-label="复制配置" onClick={()=>void copy(config,'mcp')}>{mcpCopied?'已复制':'复制配置'}</Button>}</header>
+      <Tabs.Root value={client} onValueChange={value=>setClient(value as AgentClient)} className="ai-client-tabs">
+        <Tabs.List aria-label="客户端">{Object.entries(clients).map(([id,c])=><Tabs.Trigger key={id} value={id}>{c.name}</Tabs.Trigger>)}</Tabs.List>
+        <Tabs.Content value={client}>
+          {!access.bundled?<p className="text-sm text-[var(--text-secondary)]">请在桌面安装包中查看本机配置。</p>:busy?<p role="status" className="text-sm">正在读取安装位置…</p>:loadError?<div className="flex flex-wrap gap-2 items-center"><p>未找到内置工具。</p><Button size="sm" onClick={()=>setRetry(n=>n+1)}>重试</Button></div>:tools&&<>
+            <label htmlFor="ai-mcp-config" className="ai-config-location">{selected.location}</label>
+            <Textarea id="ai-mcp-config" aria-label="MCP 配置" className="ui-field w-full min-w-0 font-mono text-xs" readOnly rows={Math.max(10,config.split('\n').length+1)} value={config}/>
+          </>}
+        </Tabs.Content>
+      </Tabs.Root>
+    </Card.Root>
     <Notification key={checkAttempt} source="ai-mcp-check-result" clearOnUnmount content={check?(check.ok?{title:'本地服务已响应',tone:'success'}:describeDesktopError(check.error,'settings')):null}/>
     <OperationNotice source="ai-mcp-copy-error" message={notice} tone="status"/>
-  </section>;
+  </>;
 }

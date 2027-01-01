@@ -1,3 +1,6 @@
+import {PageHeader} from '../../components/layout/PageHeader';
+import {Sidebar} from '@weimin96/wiui';
+import {Select} from '../../components/ui';
 import {useEffect,useId, useState, type ReactNode} from 'react';
 import {CircleArrowDown, Fingerprint, FolderLock, Network, type LucideIcon} from 'lucide-react';
 import {navigateButtonGroup} from '../../components/navKeys';
@@ -26,22 +29,22 @@ export function SettingsGroups({panes,activeGroup,onGroupChange}: {panes: Partia
 
   if (!selected) return null;
   return <div className="settings-workbench">
-    <div className="settings-layout">
-      <div className="settings-navigation">
-        <nav aria-label="设置分类" className="settings-rail" onKeyDown={navigateButtonGroup}>
-          {available.map(({id, label, icon: Icon}) => <button key={id} type="button"
-            aria-current={selected===id?'page':undefined} onClick={()=>select(id)}>
+    <PageHeader title="设置"/>
+    <div className="settings-layout settings-layout--horizontal">
+      <header className="settings-navigation">
+        <Sidebar.Nav aria-label="设置分类" className="settings-rail" onKeyDown={navigateButtonGroup}>
+          {available.map(({id, label, icon: Icon}) => <Sidebar.Item key={id} type="button" active={selected===id} onClick={()=>select(id)}>
             <Icon size={18} strokeWidth={1.75} aria-hidden="true"/>{label}
-          </button>)}
-        </nav>
+          </Sidebar.Item>)}
+        </Sidebar.Nav>
         <label className="settings-picker">
           <span>设置分类</span>
-          <select className="ui-field" value={selected} aria-controls={instance+'-'+selected}
+          <Select className="ui-field" value={selected} aria-controls={instance+'-'+selected}
             onChange={e=>select(e.target.value as SettingsGroup)}>
             {available.map(({id,label})=><option key={id} value={id}>{label}</option>)}
-          </select>
+          </Select>
         </label>
-      </div>
+      </header>
       <div className="settings-content">
         {available.filter(({id})=>id===selected || visited.has(id)).map(({id,label}) =>
           <section hidden={selected!==id} key={id} id={instance+'-'+id} className="settings-pane" aria-label={label+'设置'}>{panes[id]}</section>

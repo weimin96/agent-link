@@ -88,7 +88,7 @@ describe('target-local plugin center',()=>{
     const row=within(await screen.findByRole('article',{name:'Agent Browser'}));
     expect(row.queryByRole('combobox')).toBeNull();
     fireEvent.click(row.getByRole('button',{name:'更新'}));
-    expect(await row.findByRole('alert')).toHaveTextContent('安装包校验未通过');
+    expect(await within(await screen.findByRole('complementary',{name:'通知'})).findByRole('alert')).toHaveTextContent('安装包校验未通过');
     expect(row.getByText('已装版本 0.44.0')).toBeVisible();
     expect(api.change).toHaveBeenCalledWith('agent-browser','update','auto');
     await waitFor(()=>expect(row.getByRole('button',{name:'回退至 0.43.0'})).toBeEnabled());

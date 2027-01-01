@@ -77,3 +77,8 @@
   .network-advanced-caret {transition: none;}
 }
 .network-test-action {margin-inline-start: auto;}
+
+.settings-layout--horizontal .network-advanced-grid:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:start}
+.settings-layout--horizontal .network-advanced-grid .settings-row{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;border:0;padding:4px 0}
+.settings-layout--horizontal .network-advanced-grid .settings-row>label{padding:0}
+@container settings-content (max-width:600px){.settings-layout--horizontal .network-advanced-grid:not([hidden]){grid-template-columns:minmax(0,1fr);gap:8px}}

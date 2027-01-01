@@ -1,5 +1,6 @@
 import {createContext,useCallback,useContext,useEffect,useId,useLayoutEffect,useRef,useState,type ReactNode,type RefObject} from 'react';
-import {AlertCircle,CheckCircle2,ChevronDown,Info,X} from 'lucide-react';
+import {ChevronDown,X} from 'lucide-react';
+import {Toast,IconButton} from '@weimin96/wiui';
 import './notification.css';
 
 export type NoticeTone='success'|'status'|'ended'|'error';
@@ -90,8 +91,7 @@ function useAvoidFormOverlap(ref:RefObject<HTMLElement|null>,visible:boolean){
 
 function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason:DismissReason)=>void}){
   const {title,description,tone,code,reason,technical,tooltip,closeLabel}=content;
-  const Icon=tone==='success'?CheckCircle2:tone==='error'?AlertCircle:Info;
-  const role=tone==='error'?'alert':'status';
+  const variant=tone==='error'?'danger':tone==='success'?'success':'info';
   // Custom acknowledgement labels (e.g. disconnect receipts) are manual-only.
   // Ordinary successful operations are transient; no timeout clears a source.
   const transient=tone==='success'&&!closeLabel;
@@ -99,7 +99,7 @@ function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason
   const [focused,setFocused]=useState(false);
   const [expanded,setExpanded]=useState(false);
   const [clipped,setClipped]=useState(false);
-  const copy=useRef<HTMLDivElement>(null);
+  const copy=useRef<HTMLSpanElement>(null);
   const detailsId=useId();
   const expandable=!!(description||code||reason||technical)||clipped||expanded||[...title].length>16;
   const latestDismiss=useRef(onDismiss);latestDismiss.current=onDismiss;
@@ -120,25 +120,17 @@ function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason
     const timer=window.setTimeout(()=>latestDismiss.current('timeout'),SUCCESS_LIFETIME_MS);
     return ()=>window.clearTimeout(timer);
   },[transient,hovered,focused,expanded]);
-  return <article className={`toast-card is-${tone}${expanded?' is-expanded':''}${closeLabel==='关闭停止结果提示'?' disconnect-notice-card':''}`} title={tooltip}
+  return <Toast.Notification className={`toast-card is-${tone}${expanded?' is-expanded':''}${closeLabel==='关闭停止结果提示'?' disconnect-notice-card':''}`} variant={variant} tooltip={tooltip} title={<span className="toast-copy" ref={copy}><strong className="toast-title">{title}</strong>{description&&!expanded&&<span className="sr-only">{description}</span>}</span>}
     onMouseEnter={transient?()=>setHovered(true):undefined}
     onMouseLeave={transient?()=>setHovered(false):undefined}
     onFocusCapture={transient?()=>setFocused(true):undefined}
     onBlurCapture={transient?event=>{if(!event.currentTarget.contains(event.relatedTarget))setFocused(false);}:undefined}
-    onKeyDown={event=>{if(expanded&&event.key==='Escape'){event.stopPropagation();event.preventDefault();setExpanded(false);}}}>
-    <div className="toast-bar">
-      <Icon size={15} aria-hidden="true" className="toast-icon"/>
-      <div className="toast-copy" ref={copy}>
-        {description||code||reason||technical
-          ?<div role={role}><strong className="toast-title">{title}</strong>{description&&!expanded&&<span className="sr-only">{description}</span>}</div>
-          :<span role={role} className="toast-title">{title}</span>}
-      </div>
-      {expandable&&<button className="toast-detail-toggle" type="button" aria-expanded={expanded} aria-controls={detailsId}
-        aria-label={(expanded?'收起通知详情：':'查看通知详情：')+title} title={expanded?'收起详情':'查看详情'} onClick={()=>setExpanded(value=>!value)}>
-        <ChevronDown size={14} aria-hidden="true"/>
-      </button>}
-      <button className="toast-close" type="button" aria-label={closeLabel??'关闭提示：'+title} title="关闭提示" onClick={()=>onDismiss('close')}><X size={15} aria-hidden="true"/></button>
-    </div>
+    onKeyDown={event=>{if(expanded&&event.key==='Escape'){event.stopPropagation();event.preventDefault();setExpanded(false);}}}
+    actions={<>
+      {expandable&&<IconButton className="toast-detail-toggle" variant="ghost" size="xs" aria-expanded={expanded} aria-controls={detailsId}
+        aria-label={(expanded?'收起通知详情：':'查看通知详情：')+title} title={expanded?'收起详情':'查看详情'} onClick={()=>setExpanded(value=>!value)}><ChevronDown size={14} aria-hidden="true"/></IconButton>}
+      <IconButton className="toast-close" variant="ghost" size="xs" aria-label={closeLabel??'关闭提示：'+title} title="关闭提示" onClick={()=>onDismiss('close')}><X size={15} aria-hidden="true"/></IconButton>
+    </>}>
     {expandable&&<div id={detailsId} className="toast-details" hidden={!expanded}>
       {expanded&&<>
         {description&&<p>{description}</p>}
@@ -149,14 +141,14 @@ function NoticeCard({content,onDismiss}:{content:NoticeContent;onDismiss:(reason
         </div>}
       </>}
     </div>}
-  </article>;
+  </Toast.Notification>;
 }
 
 export function NotificationProvider({children}:{children:ReactNode}){
   const [entries,setEntries]=useState<Entry[]>([]);
   const [overflow,setOverflow]=useState(0);
   const entriesRef=useRef<Entry[]>([]);
-  const stackRef=useRef<HTMLElement>(null);
+  const stackRef=useRef<HTMLDivElement>(null);
   useAvoidFormOverlap(stackRef,entries.length>0||overflow>0);
   const lastBySource=useRef(new Map<string,string>());
   const seq=useRef(0);
@@ -215,13 +207,13 @@ export function NotificationProvider({children}:{children:ReactNode}){
   },[]);
   return <NoticeContext.Provider value={publish}>
     {children}
-    {(entries.length>0||overflow>0)&&<aside ref={stackRef} className="toast-stack" aria-label="通知">
+    {(entries.length>0||overflow>0)&&<Toast.Viewport role="complementary" placement="bottom-end" ref={stackRef} className="toast-stack" aria-label="通知">
       {entries.length>1&&<div className="toast-count">{entries.length} 条通知</div>}
       <div className="toast-list">
         {entries.map(row=><NoticeCard key={row.id} content={row.content} onDismiss={reason=>dismiss(row.id,reason)}/>)}
         {overflow>0&&<NoticeCard content={{title:`另有 ${overflow} 条通知，请查看相关记录。`,tone:'status'}} onDismiss={()=>setOverflow(0)}/>}
       </div>
-    </aside>}
+    </Toast.Viewport>}
   </NoticeContext.Provider>;
 }
 
@@ -234,7 +226,7 @@ export function Notification({source,content,snapshot=false,clearOnUnmount=false
   // Isolated component stories/tests have no AppShell. Preserve a single fixed
   // fallback with the same dismissal behavior instead of an in-flow banner.
   const [dismissed,setDismissed]=useState<string|null>(null);
-  const stackRef=useRef<HTMLElement>(null);
+  const stackRef=useRef<HTMLDivElement>(null);
   useAvoidFormOverlap(stackRef,!publish&&!!content&&dismissed!==current);
   useEffect(()=>{setDismissed(null);},[current]);
   const stableContent=useRef(content);stableContent.current=content;
@@ -243,7 +235,7 @@ export function Notification({source,content,snapshot=false,clearOnUnmount=false
   },[publish,source,current,content?.tooltip,snapshot,resolved]);
   useEffect(()=>()=>{if(clearOnUnmount)publish?.(source,null,false);},[publish,source,clearOnUnmount]);
   if(publish||!content||dismissed===current)return null;
-  return <aside ref={stackRef} className="toast-stack toast-standalone" aria-label="通知">
+  return <Toast.Viewport role="complementary" placement="bottom-end" ref={stackRef} className="toast-stack toast-standalone" aria-label="通知">
     <NoticeCard key={current} content={content} onDismiss={reason=>{setDismissed(current);if(reason==='close')latestDismiss.current?.();}}/>
-  </aside>;
+  </Toast.Viewport>;
 }

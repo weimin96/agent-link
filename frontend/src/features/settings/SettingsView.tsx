@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { Activity, ChevronDown, Lock } from 'lucide-react';
-import { Button } from '../../components/ui';
+import { Button,Input,Select} from '../../components/ui';
 import {OperationNotice} from '../../components/OperationNotice';
 import './settings-network.css';
 import type {
@@ -244,7 +244,7 @@ export function SettingsView({
       <div className="settings-row">
         <label htmlFor="network-policy-select">网络模式</label>
         <div className="network-field-group">
-          <select id="network-policy-select" className="ui-field" value={networkPolicy}
+          <Select id="network-policy-select" className="ui-field" value={networkPolicy}
             disabled={locked||networkBusy} aria-describedby={lockDescription}
             onChange={e=>void setPolicy(e.target.value as NetworkPolicy)}>
             <option value="auto">自动</option>
@@ -253,7 +253,7 @@ export function SettingsView({
             <option value="enterprise">企业策略</option>
             <option value="relay-only">仅中继</option>
             <option value="offline">离线（停止协助）</option>
-          </select>
+          </Select>
           {(policyPending||policyReceipt!==null)&&<p role="status" className="network-hint">{policyPending?'保存中…':'等待配置确认'}</p>}
           <OperationNotice source="network-policy" error={policyError} context="settings"/>
         </div>
@@ -262,7 +262,7 @@ export function SettingsView({
       <form className="settings-row" onSubmit={e=>{e.preventDefault();void saveRelay();}} onBlur={e=>{if(leavesGroup(e))void saveRelay();}}>
         <label htmlFor="relay-url-input">中继地址</label>
         <div className="network-field-group">
-          <input id="relay-url-input" type="url" className="ui-field" autoComplete="off" spellCheck={false}
+          <Input id="relay-url-input" type="url" className="ui-field" autoComplete="off" spellCheck={false}
             value={draftUrl} disabled={endpointLocked||networkBusy} aria-invalid={!!relayValidation} aria-describedby={[endpointLockDescription,relayValidation?'settings-relay-error':null].filter(Boolean).join(' ')||undefined}
             onKeyDown={e=>enterCompletes(e,()=>void saveRelay())}
             onChange={e=>{setDraft(e.target.value);setSaveReceipt(null);setRelayValidation('');setSaveError('');setCheckError('');}}/>
@@ -291,12 +291,12 @@ export function SettingsView({
         <span className="network-advanced-title">高级设置</span>
         <ChevronDown size={17} aria-hidden="true" className="network-advanced-caret"/>
       </button>
-      <div id="network-advanced-fields" hidden={!advanced}>
+      <div id="network-advanced-fields" className="network-advanced-grid" hidden={!advanced}>
       {advanced&&<>
         {onUpdateStunEndpoint&&<form className="settings-row" onSubmit={e=>{e.preventDefault();void saveStun();}} onBlur={e=>{if(leavesGroup(e))void saveStun();}}>
           <label htmlFor="stun-endpoint-input">STUN 服务器</label>
           <div className="network-field-group">
-            <input id="stun-endpoint-input" type="text" className="ui-field" autoComplete="off" spellCheck={false}
+            <Input id="stun-endpoint-input" type="text" className="ui-field" autoComplete="off" spellCheck={false}
               placeholder="默认中继 STUN" value={stunValue} disabled={endpointLocked||networkBusy} aria-invalid={!!stunValidation}
               aria-describedby={[endpointLockDescription,stunValidation?'stun-endpoint-error':null].filter(Boolean).join(' ')||undefined}
               onKeyDown={e=>enterCompletes(e,()=>void saveStun())}
@@ -309,13 +309,13 @@ export function SettingsView({
         {onUpdateTurnEndpoint&&<form id="turn-settings-form" className="settings-row" onSubmit={e=>{e.preventDefault();void saveTurn();}} onBlur={e=>{if(leavesGroup(e)&&turnReady)void saveTurn();}}>
           <label htmlFor="turn-endpoint-input">TURN 中继</label>
           <div className="network-field-group" onKeyDown={e=>{if(e.target instanceof HTMLInputElement)enterCompletes(e,()=>void saveTurn());}}>
-            <input id="turn-endpoint-input" className="ui-field" autoComplete="off" spellCheck={false}
+            <Input id="turn-endpoint-input" className="ui-field" autoComplete="off" spellCheck={false}
               placeholder="公网 IP:UDP 端口" value={turnValue} disabled={endpointLocked||networkBusy} aria-invalid={!!turnValidation}
               aria-describedby={[endpointLockDescription,turnStatus?'turn-endpoint-note':null,turnValidation?'turn-endpoint-error':null].filter(Boolean).join(' ')||undefined}
               onChange={e=>{setTurnDraft(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/>
             <div className="network-credentials">
-              <label className="form-field">用户名<input aria-label="TURN 用户名" className="ui-field" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写用户名':''} value={turnUser} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnUser(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
-              <label className="form-field">密码<input aria-label="TURN 密码" className="ui-field" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写密码':''} value={turnPassword} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnPassword(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
+              <label className="form-field">用户名<Input aria-label="TURN 用户名" className="ui-field" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写用户名':''} value={turnUser} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnUser(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
+              <label className="form-field">密码<Input aria-label="TURN 密码" className="ui-field" type="password" autoComplete="new-password" placeholder={turnEndpoint?'重新填写密码':''} value={turnPassword} disabled={endpointLocked||networkBusy} onChange={e=>{setTurnPassword(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/></label>
             </div>
             {(turnStatus||turnEndpoint)&&<div className="network-status-line">
               {turnStatus&&<span id="turn-endpoint-note" role="status" className="network-hint">{turnStatus}</span>}

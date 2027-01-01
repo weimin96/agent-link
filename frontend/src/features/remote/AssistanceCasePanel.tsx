@@ -1,5 +1,5 @@
 import {useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Input,Select} from '../../components/ui';
 import {describeDesktopError,desktopMessage} from '../../lib/desktopFeedback';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {AssistanceCase,CaseEvidenceSelection,CaseSelection,CaseSymptom,ChangeStatus,EnvironmentBaselineSummary,RepairSelection} from '../../lib/types';
@@ -88,13 +88,13 @@ export function AssistanceCasePanel({bridge,current,history,sessionId,deviceId,t
  };
  return <details className="space-y-2 rounded border p-2"><summary className="font-medium text-sm">故障协助单</summary>
   <fieldset disabled={disabled||busy} className="grid gap-2">
-   <label className="text-sm">故障类型<select className={field} value={symptom} onChange={event=>setSymptom(event.target.value as CaseSymptom)}>
-    {Object.entries(symptoms).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select></label>
-   <label className="text-sm">对照基线（可选）<select className={field} value={reference} onChange={e=>setReference(e.target.value)}>
-     <option value="">不比较</option>{references.map(r=><option key={r.id} value={r.id}>{date(r.collected_at)}{r.session_id!==sessionId?' · 历史会话':''}</option>)}</select></label>
-   <label className="text-sm">核实证据（可选）<select className={field} value={wanted} onChange={e=>setWanted(e.target.value)}>
-     <option value="">仅检查基线</option>{evidenceOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</select></label>
-   <details><summary className="text-sm">关联历史操作计划</summary><label className="text-sm">原计划 ID<input value={workflow} className={field} placeholder="仅同会话的受管计划" onChange={e=>setWorkflow(e.target.value.trim())}/></label>
+   <label className="text-sm">故障类型<Select className={field} value={symptom} onChange={event=>setSymptom(event.target.value as CaseSymptom)}>
+    {Object.entries(symptoms).map(([key,label])=><option key={key} value={key}>{label}</option>)}</Select></label>
+   <label className="text-sm">对照基线（可选）<Select className={field} value={reference} onChange={e=>setReference(e.target.value)}>
+     <option value="">不比较</option>{references.map(r=><option key={r.id} value={r.id}>{date(r.collected_at)}{r.session_id!==sessionId?' · 历史会话':''}</option>)}</Select></label>
+   <label className="text-sm">核实证据（可选）<Select className={field} value={wanted} onChange={e=>setWanted(e.target.value)}>
+     <option value="">仅检查基线</option>{evidenceOptions.map(o=><option key={o.id} value={o.id}>{o.label}</option>)}</Select></label>
+   <details><summary className="text-sm">关联历史操作计划</summary><label className="text-sm">原计划 ID<Input value={workflow} className={field} placeholder="仅同会话的受管计划" onChange={e=>setWorkflow(e.target.value.trim())}/></label>
     {!validWorkflow&&<p role="status" className="text-sm">请输入完整计划 ID。</p>}</details>
    <div><Button disabled={!valid||disabled||busy} onClick={()=>void inspect()}>{busy?'正在核实…':'核实协助单'}</Button></div>
   </fieldset>

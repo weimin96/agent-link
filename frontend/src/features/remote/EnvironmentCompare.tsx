@@ -1,7 +1,7 @@
 import {EnvironmentBaselinePanel} from './EnvironmentBaselinePanel';
 import type {TaskLinks} from '../tasks/LinkedTask';
 import {useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Input} from '../../components/ui';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {ChangeStatus,EnvironmentComparison} from '../../lib/types';
 const labels:Record<string,string>={platform:'操作系统',architecture:'架构',pointer_bits:'位数',app_version:'AgentLink 版本','config.env':'.env 存在性','config.env_example':'.env.example 存在性','artifact.dist':'dist 目录','artifact.build':'build 目录','artifact.target':'target 目录'};
@@ -58,7 +58,7 @@ export function EnvironmentCompare({bridge,canProject,disabled,sessionId,deviceI
   <label className="flex gap-2 text-sm"><input type="checkbox" checked={tools} disabled={disabled||busy} onChange={e=>setTools(e.target.checked)}/>对比固定开发工具版本（目标端再次批准）</label>
   <label className="flex gap-2 text-sm"><input type="checkbox" checked={targetProject&&canProject} disabled={!canProject||disabled||busy} onChange={e=>setTargetProject(e.target.checked)}/>读取已授权目标项目摘要{!canProject?'（需要项目读取授权）':''}</label>
   <div className="flex flex-wrap gap-2 items-center text-xs"><span className="min-w-0 break-all">{localProject||'未选择本机项目'}</span>{bridge.pickLocalPath&&<Button variant="secondary" disabled={disabled||busy} onClick={async()=>{try{const p=await bridge.pickLocalPath?.('directory');if(p)setLocalProject(p);}catch(e){setError(String(e));}}}>选择本机项目</Button>}{localProject&&<Button variant="secondary" disabled={disabled||busy} onClick={()=>setLocalProject('')}>取消选择</Button>}</div>
-  <label className="block text-xs">本机及目标端回环端口（可选，最多8个明确端口）<input aria-label="回环端口" placeholder="例如 3000,8080" value={portsText} disabled={disabled||busy} onChange={e=>setPortsText(e.target.value)} className="block w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 mt-1"/></label>
+  <label className="block text-xs">本机及目标端回环端口（可选，最多8个明确端口）<Input aria-label="回环端口" placeholder="例如 3000,8080" value={portsText} disabled={disabled||busy} onChange={e=>setPortsText(e.target.value)} className="block w-full rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] p-2 mt-1"/></label>
   {!portsValid&&<p role="alert" className="text-xs">请输入不重复的1–65535端口，不支持范围。</p>}
   <Button disabled={disabled||busy||!portsValid} onClick={()=>void run()}>{busy?'等待批准和采集…':'开始环境对比'}</Button>
   {error&&<p role="alert" className="text-xs break-all">本次对比未完成：{error}</p>}

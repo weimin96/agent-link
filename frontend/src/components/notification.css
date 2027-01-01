@@ -46,28 +46,15 @@
   scrollbar-width: thin;
   padding: 2px;
 }
-.toast-card {
-  flex: 0 0 auto;
-  align-self: flex-end;
-  width: fit-content;
-  max-width: 100%;
-  min-width: 0;
-  padding: 3px 6px;
-  color: var(--text-primary);
-  background: var(--bg-surface,var(--surface-panel));
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  box-shadow: 0 2px 6px #091e221a;
-  font-size: 12px;
-  line-height: 1.4;
-  /* The opaque bar itself must not click through to an underlying action. */
-  pointer-events: auto;
+.toast-card[data-wii-toast] {
+  width:100%;max-width:100%;min-width:0;padding:8px 10px;
+  border-radius:var(--radius-control);
 }
-.toast-bar {display:flex;align-items:center;gap:5px;min-width:0;}
-.toast-icon {flex: 0 0 15px; color: var(--text-secondary);}
-.toast-card.is-success .toast-icon {color: var(--success-text);}
-.toast-card.is-ended .toast-icon {color: var(--warning-text);}
-.toast-card.is-error .toast-icon {color: var(--danger-ink,var(--danger-text));}
+.toast-copy {display:block;min-width:0}
+.toast-card .wii-toast-body{min-width:0}
+.toast-card .wii-toast-title-row{display:block;min-width:0;width:100%}
+.toast-card .wii-toast-title{min-width:0;display:block}
+.toast-card .wii-toast-actions{align-self:start;display:flex;gap:2px}
 .toast-copy {flex:1 1 auto;min-width:0;}
 .toast-title {
   display: block;
@@ -116,3 +103,6 @@
     max-width:min(260px,calc(100vw - 16px));
   }
 }
+
+.toast-stack[data-wii-toast-viewport]{inset-block-start:auto;inset-inline-start:auto;inset-inline-end:max(12px,env(safe-area-inset-right));inset-block-end:calc(max(12px,env(safe-area-inset-bottom)) + var(--toast-avoidance,0px));z-index:40;pointer-events:auto;max-width:min(340px,calc(100vw - 24px));width:max-content;}
+.toast-card .toast-details[hidden]{display:none}

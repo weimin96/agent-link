@@ -1,4 +1,4 @@
-.approval-panel--compact {width:min(100%,420px);}
+.approval-panel--compact {width:100%;}
 .approval-panel--compact .approval-footer {gap:14px;}
 @media (max-height:460px) {.approval-panel--compact .approval-footer {gap:9px;}}
 .pairing-timer {font-size:13px;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;}

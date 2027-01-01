@@ -28,7 +28,7 @@ describe('bundled MCP tools', () => {
     vi.mocked(resolveExternalBin).mockImplementation(async name => base + name + ext);
     render(<BundledCommandTools/>);
     const area=await screen.findByRole('textbox',{name:'MCP 配置'});
-    const choose=(client:string)=>fireEvent.change(screen.getByRole('combobox',{name:'客户端'}),{target:{value:client}});
+    const choose=(client:string)=>fireEvent.click(screen.getByRole('tab',{name:({claude:'Claude Code',cursor:'Cursor',gemini:'Gemini CLI',antigravity:'Antigravity',opencode:'OpenCode'} as Record<string,string>)[client]}));
     const text=()=> (area as HTMLTextAreaElement).value;
     const mcp=base+'agentlink-mcp'+ext;
     expect(text()).toBe('[mcp_servers.agentlink]\ncommand = '+JSON.stringify(mcp)+'\nargs = []');
@@ -68,7 +68,7 @@ it('does not mark a different client configuration as copied when an earlier cli
   render(<BundledCommandTools access={{native:true,bundled:true,resolve:async()=>({cli:'/synthetic/agentlink',mcp:'/synthetic/agentlink-mcp'}),check:async()=>({sessions:0,readable:0})}}/>);
   await screen.findByRole('textbox',{name:'MCP 配置'});
   fireEvent.click(screen.getByRole('button',{name:'复制配置'}));
-  fireEvent.change(screen.getByRole('combobox',{name:'客户端'}),{target:{value:'cursor'}});
+  fireEvent.click(screen.getByRole('tab',{name:'Cursor'}));
   await act(async()=>finish());
   expect(screen.getByRole('button',{name:'复制配置'})).toHaveTextContent('复制配置');
   expect(screen.queryByRole('complementary',{name:'通知'})).toBeNull();
@@ -80,7 +80,7 @@ it('shows a taller read-only configuration without persistent footer text',async
   expect(area).toHaveAttribute('readonly');
   expect((area as HTMLTextAreaElement).rows).toBeGreaterThanOrEqual(10);
   expect(screen.queryByText('合并到现有配置')).toBeNull();
-  fireEvent.change(screen.getByRole('combobox',{name:'客户端'}),{target:{value:'opencode'}});
+  fireEvent.click(screen.getByRole('tab',{name:'OpenCode'}));
   expect((area as HTMLTextAreaElement).rows).toBeGreaterThanOrEqual((area as HTMLTextAreaElement).value.split('\n').length);
 });
 

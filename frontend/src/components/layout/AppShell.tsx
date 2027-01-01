@@ -1,6 +1,8 @@
 import {useEffect,useRef,type ReactNode} from 'react';
 import './navigation-motion.css';
 import {NotificationProvider} from '../NotificationProvider';
+import {UIProvider,Sidebar} from '@weimin96/wiui';
+import type {ThemePreference} from '../../lib/theme';
 import {Bot, Cable, History, Puzzle, Settings2, Star} from 'lucide-react';
 import {navigateButtonGroup} from '../navKeys';
 import type {NavTab} from '../../lib/types';
@@ -16,16 +18,18 @@ export const NAV_ITEMS = [
 
 interface AppShellProps {
   toolbar:ReactNode;
+  theme?:ThemePreference;
   updateBadge?:ReactNode;
   sessionControls:ReactNode;
   activeTab:NavTab;
   workspace:boolean;
+  internalHeading?:boolean;
   onNavigate:(tab:NavTab)=>void;
   onIdentity?:()=>void;
   children:ReactNode;
   overlays:ReactNode;
 }
-export function AppShell({updateBadge,toolbar,sessionControls,activeTab,workspace,onNavigate,onIdentity,children,overlays}:AppShellProps) {
+export function AppShell({theme="system",updateBadge,toolbar,sessionControls,activeTab,workspace,internalHeading=false,onNavigate,onIdentity,children,overlays}:AppShellProps) {
   const content=useRef<HTMLDivElement>(null);
   const previous=useRef({activeTab,workspace});
   useEffect(()=>{
@@ -41,32 +45,37 @@ export function AppShell({updateBadge,toolbar,sessionControls,activeTab,workspac
     reduced.addEventListener('change',stop);
     return ()=>{reduced.removeEventListener('change',stop);animation.cancel();};
   },[activeTab,workspace]);
-  return <NotificationProvider><div className="desk-shell" onKeyDown={event=>{
+  return <UIProvider theme={theme} density="compact" preset="clean" locale="zh-CN"><NotificationProvider><div className="desk-shell" onKeyDown={event=>{
     if(!event.altKey||event.ctrlKey||event.metaKey||event.shiftKey||event.repeat||event.nativeEvent.isComposing||event.defaultPrevented)return;
-    if(!(event.target instanceof Element)||event.target.closest('input,textarea,select,[contenteditable=true],[role=dialog]')||document.querySelector('[role=dialog][aria-modal="true"]'))return;
+    if(!(event.target instanceof Element)||event.target.closest('input,textarea,select,[contenteditable=true],[role=dialog],[role=alertdialog]')||document.querySelector('[role=dialog][aria-modal="true"],[role=alertdialog][aria-modal="true"]'))return;
     const shortcut=Number(/^Digit([1-7])$/.exec(event.code)?.[1]??0);
     if(shortcut===2&&onIdentity){event.preventDefault();onIdentity();return;}
     const item=NAV_ITEMS.find(nav=>nav.shortcut===shortcut);
     if(item){event.preventDefault();onNavigate(item.id);}
   }}>
     <a href="#main-content" className="sr-only focus:not-sr-only focus:absolute focus:top-1 focus:left-1 focus:z-50 focus:rounded focus:bg-[var(--bg-surface)] focus:px-3 focus:py-2" onClick={event=>{event.preventDefault();document.getElementById('main-content')?.focus();}}>跳转到主内容</a>
-    {toolbar}
-    {sessionControls}
     <div className="desk-body">
-      <nav aria-label="主导航" onKeyDown={navigateButtonGroup} className="desk-nav">
+      <Sidebar.Root className="desk-rail desk-rail--compact" aria-label="AgentLink">
+        <div className="desk-brand" title="AgentLink"><img src="/favicon.png" alt="AgentLink" width={32} height={32}/></div>
+        <Sidebar.Nav aria-label="主导航" onKeyDown={navigateButtonGroup} className="desk-nav">
         {NAV_ITEMS.map(({id,label,icon:Icon,shortcut})=>
-          <button key={id} data-nav={id} type="button" className="desk-nav-item" aria-label={label} title={label+' · Alt+'+shortcut} aria-keyshortcuts={'Alt+'+shortcut} aria-current={activeTab===id?'page':undefined} onClick={()=>onNavigate(id)}>
+          <Sidebar.Item key={id} data-nav={id} active={activeTab===id} type="button" className="desk-nav-item" aria-label={label} title={label+' · Alt+'+shortcut} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}>
             <Icon size={18} strokeWidth={1.8} aria-hidden="true"/><span>{label}</span>
-          </button>)}
-        {updateBadge}
-      </nav>
+          </Sidebar.Item>)}
+        </Sidebar.Nav>
+        <div className="desk-rail-footer">{updateBadge}</div>
+      </Sidebar.Root>
+      <div className="desk-stage">
+      {toolbar}
+      {sessionControls}
       <main id="main-content" tabIndex={-1} className={`desk-main ${workspace?'desk-main--workspace':''}`}>
         <div ref={content} className={`desk-content ${workspace?'desk-content--workspace':''}`}>
-          <h1 className={workspace?'sr-only':'page-heading'}>{workspace?'工程工作区':NAV_ITEMS.find(item=>item.id===activeTab)?.label}</h1>
+          {!internalHeading&&<h1 className={workspace?'sr-only':'page-heading'}>{workspace?'工程工作区':NAV_ITEMS.find(item=>item.id===activeTab)?.label}</h1>}
           {children}
         </div>
       </main>
+      </div>
     </div>
     {overlays}
-  </div></NotificationProvider>;
+  </div></NotificationProvider></UIProvider>;
 }

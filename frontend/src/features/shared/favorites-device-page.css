@@ -84,3 +84,27 @@
 .favorite-identity {display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 9px;font-size:12px;color:var(--text-secondary);}
 .favorite-identity dd {min-width:0;overflow-wrap:anywhere;}
 .favorite-trust-action {display:grid;gap:8px;justify-items:end;font-size:13px;}
+
+.favorite-table-identity{display:flex;align-items:center;gap:10px;min-width:0}
+.favorite-table-identity strong{font-size:14px;font-weight:600;overflow-wrap:anywhere}
+.favorite-table-actions{display:flex;align-items:center;justify-content:flex-end;gap:6px;min-width:0}
+.favorites-table .favorite-settings{min-width:0;padding:12px 16px;border:0;background:var(--surface-raised)}
+.favorites-table code{font-family:var(--wii-font-mono);font-variant-numeric:tabular-nums;font-size:13px;white-space:nowrap}
+
+.favorite-filterbar{display:flex;align-items:center;gap:10px;margin-bottom:3px}
+.favorite-filterbar [data-wii-input-shell]{width:min(100%,300px)}
+.favorites-table[data-wii-data-table]{border-radius:var(--radius-panel);border:1px solid var(--border-default);overflow:hidden}
+.favorite-table-identity .favorite-icon{display:grid;place-items:center;width:34px;height:34px;border-radius:7px;background:var(--accent-soft);color:var(--accent-primary)}
+.favorite-table-actions{justify-content:flex-end}
+
+.favorite-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border:1px solid var(--border-default);border-radius:var(--radius-panel);background:var(--surface-panel);margin:0}
+.favorite-summary>div{padding:10px 16px;border-inline-end:1px solid var(--border-default);min-width:0}
+.favorite-summary>div:last-child{border:0}
+.favorite-summary dt{font-size:12px;color:var(--text-secondary)}
+.favorite-summary dd{font-size:22px;font-weight:650;font-variant-numeric:tabular-nums;margin:3px 0 0}
+.favorite-summary>div:nth-child(2) dd{color:var(--success-text)}
+.favorite-summary>div:nth-child(3) dd{color:var(--accent-primary)}
+.favorite-filterbar{justify-content:space-between;flex-wrap:wrap}
+.favorite-category{display:flex;align-items:center;flex-wrap:wrap;gap:4px}
+.favorite-category button[aria-pressed=true]{color:var(--accent-primary);background:var(--accent-soft)}
+@media(max-width:520px){.favorite-summary>div{padding:7px}.favorite-summary dt{font-size:11px}.favorite-summary dd{font-size:18px}}

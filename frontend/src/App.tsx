@@ -490,11 +490,11 @@ export function App({ bridge: providedBridge }: AppProps) {
     {sharedModel.notice&&sharedModel.noticeKind==='unconfirmed'&&<p role="status" className="px-4 py-2 text-sm">{sharedModel.notice}</p>}
     {(stopPhase==='stopped'||sharedModel.noticeKind==='confirmed')&&<DisconnectNotice remoteAcknowledged={stopPhase!=='stopped'&&sharedModel.stopRemoteAcknowledged} onDismiss={()=>{if(!activeSession&&!pendingApproval&&!pendingFingerprint&&!pendingPairing&&!busy)setLocalEndConfirmed(true);if(stopRef.current==='stopped')setStop('idle');sharedModel.dismissConfirmedNotice();}}/>}
   </>;
-  return <NetworkSessionContext.Provider value={networkSession}><AppShell
+  return <NetworkSessionContext.Provider value={networkSession}><AppShell theme={preference}
     updateBadge={<UpdateBadge update={update} installBlocked={updateBlocked}/>}
     toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receiving={liveDirectRole==='host'} assisting={liveDirectRole==='controller'||liveSharedRole} preference={preference} onTheme={setPreference} onIdentity={showIdentity} sessionControls={activeSession||hasSharedWork||stopPhase==='stopping'||stopPhase==='unconfirmed'?sessionControls:undefined}/>}
     sessionControls={sessionNotices} activeTab={activeTab}
-    workspace={isWorkspace} onNavigate={setActiveTab} onIdentity={showIdentity}
+    workspace={isWorkspace} internalHeading={activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
     overlays={<>
       {pendingOperation && <OperationDialog key={pendingOperation.id} operation={pendingOperation} blocked={stopPhase==='unconfirmed'} stopping={stopPhase==='stopping'} onStop={()=>void handleDisconnectImmediate()} onDecision={async(confirm,readMode)=>{if(stopRef.current==='unconfirmed'||stoppingRef.current)return;try{await bridge.confirmOperation(pendingOperation.id,confirm,readMode);retireSnapshot();if(!stoppingRef.current)await refreshSnapshot(()=>!stoppingRef.current);}catch(e){if(!stoppingRef.current)setActionError(String(e));}}}/>}
       {!pendingOperation&&pendingApproval&&<ApprovalModal request={pendingApproval} submitting={approvalSubmitting||!!uncertainConnection||stopPhase==='unconfirmed'} stopUnconfirmed={stopPhase==='unconfirmed'} stopping={stopPhase==='stopping'} onApprove={decision=>void handleApprove(decision)} onDeny={()=>void handleDeny()} onStop={()=>void handleDisconnectImmediate()}/>}
@@ -506,8 +506,8 @@ export function App({ bridge: providedBridge }: AppProps) {
           <Notification source="connection-command-receipt" content={uncertainConnection?.receiptUnknown?{title:'连接结果待核实',description:'请等待原请求的确认，或停止等待后再连接。',tone:'status'}:null} resolved={!uncertainConnection?.receiptUnknown}/>
           <OperationNotice source="software-update" error={update.error} context="update" snapshot/>
           {showSessionWorkspace && activeSession?.role === 'controller' && stopPhase!=='stopping'&&stopPhase!=='unconfirmed' && <section aria-label="当前协助工作台" className="direct-workspace">
+            <WorkspaceOverview session={activeSession}/>
             <WorkspaceTabs capabilities={activeSession.capabilities} section={directSection} onSelect={navigateDirectSection} historyAvailable/>
-            {directSection==='overview'&&<WorkspaceOverview session={activeSession}/>}
             {directSection==='history'&&<ActivityTimeline key={activeSession.sessionId} sessionId={activeSession.sessionId} audit={auditEntries.filter(e=>e.scope?.session_id===activeSession.sessionId)}/>}
             <div hidden={directSection==='overview'}><RemoteWorkspace compactTaskDetail={taskViewMode==='detail'&&!!selectedCurrent} onNavigate={navigateDirectSection} taskLinks={directTaskLinks} key={activeSession.sessionId} bridge={directWorkspace} session={activeSession} remoteAvailable={directOperational} transfers={transfers} section={directSection} onTask={() => setDirectSection('tasks')} localName={localDeviceName??undefined}/></div>
           </section>}
@@ -552,7 +552,7 @@ export function App({ bridge: providedBridge }: AppProps) {
             <TasksAndTransfersView
               tasks={currentTasks}
               selectedTaskId={selectedTaskId}
-              taskViewMode={taskViewMode} onBack={backToTasks}
+              taskViewMode={taskViewMode} onBack={backToTasks} onReturnWorkspace={()=>navigateDirectSection('overview')}
               onSelectTask={setSelectedTaskId}
               onCancelTask={(id) => void handleCancelTask(id)} canCancel={directCancel}
               logCatchup={logCatchup}

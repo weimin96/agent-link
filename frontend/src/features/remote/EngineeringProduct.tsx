@@ -1,3 +1,4 @@
+import {Select} from '../../components/ui';
 import {useState} from 'react';
 import {AssistanceCasePanel} from './AssistanceCasePanel';
 import {EngineeringHealthPanel} from './EngineeringHealthPanel';
@@ -18,7 +19,7 @@ export function EngineeringProduct(props:Props){
  return <section aria-label="工程检查与交付" className="border-t border-[var(--border-default)] pt-3 space-y-2">
   <h3 className="font-semibold text-sm">工程检查与交付</h3>
   <p className="text-xs text-[var(--text-secondary)]">先选择当前授权会话已留存的实际基线。检查、候选对比和诊断包均基于真实凭证，不会自动执行任务或变更。</p>
-  <label className="block text-xs">当前采集基线<select aria-label="工程当前基线" className="block w-full rounded border p-1.5" value={selected} disabled={disabled||active} onChange={e=>setSelected(e.target.value)}><option value="">请选择已留存基线</option>{choices.map(b=><option key={b.id} value={b.id}>{new Date(b.collected_at).toLocaleString()} · {b.request.include_project?'项目':'设备'}</option>)}</select></label>
+  <label className="block text-xs">当前采集基线<Select aria-label="工程当前基线" className="block w-full rounded border p-1.5" value={selected} disabled={disabled||active} onChange={e=>setSelected(e.target.value)}><option value="">请选择已留存基线</option>{choices.map(b=><option key={b.id} value={b.id}>{new Date(b.collected_at).toLocaleString()} · {b.request.include_project?'项目':'设备'}</option>)}</Select></label>
   {choices.length===0&&<p className="text-xs">请在上方「项目环境历史基线与修复验证」申请采集并留存，或加载本机基线。</p>}
   {current&&<EngineeringEvidence key={current.id} {...props} current={current} onBusy={setActive}/>}
  </section>

@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Select} from '../../components/ui';
 import {LinkedTask,type TaskLinks} from '../tasks/LinkedTask';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {CandidateSelection,CandidateReport,ChangeStatus,EnvironmentBaselineSummary} from '../../lib/types';
@@ -64,7 +64,7 @@ export function CandidateComparePanel({bridge,current,sessionId,deviceId,changes
     <ul className="space-y-1">{o.checks.map((check,j)=><li key={j} className="rounded border p-1"><strong>{check.action_name}</strong> · {validationNames[check.state]}{check.task?.exit_code!=null?' · 退出码 '+check.task.exit_code:''}{check.task&&check.stage_proof&&<LinkedTask links={taskLinks} reference={{taskId:check.task.task_id,requestId:check.task.evidence?.request_id}} disabled={unavailable}/>}</li>)}</ul>
    </details>)}
    <p>尚未验证引入依赖、配置变化、全部测试通过或根因；恢复能力只是一项当前前置检查。</p>
-   {onReviewCandidate&&<label className="block">我想进一步审阅的候选<select aria-label="进一步审阅候选" className="block w-full rounded border p-1.5" value={choice} disabled={unavailable} onChange={e=>setChoice(e.target.value)}><option value="">请选择</option>{report.observations.map((o,i)=><option value={o.current_change.change_id} key={o.current_change.change_id}>候选 {i+1}</option>)}</select></label>}
+   {onReviewCandidate&&<label className="block">我想进一步审阅的候选<Select aria-label="进一步审阅候选" className="block w-full rounded border p-1.5" value={choice} disabled={unavailable} onChange={e=>setChoice(e.target.value)}><option value="">请选择</option>{report.observations.map((o,i)=><option value={o.current_change.change_id} key={o.current_change.change_id}>候选 {i+1}</option>)}</Select></label>}
    {onReviewCandidate&&<Button variant="secondary" disabled={!focus||unavailable} onClick={()=>{if(focus)onReviewCandidate(focus.current_change)}}>前往变更审阅（不应用）</Button>}
   </section>}
  </details>

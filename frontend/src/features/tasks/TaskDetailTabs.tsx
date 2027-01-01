@@ -1,18 +1,15 @@
-import {useId,useRef,useState,type ReactNode} from 'react';
+import type {ReactNode} from 'react';
+import {Tabs} from '@weimin96/wiui';
 
-const tabs=['输出日志','执行凭证','任务信息'] as const;
 export function TaskDetailTabs({logs,evidence,info}:{logs:ReactNode;evidence:ReactNode;info:ReactNode}){
-  const [tab,setTab]=useState(0);
-  const uid=useId();
-  const tabButtons=useRef<Array<HTMLButtonElement|null>>([]);
-  return <>
-    <div className="task-detail-tabs" role="tablist" aria-label="任务详情">
-      {tabs.map((name,i)=><button key={name} type="button" ref={el=>{tabButtons.current[i]=el;}} role="tab" id={uid+'-tab'+i} aria-selected={tab===i} tabIndex={tab===i?0:-1} aria-controls={uid+'-panel'+i} onClick={()=>setTab(i)}
-        onKeyDown={event=>{
-          const next=event.key==='Home'?0:event.key==='End'?2:event.key==='ArrowRight'?(i+1)%3:event.key==='ArrowLeft'?(i+2)%3:null;
-          if(next!==null){event.preventDefault();setTab(next);tabButtons.current[next]?.focus();}
-        }}>{name}</button>)}
-    </div>
-    {[logs,evidence,info].map((content,i)=><div key={i} role="tabpanel" id={uid+'-panel'+i} aria-labelledby={uid+'-tab'+i} hidden={tab!==i} className="task-detail-panel">{content}</div>)}
-  </>;
+  return <Tabs.Root defaultValue="logs" className="task-detail-tabs-root">
+    <Tabs.List className="task-detail-tabs" aria-label="任务详情">
+      <Tabs.Trigger value="logs">输出日志</Tabs.Trigger>
+      <Tabs.Trigger value="evidence">执行凭证</Tabs.Trigger>
+      <Tabs.Trigger value="info">任务信息</Tabs.Trigger>
+    </Tabs.List>
+    <Tabs.Content value="logs" forceMount className="task-detail-panel">{logs}</Tabs.Content>
+    <Tabs.Content value="evidence" forceMount className="task-detail-panel">{evidence}</Tabs.Content>
+    <Tabs.Content value="info" forceMount className="task-detail-panel">{info}</Tabs.Content>
+  </Tabs.Root>;
 }

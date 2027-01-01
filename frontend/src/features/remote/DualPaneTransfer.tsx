@@ -1,3 +1,5 @@
+import {Button} from '../../components/ui';
+import {DataTable,Checkbox,Card} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,ArrowUp,File,Folder,FolderOpen,RefreshCw} from 'lucide-react';
 import type {LocalBrowser,FolderGrant,LocalEntry} from '../../lib/localBrowser';
@@ -111,27 +113,29 @@ export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushab
     const p=panes[side],isLocal=side==='local',caption=isLocal?'本机':'远端',rows=selected[side];
     const label=isLocal?(grant?displayPath(grant.path).replace(/[\\/]$/,'')+(p.dir?'/'+p.dir:''):'未选择目录'):join('授权工作目录',p.dir).replace(/\/$/,'');
     const enabled=!busy&&!sending&&!loading[side]&&(isLocal||read);
-    return <section className="db-file-pane" aria-label={caption+'目录'}>
-      <header><strong>{caption}</strong>{(isLocal?localName:peer)&&<span title={isLocal?localName:peer}>{isLocal?localName:peer}</span>}</header>
+    return <Card.Root role="region" className="db-file-pane" aria-label={caption+'目录'}>
+      <header className="db-pane-heading"><div className="db-pane-identity"><strong>{caption}</strong>{(isLocal?localName:peer)&&<span title={isLocal?localName:peer}>{isLocal?localName:peer}</span>}<span className="db-pane-path" title={label} dir="auto">{label}</span></div>
+        {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" aria-label="发送到远端" disabled={blocked||!pushable||!grant||!selected.local.length} onClick={()=>void transfer('local')}>发送 <ArrowRight size={15}/></Button>:<Button size="sm" variant="primary" className="db-pane-transfer db-pane-download" aria-label="下载到本机" disabled={blocked||!pullable||!grant||!selected.remote.length} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/> 下载</Button>}
+      </header>
       <div className="db-file-nav">
         {isLocal&&<button type="button" disabled={!enabled} aria-label="选择本机目录" title="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={17}/></button>}
         <button type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} title="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></button>
         <button type="button" disabled={!enabled||(isLocal&&!grant)} aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} title="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15}/></button>
-        <span title={label} dir="auto">{label}</span>
+
       </div>
-      <div className="db-file-scroll"><table><thead><tr><th>名称</th><th>修改日期</th><th>类型</th><th>大小</th></tr></thead>
-        <tbody>{p.entries.map(e=><tr key={e.name} data-selected={rows.includes(e.name)||undefined}>
-          <td>{e.is_dir?<button className="db-open-folder" title={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><Folder size={16}/><bdi>{e.name}</bdi></button>:<label title={e.name}><input type="checkbox" aria-label={'选择 '+e.name} checked={rows.includes(e.name)} disabled={!enabled||!(isLocal?pushable:pullable)||rows.length>=LIMIT&&!rows.includes(e.name)} onChange={()=>toggle(side,e.name)}/><File size={15}/><bdi>{e.name}</bdi></label>}</td>
-          <td>{e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString()}</td>
-          <td>{e.is_dir?'文件夹':e.name.includes('.')?e.name.split('.').at(-1):'文件'}</td><td>{e.is_dir?'—':size(e.size_bytes)}</td>
-        </tr>)}</tbody></table></div>
+      <div className="db-file-scroll"><DataTable rows={p.entries} getRowKey={e=>e.name}
+        pagination={false} selectable={false} ariaLabel={caption+' 文件列表'} emptyText=""
+        columns={[
+          {id:'name',header:'名称',minWidth:130,cell:e=>e.is_dir?<button className="db-open-folder" title={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><Folder size={16}/><bdi>{e.name}</bdi></button>:<Checkbox className="db-file-select" title={e.name} aria-label={'选择 '+e.name} checked={rows.includes(e.name)} disabled={!enabled||!(isLocal?pushable:pullable)||rows.length>=LIMIT&&!rows.includes(e.name)} onChange={()=>toggle(side,e.name)} label={<><File size={15}/><bdi>{e.name}</bdi></>}/>},
+          {id:'modified',header:'修改日期',width:92,cell:e=>e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString()},
+          {id:'kind',header:'类型',width:75,cell:e=>e.is_dir?'文件夹':e.name.includes('.')?e.name.split('.').at(-1):'文件'},
+          {id:'size',header:'大小',width:84,cell:e=>e.is_dir?'—':size(e.size_bytes)},
+        ]}/>
+      </div>
       {errors[side]&&<p role="status">{errors[side]}</p>}
       {loading[side]?<p>正在读取…</p>:!p.hasPage?<p>{isLocal?<button onClick={()=>void browse(side,'',undefined,'picker')} disabled={!enabled}>选择文件夹</button>:read?<button onClick={()=>void browse(side,'')} disabled={!enabled}>读取已授权目录</button>:'本次会话未授权浏览'}</p>:!p.entries.length&&<p>没有可显示的文件</p>}
       {(p.partial||p.next||p.page>1)&&<footer>{p.partial&&<span>仅显示部分目录项</span>}{p.page>1&&<button disabled={!enabled} onClick={()=>void browse(side,p.dir)}>首页</button>}{p.next&&<button disabled={!enabled} onClick={()=>void browse(side,p.dir,p.next!)}>下一页</button>}</footer>}
-    </section>;
+    </Card.Root>;
   }
-  return <section className="db-transfer" aria-label="双栏文件传输"><div className="db-transfer-actions">
-    <h2>文件传输</h2><div><button aria-label="发送到远端" disabled={blocked||!pushable||!grant||!selected.local.length} onClick={()=>void transfer('local')}>发送 <ArrowRight size={15}/></button>
-    <button aria-label="下载到本机" disabled={blocked||!pullable||!grant||!selected.remote.length} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/> 下载</button></div>
-  </div><div className="db-file-panes">{pane('local')}{pane('remote')}</div>{notice&&<p role="status">{notice}</p>}</section>;
+  return <section className="db-transfer" aria-label="双栏文件传输"><div className="db-file-panes">{pane('local')}{pane('remote')}</div>{notice&&<p role="status">{notice}</p>}</section>;
 }

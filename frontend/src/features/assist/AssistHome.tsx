@@ -2,7 +2,8 @@ import {useDisplayClock} from '../desktop/displayClock';
 import {remainingSeconds as until} from '../../lib/sessionClock';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ArrowRight, Check, Copy, Eye, EyeOff, LoaderCircle, MonitorDown, MonitorUp, RefreshCw, Power, KeyRound } from 'lucide-react';
-import { Button } from '../../components/ui';
+import { Button,Input,IconButton } from '../../components/ui';
+import { Card,Badge } from '@weimin96/wiui';
 import { ConnectionNotice } from '../../components/ConnectionNotice';
 import type { ActiveInvite, RelayStatus } from '../../lib/types';
 import {parseDeviceInvite,validDeviceId,displayDeviceId,normalizeDeviceId,desktopAssistanceRequest,type DeviceInviteConnection} from '../../lib/deviceInvite';
@@ -81,17 +82,21 @@ export function AssistHome({
     <ConnectionNotice source="assist-local" error={failure??''}/>
     <ConnectionNotice error={actionError??''}/>
 
-    <div className="launch-directions">
-      <section className="launch-side launch-accept" aria-labelledby="accept-assist-heading">
+    <Card.Root className="launch-device-strip" aria-labelledby="accept-assist-heading">
         <header className="launch-header">
           <div className="launch-icon"><MonitorDown size={21} strokeWidth={1.75} aria-hidden="true"/></div>
           <div className="launch-title"><h2 id="accept-assist-heading" title={localDeviceName??undefined}>设备 ID</h2>
-            <div className="launch-local-id">{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}<code aria-label="本设备 ID" title={numericAddressSupported&&!publicAddress?'数字 ID 尚未分配，当前使用完整 ID':undefined}>{localId?displayDeviceId(localId):'尚未连接'}</code>{localId&&<button type="button" className="launch-icon-button launch-id-copy" aria-label="复制 ID" title={idCopied?'已复制':'复制 ID'} onClick={async()=>{try{await navigator.clipboard.writeText(localId);setIdCopied(true);setFailure(null);}catch{setFailure('无法自动复制，请手动复制设备 ID。');}}}>
+            <div className="launch-local-id">{numericAddressSupported&&!publicAddress&&localId&&<span className="launch-state">完整 ID</span>}<code aria-label="本设备 ID" title={numericAddressSupported&&!publicAddress?'数字 ID 尚未分配，当前使用完整 ID':undefined}>{localId?displayDeviceId(localId):'尚未连接'}</code>{localId&&<IconButton type="button" className="launch-icon-button launch-id-copy" aria-label="复制 ID" title={idCopied?'已复制':'复制 ID'} onClick={async()=>{try{await navigator.clipboard.writeText(localId);setIdCopied(true);setFailure(null);}catch{setFailure('无法自动复制，请手动复制设备 ID。');}}}>
               {idCopied?<Check size={14} aria-hidden="true"/>:<Copy size={14} aria-hidden="true"/>}
-            </button>}</div>
+            </IconButton>}</div>
           </div>
-          {receiving&&onStopWaiting&&<Button size="sm" variant="ghost" className="launch-stop" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>}
+          <div className="launch-receive-state"><Badge tone={relayStatus==='connected'?'success':relayStatus==='offline'?'neutral':'warning'}>{relayStatus==='connected'?'连接就绪':relayStatus==='offline'?'连接已关闭':runtimeConnected?'连接待确认':'桌面核心未连接'}</Badge>
+          {receiving&&onStopWaiting&&<Button size="sm" variant="ghost" className="launch-stop" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>}</div>
         </header>
+    </Card.Root>
+    <div className="launch-directions">
+      <Card.Root className="launch-side launch-accept" aria-label="接收协助">
+        <header className="launch-header launch-card-heading"><div className="launch-icon"><MonitorDown size={20} strokeWidth={1.75} aria-hidden="true"/></div><div className="launch-title"><h2>接收协助</h2></div></header>
         <div className="launch-code-grid">
           <section className="launch-code-tile launch-temporary" aria-label="临时协助码">
             <div className="launch-code-heading"><h3>临时协助码</h3>
@@ -100,8 +105,8 @@ export function AssistHome({
             <div className="launch-code-field" data-state={activeInvite?'ready':'idle'}>
               {activeInvite&&!hideTemporary?<code data-testid="invite-code-value" className="launch-code">{activeInvite.code}</code>:<span className="launch-code-placeholder" aria-hidden="true">{activeInvite?'••••••':'—'}</span>}
               <div className="launch-code-actions">
-                <button type="button" className="launch-icon-button" aria-label={hideTemporary?'显示临时协助码':'隐藏临时协助码'} title={hideTemporary?'显示':'隐藏'} disabled={!activeInvite} onClick={()=>setHideTemporary(v=>!v)}>{hideTemporary?<Eye size={16}/>:<EyeOff size={16}/>}</button>
-                <button type="button" className="launch-icon-button" aria-label="复制临时连接信息" title={activeInvite?.copied?'已复制':'复制 ID 和协助码'} disabled={!activeInvite||blocked||pending!==null} onClick={()=>void run('copy',onCopyInvite)}>{activeInvite?.copied?<Check size={16}/>:<Copy size={16}/>}</button>
+                <IconButton type="button" className="launch-icon-button" aria-label={hideTemporary?'显示临时协助码':'隐藏临时协助码'} title={hideTemporary?'显示':'隐藏'} disabled={!activeInvite} onClick={()=>setHideTemporary(v=>!v)}>{hideTemporary?<Eye size={16}/>:<EyeOff size={16}/>}</IconButton>
+                <IconButton type="button" className="launch-icon-button" aria-label="复制临时连接信息" title={activeInvite?.copied?'已复制':'复制 ID 和协助码'} disabled={!activeInvite||blocked||pending!==null} onClick={()=>void run('copy',onCopyInvite)}>{activeInvite?.copied?<Check size={16}/>:<Copy size={16}/>}</IconButton>
               </div>
             </div>
             <div className="launch-code-footer">
@@ -112,10 +117,10 @@ export function AssistHome({
             </div>
             {!longTermControl&&onManageLongTermCode&&<button type="button" className="launch-link" onClick={onManageLongTermCode}>管理长期协助码 <ArrowRight size={14} aria-hidden="true"/></button>}
           </section>
-          {longTermControl}
+          {longTermControl??(runtimeConnected?<section className="launch-code-tile launch-longterm" aria-label="本机长期协助码"><div className="launch-code-heading"><h3>长期协助码</h3><span className="launch-state">不可用</span></div><div className="launch-code-field"><span className="launch-code-placeholder" aria-hidden="true">—</span></div><div className="launch-code-footer"><Button size="sm" variant="secondary" disabled aria-label="长期码不可用">启用</Button></div></section>:null)}
         </div>
-      </section>
-      <section className="launch-side" aria-labelledby="start-assist-heading">
+      </Card.Root>
+      <Card.Root className="launch-side" aria-labelledby="start-assist-heading">
         <header className="launch-header">
           <div className="launch-icon"><MonitorUp size={21} strokeWidth={1.75} aria-hidden="true"/></div>
           <div className="launch-title"><h2 id="start-assist-heading">连接伙伴设备</h2><span>需对方确认</span></div>
@@ -123,12 +128,11 @@ export function AssistHome({
         <form className="launch-form" onPaste={e=>{const pair=parseDeviceInvite(e.clipboardData.getData('text/plain'));if(pair&&!disabled){e.preventDefault();setDeviceId(pair.deviceId);setInputCode(pair.inviteCode);setShowPeerCode(false);setInvalidId(false);setInvalid(false);}}} onSubmit={event=>{event.preventDefault();connect();}}>
           <div className="launch-peer-fields">
             <div className="launch-peer-field form-field"><label htmlFor="peer-device-input">对方设备 ID</label>
-              <input id="peer-device-input" ref={idField} value={deviceId} disabled={disabled} autoComplete="off" spellCheck={false} placeholder="输入对方设备 ID" aria-invalid={invalidId} aria-describedby={invalidId?'connect-id-error':undefined} onChange={e=>{setDeviceId(e.target.value);setInvalidId(false);}}/>
+              <Input id="peer-device-input" ref={idField} value={deviceId} disabled={disabled} autoComplete="off" spellCheck={false} placeholder="输入对方设备 ID" aria-invalid={invalidId} aria-describedby={invalidId?'connect-id-error':undefined} onChange={e=>{setDeviceId(e.target.value);setInvalidId(false);}}/>
               {invalidId&&<p id="connect-id-error" role="alert" className="launch-error">请输入 9 位设备 ID 或完整 UUID。</p>}
             </div>
             <div className="launch-peer-field form-field"><label htmlFor="peer-invite-input">对方协助码</label>
-              <div className="launch-peer-secret"><input id="peer-invite-input" ref={field} type={showPeerCode?'text':'password'} autoComplete="off" spellCheck={false} value={inputCode} disabled={disabled} placeholder="输入临时或长期协助码" aria-invalid={invalid} aria-describedby={invalid?'connect-code-error':undefined} onChange={event=>{setInputCode(event.target.value);setInvalid(false);}}/>
-                <button type="button" className="launch-icon-button" aria-label={showPeerCode?'隐藏对方协助码':'显示对方协助码'} disabled={disabled||!inputCode} onClick={()=>setShowPeerCode(v=>!v)}>{showPeerCode?<EyeOff size={16}/>:<Eye size={16}/>}</button>
+              <div className="launch-peer-secret"><Input id="peer-invite-input" ref={field} type={showPeerCode?'text':'password'} autoComplete="off" spellCheck={false} value={inputCode} disabled={disabled} placeholder="输入临时或长期协助码" aria-invalid={invalid} aria-describedby={invalid?'connect-code-error':undefined} onChange={event=>{setInputCode(event.target.value);setInvalid(false);}} suffix={<IconButton type="button" className="launch-icon-button" aria-label={showPeerCode?'隐藏对方协助码':'显示对方协助码'} disabled={disabled||!inputCode} onClick={()=>setShowPeerCode(v=>!v)}>{showPeerCode?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
               </div>
               {invalid&&<p id="connect-code-error" role="alert" className="launch-error">请输入对方提供的协助码。</p>}
             </div>
@@ -136,7 +140,7 @@ export function AssistHome({
 </div>
           </div>
         </form>
-      </section>
+      </Card.Root>
     </div>
   </div>;
 }

@@ -69,7 +69,7 @@ describe('online updates',()=>{
     expect(nav().getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
     expect(nav().getByRole('button',{name:/安装并重启/})).toBeDisabled();
     rerender(<Panel bridge={bridge}/>);
-    fireEvent.click(screen.getByText('安装并重启',{selector:'button'}));
+    fireEvent.click(screen.getByRole('button',{name:'安装并重启'}));
     await waitFor(()=>expect(installUpdate).toHaveBeenCalledExactlyOnceWith('exact'));
     expect(downloadUpdate).toHaveBeenCalledTimes(1);
   });

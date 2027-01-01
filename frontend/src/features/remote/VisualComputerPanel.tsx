@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react';
-import {Button,Input} from '../../components/ui';
+import {Button,Input,Select} from '../../components/ui';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {ComputerFrame,ComputerKey,ComputerOperation,ComputerReceipt,ComputerScrollDirection} from '../../lib/types';
 import {ComputerFrameView,computerKeys,computerOrdinaryText,type FramePoint,parseComputerFrame,validFramePoint} from './ComputerFrameView';
@@ -61,9 +61,9 @@ export function VisualComputerPanel({bridge,disabled,pending,run,onStart,invalid
         <Button variant="secondary" disabled={!targetPoint} onClick={()=>targetPoint&&operate({kind:'click',frame_id:frame.frame_id,...targetPoint,click_count:2})}>申请双击</Button>
       </div>
       <div className="flex flex-wrap gap-2 items-end">
-        <label className="form-field">滚动方向<select className="ui-field h-9 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 block" value={direction} disabled={!frameReady} onChange={ev=>setDirection(ev.target.value as ComputerScrollDirection)}>
+        <label className="form-field">滚动方向<Select className="ui-field h-9 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 block" value={direction} disabled={!frameReady} onChange={ev=>setDirection(ev.target.value as ComputerScrollDirection)}>
           <option value="up">向上</option><option value="down">向下</option><option value="left">向左</option><option value="right">向右</option>
-        </select></label>
+        </Select></label>
         <label className="form-field">滚动行数<Input aria-label="滚动行数" type="number" min={1} max={12} step={1} value={lines} disabled={!frameReady} onChange={ev=>setLines(ev.target.value)}/></label>
         <Button variant="secondary" disabled={!targetPoint||!Number.isInteger(count)||count<1||count>12} onClick={()=>targetPoint&&operate({kind:'scroll',frame_id:frame.frame_id,...targetPoint,direction,lines:count})}>申请滚动</Button>
       </div>
@@ -73,9 +73,9 @@ export function VisualComputerPanel({bridge,disabled,pending,run,onStart,invalid
         <Button type="submit" disabled={!frameReady||!computerOrdinaryText(text)}>申请窗口输入</Button>
       </form>
       <div className="flex flex-wrap gap-2 items-end">
-        <label className="form-field">普通按键<select className="ui-field h-9 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 block" value={key} disabled={!frameReady} onChange={ev=>setKey(ev.target.value as ComputerKey)}>
+        <label className="form-field">普通按键<Select className="ui-field h-9 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2 block" value={key} disabled={!frameReady} onChange={ev=>setKey(ev.target.value as ComputerKey)}>
           {computerKeys.map(k=><option value={k} key={k}>{keyText[k]}</option>)}
-        </select></label>
+        </Select></label>
         <Button variant="secondary" disabled={!frameReady} onClick={()=>operate({kind:'key',frame_id:frame.frame_id,key})}>申请按键</Button>
       </div>
     </>}

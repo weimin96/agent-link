@@ -4,6 +4,8 @@ import tailwindcss from '@tailwindcss/vite';
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // Local WiUI development links and Vite share the consuming React instance.
+  resolve: { dedupe: ["react", "react-dom"] },
   test: {
     environment: 'jsdom',
     globals: true,

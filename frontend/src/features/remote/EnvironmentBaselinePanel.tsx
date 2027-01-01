@@ -1,6 +1,6 @@
 import {summary,comparison,matchesValidation} from './environmentEvidence';
 import {lazy,Suspense,useRef,useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Select} from '../../components/ui';
 import {LinkedTask,type TaskLinks} from '../tasks/LinkedTask';
 import {TaskEvidence} from '../tasks/TaskEvidence';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -109,7 +109,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
   {rows&&<>
    {rows.length===0?<p className="text-xs">本机尚无该目标设备的基线。</p>:<div className="space-y-2">
     <p className="text-xs">先选择旧记录，再选择新记录。核心将核对设备完整身份、项目范围和采集选项。</p>
-    {([['旧基线',before,setBefore],['新基线',after,setAfter]] as const).map(([label,value,select])=><label className="block text-xs" key={label}>{label}<select aria-label={label} className={field} disabled={unavailable} value={value} onChange={e=>{select(e.target.value);clearResult()}}><option value="">请选择记录</option>{rows.map(row=><option key={row.id} value={row.id}>{date(row.collected_at)} · {row.request.include_project?'项目':'系统'}{row.request.probe_tools?'+运行时':''}{row.request.loopback_ports?.length?'+端口':''}{row.project_session_only?'（仅原会话）':''}</option>)}</select></label>)}
+    {([['旧基线',before,setBefore],['新基线',after,setAfter]] as const).map(([label,value,select])=><label className="block text-xs" key={label}>{label}<Select aria-label={label} className={field} disabled={unavailable} value={value} onChange={e=>{select(e.target.value);clearResult()}}><option value="">请选择记录</option>{rows.map(row=><option key={row.id} value={row.id}>{date(row.collected_at)} · {row.request.include_project?'项目':'系统'}{row.request.probe_tools?'+运行时':''}{row.request.loopback_ports?.length?'+端口':''}{row.project_session_only?'（仅原会话）':''}</option>)}</Select></label>)}
     <div className="flex flex-wrap gap-2"><Button variant="secondary" disabled={unavailable||!before} onClick={()=>void action(()=>read(before))}>查看旧基线</Button><Button variant="secondary" disabled={unavailable||!after} onClick={()=>void action(()=>read(after))}>查看新基线</Button><Button disabled={unavailable||!validPair} onClick={()=>void action(compare)}>对比所选历史基线</Button></div>
    </div>}
   </>}
@@ -124,7 +124,7 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
     <Button variant="secondary" disabled={unavailable} onClick={()=>void action(loadOptions)}>读取可用于验证的固定动作</Button>
     {options&&<div className="space-y-1 text-xs">
      {options.registered_fixed_actions.length===0?<p>当前没有可用于验证的固定动作。</p>:<p className="break-all">已公布动作：{options.registered_fixed_actions.map(a=>a+(options.high_privilege_actions.includes(a)?'（高权限）':'')).join('、')}</p>}
-     <label>选择已结束的实际检查任务<select aria-label="验证任务" className={field} disabled={unavailable} value={taskId} onChange={e=>{setTaskId(e.target.value);setValidation(null);setReport(null)}}><option value="">请选择任务</option>{availableTasks.map((t,i)=><option key={t.taskId} value={t.taskId}>{t.actionName} · {t.state==='succeeded'?'成功回执':'失败回执'} · {date(t.observedAt)} · 记录 {i+1}</option>)}</select></label>
+     <label>选择已结束的实际检查任务<Select aria-label="验证任务" className={field} disabled={unavailable} value={taskId} onChange={e=>{setTaskId(e.target.value);setValidation(null);setReport(null)}}><option value="">请选择任务</option>{availableTasks.map((t,i)=><option key={t.taskId} value={t.taskId}>{t.actionName} · {t.state==='succeeded'?'成功回执':'失败回执'} · {date(t.observedAt)} · 记录 {i+1}</option>)}</Select></label>
      {availableTasks.length===0&&<p>没有可核对的当前任务回执，请前往任务页正常发起检查并获取真实结果。</p>}
      <Button disabled={unavailable||!selection} onClick={()=>void action(verify)}>核对检查任务凭证</Button>
     </div>}
@@ -137,10 +137,10 @@ export function EnvironmentBaselinePanel({bridge,sessionId,deviceId,request,requ
   {validation&&selection&&<section aria-label="修复证据核对" className="rounded border p-2 space-y-2 text-xs">
    <h4 className="font-medium text-sm">可验证修复记录</h4>
    <p>先在变更页取得已应用变更的当前凭证；再明确选择其验证任务和观察条件。核对记录、观察事实及独立检查，不会认定故障根因或自动回滚。</p>
-   <label>本次确认的已应用变更<select aria-label="修复变更" value={changeId} disabled={unavailable} className={field} onChange={e=>{setChangeId(e.target.value);setProofId('');setReport(null)}}><option value="">请选择变更</option>{selectedChanges.map((c,i)=><option key={c.change_id} value={c.change_id}>{c.file_count} 个文件 · {date(c.application_recorded_at)} · 变更 {i+1}</option>)}</select></label>
+   <label>本次确认的已应用变更<Select aria-label="修复变更" value={changeId} disabled={unavailable} className={field} onChange={e=>{setChangeId(e.target.value);setProofId('');setReport(null)}}><option value="">请选择变更</option>{selectedChanges.map((c,i)=><option key={c.change_id} value={c.change_id}>{c.file_count} 个文件 · {date(c.application_recorded_at)} · 变更 {i+1}</option>)}</Select></label>
    {selectedChanges.length===0&&<p>暂无本次核实为已应用的变更记录，请前往变更页查询实际状态。</p>}
-   {chosen&&<label>变更验证凭证<select aria-label="变更验证任务" value={proofId} disabled={unavailable} className={field} onChange={e=>{setProofId(e.target.value);setReport(null)}}><option value="">请选择验证回执</option>{chosen.validation_evidence?.map((p,i)=><option key={p.task_id} value={p.task_id}>{p.action_name} · {date(p.verified_at)} · 凭证 {i+1}</option>)}</select></label>}
-   <label>观察条件<select aria-label="修复观察条件" value={criterionIndex} disabled={unavailable} className={field} onChange={e=>{setCriterionIndex(e.target.value);setReport(null)}}><option value="">请选择基线采集范围内的条件</option>{choices.map(c=><option key={criterionKey(c.criterion)} value={criterionKey(c.criterion)}>{c.label}</option>)}</select></label>
+   {chosen&&<label>变更验证凭证<Select aria-label="变更验证任务" value={proofId} disabled={unavailable} className={field} onChange={e=>{setProofId(e.target.value);setReport(null)}}><option value="">请选择验证回执</option>{chosen.validation_evidence?.map((p,i)=><option key={p.task_id} value={p.task_id}>{p.action_name} · {date(p.verified_at)} · 凭证 {i+1}</option>)}</Select></label>}
+   <label>观察条件<Select aria-label="修复观察条件" value={criterionIndex} disabled={unavailable} className={field} onChange={e=>{setCriterionIndex(e.target.value);setReport(null)}}><option value="">请选择基线采集范围内的条件</option>{choices.map(c=><option key={criterionKey(c.criterion)} value={criterionKey(c.criterion)}>{c.label}</option>)}</Select></label>
    <Button disabled={unavailable||!chosen||!proof||!criterion} onClick={()=>void action(repair)}>核对修复证据</Button>
   </section>}
   {report&&<section aria-label="修复证据结果" className="rounded border p-2 space-y-2 text-xs">

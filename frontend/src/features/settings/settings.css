@@ -90,16 +90,8 @@
 .plugin-actions {display:flex; justify-content:flex-end; align-items:center; flex-wrap:wrap; gap:6px; max-width:60%;}
 /* The switch is a target-local extension preference, not a remote grant. The
    knob never moves optimistically; unknown/blocked states use a neutral track. */
-.plugin-switch.ui-button {padding-inline:5px; min-width:44px; min-height:32px;}
-.plugin-switch.ui-button:disabled {background:transparent; border-color:transparent;}
-.plugin-switch-track {width:34px; height:20px; display:flex; align-items:center; border-radius:999px; padding:3px; background:var(--text-secondary);}
-.plugin-switch-track > span {width:14px; height:14px; flex:none; background:#fff; border-radius:50%; transition:transform 140ms ease;}
-.plugin-switch[aria-checked="true"] .plugin-switch-track {background:var(--accent-primary);}
-.plugin-switch[aria-checked="true"] .plugin-switch-track > span {transform:translateX(14px);}
-.plugin-switch[data-unverified="true"] .plugin-switch-track,
-.plugin-switch:disabled .plugin-switch-track {background:var(--text-secondary);}
-.plugin-switch[data-unverified="true"] .plugin-switch-track {outline:1px dashed var(--warning-text); outline-offset:2px;}
-@media (prefers-reduced-motion:reduce) {.plugin-switch-track > span {transition:none;}}
+.plugin-switch [data-wii-switch][data-unverified="true"] {outline:1px dashed var(--warning-text);outline-offset:2px;}
+
 .plugin-notice,.plugin-progress,.plugin-confirm {margin-top:10px; padding:9px 11px; border-radius:6px; background:var(--bg-subtle); font-size:13px;}
 .plugin-notice[role="alert"] {color:var(--danger-ink);}
 .plugin-confirm {display:grid; gap:9px; border:1px solid var(--border-default);}
@@ -145,7 +137,7 @@
 @container settings (max-width: 669px) {
   .settings-layout {grid-template-columns: minmax(0,1fr);}
   .settings-navigation {border:0; border-bottom:1px solid var(--border-default); border-radius:10px 10px 0 0; padding: 8px 12px;}
-  .settings-rail {display: none;}
+  .settings-navigation .settings-rail {display: none;}
   .settings-picker {display: flex; align-items: center; flex-wrap: wrap; gap: 5px 10px; font-size:13px; color:var(--text-secondary);}
   .settings-picker select {flex:1; min-height:32px; min-width:0; padding-inline:8px; background:var(--bg-surface); border:1px solid var(--border-default); color:var(--text-primary); border-radius:6px; font-size:14px;}
 }
@@ -157,3 +149,47 @@
 .plugin-browser-scope {display:grid;gap:7px;}
 .plugin-browser-scope label {font-weight:600;font-size:13px;}
 .plugin-browser-scope p {font-size:12px;color:var(--text-secondary);}
+
+.ai-access-workbench{max-width:1120px;margin-inline:auto;width:100%}
+.ai-access-workbench [aria-label="MCP 配置"]{min-height:220px;line-height:1.55;background:var(--surface-raised)}
+.ai-access-workbench .form-panel{padding:20px;border-radius:var(--radius-panel)}
+
+/* Reference _6: settings navigation forms a single horizontal rail above the panels. */
+.settings-layout--horizontal{display:flex;flex-direction:column;gap:12px;border:0;border-radius:0;background:transparent}
+.settings-layout--horizontal .settings-navigation{border:0;border-bottom:1px solid var(--border-default);padding:0;background:transparent;border-radius:0;overflow:visible}
+.settings-layout--horizontal .settings-rail{display:flex;flex-wrap:nowrap;gap:12px;overflow-x:auto;min-width:0}
+.settings-layout--horizontal .settings-rail button{justify-content:center;flex:none;min-height:40px;gap:7px;border-radius:0;border-bottom:2px solid transparent;padding:8px 12px;white-space:nowrap;background:transparent}
+.settings-layout--horizontal .settings-rail button[aria-current=page]{color:var(--accent-primary);border-bottom-color:var(--accent-primary);background:transparent}
+.settings-layout--horizontal .settings-rail button:hover{background:var(--bg-subtle)}
+.settings-layout--horizontal .settings-content{display:block;flex:1;min-height:0;min-width:0}
+.settings-layout--horizontal .settings-pane:not([hidden]){padding:0;overflow:visible}
+.settings-layout--horizontal .settings-section.form-panel{padding:18px 20px}
+.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(140px,1fr) minmax(200px,2.2fr);align-items:start;gap:12px;margin-block:0;padding-block:14px;border-bottom:1px solid var(--border-default)}
+.settings-layout--horizontal .settings-section .settings-row:last-child{border-bottom:0}
+.settings-layout--horizontal .settings-section .settings-row>label{padding-block:8px}
+.settings-layout--horizontal .settings-section .network-field-group>.ui-field{max-width:580px}
+.settings-layout--horizontal .settings-section .network-status-line{max-width:580px}
+.settings-layout--horizontal .settings-picker{display:none}
+@container settings (max-width:520px){.settings-layout--horizontal .settings-navigation .settings-rail{display:flex;gap:2px}.settings-layout--horizontal .settings-rail button{padding-inline:8px;font-size:12px}.settings-layout--horizontal .settings-picker{display:none}.settings-layout--horizontal .settings-section.form-panel{padding:14px}}
+@container settings-content (max-width:520px){.settings-layout--horizontal .settings-section .settings-row{grid-template-columns:minmax(0,1fr);gap:4px}.settings-layout--horizontal .settings-section .settings-row>label{padding:0}}
+
+.ai-access-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:stretch}
+.ai-access-grid .ai-skill-card,.ai-access-grid .ai-cli-card{display:flex;flex-direction:column;gap:15px;min-width:0}
+.ai-access-grid .ai-mcp-card{grid-column:1/-1;min-width:0}
+.ai-card-heading{display:flex;align-items:center;gap:8px;font-size:16px;font-weight:650}
+.ai-card-heading svg{color:var(--accent-primary)}
+.ai-path-field{display:block;font-size:12px;line-height:1.6;padding:9px 10px;border-radius:6px;background:var(--bg-subtle);color:var(--text-secondary);overflow-wrap:anywhere;width:100%;min-width:0}
+.ai-cli-command{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.ai-mcp-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.ai-access-grid .ai-client-tabs{min-width:0}
+.ai-access-grid .ai-client-tabs [data-wii-tabs-list]{max-width:100%;flex-wrap:nowrap;overflow-x:auto}
+.ai-config-location{display:block;font-size:13px;margin-bottom:8px;color:var(--text-secondary);overflow-wrap:anywhere}
+.ai-access-grid .ai-mcp-card textarea{min-height:250px;resize:vertical}
+@media(max-width:680px){.ai-access-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
+
+.settings-layout--horizontal .settings-navigation .settings-rail.wii-sidebar-nav{display:flex;flex-direction:row;align-items:center;gap:12px;min-width:0}
+.settings-layout--horizontal .settings-navigation .settings-rail .wii-sidebar-item{width:auto;flex:none;min-width:0;justify-content:center}
+@container settings(max-width:520px){.settings-layout--horizontal .settings-navigation .settings-rail.wii-sidebar-nav{gap:2px}}
+
+/* At phone-like widths the native picker replaces, rather than duplicates, the rail. */
+@container settings(max-width:390px){.settings-layout--horizontal .settings-navigation .settings-rail.wii-sidebar-nav{display:none}.settings-layout--horizontal .settings-picker{display:flex;align-items:center;gap:8px;padding:5px 0}}

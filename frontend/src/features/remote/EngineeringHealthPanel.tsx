@@ -1,5 +1,5 @@
 import {useRef,useState} from 'react';
-import {Button} from '../../components/ui';
+import {Button,Select} from '../../components/ui';
 import {LinkedTask,type TaskLinks} from '../tasks/LinkedTask';
 import {TaskEvidence} from '../tasks/TaskEvidence';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -56,7 +56,7 @@ export function EngineeringHealthPanel({bridge,current,history,sessionId,deviceI
  return <details className="rounded border border-[var(--border-default)] p-2 space-y-2">
   <summary className="font-medium text-sm">工程健康检查</summary>
   <p className="text-xs">根据已授权留存的快照和已执行检查出具事实报告。不执行任务，也不探测数据库或应用协议；未知项不会显示为正常。</p>
-  <label className="block text-xs">可选历史参考基线<select aria-label="健康参考基线" className="block w-full rounded border p-1.5" value={reference} disabled={unavailable} onChange={e=>{reset();setReference(e.target.value);setCheckIds([])}}><option value="">仅查看当前采集事实</option>{earlier.map(r=><option key={r.id} value={r.id}>{formatDate(r.collected_at)} · {r.request.include_project?'项目':'设备'}</option>)}</select></label>
+  <label className="block text-xs">可选历史参考基线<Select aria-label="健康参考基线" className="block w-full rounded border p-1.5" value={reference} disabled={unavailable} onChange={e=>{reset();setReference(e.target.value);setCheckIds([])}}><option value="">仅查看当前采集事实</option>{earlier.map(r=><option key={r.id} value={r.id}>{formatDate(r.collected_at)} · {r.request.include_project?'项目':'设备'}</option>)}</Select></label>
   <details className="text-xs space-y-2"><summary>选择健康检查范围</summary>
    <fieldset disabled={unavailable||!current.request.probe_tools}><legend>运行环境版本（此前须批准采集）</legend><div className="grid grid-cols-2 gap-1">{tools.map(tool=><label key={tool} className="flex gap-1"><input type="checkbox" checked={runtime.includes(tool)} onChange={e=>{reset();setRuntime(old=>toggle(old,tool,e.target.checked))}}/>{tool}</label>)}</div></fieldset>
    <fieldset disabled={unavailable||!current.request.include_project}><legend>依赖锁摘要（不是依赖正文）</legend><div className="grid grid-cols-2 gap-1">{locks.map(tool=><label key={tool} className="flex gap-1"><input type="checkbox" checked={lockfiles.includes(tool)} onChange={e=>{reset();setLockfiles(old=>toggle(old,tool,e.target.checked))}}/>{tool}</label>)}</div></fieldset>

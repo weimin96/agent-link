@@ -1,6 +1,6 @@
 import {useCallback,useEffect,useRef,useState} from 'react';
 import {CornerDownLeft,Eraser,Power,RefreshCw,Settings2,Terminal as TerminalIcon} from 'lucide-react';
-import {Button,IconButton} from '../../components/ui';
+import {Button,IconButton,Input,Textarea} from '../../components/ui';
 import {ReadingSize,useReadingSize} from '../../components/ReadingSize';
 import {describeDesktopError} from '../../lib/desktopFeedback';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
@@ -176,8 +176,8 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
           <IconButton aria-label="清屏显示" title="清屏显示" onClick={()=>setDisplay({text:'',truncated:false})}><Eraser size={15}/></IconButton>
           <details className="remote-console-settings"><summary aria-label="设置" title="设置"><Settings2 size={15} aria-hidden="true"/><span>设置</span></summary>
             <div className="remote-console-settings-content">
-              <label>列数<input aria-label="终端列数" type="number" min="1" max="500" value={cols} onChange={e=>setCols(Number(e.target.value))}/></label>
-              <label>行数<input aria-label="终端行数" type="number" min="1" max="200" value={rows} onChange={e=>setRows(Number(e.target.value))}/></label>
+              <label>列数<Input aria-label="终端列数" type="number" min="1" max="500" value={cols} onChange={e=>setCols(Number(e.target.value))}/></label>
+              <label>行数<Input aria-label="终端行数" type="number" min="1" max="200" value={rows} onChange={e=>setRows(Number(e.target.value))}/></label>
               <ReadingSize size={fontSize}/>
               {id&&<Button variant="secondary" size="sm" disabled={!canInput||!dimensions} onClick={()=>void resize()}>调整尺寸</Button>}
             </div>
@@ -190,7 +190,7 @@ export function TerminalWorkspace({bridge,disabled,visible=true,sessionKey,autoO
       {notice&&<p role="alert" className="remote-console-notice">{notice}</p>}
       <form className="remote-console-command" onSubmit={e=>{e.preventDefault();void send(inputLine());}}>
         <span aria-hidden="true" className="remote-console-cursor">›</span>
-        <textarea ref={inputRef} aria-label="终端输入" placeholder={canInput?'输入命令，Enter 执行':''} style={{fontSize}} className="remote-console-input font-mono" rows={1} disabled={!canInput} value={line} onChange={e=>setLine(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)void send(inputLine());}}}/>
+        <Textarea ref={inputRef} aria-label="终端输入" placeholder={canInput?'输入命令，Enter 执行':''} style={{fontSize}} className="remote-console-input font-mono" rows={1} disabled={!canInput} value={line} onChange={e=>setLine(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.nativeEvent.isComposing){e.preventDefault();if(!e.repeat)void send(inputLine());}}}/>
         <IconButton type="submit" variant="secondary" disabled={!canInput} aria-label="发送输入行" title="执行"><CornerDownLeft size={16}/></IconButton>
       </form>
     </div>

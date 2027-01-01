@@ -1,7 +1,7 @@
 import {useRef,useEffect,type ReactNode} from 'react';
 import type {TaskViewMode} from './useTaskNavigation';
 import {TaskDetailTabs} from './TaskDetailTabs';
-import {Ban, CheckCircle2, CircleHelp, CircleStop, Clock, ListChecks, Loader2, XCircle} from 'lucide-react';
+import {ArrowLeft,Ban, CheckCircle2, CircleHelp, CircleStop, Clock, ListChecks, Loader2, XCircle} from 'lucide-react';
 import {Button, StatusBadge} from '../../components/ui';
 import {EmptyState} from '../../components/EmptyState';
 import {TaskEvidence} from './TaskEvidence';
@@ -14,6 +14,7 @@ interface TasksAndTransfersViewProps {
   selectedTaskId: string | null;
   taskViewMode:TaskViewMode;
   onBack:()=>void;
+  onReturnWorkspace?:()=>void;
   onSelectTask: (id: string) => void;
   onCancelTask: (id: string) => void;
   canCancel?:boolean;
@@ -69,10 +70,11 @@ function TaskDetail({task,back,logCatchup,logNotice,onJumpToLatest,onReadEarlier
   </div>;
 }
 
-export function TasksAndTransfersView({tasks,selectedTaskId,taskViewMode,onSelectTask,onBack,...operations}:TasksAndTransfersViewProps){
+export function TasksAndTransfersView({tasks,selectedTaskId,taskViewMode,onSelectTask,onBack,onReturnWorkspace,...operations}:TasksAndTransfersViewProps){
   const selected=selectedTaskId?tasks.find(t=>taskKey(t)===selectedTaskId):tasks[0];
   const activeKey=selected?taskKey(selected):null;
-  return <div className="task-workspace">
+  return <section className="task-workspace" aria-label="任务与传输详情">
+    <header className="task-workbench-header"><h2>任务与传输详情</h2>{onReturnWorkspace&&<Button size="sm" variant="primary" onClick={onReturnWorkspace}><ArrowLeft size={15} aria-hidden="true"/>返回工作台</Button>}</header>
     <TaskWorkspaceSplit selectedKey={activeKey} listAnchorKey={selectedTaskId} mode={taskViewMode} onBack={onBack} onSelect={onSelectTask} list={({open,bind})=>{
       const taskRow=(t:TaskItem)=>{
         const key=taskKey(t);
@@ -89,5 +91,5 @@ export function TasksAndTransfersView({tasks,selectedTaskId,taskViewMode,onSelec
 
       </>;
     }} detail={back=>selected?<TaskDetail key={activeKey} task={selected} back={back} {...operations}/>:null}/>
-  </div>;
+  </section>;
 }

@@ -1,3 +1,6 @@
+import {PageHeader} from '../../components/layout/PageHeader';
+import {Bot} from 'lucide-react';
+import {Card,Badge} from '@weimin96/wiui';
 import {useEffect,useMemo,useState} from 'react';
 import {isTauri} from '@tauri-apps/api/core';
 import {invoke} from '../../lib/desktopFeedbackInvoke';
@@ -47,20 +50,21 @@ export function AiAccess({skillAccess=local,toolAccess}:{skillAccess?:SkillAcces
   const status=receipt?.status;
   const canLink=skillAccess.available&&!pending&&(!receipt||status==='unlinked'||status==='link_unsupported'||(status==='linked'&&!receipt.managed));
   const canUnlink=skillAccess.available&&!pending&&!!receipt?.managed&&(status==='linked'||status==='relink_required');
-  return <div className="form-stack mx-auto max-w-3xl">
-    <section aria-label="Skill" className="form-panel form-stack">
+  return <div className="ai-access-workbench"><PageHeader title="AI 接入"/>
+    <div className="ai-access-grid">
+    <Card.Root aria-label="Skill" className="form-panel form-stack ai-skill-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">Skill</h2>
-        <span role="status" className="text-sm text-[var(--text-secondary)]">{!skillAccess.available?'仅桌面客户端':pending==='status'?'正在检查…':status?labels[status]:'状态待核实'}</span>
+        <h2 className="ai-card-heading"><Bot size={18} aria-hidden="true"/>Skill</h2>
+        <Badge role="status" tone={receipt?.status==='linked'?'success':'neutral'}>{!skillAccess.available?'仅桌面客户端':pending==='status'?'正在检查…':status?labels[status]:'状态待核实'}</Badge>
       </div>
-      <p className="text-xs break-all text-[var(--text-secondary)] font-mono">~/.agent/skills/agentlink/SKILL.md</p>
+      <code className="ai-path-field">~/.agent/skills/agentlink/SKILL.md</code>
       <div className="flex flex-wrap gap-2">
         <Button variant="primary" size="sm" loading={pending==='link'} disabled={!canLink} onClick={()=>void change('link')}>安装 Skill</Button>
         <Button size="sm" variant="secondary" loading={pending==='unlink'} disabled={!canUnlink} onClick={()=>void change('unlink')}>删除</Button>
       </div>
       <OperationNotice source="ai-skill-operation" error={error} context="settings"/>
       <OperationNotice source="ai-skill-receipt" message={notice} tone="success"/>
-    </section>
+    </Card.Root>
     <BundledCommandTools access={toolAccess}/>
-  </div>;
+  </div></div>;
 }
