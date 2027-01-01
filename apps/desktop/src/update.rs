@@ -4,17 +4,21 @@ use crate::ipc::DesktopAppCore;
 use serde::Serialize;
 use std::{
     fs::File,
-    io::{Read, Seek, Write},
+    io::{Read, Seek},
     sync::Arc,
     time::{Duration, Instant},
 };
 use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
-use tokio::sync::{oneshot, Mutex};
-use update_http::{redirect::Policy, Url};
+use tokio::{io::AsyncWriteExt, sync::Mutex};
+use update_http::{
+    header::{HeaderValue, ACCEPT},
+    redirect::Policy,
+    Url,
+};
 use uuid::Uuid;
 
-const MAX_UPDATE_BYTES: usize = 128 * 1024 * 1024;
+const MAX_UPDATE_BYTES: usize = agentlink_transport::update::MAX_ARTIFACT_BYTES;
 const ENDPOINT: Option<&str> = option_env!("AGENTLINK_UPDATE_ENDPOINT");
 const PUBLIC_KEY: Option<&str> = option_env!("AGENTLINK_UPDATE_PUBLIC_KEY");
 
@@ -150,20 +154,91 @@ fn describe_available(result: &mut UpdateCheck, checked: &CheckedUpdate) {
     result.downloaded = checked.staged.is_some();
 }
 
+fn update_client() -> update_http::ClientBuilder {
+    // Tauri's check uses this same provider. Install it explicitly so this
+    // client never depends on another request initializing process-wide TLS.
+    if rustls::crypto::CryptoProvider::get_default().is_none() {
+        // Match the existing Tauri ring provider rather than introducing a
+        // second cryptography backend solely for the download client.
+        #[allow(deprecated)]
+        let _ = rustls::crypto::ring::default_provider().install_default();
+    }
+    update_http::Client::builder()
+        .user_agent(concat!("AgentLink/", env!("CARGO_PKG_VERSION")))
+        .redirect(Policy::none())
+        .connect_timeout(Duration::from_secs(10))
+        .timeout(Duration::from_secs(120))
+}
+
+/// Preserve the Tauri updater's header, proxy and timeout semantics while
+/// downloading directly into an owner-private file instead of its Vec API.
+async fn stage_download(
+    update: &Update,
+    report: impl FnMut(usize, Option<u64>),
+) -> Result<File, String> {
+    let mut headers = update.headers.clone();
+    if !headers.contains_key(ACCEPT) {
+        headers.insert(ACCEPT, HeaderValue::from_static("application/octet-stream"));
+    }
+    let mut client = update_client().timeout(update.timeout.unwrap_or(Duration::from_secs(120)));
+    if update.no_proxy {
+        client = client.no_proxy();
+    } else if let Some(proxy) = &update.proxy {
+        client =
+            client.proxy(update_http::Proxy::all(proxy.as_str()).map_err(|_| "升级代理配置无效")?);
+    }
+    let response = client
+        .build()
+        .map_err(|_| "升级服务配置无效")?
+        .get(update.download_url.clone())
+        .headers(headers)
+        .send()
+        .await
+        .map_err(|_| "下载安装包失败")?;
+    stage_response(response, MAX_UPDATE_BYTES, report).await
+}
+
+async fn stage_response(
+    mut response: update_http::Response,
+    limit: usize,
+    mut report: impl FnMut(usize, Option<u64>),
+) -> Result<File, String> {
+    if !response.status().is_success() {
+        return Err("下载安装包失败".into());
+    }
+    let total = response.content_length();
+    if total.is_some_and(|n| n > limit as u64) {
+        return Err("升级包超过 128 MiB 安全上限".into());
+    }
+    // Anonymous, owner-private, removed on last OS handle close even on
+    // cancellation or failure. Each chunk is bounded before writing.
+    let file = tempfile::tempfile().map_err(|_| "无法暂存升级包")?;
+    let mut file = tokio::fs::File::from_std(file);
+    let mut received = 0usize;
+    while let Some(chunk) = response.chunk().await.map_err(|_| "下载安装包失败")? {
+        received = received
+            .checked_add(chunk.len())
+            .filter(|&n| n <= limit)
+            .ok_or("升级包超过 128 MiB 安全上限")?;
+        file.write_all(&chunk).await.map_err(|_| "无法暂存升级包")?;
+        report(received, total);
+    }
+    if total.is_some_and(|n| n != received as u64) {
+        return Err("升级包下载长度不一致".into());
+    }
+    file.flush().await.map_err(|_| "无法暂存升级包")?;
+    Ok(file.into_std().await)
+}
+
 fn stage_verified(
-    bytes: Vec<u8>,
+    mut file: File,
     key: &str,
     signature: &str,
     version: &str,
 ) -> Result<File, String> {
-    if bytes.len() > MAX_UPDATE_BYTES {
-        return Err("升级包超过安全上限".into());
-    }
-    agentlink_transport::update::verify_signed_version(key, signature, version, &bytes)
+    file.rewind().map_err(|_| "无法读取暂存升级包")?;
+    agentlink_transport::update::verify_signed_version_reader(key, signature, version, &mut file)
         .map_err(|e| e.to_string())?;
-    // Anonymous, owner-private, removed by the OS on close (also on crash).
-    let mut file = tempfile::tempfile().map_err(|_| "无法暂存升级包")?;
-    file.write_all(&bytes).map_err(|_| "无法暂存升级包")?;
     Ok(file)
 }
 
@@ -174,12 +249,17 @@ fn read_verified(
     version: &str,
 ) -> Result<Vec<u8>, String> {
     file.rewind().map_err(|_| "无法读取暂存升级包")?;
-    let mut bytes = Vec::new();
-    file.take(MAX_UPDATE_BYTES as u64 + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| "无法读取暂存升级包")?;
-    if bytes.len() > MAX_UPDATE_BYTES {
+    // Tauri currently requires an AsRef<[u8]> for install. Read precisely the
+    // bounded file size once rather than repeatedly growing a large Vec.
+    let len = file.metadata().map_err(|_| "无法读取暂存升级包")?.len();
+    if len > MAX_UPDATE_BYTES as u64 {
         return Err("升级包超过安全上限".into());
+    }
+    let mut bytes = vec![0; len as usize];
+    file.read_exact(&mut bytes)
+        .map_err(|_| "无法读取暂存升级包")?;
+    if file.read(&mut [0u8; 1]).map_err(|_| "无法读取暂存升级包")? != 0 {
+        return Err("暂存升级包长度已变化".into());
     }
     // Reverify the exact bytes immediately before handing them to the installer.
     agentlink_transport::update::verify_signed_version(key, signature, version, &bytes)
@@ -205,51 +285,37 @@ pub async fn download_update(
     if checked.staged.is_some() {
         return Ok(());
     }
-    let (limit_tx, mut limit_rx) = oneshot::channel();
-    let mut limit_tx = Some(limit_tx);
-    let mut received = 0usize;
     let progress_app = app.clone();
     let mut last_emit = None::<Instant>;
-    let download = checked.update.download(
-        move |chunk, total| {
-            received = received.saturating_add(chunk);
-            if received > MAX_UPDATE_BYTES || total.is_some_and(|n| n > MAX_UPDATE_BYTES as u64) {
-                if let Some(sender) = limit_tx.take() {
-                    let _ = sender.send(());
-                }
-            }
-            let now = Instant::now();
-            if last_emit.is_some_and(|last| now.duration_since(last) < Duration::from_millis(100))
-                && total != Some(received as u64)
-            {
-                return;
-            }
-            last_emit = Some(now);
-            let _ = progress_app.emit_to(
-                "main",
-                "desktop-update-progress",
-                serde_json::json!({"token": token, "received": received, "total": total}),
-            );
-        },
-        || {},
-    );
+    let download = stage_download(&checked.update, move |received, total| {
+        let now = Instant::now();
+        if last_emit.is_some_and(|last| now.duration_since(last) < Duration::from_millis(100))
+            && total != Some(received as u64)
+        {
+            return;
+        }
+        last_emit = Some(now);
+        let _ = progress_app.emit_to(
+            "main",
+            "desktop-update-progress",
+            serde_json::json!({"token": token, "received": received, "total": total}),
+        );
+    });
     tokio::pin!(download);
-    // A changed offline policy aborts the download without installing. The
-    // byte limit also prevents a stale/malicious feed exhausting memory.
-    let bytes = loop {
+    // A changed offline policy cancels the in-flight network/file stage.
+    // The anonymous file is dropped and never marked downloaded on failure.
+    let file = loop {
         tokio::select! { biased;
-            Ok(()) = &mut limit_rx => return Err("升级包超过 128 MiB 安全上限".into()),
-            value = &mut download => break value.map_err(|_| "下载安装包失败或签名验证失败")?,
+            value = &mut download => break value?,
             _ = tokio::time::sleep(Duration::from_millis(300)) => core.update_network_allowed().map_err(|e| e.to_string())?,
         }
     };
     let key = PUBLIC_KEY.ok_or("升级签名公钥未配置")?;
     let signature = checked.update.signature.clone();
     let version = checked.update.version.clone();
-    let file =
-        tokio::task::spawn_blocking(move || stage_verified(bytes, key, &signature, &version))
-            .await
-            .map_err(|_| "无法暂存升级包")??;
+    let file = tokio::task::spawn_blocking(move || stage_verified(file, key, &signature, &version))
+        .await
+        .map_err(|_| "无法暂存升级包")??;
     core.update_network_allowed().map_err(|e| e.to_string())?;
     checked.staged = Some(file);
     Ok(())
@@ -297,21 +363,73 @@ pub async fn install_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::Write;
+    fn fixture_file(data: &[u8]) -> Result<File, String> {
+        let mut file = tempfile::tempfile().map_err(|e| e.to_string())?;
+        file.write_all(data).map_err(|e| e.to_string())?;
+        Ok(file)
+    }
     #[test]
     fn verified_stage_roundtrip_rejects_wrong_version_and_modified_bytes() -> Result<(), String> {
         // Public sample only; unchanged signed fixture from agentlink-transport.
         const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGQTQ1MUUwRDFBRDk4MUIKUldRYm1LM1I0RkdrUDNIUmtoQkpiMnB3UzVBWjU0eG9qNmFkcUxBVHpNUm5KRytJaFc5YjdaSUIK";
         const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYm1LM1I0RkdrUHphWDczU1hzRlhnQ3FIWE1Pd01OR3NKWnYzMkozOC9FQjJwZDVhZjJPVk42QmY3U2EwUXJOUE1XejhPQVY1bS9WMitNVnRpMmw2UGtJc2hBUHNadndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1NzQyCWZpbGU6Zml4dHVyZS5iaW4JdmVyc2lvbjowLjIuMApzYkdLQkxscDJVNkV4THFXc2k2dW5WSm51bGpVY3p6dUVaQVN1YUNTVFdwNVU4RG1GT1MwaitnU05tSXRId2M4bDV1eEE3bFpMWXVEOXQzcTYrcmhBQT09Cg==";
         const PAYLOAD: &[u8] = b"devbridge synthetic release payload v0.2.0";
-        assert!(stage_verified(PAYLOAD.to_vec(), KEY, SIGNATURE, "0.2.1").is_err());
-        let mut file = stage_verified(PAYLOAD.to_vec(), KEY, SIGNATURE, "0.2.0")?;
+        assert!(stage_verified(fixture_file(PAYLOAD)?, KEY, SIGNATURE, "0.2.1").is_err());
+        let mut file = stage_verified(fixture_file(PAYLOAD)?, KEY, SIGNATURE, "0.2.0")?;
         let copy = file.try_clone().map_err(|e| e.to_string())?;
         assert_eq!(read_verified(copy, KEY, SIGNATURE, "0.2.0")?, PAYLOAD);
         file.rewind()
             .and_then(|_| file.write_all(b"changed"))
             .map_err(|e| e.to_string())?;
         assert!(read_verified(file, KEY, SIGNATURE, "0.2.0").is_err());
-        assert!(stage_verified(b"not a release".to_vec(), KEY, SIGNATURE, "0.2.0").is_err());
+        assert!(stage_verified(fixture_file(b"not a release")?, KEY, SIGNATURE, "0.2.0").is_err());
+        Ok(())
+    }
+    #[tokio::test]
+    async fn download_response_stages_chunks_without_accepting_a_larger_or_incomplete_body(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        async fn fixture_response(
+            raw: &'static [u8],
+        ) -> Result<update_http::Response, Box<dyn std::error::Error>> {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+            let addr = listener.local_addr()?;
+            tokio::spawn(async move {
+                if let Ok((mut socket, _)) = listener.accept().await {
+                    let mut request = [0u8; 1024];
+                    let _ = socket.read(&mut request).await;
+                    let _ = socket.write_all(raw).await;
+                }
+            });
+            // This loopback fixture tests the file stage, not the production
+            // admission path (which requires exact trusted HTTPS origin).
+            Ok(update_client()
+                .no_proxy()
+                .build()?
+                .get(format!("http://{addr}/synthetic"))
+                .send()
+                .await?)
+        }
+        let mut observed = Vec::new();
+        let mut file = stage_response(
+            fixture_response(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n3\r\nabc\r\n2\r\nde\r\n0\r\n\r\n").await?,
+            5,
+            |n, total| observed.push((n, total)),
+        ).await?;
+        file.rewind()?;
+        let mut data = Vec::new();
+        file.read_to_end(&mut data)?;
+        assert_eq!(data, b"abcde");
+        assert_eq!(observed.last(), Some(&(5, None)));
+        for raw in [
+            &b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n6\r\nabcdef\r\n0\r\n\r\n"[..],
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 6\r\nConnection: close\r\n\r\nabcdef"[..],
+            &b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\nConnection: close\r\n\r\nabc"[..],
+            &b"HTTP/1.1 302 Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"[..],
+        ] {
+            assert!(stage_response(fixture_response(raw).await?, 5, |_,_| {}).await.is_err());
+        }
         Ok(())
     }
     #[test]

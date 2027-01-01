@@ -43,6 +43,8 @@ tar = "0.4"
 tempfile.workspace = true
 tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
 update-http = { version = "0.13", package = "reqwest", default-features = false, features = ["system-proxy"] }
+# Same rustls ring provider as the Tauri updater, for the bounded streaming client.
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 
 # Native startup error/recovery dialog before the normal Tauri WebView exists.
 [target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
