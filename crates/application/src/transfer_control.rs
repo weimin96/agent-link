@@ -307,3 +307,42 @@ impl Drop for OwnerTransferLease {
         }
     }
 }
+
+#[cfg(test)]
+mod registry_tests {
+    use super::*;
+
+    #[test]
+    fn active_owner_is_exact_session_and_original_paths_cannot_be_replaced() -> Result<(), DomainError> {
+        let controls = OwnerTransferControls::default();
+        let current = SessionId::new();
+        let other = SessionId::new();
+        let id = RequestId::new();
+        let first = OwnerTransferDescriptor {
+            session_id: current,
+            transfer_id: id,
+            direction: OwnerTransferDirection::Push,
+            local_path: PathBuf::from("fixture"),
+            target_path: "target".into(),
+        };
+        let lease = controls.begin(first.clone())?;
+        assert!(controls.active(current, id));
+        assert!(controls.request(other, id, TransferStopIntent::Cancel).is_err());
+        assert!(controls.begin(first.clone()).is_err());
+        assert!(controls.forget(current, id).is_err());
+        drop(lease);
+        assert!(!controls.active(current, id));
+        assert_eq!(controls.descriptor(current,id), Some(first.clone()));
+        let mut changed = first.clone();
+        changed.target_path = "different".into();
+        assert!(controls.begin(changed).is_err());
+        let lease = controls.begin(first)?;
+        controls.retire_session(current);
+        assert!(controls.descriptor(current,id).is_none());
+        assert!(controls.request(current,id,TransferStopIntent::Pause).is_err());
+        drop(lease);
+        assert!(controls.descriptor(current,id).is_none());
+        controls.forget(current,id)?;
+        Ok(())
+    }
+}

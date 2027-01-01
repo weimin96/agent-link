@@ -127,3 +127,14 @@ it('uses shared filename metadata icons without changing folder navigation or se
   fireEvent.click(within(local).getByLabelText('选择 send.txt'));
   expect(within(local).getByLabelText('选择 send.txt')).toBeChecked();
 });
+
+it('continues other selected files after independently confirmed pause or cancellation',async()=>{
+ const p=fixture();p.push.mockResolvedValueOnce({paused:true,suspended:true,cancelled:false,transfer_id:'paused',confirmed_offset:2,size_bytes:4}).mockResolvedValueOnce({cancelled:true,suspended:false,transfer_id:'cancelled',confirmed_offset:0,size_bytes:4});
+ render(<DualPaneTransfer {...p}/>);await openLocal();
+ for(const name of ['send.txt','second.txt','third.txt'])fireEvent.click(screen.getByLabelText('选择 '+name));
+ fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+ expect(await screen.findByText('已确认 1 / 3 个文件 · 已暂停 1 · 已取消 1')).toBeVisible();
+ expect(p.push.mock.calls.map(a=>a[1])).toEqual(['send.txt','second.txt','third.txt']);
+ expect(screen.getByLabelText('选择 send.txt')).not.toBeChecked();
+ expect(screen.getByLabelText('选择 second.txt')).not.toBeChecked();
+});

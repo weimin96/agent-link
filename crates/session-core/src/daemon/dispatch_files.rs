@@ -484,7 +484,7 @@ pub(super) async fn file_push_auto(
         &s,
         prepared.transfer_id(),
         OwnerTransferDirection::Push,
-        local,
+        prepared.local_path(),
         &remote,
     )
     .await
@@ -527,7 +527,7 @@ pub(super) async fn file_pull_auto(
         &s,
         prepared.transfer_id(),
         OwnerTransferDirection::Pull,
-        local,
+        prepared.local_path(),
         &remote,
     )
     .await

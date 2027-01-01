@@ -619,7 +619,7 @@ impl DesktopAppCore {
             &controller,
             prepared.transfer_id(),
             OwnerTransferDirection::Push,
-            local,
+            prepared.local_path(),
             remote,
         )?;
         let result = controller
@@ -650,7 +650,7 @@ impl DesktopAppCore {
             &controller,
             prepared.transfer_id(),
             OwnerTransferDirection::Pull,
-            local,
+            prepared.local_path(),
             remote,
         )?;
         let result = controller

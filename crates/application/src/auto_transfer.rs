@@ -19,6 +19,10 @@ impl PreparedAutoPush {
     pub fn transfer_id(&self) -> RequestId {
         self.receipt.transfer_id
     }
+    /// Exact path already pinned and validated during preparation.
+    pub fn local_path(&self) -> PathBuf {
+        PathBuf::from(&self.receipt.local_source)
+    }
     pub fn is_resume(&self) -> bool {
         self.resume
     }

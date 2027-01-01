@@ -100,6 +100,10 @@ impl PreparedAutoPull {
     pub fn transfer_id(&self) -> RequestId {
         self.options.transfer_id
     }
+    /// Exact anchored destination, including for previously suspended work.
+    pub fn local_path(&self) -> PathBuf {
+        PathBuf::from(&self.stage.destination)
+    }
 }
 async fn prepare_stage(local_dest: &Path, journal: &Path) -> Result<PullStage, DomainError> {
     let dest_path = local_dest.to_owned();
