@@ -24,8 +24,8 @@ export const IconButton=forwardRef<HTMLButtonElement,IconButtonProps>(function I
 export const Input=forwardRef<HTMLInputElement,WithTooltip<WiiInputProps>>(function Input({className,tooltip,shape='rounded',...props},ref){
   return <AppTooltip content={tooltip} disabled={props.disabled}><WiiInput {...props} shape={shape} ref={ref} className={classes('ui-field',className)}/></AppTooltip>;
 });
-export const Select=forwardRef<HTMLSelectElement,WithTooltip<WiiSelectProps>>(function Select({className,tooltip,...props},ref){
-  return <AppTooltip content={tooltip} disabled={props.disabled}><NativeSelect {...props} ref={ref} className={classes('ui-field',className)}/></AppTooltip>;
+export const Select=forwardRef<HTMLSelectElement,WithTooltip<WiiSelectProps>>(function Select({className,tooltip,shape='rounded',...props},ref){
+  return <AppTooltip content={tooltip} disabled={props.disabled}><NativeSelect {...props} shape={shape} ref={ref} className={classes('ui-field',className)}/></AppTooltip>;
 });
 export const Textarea=forwardRef<HTMLTextAreaElement,WithTooltip<WiiTextareaProps>>(function Textarea({className,tooltip,...props},ref){
   return <AppTooltip content={tooltip} disabled={props.disabled}><WiiTextarea {...props} ref={ref} className={classes('ui-field',className)}/></AppTooltip>;

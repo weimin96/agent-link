@@ -190,6 +190,7 @@
   --wii-border: var(--border-default);
   --wii-border-subtle: var(--border-subtle);
   --wii-border-strong: var(--border-strong);
+  --wii-field-height-md: 32px;
   --wii-control-border: var(--border-default);
   --wii-control-border-hover: var(--border-strong);
   --wii-primary: var(--accent-primary);
@@ -249,15 +250,6 @@ code, pre, .font-mono {
   .compact-heading { font-size:var(--al-type-section); margin-bottom: .4rem; }
 }
 
-/* Native form controls keep their platform semantics and share one visual contract. */
-:where(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea).ui-field,
-:where(.desk-shell input:not([type=checkbox],[type=radio],[type=range],[type=file],[data-wii-input]),.desk-shell select:not([data-wii-native-select]),.desk-shell textarea:not([data-wii-textarea])) {
-  border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--surface-panel);color:var(--text-primary);font-size:var(--wii-type-body);
-  min-height:32px;min-width:0;max-width:100%;padding:5px 9px;transition:border-color var(--motion-fast),background var(--motion-fast);
-}
-:where(.desk-shell textarea,.ui-field:is(textarea)){resize:vertical;min-height:72px}
-:where(.desk-shell input,.desk-shell select,.desk-shell textarea,.ui-field):disabled {opacity:1;background:var(--disabled-bg);color:var(--text-disabled);border-color:var(--disabled-border);cursor:not-allowed}
-.ui-field[aria-invalid=true]{border-color:var(--danger)}
 /* Shared panel form primitives. Opt in on editing forms, not terminal,
    two-pane file browsers, compact list filters or permission checkboxes. */
 .form-panel {
@@ -270,8 +262,7 @@ code, pre, .font-mono {
 .form-stack {display:grid;gap:10px;min-inline-size:0;align-content:start}
 .form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;min-inline-size:0;align-items:start}
 .form-field,.field-group {display:grid;gap:6px;min-inline-size:0;color:var(--text-primary);font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);align-content:start}
-.form-field :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea),
-.field-group > :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea) {inline-size:100%;min-inline-size:0;font-weight:var(--al-weight-regular)}
+.form-field .ui-field,.field-group > .ui-field {inline-size:100%;min-inline-size:0}
 .form-field > label,.field-group > label,.form-label {font-size:var(--wii-type-label);font-weight:var(--wii-weight-medium);line-height:var(--wii-leading-normal)}
 .form-field p,.field-group p {font-weight:var(--al-weight-regular)}
 .form-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;min-inline-size:0}
@@ -280,7 +271,6 @@ code, pre, .font-mono {
 .ui-button {flex:none;max-inline-size:100%}
 .ui-badge {gap:5px}
 .ui-field {min-inline-size:0;max-inline-size:100%}
-[data-wii-native-select].ui-field {--wii-radius-pill:var(--radius-control)}
 .ui-alert {overflow-wrap:anywhere}
 
 .favorite-device-identity{display:flex;align-items:center;gap:10px;min-width:0}

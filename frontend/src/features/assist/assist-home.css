@@ -27,20 +27,13 @@
 [data-wii] .assist-cell-heading .assist-generate[data-wii-button]{color:var(--accent-primary);height:26px;min-height:26px;padding-inline:4px}
 .launch-code-footer{display:flex;align-items:center;gap:4px;min-width:0;flex-wrap:wrap;margin-inline-start:auto}
 .launch-code-footer>.ui-button{min-height:25px;height:25px;font-size:var(--wii-type-caption);padding:0 5px}
-.launch-inline-code-editor{display:grid;gap:3px;min-width:0}
-[data-wii] .launch-inline-code-editor [data-wii-input-shell]{width:100%;height:42px;min-height:42px;background:var(--surface-well);border-color:var(--border-default);padding-inline:8px}
-[data-wii] .launch-inline-code-editor .wii-input-bare{min-width:0;font-size:var(--wii-type-label);padding-inline:0;background:transparent}
-[data-wii] .launch-inline-code-editor [data-wii-input-shell]:focus-within{border-color:var(--accent-primary)}
+.launch-inline-code-editor{display:grid;gap:3px;min-width:0;--wii-field-height:42px;--wii-surface:var(--surface-well)}
 .launch-code-hint{font-size:var(--al-type-micro);line-height:var(--al-leading-heading);overflow-wrap:anywhere;color:var(--danger)}
 .assist-connect-panel[data-wii-card]{display:grid;gap:12px;padding:14px;border:1px solid var(--border-default);border-radius:10px;background:var(--bg-surface);box-shadow:none;flex:none}
 .assist-connect-heading h2{font-size:var(--al-type-section);font-weight:var(--wii-weight-strong);line-height:var(--al-leading-heading)}
 .launch-form{min-width:0}
 .launch-peer-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(88px,0.38fr);gap:10px;align-items:start}
-.launch-peer-field{display:grid;gap:4px;min-width:0;font-size:var(--wii-type-label);color:var(--text-primary);font-weight:var(--wii-weight-medium)}
-.assist-launcher .launch-peer-field [data-wii-input].ui-field,.assist-launcher .launch-peer-field [data-wii-input-shell].ui-field{width:100%;height:36px;min-height:36px;border-color:var(--border-default);background:var(--surface-well,var(--surface-raised));padding-inline:10px}
-.assist-launcher .launch-peer-field [data-wii-input].ui-field:focus-visible,.assist-launcher .launch-peer-field [data-wii-input-shell].ui-field:focus-within{border-color:var(--accent-primary);background:var(--bg-surface)}
-.assist-launcher .launch-peer-field [aria-invalid=true]{border-color:var(--danger)}
-.assist-launcher .launch-peer-field .wii-input-bare{background:transparent;border:0;min-width:0;height:32px;min-height:0;padding-inline:0}
+.launch-peer-field{display:grid;gap:4px;min-width:0;--wii-field-height:36px;--wii-surface:var(--surface-well);font-size:var(--wii-type-label);color:var(--text-primary);font-weight:var(--wii-weight-medium)}
 .assist-launcher .launch-peer-field .launch-icon-button{width:24px;height:24px;min-width:24px;min-height:24px;padding:0}
 .connect-cta,.common-device-action[data-variant=primary]{--wii-primary:#1f242d;--wii-primary-hover:#343a45;--wii-primary-active:#171a21;--wii-on-primary:#fff}
 .assist-launcher .connect-cta[data-wii-button]{height:36px;min-height:36px;width:100%;font-size:var(--wii-type-label);box-shadow:none;background-image:none}
@@ -71,7 +64,7 @@
   .assist-id-cell .launch-id-copy[data-wii-button]{width:28px;min-width:28px;padding:0}
   .assist-id-cell .launch-local-id code:not([data-full-id]){font-size:var(--al-type-code-compact);letter-spacing:0}
   .launch-code-placeholder{font-size:var(--wii-type-caption);letter-spacing:0}
-  [data-wii] .launch-inline-code-editor [data-wii-input-shell]{height:38px;min-height:38px}
+  .launch-inline-code-editor{--wii-field-height:38px}
 }
 @media(max-width:680px){.desk-content:has(>.assist-launcher){height:auto;min-height:100%}}
 
@@ -90,7 +83,7 @@
   .assist-connect-panel[data-wii-card]{gap:14px;padding:18px 20px}
   .launch-peer-fields{gap:12px;grid-template-columns:minmax(0,1fr) minmax(0,1fr) minmax(130px,.35fr)}
   .assist-launcher .connect-cta[data-wii-button]{height:40px;min-height:40px}
-  .launch-peer-fields :is(.wii-input-shell,[data-wii-input]){min-height:40px}
+  .launch-peer-field{--wii-field-height:40px}
   .common-devices-header{min-height:44px;padding-inline:20px}
   .common-device-row{min-height:60px;padding:12px 20px}
 }
