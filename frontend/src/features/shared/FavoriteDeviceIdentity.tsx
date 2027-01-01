@@ -19,7 +19,7 @@ export type FavoriteDevicePlatform=DevicePlatform;
 export function favoriteDevicePlatform(device?:SharedDevice):FavoriteDevicePlatform{return devicePlatform(device?.os);}
 export function FavoriteDeviceIdentity({row,device,className='',showDetails=false}:{row:Pick<FavoriteDevice,'address'|'label'>;device?:SharedDevice;className?:string;showDetails?:boolean}){
   const details=device?[device.os,device.arch].filter(Boolean).join(' · '):'';
-  return <div className={'favorite-device-identity '+className}><DeviceAvatar sizePx={34} platform={device?.os} className="favorite-device-avatar"/><div className="favorite-device-text"><strong>{favoriteDisplayName(row)}</strong>{showDetails&&<small>{details||'系统未知'}</small>}</div></div>;
+  return <div className={'favorite-device-identity '+className}><DeviceAvatar decorative={false} sizePx={34} platform={device?.os} className="favorite-device-avatar"/><div className="favorite-device-text"><strong>{favoriteDisplayName(row)}</strong>{showDetails&&<small>{details||'系统未知'}</small>}</div></div>;
 }
 
 export function FavoriteConnectionTime({value,className=''}:{value:number|null|undefined;className?:string}){
