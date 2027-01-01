@@ -210,6 +210,9 @@ def release(cmd):
     if cmd == "macos" and sys.platform == "darwin":
         argv = ["bash", "scripts/release/macos.sh"]
         files = ["DevBridge.dmg"]
+    elif cmd == "macos-candidate" and sys.platform == "darwin":
+        argv = ["bash", "scripts/release/macos-candidate.sh"]
+        files = ["DevBridge.app.candidate.tar.gz"]
     elif cmd == "windows" and os.name == "nt":
         argv = ["pwsh", "-NoProfile", "-File", "scripts/release/windows.ps1"]
         files = ["DevBridge-setup.exe"]
@@ -243,6 +246,17 @@ def release(cmd):
             "run_id": fields["GITHUB_RUN_ID"], "run_attempt": fields["GITHUB_RUN_ATTEMPT"],
             "event": "workflow_dispatch", "ref": "refs/heads/main", "commit": before["head"],
             "version": env["DEVBRIDGE_WINDOWS_ARTIFACT_VERSION"]}
+    if cmd == "macos-candidate":
+        fields = {n: env.get(n, "") for n in ("GITHUB_RUN_ID", "GITHUB_RUN_ATTEMPT")}
+        if any(not value.isascii() or not value.isdecimal() or len(value) > 20 for value in fields.values()):
+            raise ValueError("macOS candidate build lacks CI run identity")
+        provenance["platform"] = "macos"
+        provenance["update_key_sha256"] = hashlib.sha256(env["DEVBRIDGE_UPDATE_PUBLIC_KEY"].strip().encode()).hexdigest()
+        provenance["mac_cert_sha1"] = env["DEVBRIDGE_LOCAL_HOST_CERT_SHA1"]
+        provenance["macos_artifact_ci"] = {
+            "run_id": fields["GITHUB_RUN_ID"], "run_attempt": fields["GITHUB_RUN_ATTEMPT"],
+            "event": "workflow_dispatch", "ref": "refs/heads/main", "commit": before["head"],
+            "version": env["DEVBRIDGE_MACOS_ARTIFACT_VERSION"]}
     # Include only fixed public provenance fields, never local paths or credentials.
     write_json(out / "build-provenance.json", provenance)
 
@@ -255,7 +269,7 @@ def main():
     check.add_argument("-p", "--package", action="append", default=[],
                        help="restrict to a changed Cargo package; repeat for multiple packages")
     package = sub.add_parser("package")
-    package.add_argument("platform", choices=("macos", "windows"))
+    package.add_argument("platform", choices=("macos", "macos-candidate", "windows"))
     r = sub.add_parser("run", help="run a build/test in this worktree's isolated environment")
     r.add_argument("command", nargs=argparse.REMAINDER)
     a = p.parse_args()
