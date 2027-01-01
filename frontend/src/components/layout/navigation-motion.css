@@ -1,0 +1,9 @@
+.toolbar-device {
+  min-width:0; max-width:clamp(72px,18vw,280px); overflow:hidden;
+  text-overflow:ellipsis; white-space:nowrap; font-size:13px;
+  color:var(--text-primary); font-weight:600;
+}
+@media (max-width:560px) {
+  /* Full device identity is available on the devices page; keep primary controls reachable. */
+  .toolbar-device { max-width:100px; }
+}

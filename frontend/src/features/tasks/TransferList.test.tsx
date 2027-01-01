@@ -1,0 +1,95 @@
+import {render,screen} from '@testing-library/react';
+import {describe,it,expect} from 'vitest';
+import {TransferList} from './TransferList';
+import type {TransferItem} from '../../lib/types';
+
+describe('verified transfer progress',()=>{
+  const item:TransferItem={id:'id',sessionId:'s',direction:'push',targetPath:'a.txt',transferredBytes:100,totalBytes:100,status:'verifying',error:null};
+  it('distinguishes sent-only bytes from durable acknowledged progress',()=>{
+    const pending={...item,status:'streaming' as const,transferredBytes:40,sentBytes:80};
+    const {rerender}=render(<TransferList transfers={[pending]}/>);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value','40');
+    expect(screen.getByText(/本机已提交发送 80 B.*等待目标持久确认/)).toBeInTheDocument();
+    rerender(<TransferList transfers={[{...pending,status:'unknown'}]}/>);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value','40');
+    expect(screen.getByText(/未获目标持久确认/)).toBeInTheDocument();
+  });
+  it('never displays 100 percent before verified commit',()=>{
+    const {rerender}=render(<TransferList transfers={[item]}/>);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value','99');
+    expect(screen.getByText('完整性校验')).toBeInTheDocument();
+    rerender(<TransferList transfers={[{...item,status:'completed'}]}/>);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value','100');
+    expect(screen.getByText('已核验并提交')).toBeInTheDocument();
+    rerender(<TransferList transfers={[{...item,status:'unknown',error:'NetworkFailure'}]}/>);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value','99');
+    expect(screen.getByText(/不能确认是否已提交/)).toBeInTheDocument();
+  });
+});
+
+it('shows the correct durable side for a suspended download, with no invented throughput or completion',()=>{
+  render(<TransferList transfers={[{id:'r',sessionId:'s',direction:'pull',targetPath:'out/file.zip',status:'suspended',transferredBytes:512,totalBytes:1024,error:null}]}/>);
+  expect(screen.getByText(/本机已保留下载断点/)).toBeVisible();
+  expect(screen.queryByText(/目标端已持久确认部分内容/)).not.toBeInTheDocument();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value','50');
+});
+
+it('explains recognized breakpoints without offering manual IDs or unsafe unknown replay',()=>{
+  const row:TransferItem={id:'id',sessionId:'s',direction:'pull',targetPath:'a',totalBytes:100,transferredBytes:50,status:'suspended',transferRequestId:'receipt',error:null};
+  const {rerender}=render(<TransferList transfers={[row]}/>);
+  expect(screen.getByText(/重新选择同一文件和目录可核对继续/)).toBeVisible();
+  expect(screen.queryByRole('button',{name:'核对断点并申请恢复'})).toBeNull();
+  rerender(<TransferList transfers={[{...row,status:'unknown'}]}/>);
+  expect(screen.getByText(/勿盲目重试覆盖/)).toBeVisible();
+  expect(screen.queryByText(/重新选择同一文件/)).toBeNull();
+});
+
+it('does not animate indeterminate progress on a terminal failure without a known total',()=>{
+  render(<TransferList transfers={[{id:'r',sessionId:'s',direction:'pull',targetPath:'f',transferredBytes:0,totalBytes:null,status:'failed',error:'NotFound'}]}/>);
+  expect(screen.getByText('失败（未确认提交）')).toBeVisible();
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+});
+
+
+it('shows the actually observed LAN path and mixed fallback without changing verification',()=>{
+  const row:TransferItem={id:'r',sessionId:'s',direction:'pull',targetPath:'out.zip',status:'streaming',transferredBytes:512,totalBytes:1024,error:null,dataPath:'lan_direct'};
+  const {rerender}=render(<TransferList transfers={[row]}/>);
+  expect(screen.getByText('局域网直连')).toBeVisible();
+  rerender(<TransferList transfers={[{...row,dataPath:'p2p_direct'}]}/>);
+  expect(screen.getByText('P2P 直连')).toBeVisible();
+  rerender(<TransferList transfers={[{...row,dataPath:'public_tcp_direct'}]}/>);
+  expect(screen.getByText('公网 TCP 直连')).toBeVisible();
+  rerender(<TransferList transfers={[{...row,dataPath:'routed_private_tcp_direct'}]}/>);
+  expect(screen.getByText('跨网段直连')).toBeVisible();
+  rerender(<TransferList transfers={[{...row,dataPath:'mixed'}]}/>);
+  expect(screen.getByText('直连 / 中继')).toBeVisible();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value','50');
+});
+
+it('explains that all durable bytes are not a successful final commit',()=>{
+  render(<TransferList transfers={[{id:'r',sessionId:'s',direction:'push',targetPath:'f',status:'verifying',transferredBytes:1024,totalBytes:1024,error:null}]}/>);
+  expect(screen.getByText('目标端已持久确认全部数据，仍待校验及最终提交确认。')).toBeVisible();
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value','99');
+});
+
+it('renders at most 25 newest-first rows and bounds paging as history shrinks',async()=>{
+  const {default:userEvent}=await import('@testing-library/user-event');
+  const rows:TransferItem[]=Array.from({length:10000},(_,i)=>({id:String(i),sessionId:'s',direction:'pull',targetPath:'f'+i,transferredBytes:1,totalBytes:1,status:'completed',error:null}));
+  const {rerender}=render(<TransferList transfers={rows}/>);
+  expect(screen.getAllByRole('listitem')).toHaveLength(25);
+  expect(screen.getByRole('button',{name:'上一页'})).toBeDisabled();
+  expect(screen.getByText('第 1 / 400 页 · 已完成 10000 / 10000')).toBeVisible();
+  expect(screen.getByTitle('f9999')).toBeVisible();
+  await userEvent.click(screen.getByRole('button',{name:'下一页'}));
+  expect(screen.getByTitle('f9974')).toBeVisible();
+  expect(screen.queryByTitle('f9999')).not.toBeInTheDocument();
+  rerender(<TransferList transfers={rows.slice(0,2)}/>);
+  expect(screen.getAllByRole('listitem')).toHaveLength(2);
+  expect(screen.queryByRole('navigation')).not.toBeInTheDocument();
+});
+
+it('shows a clean title without a redundant empty total',()=>{
+  render(<TransferList transfers={[]} title="传输记录"/>);
+  expect(screen.getByRole('heading',{name:'传输记录'})).toBeVisible();
+  expect(screen.queryByText('0')).not.toBeInTheDocument();
+});

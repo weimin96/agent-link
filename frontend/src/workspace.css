@@ -1,0 +1,67 @@
+/* AgentLink 2.0 application shell. Feature-specific layouts live with their components. */
+.desk-shell {height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--surface-canvas);color:var(--text-primary)}
+.desk-body {display:flex;flex:1;min-height:0;min-width:0}
+.desk-main {flex:1;min-height:0;min-width:0;overflow:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
+.desk-content {max-width:1220px;margin-inline:auto;padding:20px 24px}
+.page-heading {font-size:21px;font-weight:650;line-height:1.3;letter-spacing:-.025em;margin-bottom:14px}
+.empty-state {display:flex;align-items:center;gap:14px;padding:24px 20px;color:var(--text-secondary);overflow-wrap:anywhere}
+.empty-state-icon {display:grid;place-items:center;flex:none;width:42px;height:42px;border:1px solid var(--border-default);border-radius:12px;background:var(--bg-canvas)}
+progress,input[type=checkbox] {accent-color:var(--accent-primary)}
+summary {cursor:pointer}
+/* UI 2.0 desktop canvas: normal settings stay readable, engineering panels use the available workspace. */
+.desk-toolbar {position:relative;z-index:31;display:flex;align-items:center;justify-content:space-between;min-height:44px;padding:3px 16px;gap:8px;border-bottom:1px solid var(--border-default);background:var(--surface-panel);flex:none}
+.toolbar-leading{display:flex;align-items:center;min-width:0;gap:12px;flex:1}.relay-indicator{flex:none}.toolbar-role-status{display:flex;align-items:center;gap:4px;flex:none;color:var(--accent-primary)}.toolbar-role-status>span{display:grid;place-items:center;width:24px;height:24px;border-radius:5px;background:var(--surface-selected)}.toolbar-actions{display:flex;align-items:center;flex:none;gap:6px;font-size:13px}
+.toolbar-disclosure{position:relative}.toolbar-disclosure summary,.toolbar-identity{display:flex;align-items:center;justify-content:center;gap:6px;min-height:32px;min-width:32px;padding:3px 6px;cursor:pointer;list-style:none;border-radius:var(--radius-control)}
+.toolbar-disclosure summary:hover,.toolbar-identity:hover{background:var(--surface-hover)}.toolbar-disclosure summary::-webkit-details-marker{display:none}
+.theme-popover,.session-popover{background:var(--surface-panel);border:1px solid var(--border-default);border-radius:var(--radius-panel);color:var(--text-primary);box-shadow:0 7px 21px #091e2218;animation:panel-in var(--motion-normal) var(--ease-out);}
+.theme-popover{position:absolute;z-index:2;top:calc(100% + 5px);right:0;display:grid;gap:6px;width:max-content;max-width:min(280px,75vw);padding:12px 14px;overflow-wrap:anywhere}.theme-popover{min-width:124px}.theme-popover button{padding:7px 10px;border-radius:var(--radius-control);text-align:left}.theme-popover button:hover,.theme-popover button[aria-pressed=true]{background:var(--surface-selected);color:var(--accent-soft-ink)}
+.desk-nav{display:flex;flex-direction:column;flex:none;width:156px;padding:12px 8px;gap:4px;background:var(--rail-surface);color:var(--rail-ink)}.desk-nav-item{display:flex;align-items:center;min-height:36px;padding:0 12px;gap:10px;position:relative;cursor:pointer;border-radius:7px;text-align:left;transition:background var(--motion-normal),color var(--motion-fast);font-size:13px;white-space:nowrap}
+.desk-nav-item:hover{background:var(--rail-active);color:#fff}.desk-nav-item[aria-current=page]{color:#f2fffb;background:var(--rail-active);font-weight:650}.desk-nav-item[aria-current=page] svg{color:#80e1c8}.desk-nav-item:focus-visible{outline:2px solid #8be5d0;outline-offset:1px}.desk-nav-item[data-nav=ai]{margin-top:auto}
+.desk-main--workspace{background:var(--surface-panel);scrollbar-gutter:auto;container:engineering-workspace / inline-size}
+.desk-content--workspace{max-width:none;margin:0;padding:8px 12px;min-height:100%;display:flex;flex-direction:column;gap:8px}
+.direct-workspace{display:flex;flex-direction:column;gap:8px;min-width:0}
+.workspace-switcher{display:flex;flex-wrap:nowrap;gap:1px;padding:0;background:transparent;border-radius:0;border-bottom:1px solid var(--border-default);overflow-x:auto;scrollbar-width:thin;min-width:0}
+.workspace-switcher button{display:flex;align-items:center;justify-content:center;color:var(--text-secondary);font-size:13px;cursor:pointer;flex:none;gap:6px;min-height:34px;padding:5px 10px;border:none;border-bottom:2px solid transparent;border-radius:5px 5px 0 0;white-space:nowrap;transition:background var(--motion-fast),color var(--motion-fast),border-color var(--motion-fast)}
+.workspace-switcher button:hover{color:var(--text-primary)}.workspace-switcher button[aria-current=page]{color:var(--accent-soft-ink);font-weight:650;background:var(--surface-selected);border-bottom-color:var(--accent-primary);box-shadow:none}
+.toolbar-sessions{display:flex;align-items:center;gap:6px;flex:none}
+.session-control{position:relative;display:flex;align-items:center;gap:4px;flex:none;min-width:0}
+.session-grant{position:relative;color:var(--text-secondary)}.session-grant summary{min-height:30px;min-width:30px;display:flex;align-items:center;justify-content:center;gap:4px;list-style:none;border-radius:5px;cursor:pointer;padding:2px 5px;white-space:nowrap}
+.session-control[data-caution=true] .session-grant summary{color:var(--warning-text);background:var(--warning-bg)}
+.session-grant summary::-webkit-details-marker{display:none}.session-grant summary:hover{background:var(--surface-hover);color:var(--text-primary)}
+.session-caution-label{font-size:12px;max-width:13ch;overflow:hidden;text-overflow:ellipsis}
+.session-time{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}
+.session-actions{display:flex;align-items:center;gap:5px;flex-wrap:wrap}
+.session-warning{font-size:13px;line-height:1.35;overflow-wrap:anywhere;color:var(--warning-text)}
+.session-stop{white-space:nowrap}
+/* The disconnect action never leaves the application header; compress labels before controls. */
+@media(max-width:760px){.toolbar-sessions .session-caution-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.toolbar-leading:has(.session-control) .toolbar-device{max-width:110px}}
+@media(max-width:680px){.toolbar-sessions,.session-control{gap:3px}.session-stop{padding-inline:6px}}
+@media(max-width:470px){.session-stop span{display:none}.session-stop{min-width:32px;min-height:32px}}
+@media(max-width:360px){.toolbar-leading:has(.session-control) .toolbar-sessions{gap:2px}.toolbar-leading:has(.session-control + .session-control) .relay-indicator .ui-badge>span:last-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.toolbar-leading:has(.session-control + .session-control) .relay-indicator .ui-badge{gap:0;padding-inline:5px}}
+@keyframes panel-in{from{opacity:0;transform:translateY(-3px)}to{opacity:1;transform:none}}
+@media(max-width:959px){.desk-nav{width:132px}.desk-nav-item{padding-inline:8px;gap:8px}.desk-content{padding:14px 16px}.desk-content--workspace{padding:6px 10px}}
+@media(max-width:760px){.desk-nav{width:54px;padding-inline:6px}.desk-nav-item{justify-content:center;padding:0;min-height:36px}.desk-nav-item span{display:none}.desk-content--workspace{padding:6px 8px}}
+@media(max-width:680px){.desk-body{flex-direction:row}.desk-nav{flex-direction:column;overflow:visible;width:52px;flex:none;padding:6px 5px}.desk-nav-item{flex:0;min-height:36px}.desk-nav-item[data-nav=ai]{margin-top:auto}.desk-toolbar{padding-inline:8px;min-height:40px}.toolbar-actions{gap:3px}.toolbar-leading{gap:6px}.toolbar-role-status{gap:2px}.toolbar-role-status>span{width:20px;height:22px}.toolbar-disclosure summary>span,.toolbar-identity>span{display:none}.workspace-switcher button{padding-inline:8px}}
+@media(max-width:520px){.relay-indicator .ui-badge{font-size:11px;padding-inline:5px}.desk-content{padding:10px}.page-heading{margin-bottom:10px}.desk-content--workspace{padding:5px 6px}.desk-nav-item svg{display:block}}
+@media(max-width:429px){.empty-state{padding:16px}}
+@media(max-width:390px){.desk-nav{width:44px;padding-inline:4px}}
+@media(max-height:440px){.desk-toolbar{min-height:34px;padding-block:0}.desk-nav{padding-block:4px;gap:3px}.desk-nav-item{min-height:30px}.desk-content--workspace{padding-block:4px}.workspace-switcher button{min-height:29px}.session-grant summary{min-height:28px}}
+
+.host-connection-summary dl{display:grid;gap:16px;min-width:0}
+.host-connection-summary dl>div{display:grid;gap:5px;min-width:0}
+.host-connection-summary dt{font-size:13px;color:var(--text-secondary)}
+.host-connection-summary dd{font-size:18px;font-weight:600;overflow-wrap:anywhere;margin:0;min-width:0;font-variant-numeric:tabular-nums}
+@media(min-width:760px){.host-connection-summary dl{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+.desk-update{display:flex;align-items:center;justify-content:center;gap:5px;padding:6px 4px;min-height:32px;border-radius:6px;background:var(--rail-active);color:#b5f4df;font-size:12px;font-weight:600;line-height:1.2;cursor:pointer}
+.desk-update:focus-visible{outline:2px solid #8be5d0;outline-offset:1px}.desk-update:disabled{cursor:default}
+.desk-update span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.desk-update svg{flex:none}
+@media(prefers-reduced-motion:no-preference){.desk-update-ring.indeterminate{animation:desk-update-spin 1.2s linear infinite}}
+@keyframes desk-update-spin{to{transform:rotate(360deg)}}
+.desk-update .desk-update-compact{display:none}
+@media(max-width:760px){.desk-update{flex-direction:column;gap:2px}.desk-update .desk-update-label,.desk-update .desk-update-icon{display:none}.desk-update .desk-update-compact{display:block;font-size:10px}}
+
+/* Successful disconnect is low-priority feedback, never a persistent toolbar row. */
+.disconnect-notice{position:fixed;right:16px;bottom:16px;z-index:40;display:flex;align-items:center;gap:8px;max-width:calc(100vw - 32px);padding:8px 10px;border:1px solid var(--border-default);border-radius:var(--radius-panel);background:var(--surface-panel);color:var(--text-primary);box-shadow:0 3px 16px #091e221c;font-size:13px}
+.disconnect-notice>svg{color:var(--accent-primary);flex:none}.disconnect-notice button{display:grid;place-items:center;min-width:26px;min-height:26px;cursor:pointer;border-radius:var(--radius-control);color:var(--text-secondary)}
+.disconnect-notice button:hover{background:var(--surface-hover)}

@@ -1,0 +1,96 @@
+import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react';
+import {StrictMode} from 'react';
+import {afterEach,describe,it,expect,vi} from 'vitest';
+import type {NetworkPolicy} from '../../lib/types';
+import type {UpdateProgress} from '../../lib/bridge';
+import {UpdatePanel} from './UpdatePanel';
+import {UpdateBadge} from './UpdateBadge';
+import {useOnlineUpdate} from './useOnlineUpdate';
+
+function Panel({bridge,busy=false,policy='auto'}:{bridge:Parameters<typeof useOnlineUpdate>[0],busy?:boolean,policy?:NetworkPolicy}) {
+  const update=useOnlineUpdate(bridge,policy!=='offline'&&policy!=='relay-only');
+  return <><nav><UpdateBadge update={update} installBlocked={busy}/></nav><UpdatePanel update={update} disabled={busy} policy={policy}/></>;
+}
+const release={status:'available' as const,current_version:'0.1.9',latest_version:'0.2.0',notes:null,token:'exact'};
+const nav=()=>within(screen.getByRole('navigation'));
+function pending<T>() { let resolve!:(v:T)=>void,reject!:(err:Error)=>void;const promise=new Promise<T>((ok,no)=>{resolve=ok;reject=no;});return {promise,resolve,reject}; }
+afterEach(()=>vi.useRealTimers());
+describe('online updates',()=>{
+  it('checks once at launch/hour incl. StrictMode, coalesces wake and manual requests, stops on unmount',async()=>{
+    vi.useFakeTimers();
+    const delayed=pending<typeof release>();
+    const checkUpdate=vi.fn().mockResolvedValueOnce(release).mockReturnValueOnce(delayed.promise).mockResolvedValue(release);
+    const {unmount}=render(<StrictMode><Panel bridge={{checkUpdate}}/></StrictMode>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(checkUpdate).toHaveBeenCalledTimes(1);
+    await act(()=>vi.advanceTimersByTimeAsync(3_600_000));
+    expect(checkUpdate).toHaveBeenCalledTimes(2);
+    fireEvent.focus(window);fireEvent.click(screen.getByText('检查中…'));
+    expect(checkUpdate).toHaveBeenCalledTimes(2);
+    await act(async()=>delayed.resolve(release));
+    unmount();
+    await act(()=>vi.advanceTimersByTimeAsync(7_200_000));
+    expect(checkUpdate).toHaveBeenCalledTimes(2);
+  });
+  it('checks once after a long sleep, stays quiet on a feed failure and retries after one hour',async()=>{
+    vi.useFakeTimers();
+    const checkUpdate=vi.fn().mockResolvedValueOnce({...release,status:'up_to_date',token:null})
+      .mockRejectedValueOnce(Error('temporary outage')).mockResolvedValue(release);
+    render(<Panel bridge={{checkUpdate}}/>);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(nav().queryByRole('button')).toBeNull();
+    vi.setSystemTime(Date.now()+6*3_600_000);
+    await act(async()=>{fireEvent.focus(window);fireEvent.focus(window);});
+    expect(checkUpdate).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+    await act(()=>vi.advanceTimersByTimeAsync(3_599_999));
+    expect(checkUpdate).toHaveBeenCalledTimes(2);
+    await act(()=>vi.advanceTimersByTimeAsync(1));
+    expect(checkUpdate).toHaveBeenCalledTimes(3);
+    expect(nav().getByRole('button',{name:/下载新版本/})).toBeEnabled();
+  });
+  it('stages once during assistance, no full circle before verified receipt, shares ready/install state',async()=>{
+    const staged=pending<void>();let report!: (u:UpdateProgress)=>void;
+    const stop=vi.fn(),downloadUpdate=vi.fn(()=>staged.promise),installUpdate=vi.fn(async()=>{});
+    const bridge={checkUpdate:vi.fn(async()=>release),downloadUpdate,installUpdate,
+      subscribeUpdateProgress:async(cb:typeof report)=>{report=cb;return stop;}};
+    const {rerender}=render(<Panel bridge={bridge} busy/>);
+    fireEvent.click(await nav().findByRole('button',{name:/下载新版本/}));
+    await waitFor(()=>expect(downloadUpdate).toHaveBeenCalledExactlyOnceWith('exact'));
+    act(()=>report({received:1024,total:null}));
+    expect(nav().getByRole('progressbar')).not.toHaveAttribute('aria-valuenow');
+    act(()=>report({received:1024,total:2048}));
+    expect(nav().getByRole('progressbar')).toHaveAttribute('aria-valuenow','50');
+    act(()=>report({received:2048,total:2048}));
+    expect(nav().getByRole('progressbar')).toHaveAttribute('aria-valuenow','99');
+    expect(installUpdate).not.toHaveBeenCalled();
+    await act(async()=>staged.resolve());
+    expect(stop).toHaveBeenCalledOnce();
+    expect(nav().getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
+    expect(nav().getByRole('button',{name:/安装并重启/})).toBeDisabled();
+    rerender(<Panel bridge={bridge}/>);
+    fireEvent.click(screen.getByText('安装并重启',{selector:'button'}));
+    await waitFor(()=>expect(installUpdate).toHaveBeenCalledExactlyOnceWith('exact'));
+    expect(downloadUpdate).toHaveBeenCalledTimes(1);
+  });
+  it('skips restricted modes and never notifies when unavailable or up to date',async()=>{
+    const bridge={checkUpdate:vi.fn(async()=>({...release,status:'not_configured' as const,token:null}))};
+    const {rerender}=render(<Panel bridge={bridge} policy="offline"/>);
+    rerender(<Panel bridge={bridge} policy="relay-only"/>);
+    expect(bridge.checkUpdate).not.toHaveBeenCalled();
+    rerender(<Panel bridge={bridge}/>);
+    await screen.findByText(/未配置在线更新/);
+    expect(nav().queryByRole('button')).toBeNull();
+    expect(screen.queryByText(/上次检查/)).toBeNull();
+  });
+  it('recovers cleanly from signature failure without completing or starting installation',async()=>{
+    const bridge={checkUpdate:vi.fn(async()=>release),downloadUpdate:vi.fn().mockRejectedValueOnce(Error('PermissionDenied: update signature verification failed')).mockResolvedValue(undefined),installUpdate:vi.fn()};
+    render(<Panel bridge={bridge}/>);
+    fireEvent.click(await nav().findByRole('button',{name:/下载新版本/}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('安装包校验未通过');
+    expect(nav().queryByRole('progressbar')).toBeNull();
+    fireEvent.click(nav().getByRole('button',{name:/重试下载/}));
+    await nav().findByRole('button',{name:/安装并重启/});
+    expect(bridge.installUpdate).not.toHaveBeenCalled();
+  });
+});

@@ -1,0 +1,27 @@
+[package]
+name = "devbridge-local-ipc"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+devbridge-domain.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+snow.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["user"] }
+
+[target.'cfg(windows)'.dependencies]
+devbridge-identity.workspace = true
+rand.workspace = true
+sha2.workspace = true
+hex.workspace = true
+zeroize = "1.9"
+windows-sys = { version = "0.61", features = ["Win32_Foundation"] }
+
+[lints]
+workspace = true

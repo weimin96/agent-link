@@ -1,0 +1,87 @@
+.task-workspace {display:grid;gap:1rem;min-width:0}
+.task-frame {container:taskdesk / inline-size}
+.task-split {display:grid;grid-template-columns:minmax(0,1fr);min-width:0;background:var(--bg-surface);border:1px solid var(--border-default);border-radius:9px;overflow:hidden}
+.task-split[data-selected=true] {grid-template-columns: minmax(0,var(--task-list-width)) 9px minmax(0,1fr)}
+.task-list,.task-detail {min-width:0;overflow:auto;overscroll-behavior:contain;max-height:max(16rem,calc(100dvh - 14rem))}
+.task-list {scroll-padding-block-start:2.75rem}
+.task-list button {scroll-margin-block:1px}
+.task-state-token {display:inline-flex}
+.task-list-heading,.task-detail-heading {display:flex;align-items:center;gap:.55rem;min-width:0}
+.task-list-heading {padding:.65rem .8rem;border-bottom:1px solid var(--border-default);background:var(--bg-subtle);position:sticky;top:0;z-index:1}
+.task-list-heading h2,.task-detail-heading h3 {font-size:15px;font-weight:625;line-height:1.35}
+.task-list-heading span,.task-read-only {color:var(--text-secondary);font-size:12px}
+.task-list li+li {border-top:1px solid var(--border-default)}
+.task-item {width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:.23rem .45rem;align-items:center;padding:.65rem .8rem;cursor:pointer;text-align:left;font-size:14px}
+.task-item[aria-pressed=true] {background:var(--accent-soft);box-shadow:inset 3px 0 var(--accent-primary)}
+.task-item:hover {background:var(--surface-hover,var(--bg-subtle))}
+.task-item-title,.task-item-meta {text-overflow:ellipsis;overflow:hidden;white-space:nowrap}
+.task-item-title {font-weight:600}
+.task-item-meta {grid-column:1/-1;color:var(--text-secondary);font-size:13px}
+.task-back,.task-search-nav button,.task-log-copy button {color:var(--accent-soft-ink);cursor:pointer;min-height:30px;border-radius:5px}
+.task-back {display:none;align-items:center;gap:.3rem;font-size:13px}
+.task-divider {background:var(--bg-subtle);color:var(--text-secondary);display:grid;place-items:center;cursor:col-resize;touch-action:none;user-select:none;border-inline:1px solid var(--border-default)}
+.task-divider:focus-visible,.task-divider:hover {background:var(--accent-soft);outline:2px solid var(--accent-primary);outline-offset:-2px}
+.task-detail {padding:.7rem .9rem;display:flex;flex-direction:column;gap:.5rem}
+.task-detail-heading h3 {min-width:0;overflow-wrap:anywhere;margin-right:auto}
+.task-detail-heading>.ui-button {min-height:28px;height:auto;padding:.25rem .55rem}
+.task-detail-meta {display:flex;flex-wrap:wrap;gap:.2rem .9rem;font-size:13px;color:var(--text-secondary);overflow-wrap:anywhere}
+.task-detail-tabs {display:flex;gap:1rem;flex-wrap:wrap;border-bottom:1px solid var(--border-default)}
+.task-detail-tabs button {font-size:13px;min-height:32px;color:var(--text-secondary);cursor:pointer;border-bottom:2px solid transparent}
+.task-detail-tabs button[aria-selected=true] {color:var(--accent-soft-ink);font-weight:600;border-color:var(--accent-primary)}
+.task-detail-panel {min-width:0;flex:1}
+.task-detail-panel[hidden] {display:none}
+.task-properties {display:grid;gap:.65rem;grid-template-columns:repeat(auto-fit,minmax(min(10rem,100%),1fr));font-size:14px}
+.task-properties dt {color:var(--text-secondary);font-size:13px}
+.task-properties dd {overflow-wrap:anywhere}
+.task-log-reader {min-width:0;display:flex;flex-direction:column;gap:.45rem}
+.task-log-reader>.flex,.task-log-reader p[role=status],.task-log-reader [role=alert] {font-size:13px}
+.task-log-reader [role=alert] {color:var(--danger-ink,var(--danger))}
+.task-log-reader .ui-button {height:auto;min-height:30px;font-size:13px;padding:.25rem .55rem}
+.task-log-reader input:not([type=checkbox]) {height:32px}
+.task-log-output {position:relative;overflow:auto;overscroll-behavior:contain;min-height:6rem;height:clamp(9rem,calc(100dvh - 28rem),60rem);padding:.65rem .8rem;border-radius:6px;background:var(--bg-subtle);white-space:pre-wrap;overflow-wrap:anywhere;font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:13px;line-height:1.55;tab-size:4}
+.task-log-output mark {background:var(--warning-bg);color:var(--warning-text)}
+.task-log-output mark[data-current=true] {outline:1px solid currentColor}
+.task-log-copy,.task-search-nav {font-size:13px;display:inline-flex;align-items:center;gap:.5rem;flex-wrap:wrap}
+.task-search-nav button {min-width:30px;background:var(--bg-subtle)}
+.task-log-copy {color:var(--text-secondary)}
+.task-split button:focus-visible,.task-log-reader :focus-visible {outline:2px solid var(--accent-primary);outline-offset:-2px}
+@container taskdesk (max-width:700px) {
+  .task-split[data-selected=true] {grid-template-columns:minmax(0,1fr)}
+  .task-divider,.task-detail {display:none}
+  .task-split[data-detail=true] .task-detail {display:flex}
+  .task-split[data-detail=true] .task-list {display:none}
+  .task-back {display:inline-flex}
+  .task-detail-heading {flex-wrap:wrap}
+  .task-list,.task-detail {max-height:none}
+  .task-list {max-height:max(12rem,calc(100dvh - 11rem))}
+}
+@media (prefers-reduced-motion:no-preference) {
+  .task-item,.task-detail-tabs button {transition:background-color 100ms,border-color 100ms}
+}
+
+/* Preserve the primary reading area in the equivalent 150% view. */
+@media(max-height:440px){
+  .task-detail{padding:6px 8px;gap:4px}
+  .task-detail-meta{font-size:12px;gap:3px 7px}
+  .task-detail-tabs{gap:12px}
+  .task-detail-tabs button{min-height:28px}
+  .task-log-output{height:max(124px,calc(100dvh - 15rem))}
+}
+
+/* The navigation owner explicitly selects detail mode. Keep receipts and error feedback visible. */
+.direct-workspace,.shared-session-body {container:task-tools / inline-size}
+@container task-tools (max-width:700px) {
+  [data-task-tools=detail][data-has-feedback=false],
+  [data-task-tools=detail] .remote-task-tools:not([hidden]),
+  .shared-actionbar[data-task-detail=true] {display:none}
+}
+@media (prefers-reduced-motion:no-preference) {
+  @container taskdesk (max-width:700px) {
+    .task-split[data-detail=true] .task-detail {animation:task-in-detail 150ms var(--ease-out)}
+    .task-split[data-detail=false] .task-list {animation:task-in-list 150ms var(--ease-out)}
+  }
+  .task-state-token[data-completed] {animation:task-confirmed 160ms var(--ease-out)}
+}
+@keyframes task-in-detail {from{opacity:.65;transform:translateX(8px)}to{opacity:1;transform:none}}
+@keyframes task-in-list {from{opacity:.65;transform:translateX(-8px)}to{opacity:1;transform:none}}
+@keyframes task-confirmed {from{opacity:.5}to{opacity:1}}

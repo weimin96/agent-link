@@ -1,0 +1,37 @@
+.approval-panel--compact {width:min(100%,420px);}
+.approval-panel--compact .approval-footer {gap:14px;}
+@media (max-height:460px) {.approval-panel--compact .approval-footer {gap:9px;}}
+.pairing-timer {font-size:13px;color:var(--text-secondary);font-variant-numeric:tabular-nums;white-space:nowrap;}
+.pairing-body {display:grid;gap:10px;min-width:0;}
+.pairing-peer {display:grid;gap:5px 12px;grid-template-columns:auto minmax(0,1fr);font-size:14px;align-items:baseline;}
+.pairing-peer dt,.pairing-caution,.pairing-details,.pairing-code small {color:var(--text-secondary);font-size:13px;}
+.pairing-peer dd {font-weight:600;min-width:0;overflow-wrap:anywhere;}
+.pairing-peer bdi {font-size:12px;font-family:ui-monospace,monospace;}
+.pairing-remember:not([hidden]) {display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;}
+.pairing-remember[hidden]{display:none;}
+.pairing-code {display:grid;gap:4px;padding:9px 12px;border-radius:6px;background:var(--accent-soft);color:var(--accent-soft-ink);margin-block:5px;}
+.pairing-code span {font-size:12px;}
+.pairing-code code {font-family:ui-monospace,monospace;font-size:17px;font-weight:650;letter-spacing:.04em;overflow-wrap:anywhere;}
+.pairing-details summary {cursor:pointer;}
+.pairing-details p {margin-top:5px;overflow-wrap:anywhere;}
+.pairing-details .approval-fingerprints {margin-block:5px;}
+
+.pairing-remember-note {color:var(--text-secondary);font-size:12px;}
+
+/* Host observation is a slim non-modal strip; the eventual owner approval is separate. */
+.pairing-wait-strip {padding:5px 12px;border-block-end:1px solid var(--border-default);background:var(--accent-soft);color:var(--accent-soft-ink);display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;font-size:12px;}
+.pairing-wait-line {display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:5px 10px;min-width:0;}
+.pairing-wait-label {font-weight:650;white-space:nowrap;}
+.pairing-wait-peer {max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.pairing-wait-code {font-size:12px;font-family:ui-monospace,monospace;font-weight:600;white-space:nowrap;}
+.pairing-wait-code span {font-family:inherit; font-weight:400;}
+.pairing-wait-details {font-size:12px;min-width:0;}
+.pairing-wait-details summary {cursor:pointer;white-space:nowrap;}
+.pairing-wait-details[open] {flex:1 0 100%;max-height:32dvh;overflow:auto;}
+.pairing-wait-details p {margin:4px 0;}
+@media(max-width:450px){.pairing-wait-strip{padding:5px 8px;}.pairing-wait-line{column-gap:7px;}.pairing-wait-peer{max-width:90px;}}
+
+.pairing-header-tools {display:flex;align-items:center;gap:5px;}
+.pairing-check-toggle {display:grid;place-items:center;width:28px;height:28px;border-radius:5px;color:var(--text-secondary);border:0;background:transparent;cursor:pointer;}
+.pairing-check-toggle:hover,.pairing-check-toggle[aria-expanded="true"] {color:var(--accent-primary);background:var(--accent-soft);}
+.pairing-check-toggle:focus-visible {outline:2px solid var(--accent-primary);outline-offset:1px;}

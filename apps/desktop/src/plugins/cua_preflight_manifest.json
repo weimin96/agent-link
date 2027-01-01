@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "mode": "bounded",
+  "expires_after": "20s",
+  "idle_timeout": "10s",
+  "allow": {"tools": ["health_report", "check_permissions"]}
+}

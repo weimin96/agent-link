@@ -1,0 +1,701 @@
+//! Session admission, immutable owner review and ephemeral listener lifecycle.
+use super::{
+    connection, mux,
+    scope::{ApprovedScope, Destination, Scope},
+    socks::LocalAuth,
+    *,
+};
+use crate::{
+    direct_file_lane::{self, DirectBudget, DirectStream, Negotiation},
+    public_file_lane, recv_encrypted_cancellable, send_encrypted, wait_for_revoke, ApprovalPrompt,
+    ControllerSession, HostOperationGate, PendingReceipt,
+};
+use chrono::{Duration as ChronoDuration, Utc};
+use devbridge_domain::{Capability, MessageId};
+use devbridge_identity::{AuditEvent, AuditSink, LocalSessionAuthority, NoiseChannel};
+use devbridge_protocol::{
+    InnerMessage, MessageBody, NetworkOpenBody, NetworkOpenedBody, NetworkReadyBody,
+    NetworkReviewAction, NetworkReviewRequest,
+};
+use devbridge_transport::{network_lane::NetworkLane, Transport};
+use std::{
+    net::{Ipv4Addr, SocketAddrV4},
+    time::Duration,
+};
+use tokio::{net::TcpListener, time::timeout};
+
+const MAX_RULES: usize = 8;
+const SETUP_TIMEOUT: Duration = Duration::from_secs(30);
+async fn wait_invalid(live: &(dyn Fn() -> bool + Send + Sync)) {
+    let mut interval = tokio::time::interval(Duration::from_millis(100));
+    while live() {
+        interval.tick().await;
+    }
+}
+fn scope_for(targets: &[NetworkRule]) -> Result<Scope, DomainError> {
+    let destinations = targets
+        .iter()
+        .map(|r| Destination::new(&r.host, r.port))
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|_| invalid("invalid exact network destination"))?;
+    Scope::new(destinations).map_err(|_| invalid("invalid exact network destination list"))
+}
+fn wire_targets(scope: &Scope) -> Vec<NetworkRule> {
+    scope
+        .rules()
+        .iter()
+        .map(|d| NetworkRule {
+            host: d.host.clone(),
+            port: d.port,
+        })
+        .collect()
+}
+fn path_name(stream: &Option<DirectStream>) -> String {
+    match stream.as_ref().map(|s| s.kind) {
+        Some(devbridge_transport::DirectFileKind::Lan) => "lan",
+        Some(devbridge_transport::DirectFileKind::PublicTcp) => "public_tcp",
+        Some(devbridge_transport::DirectFileKind::RoutedPrivateTcp) => "routed_private_tcp",
+        Some(devbridge_transport::DirectFileKind::P2p) => "p2p",
+        Some(devbridge_transport::DirectFileKind::TurnRelay) => "turn",
+        None => "relay",
+    }
+    .into()
+}
+async fn lane(
+    context: &NetworkContext,
+    route: RouteId,
+    session: SessionId,
+    peer: DeviceId,
+    grant: RequestId,
+    direct: Option<DirectStream>,
+) -> Result<Arc<dyn direct_file_lane::FrameIo>, DomainError> {
+    if let Some(stream) = direct {
+        return Ok(connection::direct_io(stream));
+    }
+    let lane = NetworkLane::connect(
+        &context.client,
+        context.policy,
+        route,
+        session,
+        context.identity.device_id,
+        peer,
+        grant,
+        &context.credential,
+    )
+    .await?;
+    Ok(connection::relay_io(lane))
+}
+
+impl ControllerSession {
+    /// Capability to request per-rule approval, not permission to forward.
+    #[must_use]
+    pub fn network_requests_available(&self) -> bool {
+        self.network_context.as_ref().is_some_and(|ctx| {
+            ctx.async_review
+                || self
+                    .granted_capabilities
+                    .contains(&Capability::NetworkForward)
+        }) && !self.is_closed()
+    }
+
+    pub async fn network_start(
+        &self,
+        request: NetworkRequest,
+    ) -> Result<NetworkStatus, DomainError> {
+        let context = self.network_context.as_ref().ok_or_else(|| {
+            DomainError::new(
+                ErrorCode::CapabilityUnavailable,
+                "双方未启用网络转发或中继未开放实时网络通道",
+            )
+        })?;
+        // A cached pause is advisory; live target admission rejects new
+        // operations and distinguishes a current pause from a completed resume.
+        if !self.network_requests_available() {
+            return Err(unauthorized());
+        }
+        let local_port = request.local_port;
+        let scope = scope_for(&request.targets)?;
+        let request = NetworkOpenBody {
+            mode: request.mode,
+            targets: wire_targets(&scope),
+            allow_lan: context.policy.allows_lan_direct(),
+            allow_public: context.policy.allows_p2p_direct(),
+        };
+        request.validate()?;
+        self.network_start_inner(request, scope, context, local_port)
+            .await
+    }
+    async fn network_start_inner(
+        &self,
+        request: NetworkOpenBody,
+        scope: Scope,
+        context: &NetworkContext,
+        local_port: u16,
+    ) -> Result<NetworkStatus, DomainError> {
+        // Older peers use the original synchronous approved-open exchange.
+        // New peers hold the ordered RPC only for bounded review interactions
+        // and final activation/path negotiation (no concurrent cipher reads).
+        let mut review = if context.async_review {
+            Some(self.request_network_review(&request).await?)
+        } else {
+            None
+        };
+        // New peers must be explicitly approved before a local port is bound.
+        // If binding fails, ReviewLease withdraws the unused approval.
+        let listener = TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, local_port))
+            .await
+            .map_err(|_| invalid("本地端口不可用"))?;
+        let port = listener.local_addr().map_err(|_| disconnected())?.port();
+        let auth = if request.mode == NetworkMode::Socks5 {
+            Some(Arc::new(LocalAuth::generate().map_err(|_| disconnected())?))
+        } else {
+            None
+        };
+        let _rpc = self.begin_rpc().await?;
+        {
+            let mut registry = self.network_registry.0.lock().await;
+            registry.retain(|_, r| !r.worker.is_finished());
+            if registry.len() >= MAX_RULES {
+                return Err(DomainError::new(
+                    ErrorCode::RateLimited,
+                    "too many active network rules",
+                ));
+            }
+        }
+        let id = RequestId::new();
+        let msg = InnerMessage {
+            session_id: self.session_id,
+            request_id: id,
+            seq: self.seq.fetch_add(1, Ordering::AcqRel),
+            deadline: Utc::now() + ChronoDuration::seconds(120),
+            body: match &review {
+                Some(lease) => MessageBody::NetworkReview(NetworkReviewRequest {
+                    ticket: lease.ticket,
+                    operation: NetworkReviewAction::Activate,
+                }),
+                None => MessageBody::NetworkOpen(request.clone()),
+            },
+        };
+        let mut receipt = PendingReceipt::new(&self.closing);
+        self.send_request(&msg, &mut receipt).await?;
+        let response = self.recv_response_for(id, msg.deadline).await?;
+        let opened = match response.body {
+            MessageBody::NetworkOpened(opened) if opened.request == request => {
+                if let Some(lease) = &mut review {
+                    lease.consume();
+                }
+                opened
+            }
+            MessageBody::SessionRevoke(_) => {
+                receipt.confirm();
+                return Err(unauthorized());
+            }
+            MessageBody::Error(err) => {
+                receipt.confirm();
+                return Err(DomainError::new(err.code, err.message));
+            }
+            _ => return Err(invalid("network approval response mismatch")),
+        };
+        // Do not release the ordered control RPC until every path negotiation
+        // frame has been reconciled. Any missing receipt closes the session.
+        let close_signal = self.closing.subscribe();
+        let deadline_signal = self.live_until.subscribe();
+        let loss_signal = self.transport_loss.clone();
+        let setup_live = move || {
+            !*close_signal.borrow()
+                && close_signal.has_changed().is_ok()
+                && Utc::now() < *deadline_signal.borrow()
+                && !loss_signal
+                    .as_ref()
+                    .is_some_and(|rx| *rx.borrow() || rx.has_changed().is_err())
+        };
+        let direct = tokio::select! {
+            biased;
+            _=wait_invalid(&setup_live)=>return Err(unauthorized()),
+            r=self.controller_direct(context,&opened)=>r?,
+        };
+        receipt.confirm();
+        let path = path_name(&direct);
+        let binding =
+            connection::binding(self.session_id, self.route_id, opened.grant_id, &request)?;
+        let mut closing = self.closing.subscribe();
+        let io_and_noise = tokio::select! {
+            biased;
+            _=wait_for_revoke(&mut closing)=>return Err(unauthorized()),
+            _=wait_invalid(&setup_live)=>return Err(unauthorized()),
+            r=timeout(SETUP_TIMEOUT,async {
+                let io=lane(context,self.route_id,self.session_id,self.target_device_id,opened.grant_id,direct).await?;
+                let noise=connection::authenticate(&*io,&context.identity,self.authenticated_target_key(),&binding,true).await?;
+                Ok::<_,DomainError>((io,noise))
+            })=>r.map_err(|_|disconnected())??,
+        };
+        if self.is_closed() {
+            return Err(unauthorized());
+        }
+        let status = NetworkStatus {
+            id: opened.grant_id,
+            mode: request.mode,
+            targets: request.targets,
+            local_port: port,
+            path,
+            active_connections: 0,
+            bytes_sent: 0,
+            bytes_received: 0,
+            state: "active".into(),
+            stop_reason: None,
+            socks_username: auth.as_ref().map(|a| a.username().to_owned()),
+            socks_password: auth
+                .as_ref()
+                .map(|a| Redacted::new(a.password().to_owned())),
+        };
+        let metrics = Arc::new(Metrics::default());
+        let (stop, stop_rx) = watch::channel(false);
+        let closing = self.closing.subscribe();
+        let deadline = self.live_until.subscribe();
+        let loss = self.transport_loss.clone();
+        let reason = Arc::new(move || {
+            if Utc::now() >= *deadline.borrow() {
+                Some(NetworkStopReason::AuthorizationExpired)
+            } else if loss
+                .as_ref()
+                .is_some_and(|rx| *rx.borrow() || rx.has_changed().is_err())
+            {
+                Some(NetworkStopReason::TransportLost)
+            } else if *closing.borrow() || closing.has_changed().is_err() {
+                Some(NetworkStopReason::SessionEnded)
+            } else {
+                None
+            }
+        });
+        let live_check = reason.clone();
+        let live = Arc::new(move || live_check().is_none());
+        let worker_metrics = metrics.clone();
+        let stopped_locally = stop_rx.clone();
+        let worker = tokio::spawn(async move {
+            let result = mux::controller(
+                io_and_noise.0,
+                io_and_noise.1,
+                mux::ControllerEndpoint {
+                    listener,
+                    scope,
+                    mode: request.mode,
+                    auth,
+                },
+                stop_rx,
+                live,
+                worker_metrics.clone(),
+            )
+            .await;
+            let ended = if *stopped_locally.borrow() {
+                NetworkStopReason::LocalStop
+            } else {
+                reason().unwrap_or_else(|| NetworkStopReason::from_worker(result))
+            };
+            let _ = worker_metrics.ended.set(ended);
+        });
+        let mut stored = status.clone();
+        stored.socks_password = None;
+        stored.socks_username = None;
+        self.network_registry.0.lock().await.insert(
+            status.id,
+            Running {
+                status: stored,
+                metrics,
+                stop,
+                worker,
+            },
+        );
+        Ok(status)
+    }
+    pub async fn network_list(&self) -> Vec<NetworkStatus> {
+        let registry = self.network_registry.0.lock().await;
+        let mut statuses: Vec<_> = registry.values().map(Running::snapshot).collect();
+        statuses.sort_by_key(|s| s.id.to_string());
+        statuses
+    }
+    pub async fn network_stop(&self, id: RequestId) -> Result<NetworkStopReason, DomainError> {
+        let Some(mut running) = self.network_registry.0.lock().await.remove(&id) else {
+            return Err(invalid("unknown local forwarding rule"));
+        };
+        // A stop revokes an existing local grant, not a new ordered peer RPC.
+        // Never queue it behind an owner's pending approval (or hold the registry
+        // mutex while awaiting teardown of the independent listener/data lane).
+        running.stop.send_replace(true);
+        let fallback = match timeout(Duration::from_secs(2), &mut running.worker).await {
+            Ok(_) => NetworkStopReason::Unknown,
+            Err(_) => {
+                running.worker.abort();
+                let _ = (&mut running.worker).await;
+                NetworkStopReason::LocalStop
+            }
+        };
+        Ok(running.metrics.ended.get().copied().unwrap_or(fallback))
+    }
+    async fn controller_direct(
+        &self,
+        ctx: &NetworkContext,
+        opened: &NetworkOpenedBody,
+    ) -> Result<Option<DirectStream>, DomainError> {
+        let budget = DirectBudget::new();
+        let mut stream = None;
+        if let Some(offer) = &opened.lan_offer {
+            if !ctx.policy.allows_lan_direct() {
+                return Err(unauthorized());
+            }
+            stream = budget
+                .attempt(
+                    Duration::from_secs(4),
+                    direct_file_lane::connect(
+                        offer,
+                        &ctx.identity,
+                        self.authenticated_target_key(),
+                        self.session_id,
+                        self.route_id,
+                    ),
+                )
+                .await
+                .flatten();
+            let ready = InnerMessage {
+                session_id: self.session_id,
+                request_id: RequestId::new(),
+                seq: self.seq.fetch_add(1, Ordering::AcqRel),
+                deadline: Utc::now() + ChronoDuration::seconds(20),
+                body: MessageBody::NetworkReady(NetworkReadyBody {
+                    grant_id: opened.grant_id,
+                    ready: stream.is_some(),
+                }),
+            };
+            let mut receipt = PendingReceipt::new(&self.closing);
+            self.send_request(&ready, &mut receipt).await?;
+            let response = self
+                .recv_response_for(ready.request_id, ready.deadline)
+                .await?;
+            match response.body {
+                MessageBody::NetworkReady(r)
+                    if r.grant_id == opened.grant_id && (!r.ready || stream.is_some()) =>
+                {
+                    if !r.ready {
+                        stream = None
+                    }
+                }
+                _ => return Err(invalid("network path readiness mismatch")),
+            }
+            receipt.confirm();
+        }
+        if stream.is_none() && opened.allow_public {
+            if !ctx.policy.allows_p2p_direct() {
+                return Err(unauthorized());
+            }
+            let negotiation = Negotiation {
+                transport: &*self.transport,
+                noise: &self.noise,
+                route: self.route_id,
+                session: self.session_id,
+                identity: &ctx.identity,
+                budget,
+            };
+            let mut next_seq = self.seq.load(Ordering::Acquire);
+            let mut closing = self.closing.subscribe();
+            stream = tokio::select! {
+                biased;
+                _=wait_for_revoke(&mut closing)=>return Err(unauthorized()),
+                r=async {
+                    if let Some(s)=public_file_lane::controller(&negotiation,&mut next_seq,ctx.routed_private.as_ref()).await?{return Ok(Some(s))}
+                    let stun=budget.attempt(Duration::from_secs(3),ctx.client.stun_uri()).await.flatten();
+                    negotiation.controller_with_turn(stun,true,&mut next_seq,ctx.client.turn_config().filter(|_|ctx.turn_relay)).await
+                }=>r?,
+            };
+            self.seq.store(next_seq, Ordering::Release);
+        }
+        Ok(stream)
+    }
+}
+#[derive(Default)]
+pub(crate) struct HostNetworkJobs(Vec<tokio::task::JoinHandle<()>>);
+impl HostNetworkJobs {
+    pub(crate) fn available(&mut self) -> bool {
+        self.0.retain(|j| !j.is_finished());
+        self.0.len() < MAX_RULES
+    }
+    pub(crate) fn stop_all(&mut self) {
+        for worker in self.0.drain(..) {
+            worker.abort();
+        }
+    }
+}
+impl Drop for HostNetworkJobs {
+    fn drop(&mut self) {
+        self.stop_all();
+    }
+}
+pub(crate) struct HostNetwork<'a> {
+    pub context: NetworkContext,
+    pub transport: &'a dyn Transport,
+    pub noise: &'a NoiseChannel,
+    pub route: RouteId,
+    pub session: SessionId,
+    pub peer: DeviceId,
+    pub seq: &'a mut u64,
+    pub authority: Arc<LocalSessionAuthority>,
+    pub gate: Option<(HostOperationGate, u64)>,
+    pub stop: watch::Receiver<bool>,
+    pub audit: Arc<dyn AuditSink>,
+}
+pub(crate) fn checked_scope(request: &NetworkOpenBody) -> Result<Scope, DomainError> {
+    request.validate()?;
+    let scope = scope_for(&request.targets)?;
+    if wire_targets(&scope) != request.targets {
+        return Err(invalid("network targets must be normalized"));
+    }
+    Ok(scope)
+}
+pub(crate) async fn approve_scope(
+    request: &NetworkOpenBody,
+    scope: &Scope,
+    session: SessionId,
+    peer: DeviceId,
+    scoped_review: bool,
+    prompt: &dyn ApprovalPrompt,
+) -> Result<ApprovedScope, DomainError> {
+    let pending = PendingNetworkApproval {
+        session_id: session,
+        peer_device_id: peer,
+        scoped_review,
+        mode: request.mode,
+        targets: request.targets.clone(),
+    };
+    if !prompt.approve_network(&pending).await {
+        return Err(unauthorized());
+    }
+    scope.pin().await.map_err(|_| unauthorized())
+}
+impl HostNetwork<'_> {
+    pub(crate) async fn start(
+        self,
+        request_id: RequestId,
+        request: NetworkOpenBody,
+        approved: ApprovedScope,
+        jobs: &mut HostNetworkJobs,
+    ) -> Result<(), DomainError> {
+        let grant = RequestId::new();
+        let gate = self.gate.clone();
+        let stop = self.stop.clone();
+        let authority = self.authority.clone();
+        let session = self.session;
+        let peer = self.peer;
+        let peer_key = self.noise.remote_public_key();
+        let loss = self.transport.loss_signal();
+        let live: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
+            !*stop.borrow()
+                && stop.has_changed().is_ok()
+                && !loss
+                    .as_ref()
+                    .is_some_and(|rx| *rx.borrow() || rx.has_changed().is_err())
+                && gate.as_ref().is_none_or(|(g, t)| g.still_admitted(*t))
+                && authority
+                    .verify_live_peer_for_network_review(session, peer, peer_key)
+                    .is_ok()
+        });
+        if !live() || !jobs.available() {
+            return Err(unauthorized());
+        }
+        if self.context.async_review {
+            self.authority.verify_live_peer_for_network_review(
+                self.session,
+                self.peer,
+                peer_key,
+            )?;
+        } else {
+            self.authority
+                .authorize(self.session, self.peer, Capability::NetworkForward)?;
+        }
+        self.audit.record(AuditEvent {
+            event_id: MessageId::new().as_uuid(),
+            actor: "local-owner".into(),
+            action: "network.forward.approve".into(),
+            decision: "approved".into(),
+            result: format!(
+                "session={} grant={} mode={:?} targets={}",
+                self.session,
+                grant,
+                request.mode,
+                request.targets.len()
+            ),
+            at: Utc::now(),
+        })?;
+        let offered = if request.allow_lan && self.context.policy.allows_lan_direct() {
+            tokio::select! {
+                biased;
+                _=wait_invalid(&*live)=>return Err(unauthorized()),
+                r=timeout(Duration::from_secs(2),direct_file_lane::OfferedLane::prepare())=>r.ok().flatten(),
+            }
+        } else {
+            None
+        };
+        let allow_public = request.allow_public && self.context.policy.allows_p2p_direct();
+        let opened = NetworkOpenedBody {
+            grant_id: grant,
+            request: request.clone(),
+            lan_offer: offered.as_ref().map(|o| o.offer.clone()),
+            allow_public,
+        };
+        let reply = InnerMessage {
+            session_id: self.session,
+            request_id,
+            seq: *self.seq,
+            deadline: Utc::now() + ChronoDuration::seconds(30),
+            body: MessageBody::NetworkOpened(opened),
+        };
+        if !live() {
+            return Err(unauthorized());
+        }
+        let history = crate::incoming_history::capture(
+            self.session,
+            request_id,
+            devbridge_identity::IncomingAction::NetworkForward,
+        );
+        send_encrypted(self.transport, self.noise, self.route, &reply).await?;
+        let budget = DirectBudget::new();
+        let mut direct = None;
+        if let Some(offered) = offered {
+            let mut stop = self.stop.clone();
+            let (stream, receipt) = tokio::select! {
+                biased;
+                _=wait_invalid(&*live)=>return Err(unauthorized()),
+                r=direct_file_lane::accept_while_ready(
+                async {
+                    budget
+                        .attempt(
+                            Duration::from_secs(4),
+                            offered.accept(
+                                &self.context.identity,
+                                self.noise.remote_public_key(),
+                                self.session,
+                                self.route,
+                            ),
+                        )
+                        .await
+                        .flatten()
+                },
+                budget.signal(recv_encrypted_cancellable(
+                    self.transport,
+                    self.noise,
+                    &mut stop,
+                )),
+            )=>r?,
+            };
+            let Some(receipt) = receipt else {
+                return Err(unauthorized());
+            };
+            if receipt.session_id != self.session {
+                return Err(unauthorized());
+            }
+            let MessageBody::NetworkReady(ready) = receipt.body else {
+                return Err(invalid("expected network path readiness"));
+            };
+            if ready.grant_id != grant {
+                return Err(unauthorized());
+            }
+            direct = if ready.ready { stream } else { None };
+            *self.seq += 1;
+            let response = InnerMessage {
+                session_id: self.session,
+                request_id: receipt.request_id,
+                seq: *self.seq,
+                deadline: receipt.deadline,
+                body: MessageBody::NetworkReady(NetworkReadyBody {
+                    grant_id: grant,
+                    ready: direct.is_some(),
+                }),
+            };
+            budget
+                .signal(send_encrypted(
+                    self.transport,
+                    self.noise,
+                    self.route,
+                    &response,
+                ))
+                .await?;
+        }
+        if direct.is_none() && allow_public {
+            let ctx = Negotiation {
+                transport: self.transport,
+                noise: self.noise,
+                route: self.route,
+                session: self.session,
+                identity: &self.context.identity,
+                budget,
+            };
+            let mut stop = self.stop.clone();
+            direct = tokio::select! {
+                biased;
+                _=wait_for_revoke(&mut stop)=>return Err(unauthorized()),
+                _=wait_invalid(&*live)=>return Err(unauthorized()),
+                result=async {
+                    if let Some(s)=public_file_lane::host(&ctx,self.seq,self.context.routed_private.as_ref()).await?{return Ok(Some(s))}
+                    let stun=budget.attempt(Duration::from_secs(3),self.context.client.stun_uri()).await.flatten();
+                    ctx.host_with_turn(stun.as_deref(),true,self.seq,self.context.client.turn_config().filter(|_|self.context.turn_relay)).await
+                }=>result?,
+            };
+        }
+        if !live() {
+            return Err(unauthorized());
+        }
+        let binding = connection::binding(self.session, self.route, grant, &request)?;
+        let peer_key = self.noise.remote_public_key();
+        let route = self.route;
+        let session = self.session;
+        let peer = self.peer;
+        let mut stop = self.stop;
+        let context = self.context;
+        let audit = self.audit.clone();
+        jobs.0.push(tokio::spawn(async move {
+            let setup = async {
+                let io = lane(&context, route, session, peer, grant, direct).await?;
+                let noise =
+                    connection::authenticate(&*io, &context.identity, peer_key, &binding, false)
+                        .await?;
+                Ok::<_, DomainError>((io, noise))
+            };
+            let pair = tokio::select! {
+                biased;
+                _=wait_for_revoke(&mut stop)=>None,
+                _=wait_invalid(&*live)=>None,
+                r=timeout(SETUP_TIMEOUT,setup)=>r.ok().and_then(Result::ok),
+            };
+            let state = if let Some((io, noise)) = pair {
+                if live() {
+                    if let Some(history) = history {
+                        history.finish(devbridge_identity::IncomingOutcome::Confirmed);
+                    }
+                    let metrics = Arc::new(Metrics::default());
+                    let result = mux::target(io, noise, approved, stop, live, metrics).await;
+                    if result.is_ok() {
+                        "closed"
+                    } else {
+                        "disconnected"
+                    }
+                } else {
+                    if let Some(history) = history {
+                        history.finish(devbridge_identity::IncomingOutcome::Unconfirmed);
+                    }
+                    "cancelled"
+                }
+            } else {
+                if let Some(history) = history {
+                    history.finish(devbridge_identity::IncomingOutcome::Unconfirmed);
+                }
+                "setup_cancelled_or_unavailable"
+            };
+            let _ = audit.record(AuditEvent {
+                event_id: MessageId::new().as_uuid(),
+                actor: "local-owner".into(),
+                action: "network.forward.close".into(),
+                decision: state.into(),
+                result: format!("session={session} grant={grant}"),
+                at: Utc::now(),
+            });
+        }));
+        Ok(())
+    }
+}

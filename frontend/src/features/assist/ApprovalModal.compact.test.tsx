@@ -1,0 +1,46 @@
+import {render,screen,within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {expect,it,vi} from 'vitest';
+import {ApprovalModal} from './ApprovalModal';
+import type {PendingApprovalRequest} from '../../lib/types';
+const request:PendingApprovalRequest={sessionId:'compact',peerAlias:'研发设备',peerDeviceId:'11111111-2222-4333-8444-555555555555',peerPublicAddress:123456789,peerFingerprint:'ABCD-EF01-2345-6789',localFingerprint:'1234-5678-ABCD-EF01',directory:'/Users/fixture/.devbridge/workspace',requestedCapabilities:['diagnostics','file_read','file_write','full_terminal','predefined_action','network_forward','browser','computer'],ttlSeconds:1800,supportsConnectedLifetime:true,dataDestination:'对方声明的明确目的地'};
+it('keeps only the short ID, scope and selected permissions visible; details are available by shield',async()=>{
+  const user=userEvent.setup(),approve=vi.fn(),deny=vi.fn();
+  render(<ApprovalModal request={request} onApprove={approve} onDeny={deny} onStop={vi.fn()}/>);
+  const dialog=screen.getByRole('dialog');
+  for(const value of [request.peerAlias,'123 456 789',request.directory])expect(within(dialog).getByText(value,{exact:true})).toBeVisible();
+  for(const value of [request.peerDeviceId,request.peerFingerprint,request.localFingerprint,request.dataDestination])expect(within(dialog).queryByText(value,{exact:true})).toBeNull();
+  expect(within(dialog).queryByText(/后续用途无法验证/)).toBeNull();
+  expect(within(dialog).queryByText(/失联后须重新授权/)).toBeNull();
+  expect(within(dialog).queryByLabelText(/我已通过可信渠道/)).toBeNull();
+  expect(within(dialog).queryByRole('button',{name:'立即停止整个协助'})).toBeNull();
+  await user.click(within(dialog).getByRole('button',{name:'查看身份核验与数据去向'}));
+  expect(within(dialog).getByText(request.peerDeviceId,{exact:true})).toBeVisible();
+  expect(within(dialog).getByText(request.peerFingerprint,{exact:true})).toBeVisible();
+  expect(within(dialog).getByText(request.dataDestination,{exact:true})).toBeVisible();
+  expect(within(dialog).getByText(/后续用途无法验证/)).toBeVisible();
+  const permissions=within(dialog).getByRole('group',{name:'本次权限'});
+  const riskCases=[[/文件写入/,/覆盖.*受保护路径禁止写入/],[/完整用户终端/,/全部可达资源.*独立时限/],[/预定义运维构建/,/本机配置.*固定运维动作/],[/网络转发/,/地址和端口.*另行确认/],[/浏览器协助/,/不共享.*凭据/],[/电脑操作/,/窗口与控件/]] as const;
+  for(const [name,risk] of riskCases){const cap=within(permissions).getByRole('checkbox',{name});expect(cap).not.toBeChecked();expect(cap).toHaveAccessibleDescription(risk);}
+  expect(within(permissions).queryByRole('checkbox',{name:'只读诊断'})).toBeNull();
+  expect(within(permissions).getByRole('checkbox',{name:'文件写入'})).toBeVisible();
+  expect(within(permissions).getByRole('checkbox',{name:'文件只读'})).toBeChecked();
+  expect(approve).not.toHaveBeenCalled();
+  const button=within(dialog).getByRole('button',{name:'批准本次协助'});
+  expect(button).toHaveAccessibleDescription(/批准表示已通过可信渠道核对设备身份/);
+  await user.click(button);
+  expect(approve).toHaveBeenCalledExactlyOnceWith({capabilities:['file_read'],commandPreauthorized:false,untilDisconnect:true,sessionOperationsPreauthorized:true});
+});
+it('retains explicit diagnostics-only CLI approval, rejection, and actual stop recovery',async()=>{
+  const user=userEvent.setup(),approve=vi.fn(),deny=vi.fn(),stop=vi.fn();
+  const only={...request,requestedCapabilities:['diagnostics' as const]};
+  const {rerender}=render(<ApprovalModal request={only} onApprove={approve} onDeny={deny} onStop={stop}/>);
+  expect(screen.getByRole('checkbox',{name:'只读诊断'})).toBeChecked();
+  expect(approve).not.toHaveBeenCalled();
+  await user.click(screen.getByRole('button',{name:'批准本次协助'}));
+  expect(approve).toHaveBeenCalledExactlyOnceWith({capabilities:['diagnostics'],commandPreauthorized:false,untilDisconnect:true});
+  await user.click(screen.getByRole('button',{name:'拒绝'}));expect(deny).toHaveBeenCalledOnce();
+  rerender(<ApprovalModal request={only} onApprove={approve} onDeny={deny} onStop={stop} stopUnconfirmed/>);
+  expect(screen.getByRole('button',{name:'批准本次协助'})).toBeDisabled();
+  await user.click(screen.getByRole('button',{name:'重试停止整个协助'}));expect(stop).toHaveBeenCalledOnce();
+});

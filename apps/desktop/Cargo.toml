@@ -1,0 +1,74 @@
+[package]
+name = "devbridge-desktop"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "devbridge-desktop"
+path = "src/main.rs"
+
+[features]
+default = []
+custom-protocol = ["tauri/custom-protocol"]
+
+[dependencies]
+async-trait.workspace = true
+chrono.workspace = true
+devbridge-application.workspace = true
+devbridge-files.workspace = true
+devbridge-storage.workspace = true
+devbridge-session-core.workspace = true
+devbridge-domain.workspace = true
+devbridge-identity.workspace = true
+devbridge-protocol.workspace = true
+devbridge-transport.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-dialog = { version = "2.9.0", default-features = false, features = ["xdg-portal"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
+uuid.workspace = true
+sha2.workspace = true
+base64.workspace = true
+png = "=0.18.1"
+jpeg-encoder = "=0.6.1"
+semver = "1"
+dirs = "6"
+reqwest = { workspace = true, features = ["rustls-tls-native-roots"] }
+flate2 = "1"
+tar = "0.4"
+tempfile.workspace = true
+tauri-plugin-updater = { version = "2", default-features = false, features = ["rustls-tls", "system-proxy"] }
+update-http = { version = "0.13", package = "reqwest", default-features = false, features = ["system-proxy"] }
+
+# Native startup error/recovery dialog before the normal Tauri WebView exists.
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+rfd = { version = "0.18", default-features = false }
+
+# Native window metadata and dynamic signing identity only; no screen capture or input APIs.
+[target.'cfg(all(target_os = "macos", target_arch = "aarch64"))'.dependencies]
+# Read-only exact blank-document proof; all writes still go through bounded CUA.
+accessibility = "=0.2.0"
+core-foundation = "0.10"
+core-graphics = "0.25"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSRunningApplication", "libc"] }
+security-framework = "3.7"
+
+[target.'cfg(windows)'.dependencies]
+windows-permissions = "0.2"
+# Own and reap CUA service, MCP client, and the official Windows UIA helper.
+process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "job-object", "kill-on-drop", "creation-flags"] }
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.7", features = ["fs", "process"] }
+
+[dev-dependencies]
+axum.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[lints]
+workspace = true

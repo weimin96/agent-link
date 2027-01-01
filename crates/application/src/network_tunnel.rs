@@ -1,0 +1,142 @@
+//! Owner-scoped network forwarding, with a distinct ephemeral stream plane.
+mod connection;
+mod control;
+mod mux;
+pub(crate) mod review;
+pub mod scope;
+pub mod socks;
+
+use devbridge_domain::{DeviceId, DomainError, ErrorCode, Redacted, RequestId, RouteId, SessionId};
+pub use devbridge_protocol::{NetworkMode, NetworkTarget as NetworkRule};
+use serde::{Deserialize, Serialize};
+use std::sync::{
+    atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering},
+    Arc, OnceLock,
+};
+use tokio::sync::watch;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NetworkRequest {
+    pub mode: NetworkMode,
+    pub targets: Vec<NetworkRule>,
+    pub local_port: u16,
+}
+/// The reason observed locally; a vanished lane does not prove the owner revoked it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NetworkStopReason {
+    LocalStop,
+    SessionEnded,
+    AuthorizationExpired,
+    TransportLost,
+    StreamLimit,
+    ChannelError,
+    Unknown,
+}
+
+impl NetworkStopReason {
+    fn from_worker(result: Result<(), DomainError>) -> Self {
+        match result.map_err(|error| error.code()) {
+            Ok(()) => Self::Unknown,
+            Err(ErrorCode::RateLimited) => Self::StreamLimit,
+            Err(ErrorCode::NetworkFailure | ErrorCode::Timeout) => Self::TransportLost,
+            Err(_) => Self::ChannelError,
+        }
+    }
+}
+#[derive(Debug, Clone, Serialize)]
+pub struct NetworkStatus {
+    pub id: RequestId,
+    pub mode: NetworkMode,
+    pub targets: Vec<NetworkRule>,
+    pub local_port: u16,
+    pub path: String,
+    pub active_connections: u32,
+    pub bytes_sent: u64,
+    pub bytes_received: u64,
+    pub state: String,
+    pub stop_reason: Option<NetworkStopReason>,
+    pub socks_username: Option<String>,
+    #[serde(skip)]
+    pub socks_password: Option<Redacted<String>>,
+}
+#[derive(Debug, Clone)]
+pub struct PendingNetworkApproval {
+    pub session_id: SessionId,
+    pub peer_device_id: DeviceId,
+    /// True only for the negotiated, exact-scope, target-local review path.
+    /// This is locally constructed, not a field supplied by the remote peer.
+    pub scoped_review: bool,
+    pub mode: NetworkMode,
+    pub targets: Vec<NetworkRule>,
+}
+#[derive(Default)]
+struct Metrics {
+    active: AtomicU32,
+    sent: AtomicU64,
+    received: AtomicU64,
+    ended: OnceLock<NetworkStopReason>,
+}
+struct Running {
+    status: NetworkStatus,
+    metrics: Arc<Metrics>,
+    stop: watch::Sender<bool>,
+    worker: tokio::task::JoinHandle<()>,
+}
+impl Running {
+    fn snapshot(&self) -> NetworkStatus {
+        let mut s = self.status.clone();
+        s.active_connections = self.metrics.active.load(Ordering::Acquire);
+        s.bytes_sent = self.metrics.sent.load(Ordering::Relaxed);
+        s.bytes_received = self.metrics.received.load(Ordering::Relaxed);
+        s.stop_reason = self.metrics.ended.get().copied().or_else(|| {
+            self.worker
+                .is_finished()
+                .then_some(NetworkStopReason::Unknown)
+        });
+        if s.stop_reason.is_some() {
+            s.state = "stopped".into();
+            s.active_connections = 0;
+        }
+        s.socks_password = None;
+        s.socks_username = None;
+        s
+    }
+}
+impl Drop for Running {
+    fn drop(&mut self) {
+        self.stop.send_replace(true);
+        self.worker.abort();
+    }
+}
+#[derive(Default)]
+pub(crate) struct NetworkRegistry(
+    tokio::sync::Mutex<std::collections::HashMap<RequestId, Running>>,
+);
+fn invalid(message: &str) -> DomainError {
+    DomainError::invalid_argument(message)
+}
+fn unauthorized() -> DomainError {
+    DomainError::new(
+        ErrorCode::PermissionDenied,
+        "network destination or session unavailable",
+    )
+}
+fn disconnected() -> DomainError {
+    DomainError::new(
+        ErrorCode::NetworkFailure,
+        "network forwarding stream disconnected",
+    )
+}
+
+pub(crate) struct NetworkContext {
+    pub turn_relay: bool,
+    pub client: devbridge_transport::RelayHttpClient,
+    pub policy: devbridge_transport::NetworkPolicy,
+    pub identity: devbridge_identity::DeviceIdentity,
+    pub credential: devbridge_transport::network_lane::NetworkLaneCredential,
+    pub async_review: bool,
+    pub routed_private: Option<crate::public_file_lane::RoutedPrivateConfig>,
+}
+pub(crate) use control::{approve_scope, checked_scope, HostNetwork, HostNetworkJobs};

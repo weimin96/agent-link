@@ -1,0 +1,77 @@
+import {afterEach,describe,it,expect,vi} from 'vitest';
+import {SharedEventHub,useSharedRefresh} from './sharedEvents';
+import {act,renderHook} from '@testing-library/react';
+import type {SharedChangeBatch,SharedCliApi} from '../../lib/types';
+
+describe('shared event invalidation hub',()=>{
+  afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
+  it('multiplexes subscribers, detects epoch changes, recovers and never starts a second in-flight watch on remount',async()=>{
+    vi.useFakeTimers();
+    let settle:(value:SharedChangeBatch)=>void=()=>{};
+    let fail:(error:Error)=>void=()=>{};
+    const watch=vi.fn(()=>new Promise<SharedChangeBatch>((resolve,reject)=>{settle=resolve;fail=reject;}));
+    const hub=new SharedEventHub({watchChanges:watch} as unknown as SharedCliApi);
+    const one=vi.fn(),two=vi.fn();
+    const stopOne=hub.subscribe(one),stopTwo=hub.subscribe(two);
+    expect(watch).toHaveBeenCalledTimes(1);
+    settle({cursor:{epoch:'a',revision:1},reset:true,scopes:[]});
+    await vi.advanceTimersByTimeAsync(150);
+    expect(two).toHaveBeenCalledWith(expect.objectContaining({available:true,batch:expect.objectContaining({reset:true})}));
+    expect(watch).toHaveBeenCalledTimes(2);
+    stopOne();stopTwo();
+    const three=vi.fn();const stopThree=hub.subscribe(three);
+    expect(watch).toHaveBeenCalledTimes(2);
+    settle({cursor:{epoch:'b',revision:0},reset:false,scopes:[]});
+    await vi.advanceTimersByTimeAsync(150);
+    expect(three).toHaveBeenCalledWith(expect.objectContaining({batch:expect.objectContaining({reset:true})}));
+    fail(Error('daemon unavailable'));
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(three).toHaveBeenCalledWith({available:false});
+    expect(watch).toHaveBeenLastCalledWith(null,5000);
+    settle({cursor:{epoch:'c',revision:0},reset:true,scopes:[]});
+    await vi.advanceTimersByTimeAsync(150);
+    stopThree();
+    settle({cursor:{epoch:'c',revision:0},reset:false,scopes:[]});
+    await vi.advanceTimersByTimeAsync(150);
+  });
+  it('avoids independent fast snapshots when subscribed, filters unrelated events and calibrates after failures',async()=>{
+    vi.useFakeTimers();
+    let settle:(value:SharedChangeBatch)=>void=()=>{};
+    let fail:(error:Error)=>void=()=>{};
+    const watch=vi.fn(()=>new Promise<SharedChangeBatch>((resolve,reject)=>{settle=resolve;fail=reject;}));
+    const api={watchChanges:watch} as unknown as SharedCliApi;
+    const refresh=vi.fn(async()=>{});
+    const {unmount}=renderHook(()=>useSharedRefresh(api,refresh,batch=>batch.scopes.some(scope=>scope.kind==='transfers'&&scope.session_id==='selected'),2000));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async()=>{settle({cursor:{epoch:'a',revision:1},reset:true,scopes:[]});await vi.advanceTimersByTimeAsync(250);});
+    const afterReset=refresh.mock.calls.length;
+    await act(async()=>vi.advanceTimersByTimeAsync(6000));
+    expect(refresh).toHaveBeenCalledTimes(afterReset);
+    await act(async()=>{settle({cursor:{epoch:'a',revision:2},reset:false,scopes:[{kind:'transfers',session_id:'other'}]});await vi.advanceTimersByTimeAsync(250);});
+    expect(refresh).toHaveBeenCalledTimes(afterReset);
+    await act(async()=>{settle({cursor:{epoch:'a',revision:3},reset:false,scopes:[{kind:'transfers',session_id:'selected'}]});await vi.advanceTimersByTimeAsync(250);});
+    expect(refresh).toHaveBeenCalledTimes(afterReset+1);
+    await act(async()=>{fail(Error('local endpoint lost'));await vi.advanceTimersByTimeAsync(2400);});
+    expect(refresh.mock.calls.length).toBeGreaterThan(afterReset+1);
+    unmount();
+  });
+
+  it('backs off background calibration and reconciles immediately when visible',async()=>{
+    vi.useFakeTimers();
+    const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('hidden');
+    const api={} as SharedCliApi;
+    const refresh=vi.fn(async()=>{});
+    const {unmount}=renderHook(()=>useSharedRefresh(api,refresh,()=>true,2000));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    await act(async()=>vi.advanceTimersByTimeAsync(10000));
+    expect(refresh).toHaveBeenCalledTimes(1);
+    visibility.mockReturnValue('visible');
+    await act(async()=>document.dispatchEvent(new Event('visibilitychange')));
+    expect(refresh).toHaveBeenCalledTimes(2);
+    await act(async()=>vi.advanceTimersByTimeAsync(2000));
+    expect(refresh).toHaveBeenCalledTimes(3);
+    unmount();
+    await act(async()=>vi.advanceTimersByTimeAsync(2000));
+    expect(refresh).toHaveBeenCalledTimes(3);
+  });
+});

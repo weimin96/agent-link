@@ -1,0 +1,74 @@
+import {afterEach,describe,expect,it,vi} from 'vitest';
+import {invoke} from '@tauri-apps/api/core';
+import {createTauriBridge} from './bridge';
+
+vi.mock('@tauri-apps/api/core',()=>({invoke:vi.fn()}));
+vi.mock('@tauri-apps/api/event',()=>({listen:vi.fn(async()=>()=>{})}));
+
+describe('native state and output cursors',()=>{
+  afterEach(()=>{vi.resetAllMocks();Reflect.deleteProperty(window,'__TAURI_INTERNALS__');});
+  it('uses the exact native rename command and observes the persisted name in the next state delta',async()=>{
+    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+    const mock=vi.mocked(invoke);
+    const bridge=createTauriBridge();
+    mock.mockResolvedValueOnce('studio-mac');
+    expect(await bridge.updateDeviceName?.('studio-mac')).toBe('studio-mac');
+    expect(mock).toHaveBeenLastCalledWith('update_device_name',{name:'studio-mac'});
+    mock.mockResolvedValueOnce({epoch:'rename-epoch',revision:1,changes:{
+      device_id:'fixture-id',local_device_name:'studio-mac',local_fingerprint:'AAAA-BBBB-CCCC-DDDD',
+      network_policy:'offline',active_session:null,pending_approval:null,pending_fingerprint:null,
+      tasks:[],transfers:[],audit_events:[]
+    }});
+    expect((await bridge.getAppState()).localDeviceName).toBe('studio-mac');
+  });
+  it('maps the core connection instant independently of the grant deadline',async()=>{
+    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+    const connectedAt=new Date(Date.now()-65_000).toISOString();
+    vi.mocked(invoke).mockResolvedValueOnce({epoch:'connection-epoch',revision:1,changes:{
+      device_id:'fixture-id',local_fingerprint:'AAAA-BBBB-CCCC-DDDD',network_policy:'auto',
+      active_session:{session_id:'session',peer_device_id:'peer',peer_alias:'peer alias',state:'active',role:'host',capabilities:['diagnostics'],connected_at:connectedAt,expires_at:new Date(Date.now()+60_000).toISOString(),until_disconnect:true},
+      pending_approval:null,pending_fingerprint:null,tasks:[],transfers:[],audit_events:[]
+    }});
+    expect((await createTauriBridge().getAppState()).activeSession?.connectedAt).toBe(connectedAt);
+  });
+  it('dispatches the same typed workspace commands with an exact source and session, without fallback',async()=>{
+    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+    const mock=vi.mocked(invoke);
+    const bridge=createTauriBridge();
+    const direct=bridge.directWorkspace?.('direct-id');
+    mock.mockResolvedValueOnce({entries:[{relative_path:'file.txt'}]});
+    expect(await direct?.remoteListFiles('.')).toEqual({entries:[{relative_path:'file.txt'}]});
+    expect(mock).toHaveBeenLastCalledWith('controller_workspace',{target:{source:'direct',session_id:'direct-id'},operation:{operation:'list_files',body:{path:'.'}}});
+    mock.mockResolvedValueOnce({task_id:'task',state:'accepted'});
+    expect(await bridge.shared?.run('shared-id','request-id','check')).toEqual({task_id:'task',state:'accepted'});
+    expect(mock).toHaveBeenLastCalledWith('controller_workspace',{target:{source:'shared',session_id:'shared-id'},operation:{operation:'run',body:{request_id:'request-id',action_name:'check'}}});
+    mock.mockRejectedValueOnce(Error('session revoked'));
+    await expect(direct?.remoteInfo()).rejects.toMatchObject({message:expect.stringContaining('协助已结束')});
+    expect(mock).toHaveBeenCalledTimes(3);
+  });
+  it('receives only deltas, loads the selected log, appends and trims, and resets after an epoch change',async()=>{
+    Object.defineProperty(window,'__TAURI_INTERNALS__',{value:{},configurable:true});
+    const task={id:'task',session_id:'sess',peer_device_id:'peer',device_alias:'peer',name:'build',state:'running',exit_code:null,truncated:false,log_start_offset:0,next_offset:3,total_output_bytes:3,logs:[]};
+    const base={device_id:'device',local_fingerprint:'fp',network_policy:'auto',relay_url:'https://relay',relay_status:'connected',active_session:null,pending_approval:null,pending_fingerprint:null,pending_operation:null,busy:false,connection_error:null,resources:{project_root:null,allow_file_write:false,actions_file:null,task_db:null},tasks:[task],transfers:[],audit_events:[]};
+    const mocked=vi.mocked(invoke);
+    mocked
+      .mockResolvedValueOnce({epoch:'epoch-1',revision:1,changes:base})
+      .mockResolvedValueOnce({epoch:'epoch-1',revision:1,changes:{}})
+      .mockResolvedValueOnce({start_offset:0,next_offset:3,from_offset:0,reset:true,chunks:['中']})
+      .mockResolvedValueOnce({epoch:'epoch-1',revision:2,changes:{tasks:[{...task,next_offset:7,total_output_bytes:7}]}})
+      .mockResolvedValueOnce({start_offset:0,next_offset:7,from_offset:3,reset:false,chunks:['😀']})
+      .mockResolvedValueOnce({epoch:'epoch-1',revision:3,changes:{tasks:[{...task,log_start_offset:3,next_offset:10,total_output_bytes:10,cache_truncated:true}]}})
+      .mockResolvedValueOnce({start_offset:3,next_offset:10,from_offset:7,reset:false,chunks:['文']})
+      .mockResolvedValueOnce({epoch:'epoch-2',revision:1,changes:base})
+      .mockResolvedValueOnce({start_offset:0,next_offset:3,from_offset:0,reset:true,chunks:['新']});
+    const bridge=createTauriBridge();
+    expect((await bridge.getAppState()).tasks[0]?.logs).toEqual([]);
+    const selected={id:'task',sessionId:'sess'};
+    expect((await bridge.getAppState(selected)).tasks[0]?.logs).toEqual(['中']);
+    expect((await bridge.getAppState(selected)).tasks[0]?.logs).toEqual(['中😀']);
+    expect((await bridge.getAppState(selected)).tasks[0]?.logs).toEqual(['😀文']);
+    expect((await bridge.getAppState(selected)).tasks[0]?.logs).toEqual(['新']);
+    expect(mocked.mock.calls.filter(([cmd])=>cmd==='get_cached_task_log').map(([,args])=>(args as {knownEnd:number|null}).knownEnd)).toEqual([null,3,7,null]);
+    expect(mocked.mock.calls.every(([cmd])=>cmd!=='get_app_state')).toBe(true);
+  });
+});

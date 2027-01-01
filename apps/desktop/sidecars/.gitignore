@@ -1,0 +1,3 @@
+# Native sidecars are staged from this checkout's locked release build, never committed.
+*
+!.gitignore

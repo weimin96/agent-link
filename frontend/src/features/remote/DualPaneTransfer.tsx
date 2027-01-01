@@ -1,0 +1,137 @@
+import {useEffect,useRef,useState} from 'react';
+import {ArrowLeft,ArrowRight,ArrowUp,File,Folder,FolderOpen,RefreshCw} from 'lucide-react';
+import type {LocalBrowser,FolderGrant,LocalEntry} from '../../lib/localBrowser';
+import type {RemoteWorkspaceBridge} from '../../lib/bridge';
+import {displayPath} from '../../lib/displayPath';
+import './transfer-panes.css';
+
+type Side='local'|'remote';
+type Pane={dir:string;entries:LocalEntry[];hasPage:boolean;partial:boolean;next:string|null;page:number};
+const blank:Pane={dir:'',entries:[],hasPage:false,partial:false,next:null,page:1};
+const LIMIT=32;
+const join=(p:string,n:string)=>p?p+'/'+n:n;
+const up=(p:string)=>p.split('/').slice(0,-1).join('/');
+function validName(n:string){return n.length>0&&n.length<=255&&!n.startsWith('.')&&!/[. ]$/.test(n)&&!/[<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/u.test(n)&&![...n].some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127)&&!/^(CON|PRN|NUL|AUX|CONIN\$|CONOUT\$|CLOCK\$|(?:COM|LPT)[0-9¹²³])(?:\.|$)/i.test(n);}
+const size=(bytes:number)=>bytes<1024?`${bytes} B`:bytes<1024*1024?`${(bytes/1024).toFixed(1)} KB`:`${(bytes/(1024*1024)).toFixed(1)} MB`;
+type Props={local:LocalBrowser;list:RemoteWorkspaceBridge['remoteListFiles'];push:NonNullable<RemoteWorkspaceBridge['remotePushAuto']>;pull:NonNullable<RemoteWorkspaceBridge['remotePullAuto']>;read:boolean;pullable?:boolean;pushable:boolean;busy:boolean;acquire:()=>null|(()=>void);peer?:string;localName?:string;active?:boolean};
+export function DualPaneTransfer({local,list,push,pull,read,pullable=read,pushable,busy,acquire,peer,localName,active=false}:Props){
+  const [grant,setGrant]=useState<FolderGrant|null>(null);
+  const [panes,setPanes]=useState<Record<Side,Pane>>({local:blank,remote:blank});
+  const [selected,setSelected]=useState<Record<Side,string[]>>({local:[],remote:[]});
+  const [loading,setLoading]=useState<Record<Side,boolean>>({local:false,remote:false});
+  const [sending,setSending]=useState(false),[notice,setNotice]=useState('');
+  const [errors,setErrors]=useState<Record<Side,string>>({local:'',remote:''});
+  const alive=useRef(false),grantRef=useRef<FolderGrant|null>(null),pending=useRef(false);
+  const generations=useRef({local:0,remote:0}),loadingRef=useRef({local:false,remote:false});
+  const autoLocal=useRef(false),autoRemote=useRef(false);
+  const auth=useRef({read,pullable,pushable});
+  useEffect(()=>{
+    auth.current={read,pullable,pushable};
+    if(!read){generations.current.remote++;loadingRef.current.remote=false;autoRemote.current=false;setPanes(v=>({...v,remote:blank}));setSelected(v=>({...v,remote:[]}));setLoading(v=>({...v,remote:false}));setErrors(v=>({...v,remote:''}));}
+  },[read,pullable,pushable]);
+  useEffect(()=>{
+    alive.current=true;autoLocal.current=false;autoRemote.current=false;
+    setGrant(null);setPanes({local:blank,remote:blank});setSelected({local:[],remote:[]});setLoading({local:false,remote:false});setErrors({local:'',remote:''});
+    const gens=generations.current,loads=loadingRef.current;
+    return ()=>{alive.current=false;gens.local++;gens.remote++;loads.local=false;loads.remote=false;const g=grantRef.current;grantRef.current=null;if(g)void local.close(g.id).catch(()=>{});};
+  },[local]);
+  function reset(side:Side){setSelected(old=>({...old,[side]:[]}));}
+  async function browse(side:Side,dir:string,next?:string,choose:false|'default'|'picker'=false){
+    if(pending.current||busy||loadingRef.current[side]||side==='remote'&&!read)return;
+    const gen=++generations.current[side];const current=()=>alive.current&&gen===generations.current[side];const previous=panes[side];let changingRoot=false;
+    loadingRef.current[side]=true;setLoading(v=>({...v,[side]:true}));setErrors(v=>({...v,[side]:''}));
+    try{
+      let page:Pane;
+      if(side==='local'){
+        let g=grantRef.current;
+        if(choose){
+          g=choose==='default'?await local.defaultFolder?.()??null:await local.choose();
+          if(!g){if(current()&&choose==='default')setErrors(v=>({...v,local:'本机桌面不可用，请选择文件夹'}));return;}
+          if(!current()){await local.close(g.id);return;}
+          changingRoot=true;const old=grantRef.current;grantRef.current=g;setGrant(g);reset(side);
+          if(old&&old.id!==g.id)void local.close(old.id).catch(()=>{});
+        }
+        if(!g)return;
+        const data=await local.list(g.id,dir);
+        page={dir,entries:data.entries.filter(e=>validName(e.name)),next:null,partial:data.partial,hasPage:true,page:1};
+      }else{
+        const data=await list(dir||'.',next);
+        // Validate that each untrusted returned name is an immediate child of the requested directory.
+        const entries:LocalEntry[]=data.entries.flatMap(e=>{
+          const parts=e.relative_path.replaceAll('\\','/').split('/');const name=parts.pop()??'';
+          if(parts.join('/')!==dir||!validName(name)||!Number.isSafeInteger(e.size_bytes)||e.size_bytes<0)return [];
+          return [{name,is_dir:e.is_dir,size_bytes:e.size_bytes,modified_ms:null}];
+        });
+        page={dir,entries,next:data.next_cursor,partial:data.partial,hasPage:true,page:next?previous.page+1:1};
+      }
+      if(current()){reset(side);setPanes(v=>({...v,[side]:page}));}
+    }catch(e){if(current()){if(changingRoot){setPanes(v=>({...v,local:blank}));if(choose==='default'){const failed=grantRef.current;grantRef.current=null;setGrant(null);if(failed)void local.close(failed.id).catch(()=>{});}}setErrors(v=>({...v,[side]:choose==='default'?'本机桌面不可用，请选择文件夹':String(e)}));}}
+    finally{if(current()){loadingRef.current[side]=false;setLoading(v=>({...v,[side]:false}));}}
+  }
+  const latestBrowse=useRef(browse);latestBrowse.current=browse;
+  useEffect(()=>{
+    if(!active||busy||pending.current)return;
+    if(!autoLocal.current){autoLocal.current=true;if(!grantRef.current)void latestBrowse.current('local','',undefined,'default');}
+    if(read&&!autoRemote.current){autoRemote.current=true;void latestBrowse.current('remote','');}
+  },[active,busy,read,local]);
+  const blocked=busy||sending||loading.local||loading.remote;
+  async function transfer(side:Side){
+    const g=grantRef.current;const items=selected[side].slice();const upload=side==='local';
+    if(blocked||pending.current||!g||!items.length||items.length>LIMIT||!(upload?pushable:pullable))return;
+    const release=acquire();if(!release)return;
+    pending.current=true;setSending(true);setNotice('');
+    let confirmed=0;
+    try{
+      for(const name of items){
+        const admitted=()=>alive.current&&grantRef.current?.id===g.id&&(upload?auth.current.pushable:auth.current.pullable);
+        if(!admitted())break;
+        const absolute=await local.resolve(g.id,join(panes.local.dir,name),!upload);
+        if(!admitted())break;
+        const target=join(panes.remote.dir,name);
+        const receipt=upload?await push(absolute,target):await pull(target,absolute);
+        const data=receipt as {transfer_id?:unknown;confirmed_offset?:unknown;suspended?:unknown;dry_run?:unknown;relative_path?:unknown;to?:unknown;size_bytes?:unknown;sha256?:unknown}|null;
+        // Only a complete verified native receipt counts. Missing/unknown
+        // responses stop the batch; no legacy request or automatic replay.
+        if(data&&typeof data.transfer_id==='string'&&data.transfer_id&&data.suspended===true&&typeof data.confirmed_offset==='number'&&Number.isSafeInteger(data.confirmed_offset)&&data.confirmed_offset>=0&&typeof data.size_bytes==='number'&&Number.isSafeInteger(data.size_bytes)&&data.size_bytes>=data.confirmed_offset){
+          if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}；已保留断点，选择相同文件和目录可重试`);
+          return;
+        }
+        const returnedPath=upload?data?.relative_path:data?.to;
+        const exact=typeof returnedPath==='string'&&(upload?returnedPath.replaceAll('\\','/')===target:displayPath(returnedPath)===displayPath(absolute));
+        if(!data||!exact||data.dry_run===true||data.suspended===true||typeof data.transfer_id!=='string'||!data.transfer_id||typeof data.size_bytes!=='number'||!Number.isSafeInteger(data.size_bytes)||data.size_bytes<0||typeof data.sha256!=='string'||!/^[a-f0-9]{64}$/i.test(data.sha256))throw Error('传输结果待核实，请检查文件，不要盲目重试');
+        confirmed++;
+        if(alive.current)setSelected(v=>({...v,[side]:v[side].filter(n=>n!==name)}));
+      }
+      if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length} 个文件`);
+    }catch(e){if(alive.current)setNotice(`已确认 ${confirmed} / ${items.length}；已停止后续传输：${String(e)}`);}
+    finally{pending.current=false;if(alive.current)setSending(false);release();}
+  }
+  function toggle(side:Side,name:string){setSelected(s=>{const a=s[side];return {...s,[side]:a.includes(name)?a.filter(n=>n!==name):a.length<LIMIT?[...a,name]:a};});}
+  function pane(side:Side){
+    const p=panes[side],isLocal=side==='local',caption=isLocal?'本机':'远端',rows=selected[side];
+    const label=isLocal?(grant?displayPath(grant.path).replace(/[\\/]$/,'')+(p.dir?'/'+p.dir:''):'未选择目录'):join('授权工作目录',p.dir).replace(/\/$/,'');
+    const enabled=!busy&&!sending&&!loading[side]&&(isLocal||read);
+    return <section className="db-file-pane" aria-label={caption+'目录'}>
+      <header><strong>{caption}</strong>{(isLocal?localName:peer)&&<span title={isLocal?localName:peer}>{isLocal?localName:peer}</span>}</header>
+      <div className="db-file-nav">
+        {isLocal&&<button type="button" disabled={!enabled} aria-label="选择本机目录" title="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={17}/></button>}
+        <button type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} title="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></button>
+        <button type="button" disabled={!enabled||(isLocal&&!grant)} aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} title="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15}/></button>
+        <span title={label} dir="auto">{label}</span>
+      </div>
+      <div className="db-file-scroll"><table><thead><tr><th>名称</th><th>修改日期</th><th>类型</th><th>大小</th></tr></thead>
+        <tbody>{p.entries.map(e=><tr key={e.name} data-selected={rows.includes(e.name)||undefined}>
+          <td>{e.is_dir?<button className="db-open-folder" title={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><Folder size={16}/><bdi>{e.name}</bdi></button>:<label title={e.name}><input type="checkbox" aria-label={'选择 '+e.name} checked={rows.includes(e.name)} disabled={!enabled||!(isLocal?pushable:pullable)||rows.length>=LIMIT&&!rows.includes(e.name)} onChange={()=>toggle(side,e.name)}/><File size={15}/><bdi>{e.name}</bdi></label>}</td>
+          <td>{e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString()}</td>
+          <td>{e.is_dir?'文件夹':e.name.includes('.')?e.name.split('.').at(-1):'文件'}</td><td>{e.is_dir?'—':size(e.size_bytes)}</td>
+        </tr>)}</tbody></table></div>
+      {errors[side]&&<p role="status">{errors[side]}</p>}
+      {loading[side]?<p>正在读取…</p>:!p.hasPage?<p>{isLocal?<button onClick={()=>void browse(side,'',undefined,'picker')} disabled={!enabled}>选择文件夹</button>:read?<button onClick={()=>void browse(side,'')} disabled={!enabled}>读取已授权目录</button>:'本次会话未授权浏览'}</p>:!p.entries.length&&<p>没有可显示的文件</p>}
+      {(p.partial||p.next||p.page>1)&&<footer>{p.partial&&<span>仅显示部分目录项</span>}{p.page>1&&<button disabled={!enabled} onClick={()=>void browse(side,p.dir)}>首页</button>}{p.next&&<button disabled={!enabled} onClick={()=>void browse(side,p.dir,p.next!)}>下一页</button>}</footer>}
+    </section>;
+  }
+  return <section className="db-transfer" aria-label="双栏文件传输"><div className="db-transfer-actions">
+    <h2>文件传输</h2><div><button aria-label="发送到远端" disabled={blocked||!pushable||!grant||!selected.local.length} onClick={()=>void transfer('local')}>发送 <ArrowRight size={15}/></button>
+    <button aria-label="下载到本机" disabled={blocked||!pullable||!grant||!selected.remote.length} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/> 下载</button></div>
+  </div><div className="db-file-panes">{pane('local')}{pane('remote')}</div>{notice&&<p role="status">{notice}</p>}</section>;
+}

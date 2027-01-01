@@ -1,0 +1,10 @@
+{
+  "session_id": "11111111-1111-4111-8111-111111111111",
+  "request_id": "66666666-6666-4666-8666-666666666666",
+  "seq": 4,
+  "deadline": "2020-01-01T00:00:00Z",
+  "kind": "info.request",
+  "body": {
+    "include_runtime_summary": false
+  }
+}

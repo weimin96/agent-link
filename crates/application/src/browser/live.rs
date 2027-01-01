@@ -1,0 +1,289 @@
+//! Admission and disclosure for the target's independent managed browser.
+//! A provider must enforce the approved origin via routing and use Chromium's
+//! native sandbox; this is not an additional OS network sandbox.
+use super::*;
+use devbridge_protocol::{
+    BrowserControl, BrowserControlRole, BrowserOperation, BrowserOperationReceipt,
+};
+
+#[derive(Clone, serde::Serialize)]
+pub struct PendingLiveBrowser {
+    pub peer: DeviceId,
+    pub session: SessionId,
+    pub request_id: RequestId,
+    pub operation: BrowserOperation,
+    pub url: String,
+    pub control_label: Option<String>,
+    pub preview: Option<String>,
+    pub controls: Vec<BrowserControl>,
+    pub expires_at: DateTime<Utc>,
+}
+pub struct LiveSnapshot {
+    pub source_url: String,
+    pub local_url: String,
+    pub text: String,
+    pub controls: Vec<BrowserControl>,
+}
+#[async_trait]
+pub trait LiveBrowserSurface: Send + Sync {
+    /// No content from the underlying profile may be exposed without approval.
+    async fn inspect(&self) -> Result<LiveSnapshot, DomainError>;
+    async fn perform(&self, op: &BrowserOperation) -> Result<(), DomainError>;
+    async fn close(&self) -> Result<(), DomainError>;
+    fn available(&self) -> bool;
+}
+fn unavailable() -> DomainError {
+    DomainError::new(
+        ErrorCode::CapabilityUnavailable,
+        "select a project page on the target and enable its managed Agent Browser",
+    )
+}
+fn unknown() -> DomainError {
+    DomainError::new(
+        ErrorCode::StateUnknown,
+        "managed browser result or cleanup unconfirmed; do not repeat the action",
+    )
+}
+fn conflict() -> DomainError {
+    DomainError::new(
+        ErrorCode::RequestConflict,
+        "browser control expired, changed, used or outside its approved page",
+    )
+}
+fn origin(url: &str) -> Result<reqwest::Url, DomainError> {
+    reqwest::Url::parse(url).map_err(|_| DomainError::invalid_argument("invalid browser origin"))
+}
+impl SessionBrowser {
+    pub(crate) async fn close_live(&mut self) -> Result<(), DomainError> {
+        self.live_controls.clear();
+        self.live_source = None;
+        if let Some(surface) = self.live.clone() {
+            if !matches!(
+                tokio::time::timeout(Duration::from_secs(10), surface.close()).await,
+                Ok(Ok(()))
+            ) {
+                self.cleanup_unknown = true;
+                return Err(unknown());
+            }
+            self.live = None;
+        }
+        Ok(())
+    }
+    pub(crate) fn has_live(&self) -> bool {
+        self.live.is_some()
+    }
+    pub(crate) async fn settle_live_on_pause(&mut self, paused: bool) -> Result<(), DomainError> {
+        if paused || self.live.as_ref().is_some_and(|s| !s.available()) {
+            self.close_live().await?;
+        }
+        Ok(())
+    }
+    #[allow(clippy::too_many_arguments)]
+    pub(super) async fn perform_live(
+        &mut self,
+        id: RequestId,
+        op: BrowserOperation,
+        prompt: &dyn ApprovalPrompt,
+        authority: &LocalSessionAuthority,
+        expires: DateTime<Utc>,
+        revoke: &mut watch::Receiver<bool>,
+        admitted: impl Fn() -> bool,
+        selected: Option<&BrowserNavigationRequest>,
+    ) -> Result<BrowserOperationReceipt, DomainError> {
+        op.validate()?;
+        let mut receipt = BrowserOperationReceipt {
+            request_id: id,
+            source_url: None,
+            untrusted_document_text: None,
+            controls: vec![],
+            performed: false,
+            resources_closed: false,
+        };
+        let audit = |decision: &str, result: &str| {
+            self.audit.record(AuditEvent {
+                event_id: MessageId::new().as_uuid(),
+                actor: "local-owner".into(),
+                action: "browser.operate".into(),
+                decision: decision.into(),
+                result: format!(
+                    "session={} peer={} request={} {}",
+                    self.session, self.peer, id, result
+                ),
+                at: Utc::now(),
+            })
+        };
+        // Stop never requires an additional prompt, but cannot stop resources
+        // belonging to another session.
+        if matches!(op, BrowserOperation::Close {}) {
+            self.close_live().await?;
+            receipt.resources_closed = true;
+            return Ok(receipt);
+        }
+        let check = |revoke: &watch::Receiver<bool>| {
+            if *revoke.borrow()
+                || revoke.has_changed().is_err()
+                || !admitted()
+                || Utc::now() >= expires
+            {
+                return Err(denied());
+            }
+            authority.authorize(self.session, self.peer, Capability::Browser)
+        };
+        check(revoke)?;
+        if self.cleanup_unknown || self.live_seen.len() >= 4096 || !self.live_seen.insert(id) {
+            return Err(conflict());
+        }
+        let driver = self
+            .driver
+            .clone()
+            .filter(|d| d.supports_live())
+            .ok_or_else(unavailable)?;
+        let selected = selected.ok_or_else(unavailable)?;
+        let owner_scope = self.owner_managed;
+        if owner_scope && !driver.owner_scope_active() {
+            return Err(denied());
+        }
+        let prior = std::mem::take(&mut self.live_controls);
+        let mut scope = self
+            .live_source
+            .clone()
+            .unwrap_or_else(|| selected.url.clone());
+        let label = match &op {
+            BrowserOperation::Inspect {} => None,
+            BrowserOperation::Navigate { url } => {
+                if self.live.is_none() || origin(url)?.origin() != origin(&selected.url)?.origin() {
+                    return Err(conflict());
+                }
+                scope = url.clone();
+                None
+            }
+            BrowserOperation::Click { control_id } | BrowserOperation::Fill { control_id, .. } => {
+                if self.live.is_none() {
+                    return Err(conflict());
+                }
+                let c = prior
+                    .into_iter()
+                    .find(|c| c.control_id == *control_id)
+                    .ok_or_else(conflict)?;
+                if matches!(op, BrowserOperation::Fill { .. })
+                    != (c.role == BrowserControlRole::Textbox)
+                {
+                    return Err(conflict());
+                }
+                Some(c.label)
+            }
+            BrowserOperation::Close {} => return Err(conflict()),
+        };
+        let request = PendingLiveBrowser {
+            peer: self.peer,
+            session: self.session,
+            request_id: id,
+            operation: op.clone(),
+            url: scope,
+            control_label: label,
+            preview: None,
+            controls: vec![],
+            expires_at: expires,
+        };
+        let approved = if owner_scope {
+            driver.owner_scope_active()
+        } else {
+            tokio::select! {biased;_=revoke.changed()=>false,v=tokio::time::timeout(Duration::from_secs(60),prompt.approve_live_browser(&request))=>v.unwrap_or(false)}
+        };
+        if !approved || check(revoke).is_err() || (owner_scope && !driver.owner_scope_active()) {
+            audit("denied", "no browser action")?;
+            return Err(denied());
+        }
+        audit(
+            "approved",
+            if owner_scope {
+                "owner-enabled browser scope; private profile and origin; no content recorded"
+            } else {
+                "exact browser operation; private profile and origin; no content recorded"
+            },
+        )?;
+        // The monitor owns only this surface. It can never close a browser
+        // attached to a different route/profile or touch the user's browser.
+        if self.live.is_none() {
+            let surface = tokio::select! {biased;_=revoke.changed()=>Err(denied()), r=tokio::time::timeout(Duration::from_secs(20),driver.open_live(selected))=>r.unwrap_or_else(|_|Err(unknown()))}?;
+            let mut stop = revoke.clone();
+            let mut selection = self.selection.clone();
+            let watched = Arc::downgrade(&surface);
+            tokio::spawn(async move {
+                tokio::select! {
+                    _=stop.changed()=>{},
+                    _=async{match selection.as_mut(){Some(s)=>{let _=s.changed().await;},None=>std::future::pending::<()>().await}}=>{},
+
+                }
+                if let Some(watched) = watched.upgrade() {
+                    let _ = watched.close().await;
+                }
+            });
+            self.live = Some(surface);
+            self.live_source = Some(selected.url.clone());
+        }
+        let surface = self.live.clone().ok_or_else(unavailable)?;
+        if !surface.available() {
+            self.close_live().await?;
+            return Err(unknown());
+        }
+        let result = tokio::select! {biased;_=revoke.changed()=>Err(denied()),r=tokio::time::timeout(Duration::from_secs(20),async {
+            if matches!(op,BrowserOperation::Inspect {}){surface.inspect().await.map(Some)}else{surface.perform(&op).await.map(|_|None)}
+        })=>r.unwrap_or_else(|_|Err(unknown()))};
+        let result = match result {
+            Ok(v) => v,
+            Err(e) => {
+                self.close_live().await?;
+                return Err(e);
+            }
+        };
+        if check(revoke).is_err()
+            || (owner_scope && (!driver.owner_scope_active() || !surface.available()))
+        {
+            self.close_live().await?;
+            return Err(denied());
+        }
+        if let Some(observed) = result {
+            if origin(&observed.source_url)?.origin() != origin(selected.url.as_str())?.origin() {
+                self.close_live().await?;
+                return Err(conflict());
+            }
+            receipt.source_url = Some(observed.source_url.clone());
+            receipt.untrusted_document_text = Some(observed.text.clone());
+            receipt.controls = observed.controls;
+            receipt.validate()?;
+            let disclose = PendingLiveBrowser {
+                url: observed.local_url.clone(),
+                preview: Some(observed.text),
+                controls: receipt.controls.clone(),
+                ..request
+            };
+            let consent = if owner_scope {
+                driver.owner_scope_active()
+            } else {
+                tokio::select! {biased;_=revoke.changed()=>false,r=tokio::time::timeout(Duration::from_secs(60),prompt.approve_live_browser(&disclose))=>r.unwrap_or(false)}
+            };
+            if !consent
+                || check(revoke).is_err()
+                || !surface.available()
+                || (owner_scope && !driver.owner_scope_active())
+            {
+                self.close_live().await?;
+                return Err(denied());
+            }
+            self.live_source = Some(observed.local_url);
+            self.live_controls = receipt.controls.clone();
+        } else {
+            receipt.performed = true;
+        }
+        audit(
+            "completed",
+            if receipt.performed {
+                "browser action dispatched under owner authorization; fill value or exact navigation verified where applicable; task effect not asserted"
+            } else {
+                "browser observation under owner authorization; content omitted"
+            },
+        )?;
+        Ok(receipt)
+    }
+}

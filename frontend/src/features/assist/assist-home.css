@@ -1,0 +1,65 @@
+/* Compact assistance cards; code management expands inline instead of covering the form. */
+.assist-launcher{display:grid;gap:12px;max-width:860px;margin-inline:auto;container:assist-launch / inline-size}
+.launch-directions{display:grid;gap:12px}
+.launch-side{display:flex;flex-direction:column;gap:14px;min-width:0;padding:clamp(12px,2.2cqi,20px);border:1px solid var(--border-default);border-radius:12px;background:var(--bg-surface)}
+.launch-header{display:flex;align-items:center;gap:11px;min-width:0}
+.launch-icon{display:grid;place-items:center;flex:none;width:40px;height:40px;border-radius:9px;background:var(--accent-soft);color:var(--accent-soft-ink)}
+.launch-title{display:grid;gap:3px;min-width:0;flex:1}
+.launch-title h2{font-size:16px;line-height:1.3;font-weight:650}
+.launch-title>span,.launch-code-footer>span,.launch-code-hint{color:var(--text-secondary);font-size:12px}
+.launch-local-id{display:flex;align-items:center;gap:5px;min-width:0;flex-wrap:nowrap}
+.launch-local-id code{font-size:clamp(12px,1.8cqi,14px);line-height:1.45;font-weight:550;overflow-wrap:anywhere;user-select:all;min-width:0;color:var(--text-secondary)}
+.launch-stop{flex:none;color:var(--danger-ink)}
+.launch-code-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start;border-top:1px solid var(--border-default);padding-top:14px}
+.launch-code-tile{display:grid;align-content:start;gap:10px;min-width:0;padding:13px;border:1px solid var(--border-default);background:var(--surface-canvas);border-radius:9px}
+.launch-code-heading{display:flex;align-items:center;justify-content:space-between;gap:6px;min-width:0;flex-wrap:wrap}
+.launch-code-heading h3{font-size:13px;font-weight:650;line-height:1.4;white-space:nowrap}
+.launch-state{display:inline-flex;align-items:center;max-width:100%;font-size:11px;padding:2px 7px;border-radius:999px;background:var(--bg-subtle);color:var(--text-secondary);white-space:nowrap;font-variant-numeric:tabular-nums}
+.launch-state.is-active{background:var(--accent-soft);color:var(--accent-soft-ink)}
+.launch-state.is-expired{background:var(--warning-bg);color:var(--warning-text)}
+.launch-code-field{display:flex;align-items:center;gap:5px;min-width:0;min-height:46px;border:1px solid var(--border-default);border-radius:7px;background:var(--bg-surface);padding:7px 8px}
+.launch-code{min-width:0;flex:1;font-size:clamp(14px,2.15cqi,18px);font-weight:650;line-height:1.4;overflow-wrap:anywhere;user-select:all;color:var(--text-primary)}
+.launch-code-placeholder{flex:1;min-width:0;color:var(--text-secondary);font-size:clamp(13px,2.1cqi,18px);letter-spacing:1px;overflow-wrap:anywhere;line-height:1.3}
+.launch-code-actions{display:flex;align-items:center;flex:none;gap:2px}
+.launch-icon-button{display:inline-grid;place-items:center;width:28px;height:28px;flex:none;border-radius:5px;color:var(--text-secondary);cursor:pointer}
+.launch-icon-button:not(:disabled):hover{color:var(--accent-soft-ink);background:var(--accent-soft)}
+.launch-icon-button:disabled{opacity:.38;cursor:default}
+.launch-id-copy{width:25px;height:25px;margin:-3px 0}
+.launch-code-footer{display:flex;align-items:center;gap:7px;justify-content:space-between;flex-wrap:wrap;min-width:0;min-height:30px}
+.launch-code-footer>.ui-button{min-width:68px;min-height:30px;padding-inline:10px}
+.launch-text-action,.launch-link{display:inline-flex;align-items:center;gap:4px;min-height:30px;padding:4px 6px;color:var(--accent-soft-ink);cursor:pointer;font-size:12px;white-space:nowrap;border-radius:5px}
+.launch-text-action:not(:disabled):hover,.launch-link:hover{background:var(--surface-selected)}
+.launch-text-action:disabled{opacity:.45;cursor:default}
+.launch-delete{color:var(--danger-ink)}
+.launch-code-management,.launch-code-editor{display:grid;gap:8px;border-top:1px solid var(--border-default);padding-top:9px;min-width:0}
+.launch-manage-actions{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.launch-code-hint{line-height:1.5;overflow-wrap:anywhere}
+.launch-form{display:grid;gap:8px;min-width:0;border-top:1px solid var(--border-default);padding-top:14px}
+.launch-peer-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px;align-items:start}
+.launch-peer-field{display:grid;gap:5px;min-width:0;font-size:13px;color:var(--text-primary);font-weight:550}
+.launch-peer-field input{width:100%;min-width:0;min-height:40px;padding:8px 10px;border-radius:7px;border:1px solid var(--border-default);background:var(--bg-surface);color:var(--text-primary);font-size:14px;font-weight:400}
+.launch-peer-field input::placeholder{color:var(--text-secondary)}
+.launch-peer-field input[aria-invalid=true]{border-color:var(--danger)}
+.launch-peer-secret{position:relative;min-width:0}
+.launch-peer-secret input{padding-inline-end:37px}
+.launch-peer-secret>.launch-icon-button{position:absolute;inset-inline-end:5px;top:6px}
+.launch-peer-fields>.launch-connect-actions{grid-column:1/-1;justify-self:end;min-height:40px;max-width:100%}
+.launch-notice,.launch-error{border-inline-start:3px solid currentColor;padding:7px 10px;font-size:13px;overflow-wrap:anywhere}
+.launch-notice{color:var(--warning-text);background:var(--warning-bg)}.launch-error{color:var(--danger);background:var(--bg-surface)}
+@keyframes launch-turn{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:no-preference){.launch-pending{animation:launch-turn .9s linear infinite}}
+@container assist-launch (max-width:595px){
+ .launch-code-grid{grid-template-columns:minmax(0,1fr);gap:9px}
+ .launch-peer-fields{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+ .launch-peer-fields>.launch-connect-actions{grid-column:1/-1;margin-top:0;justify-self:stretch}
+}
+@container assist-launch (max-width:380px){
+ .launch-peer-fields{grid-template-columns:minmax(0,1fr)}
+ .launch-header{flex-wrap:wrap;gap:8px}.launch-stop{margin-left:auto}
+ .launch-side{padding:12px;gap:11px}.launch-code-tile{padding:10px}
+ .launch-local-id code{font-size:11px}.launch-icon{width:34px;height:34px}
+}
+@media(max-height:440px){.launch-side{padding-block:10px;gap:10px}.launch-directions{gap:10px}}
+
+.launch-connect-actions { display:flex;gap:8px;align-items:center;min-width:0; }
+.launch-connect-actions > button[type="submit"] { flex:1; }

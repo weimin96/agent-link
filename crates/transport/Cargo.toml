@@ -1,0 +1,40 @@
+[package]
+name = "devbridge-transport"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[features]
+rtc = ["dep:webrtc","dep:bytes"]
+# Never selected by a runtime profile or wire input.
+rtc-local-fixtures = ["rtc"]
+local-interfaces = ["dep:if-addrs"]
+
+[dependencies]
+webrtc = { version = "0.14", optional = true }
+bytes = { version = "1", optional = true }
+if-addrs = { version = "0.16", optional = true }
+async-trait.workspace = true
+base64.workspace = true
+semver = "1"
+sha2.workspace = true
+chrono.workspace = true
+devbridge-domain.workspace = true
+devbridge-protocol.workspace = true
+futures-util.workspace = true
+minisign-verify = "0.2.5"
+reqwest = { workspace = true, features = ["rustls-tls-native-roots"] }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tokio-tungstenite.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+axum.workspace = true
+devbridge-identity.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

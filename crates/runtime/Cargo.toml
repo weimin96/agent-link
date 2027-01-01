@@ -1,0 +1,30 @@
+[package]
+name = "devbridge-runtime"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+devbridge-domain.workspace = true
+devbridge-storage.workspace = true
+devbridge-transport.workspace = true
+portable-pty.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1.1.7", features = ["process"] }
+nix = { workspace = true, features = ["fs","process","user"] }
+
+[target."cfg(windows)".dependencies]
+process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "std", "job-object", "kill-on-drop", "creation-flags"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+rusqlite.workspace = true
+
+[lints]
+workspace = true

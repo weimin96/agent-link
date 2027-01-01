@@ -1,0 +1,37 @@
+[package]
+name = "devbridge-identity"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+base64.workspace = true
+chrono.workspace = true
+devbridge-domain.workspace = true
+devbridge-protocol.workspace = true
+hex.workspace = true
+rand.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+snow.workspace = true
+uuid.workspace = true
+
+[dependencies.rusqlite]
+workspace = true
+
+[dependencies.ring]
+version = "0.17"
+
+[dependencies.zeroize]
+version = "1.9"
+
+[target.'cfg(unix)'.dependencies]
+nix = { workspace = true, features = ["user", "fs"] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

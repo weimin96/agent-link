@@ -1,0 +1,43 @@
+import {render,screen,within} from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import {it,expect,vi} from 'vitest';
+import {EnvironmentCompare} from './EnvironmentCompare';
+import type {EnvironmentBundle} from '../../lib/types';
+const bundle=(value:string,project:boolean):EnvironmentBundle=>({schema_version:project?2:1,content_sha256:'fixture',content:{collected_at:'2026-12-27T00:00:00Z',platform:'macos',architecture:'arm64',app_version:'fixture',pointer_bits:64,tool_versions:{node:{status:'version',value}},project_markers:null,project_facts:project?{'lock.npm':{status:'fingerprint',sha256:'a'.repeat(64)}}:null}});
+it('only requests selected scopes and shows differences or unknown instead of inventing equal results',async()=>{
+ const compare=vi.fn(async()=>({local:bundle('22.1',false),target:bundle('18.1',true),differences:[]}));
+ render(<EnvironmentCompare bridge={{remoteCompareEnvironment:compare,pickLocalPath:vi.fn(async()=>'/local/example')}} canProject disabled={false}/>);
+ const user=userEvent.setup();
+ await user.click(screen.getByRole('checkbox',{name:/对比固定/}));
+ await user.click(screen.getByRole('checkbox',{name:/读取已授权/}));
+ await user.click(screen.getByRole('button',{name:'选择本机项目'}));
+ await user.click(screen.getByRole('button',{name:'开始环境对比'}));
+ expect(compare).toHaveBeenCalledWith({probe_tools:true,include_project:true},'/local/example');
+ const table=await screen.findByRole('table',{name:'真实环境差异'});
+ const node=within(table).getByRole('row',{name:/工具 · node/});
+ expect(within(node).getByText('有差异')).toBeInTheDocument();
+ const lock=within(table).getByRole('row',{name:/依赖锁 · npm/});
+ expect(within(lock).getByText('待核实')).toBeInTheDocument();
+});
+it('disallows project inspection without capability and leaves rejection explicit',async()=>{
+ const compare=vi.fn(async()=>{throw Error('denied');});
+ render(<EnvironmentCompare bridge={{remoteCompareEnvironment:compare}} canProject={false} disabled={false}/>);
+ expect(screen.getByRole('checkbox',{name:/读取已授权/})).toBeDisabled();
+ await userEvent.setup().click(screen.getByRole('button',{name:'开始环境对比'}));
+ expect(await screen.findByText(/本次对比未完成/)).toBeInTheDocument();
+ expect(compare).toHaveBeenCalledWith({probe_tools:false,include_project:false},null);
+ expect(screen.queryByRole('table')).not.toBeInTheDocument();
+});
+it('requires explicit bounded unique loopback ports instead of a port range',async()=>{
+ const compare=vi.fn(async()=>({local:bundle('22.1',false),target:bundle('22.1',false),differences:[]}));
+ render(<EnvironmentCompare bridge={{remoteCompareEnvironment:compare}} canProject disabled={false}/>);
+ const user=userEvent.setup();
+ const input=screen.getByRole('textbox',{name:'回环端口'});
+ await user.type(input,'1000-2000');
+ expect(screen.getByRole('button',{name:'开始环境对比'})).toBeDisabled();
+ await user.clear(input);await user.type(input,'3000,3000');
+ expect(screen.getByRole('button',{name:'开始环境对比'})).toBeDisabled();
+ await user.clear(input);await user.type(input,'3000,8080');
+ await user.click(screen.getByRole('button',{name:'开始环境对比'}));
+ expect(compare).toHaveBeenCalledWith({probe_tools:false,include_project:false,loopback_ports:[3000,8080]},null);
+});

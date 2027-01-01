@@ -1,0 +1,170 @@
+@import "tailwindcss";
+@import "./workspace.css";
+
+:root {
+  --bg-canvas: #f4f7f7;
+  --bg-surface: #ffffff;
+  --bg-subtle: #eaf0ef;
+  --border-default: #d4dedc;
+  --text-primary: #192e32;
+  --text-secondary: #52656a;
+  --accent-primary: #087467;
+  --accent-primary-hover: #075d54;
+  --accent-primary-fg: #ffffff;
+  --danger: #c62828;
+  --danger-ink: #b42326;
+  --danger-hover: #a51d1d;
+  --danger-fg: #ffffff;
+  --warning-bg: #fff6e0;
+  --warning-text: #8a4b00;
+  --success-bg: #e7f6ec;
+  --success-text: #146334;
+  --accent-soft: #e1f2ec;
+  --accent-soft-ink: #14594d;
+  --rail-surface: #182e32;
+  --rail-ink: #c2d2d3;
+  --rail-active: #29464a;
+  --surface-canvas: var(--bg-canvas);
+  --surface-panel: var(--bg-surface);
+  --surface-raised: #f9fbfb;
+  --surface-hover: #eaf1ef;
+  --surface-selected: var(--accent-soft);
+  --border-subtle: #e3ebea;
+  --border-strong: #aabdbb;
+  --text-disabled: #657778;
+  --disabled-bg: #e7eeec;
+  --disabled-border: #c9d6d2;
+  --radius-control: 7px;
+  --radius-panel: 9px;
+  --radius-dialog: 12px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --motion-fast: 100ms;
+  --motion-normal: 160ms;
+  --motion-panel: 220ms;
+  --ease-standard: cubic-bezier(.2,0,0,1);
+  --ease-out: cubic-bezier(0,0,.2,1);
+  color-scheme: light;
+}
+
+:root.dark {
+  --bg-canvas: #111d22;
+  --bg-surface: #18282d;
+  --bg-subtle: #21353a;
+  --border-default: #344b50;
+  --text-primary: #f1f5f9;
+  --text-secondary: #b3c4c7;
+  --accent-primary: #83dfc9;
+  --accent-primary-hover: #a1ebda;
+  --accent-primary-fg: #123630;
+  --danger: #dc2626;
+  --danger-ink: #fca5a5;
+  --danger-hover: #b91c1c;
+  --danger-fg: #ffffff;
+  --warning-bg: #3b2a0a;
+  --warning-text: #fbd38d;
+  --success-bg: #123322;
+  --success-text: #86efac;
+  --accent-soft: #203d38;
+  --accent-soft-ink: #adead7;
+  --rail-surface: #122227;
+  --rail-ink: #b5c7ca;
+  --rail-active: #29464a;
+  --surface-raised: #22383e;
+  --surface-hover: #2a4147;
+  --border-subtle: #2c4248;
+  --border-strong: #577278;
+  --text-disabled: #99afb1;
+  --disabled-bg: #26383d;
+  --disabled-border: #456067;
+  color-scheme: dark;
+}
+
+body {
+  margin: 0;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+}
+
+code, pre, .font-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Keep keyboard focus visible independently of component hover styles. */
+:where(button,a,input,select,textarea,summary,[tabindex]):focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 2px;
+}
+@media (max-height: 440px) {
+  .compact-heading { font-size: 1rem; margin-bottom: .4rem; }
+  [aria-label="主导航"] { padding-block: .25rem; }
+}
+
+/* Native form controls keep their platform semantics and share one visual contract. */
+:where(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea).ui-field,
+:where(.desk-shell input:not([type=checkbox],[type=radio],[type=range],[type=file]),.desk-shell select,.desk-shell textarea) {
+  border:1px solid var(--border-default);border-radius:var(--radius-control);background:var(--surface-panel);color:var(--text-primary);font-size:14px;
+  min-height:36px;min-width:0;max-width:100%;padding:6px 10px;transition:border-color var(--motion-fast),background var(--motion-fast);
+}
+:where(.desk-shell textarea,.ui-field:is(textarea)){resize:vertical;min-height:72px}
+:where(.desk-shell input,.desk-shell select,.desk-shell textarea,.ui-field):disabled {opacity:1;background:var(--disabled-bg);color:var(--text-disabled);border-color:var(--disabled-border);cursor:not-allowed}
+:where(.desk-shell input,.desk-shell textarea,.ui-field)::placeholder{color:var(--text-secondary)}
+.ui-field[aria-invalid=true]{border-color:var(--danger)}
+/* Shared panel form primitives. Opt in on editing forms, not terminal,
+   two-pane file browsers, compact list filters or permission checkboxes. */
+.form-panel {
+  min-inline-size:0;
+  border:1px solid var(--border-default);
+  border-radius:var(--radius-panel);
+  background:var(--bg-surface);
+  padding:clamp(12px,1.8vw,16px);
+}
+.form-stack {display:grid;gap:12px;min-inline-size:0;align-content:start}
+.form-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:12px;min-inline-size:0;align-items:start}
+.form-field,.field-group {display:grid;gap:6px;min-inline-size:0;color:var(--text-primary);font-size:13px;font-weight:550;align-content:start}
+.form-field :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea),
+.field-group > :is(input:not([type=checkbox],[type=radio],[type=range],[type=file]),select,textarea) {inline-size:100%;min-inline-size:0;font-weight:400}
+.form-field > label,.field-group > label,.form-label {font-size:13px;font-weight:550;line-height:1.5}
+.form-field p,.field-group p {font-weight:400}
+.form-actions {display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end;min-inline-size:0}
+.form-actions > button {min-inline-size:0}
+.field-group>p{font-size:13px;color:var(--text-secondary)}.field-group .field-error{color:var(--danger-ink);overflow-wrap:anywhere}
+.ui-button{position:relative;display:inline-flex;align-items:center;justify-content:center;gap:7px;flex:none;max-width:100%;border:1px solid transparent;border-radius:var(--radius-control);font-size:14px;font-weight:550;line-height:1.25;cursor:pointer;transition:background var(--motion-fast),border-color var(--motion-fast),color var(--motion-fast),transform 75ms}
+.ui-button-content{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:0;max-width:100%}
+.ui-button>svg,.ui-button-content>svg{flex:none}.ui-button-content--waiting{opacity:0}.ui-button-spinner{position:absolute;inset:auto;color:currentColor}
+.ui-button--sm{min-height:30px;padding:4px 9px;font-size:13px}.ui-button--md{min-height:36px;padding:6px 12px}.ui-button--lg{min-height:40px;padding:7px 16px}.ui-button--icon{width:34px;height:34px;padding:0}
+.ui-button--primary{background:var(--accent-primary);color:var(--accent-primary-fg)}.ui-button--primary:not(:disabled):hover{background:var(--accent-primary-hover)}
+.ui-button--secondary,.ui-button--outline{background:var(--surface-panel);border-color:var(--border-default);color:var(--text-primary)}.ui-button--outline{background:transparent}
+.ui-button--secondary:not(:disabled):hover,.ui-button--outline:not(:disabled):hover,.ui-button--ghost:not(:disabled):hover{background:var(--surface-hover);color:var(--text-primary)}
+.ui-button--ghost{background:transparent;color:var(--text-secondary)}.ui-button--danger{background:var(--danger);color:var(--danger-fg)}.ui-button--danger:not(:disabled):hover{background:var(--danger-hover)}
+.ui-button:not(:disabled):active{transform:translateY(1px)}
+.ui-button:disabled{opacity:1;background:var(--disabled-bg);border-color:var(--disabled-border);color:var(--text-disabled);cursor:not-allowed}
+.ui-badge{display:inline-flex;align-items:center;gap:5px;border-radius:5px;padding:3px 7px;font-size:12px;font-weight:550;line-height:1.3}
+.ui-badge--success,.ui-alert--success{background:var(--success-bg);color:var(--success-text)}
+.ui-badge--warning,.ui-alert--warning{background:var(--warning-bg);color:var(--warning-text)}
+.ui-badge--danger{background:var(--danger);color:var(--danger-fg)}
+.ui-badge--neutral,.ui-alert--neutral{background:var(--bg-subtle);color:var(--text-secondary)}
+.ui-alert{padding:9px 12px;font-size:14px;border:1px solid var(--border-subtle);border-radius:var(--radius-control);overflow-wrap:anywhere}
+.ui-alert--danger{color:var(--danger-ink);background:var(--surface-panel);border-color:var(--danger)}
+@media(prefers-reduced-motion:reduce){.ui-button:not(:disabled):active{transform:none}}
+
+@media (prefers-reduced-motion: no-preference) {
+  .ui-badge-icon {animation: badge-state-in 150ms var(--ease-out, ease-out);}
+  @keyframes badge-state-in {from {opacity:.65;} to {opacity:1;}}
+}
