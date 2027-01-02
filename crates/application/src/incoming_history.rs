@@ -3,7 +3,7 @@
 //! Record at the typed reply boundary, after local work, without copying payloads.
 use super::*;
 use agentlink_domain::{TaskState, TerminalState};
-use agentlink_identity::{IncomingAction as Action, IncomingOperation, IncomingOutcome as Outcome};
+use agentlink_identity::{IncomingAction as Action, IncomingDetail, IncomingOperation, IncomingOutcome as Outcome};
 use agentlink_protocol::{
     BrowserOperation, ChangeStatusState, ComputerOperation, NetworkReviewAction,
 };
@@ -16,6 +16,7 @@ struct Context {
     peer: DeviceId,
     name: String,
     current: Option<(RequestId, Action)>,
+    detail: IncomingDetail,
 }
 tokio::task_local! { static HISTORY: RefCell<Context>; }
 
@@ -35,6 +36,7 @@ pub(super) async fn scope<T>(
                 peer,
                 name,
                 current: None,
+                detail: IncomingDetail::default(),
             }),
             service,
         )
@@ -87,10 +89,29 @@ fn action(body: &MessageBody) -> Option<Action> {
     })
 }
 
+// Keep only a short relative object name, never absolute paths, content or credentials.
+fn object_name(path: &str) -> Option<String> {
+    if path == "." || path.is_empty() { return Some(".".into()); }
+    if path.starts_with(['/', '\\']) || path.contains(':') || path.chars().any(char::is_control) { return None; }
+    let name = path.rsplit(['/', '\\']).next()?;
+    if name.is_empty() || name == ".." || name == "." || name.chars().count() > 160 { return None; }
+    Some(name.to_owned())
+}
+/// Only the exact already committed transfer may populate this receipt.
+pub(super) fn committed_file(session: SessionId, request: RequestId, path: &str, bytes: u64) {
+    let _ = HISTORY.try_with(|history| {
+        let mut h = history.borrow_mut();
+        if h.session == session && h.current == Some((request, Action::FileReceive)) {
+            h.detail = IncomingDetail { object_name: object_name(path), bytes: Some(bytes), page_entries: None };
+        }
+    });
+}
 pub(super) fn begin(msg: &InnerMessage) {
     let _ = HISTORY.try_with(|history| {
         let mut history = history.borrow_mut();
+        history.detail = IncomingDetail::default();
         history.current = if msg.session_id == history.session {
+            if let MessageBody::FileListRequest(list) = &msg.body { history.detail.object_name = object_name(&list.path); }
             action(&msg.body).map(|a| (msg.request_id, a))
         } else {
             None
@@ -245,6 +266,7 @@ fn captured(history: &Context, request: RequestId, action: Action) -> CapturedRe
             peer_name: history.name.clone(),
             action,
             outcome: Outcome::Unconfirmed,
+            detail: None,
             at: Utc::now(),
         },
     }
@@ -281,8 +303,21 @@ pub(super) fn reply(msg: &InnerMessage) {
         let Some(outcome) = outcome(action, &msg.body) else {
             return;
         };
+        let mut receipt = captured(&history, request, action);
+        // Release details only after an exact typed successful local reply.
+        if matches!(outcome, Outcome::Confirmed | Outcome::Dispatched) {
+            let detail = match &msg.body {
+                MessageBody::FileListResponse(list) => IncomingDetail { page_entries: u32::try_from(list.entries.len()).ok(), ..history.detail.clone() },
+                MessageBody::FilePullResponse(frame) if frame.eof => IncomingDetail { object_name: object_name(&frame.path), bytes: Some(frame.total_size), page_entries: None },
+                MessageBody::TransferCommitAck(_) => history.detail.clone(),
+                MessageBody::TerminalInputAck(ack) => IncomingDetail { bytes: Some(u64::from(ack.accepted_bytes)), ..Default::default() },
+                _ => IncomingDetail::default(),
+            };
+            if detail != IncomingDetail::default() { receipt.receipt.detail = Some(detail); }
+        }
         history.current = None;
-        captured(&history, request, action).finish(outcome);
+        history.detail = IncomingDetail::default();
+        receipt.finish(outcome);
     });
 }
 
@@ -367,6 +402,32 @@ mod tests {
         let encoded = serde_json::to_string(&rows[0])?;
         assert!(!encoded.contains("fixture-secret"));
         assert!(!encoded.contains("fixture-private-action"));
+        Ok(())
+    }
+    #[tokio::test]
+    async fn confirmed_file_details_are_bounded_and_terminal_text_is_never_retained() -> Result<(), Box<dyn std::error::Error>> {
+        let sink = Arc::new(Sink::default());
+        let session = SessionId::new();
+        let req = RequestId::new();
+        scope(sink.clone(), session, DeviceId::new(), "peer".into(), async {
+            let list = frame(session, req, MessageBody::FileListRequest(agentlink_protocol::FileListRequestBody {root_id:"PROJECT".into(),path:"docs/reports".into(),limit:None,cursor:None}));
+            begin(&list);
+            reply(&frame(session, req, MessageBody::FileListResponse(agentlink_protocol::FileListResponseBody {entries:vec![],next_cursor:None,has_more:false,partial:false})));
+            let commit = frame(session, req, MessageBody::TransferCommit(agentlink_protocol::TransferCommitBody {transfer_id:RequestId::new(),sha256:"secret-digest".into()}));
+            begin(&commit);
+            committed_file(session, req, "docs/example.txt", 2048);
+            reply(&frame(session, req, MessageBody::TransferCommitAck(agentlink_protocol::TransferCommitAckBody{transfer_id:RequestId::new(),sha256:"secret-digest".into()})));
+            begin(&list);
+            reply(&frame(session,req,MessageBody::Error(ErrorBody{target_paused:Some(true),code:ErrorCode::PermissionDenied,retryable:false,request_id:req,message:"private path".into()})));
+        }).await;
+        let rows = sink.0.lock().map_err(|_| "fixture history lock")?;
+        assert_eq!(rows[0].detail.as_ref().and_then(|d|d.object_name.as_deref()),Some("reports"));
+        assert_eq!(rows[1].detail.as_ref().and_then(|d|d.object_name.as_deref()),Some("example.txt"));
+        assert_eq!(rows[1].detail.as_ref().and_then(|d|d.bytes),Some(2048));
+        assert!(rows[2].detail.is_none());
+        assert!(!serde_json::to_string(&*rows)?.contains("secret-digest"));
+        assert!(object_name("/home/private/example").is_none());
+        assert!(object_name("fake\nname").is_none());
         Ok(())
     }
     #[test]

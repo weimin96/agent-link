@@ -55,3 +55,9 @@ it('pauses passive history refresh while hidden and reconciles immediately after
     await act(async()=>vi.advanceTimersByTimeAsync(5000));expect(read).toHaveBeenCalledTimes(3);
   }finally{view.unmount();visibility.mockRestore();vi.useRealTimers();}
 });
+
+it('shows the same confirmed file details and safe terminal byte count in the full record',async()=>{
+ render(<IncomingHistory connected read={async()=>[{...row,action:'file_receive',outcome:'confirmed',detail:{object_name:'report.txt',bytes:2048}},{...row,event_id:'input',request_id:'input',action:'terminal_input',outcome:'dispatched',detail:{bytes:8}}]}/>);
+ expect(await screen.findByText('report.txt · 2.0 KB')).toBeVisible();
+ expect(await screen.findByText('已发送 8 B')).toBeVisible();
+});

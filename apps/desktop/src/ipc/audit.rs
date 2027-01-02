@@ -705,6 +705,7 @@ mod tests {
             peer_name: "测试设备".into(),
             action: IncomingAction::TerminalInput,
             outcome: IncomingOutcome::Dispatched,
+            detail: None,
             at: now,
         };
         sink.record_incoming_operation(receipt.clone())?;
@@ -771,6 +772,7 @@ mod tests {
                 peer_name: "test".into(),
                 action: IncomingAction::FileList,
                 outcome: IncomingOutcome::Confirmed,
+                detail: None,
                 at: event.at,
             });
             writeln!(file, "{}", serde_json::to_string(&stored)?)?;

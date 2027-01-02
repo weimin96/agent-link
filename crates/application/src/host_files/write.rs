@@ -1099,6 +1099,7 @@ pub(super) async fn dispatch(
                 .await;
                 return Ok(());
             }
+            let committed_offer = session_transfers.resources.get(&commit.transfer_id).map(|owned| owned.binding().0);
             let commit_mgr = mgr.clone();
             let commit_auth = authority.clone();
             let revoke = local_revoke_rx.clone();
@@ -1139,6 +1140,9 @@ pub(super) async fn dispatch(
                         )
                         .await;
                         return Ok(());
+                    }
+                    if let Some(offer) = committed_offer {
+                        crate::incoming_history::committed_file(msg.session_id, msg.request_id, &offer.relative_path, offer.expected_size);
                     }
                     let resp = InnerMessage {
                         session_id: msg.session_id,

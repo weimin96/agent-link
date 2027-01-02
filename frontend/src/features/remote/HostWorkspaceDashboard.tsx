@@ -6,7 +6,7 @@ import {displayPath} from '../../lib/displayPath';
 import {sessionState} from '../../lib/sessionReadiness';
 import {CAPABILITY_LABELS,type ActiveSession,type IncomingOperation,type IncomingOutcome} from '../../lib/types';
 import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
-import {incomingActionLabels,incomingOutcomeLabels,incomingRows,type IncomingRow} from '../shared/incomingHistoryModel';
+import {incomingActionLabels,incomingOutcomeLabels,incomingRows,incomingDetail,type IncomingRow} from '../shared/incomingHistoryModel';
 import './workspace-overview.css';
 import './host-workspace.css';
 
@@ -59,7 +59,7 @@ function RecentOperations({sessionId,peerId,read}:{sessionId:string;peerId:strin
   return <>
     {observation?.error&&<p className="host-receipt-warning" role="status">未能刷新，显示上次读取的记录</p>}
     <ul className="workspace-event-list host-event-list" aria-label="最近的对方操作">{rows.slice(0,6).map(row=><li key={row.event_id}>
-      <span>{incomingActionLabels[row.action]}</span>
+      <div className="host-event-content"><span>{incomingActionLabels[row.action]}</span>{incomingDetail(row)&&<small>{incomingDetail(row)}</small>}</div>
       <StatusIndicator tone={outcomeTones[row.outcome]} label={incomingOutcomeLabels[row.outcome]}/>
       <time dateTime={row.at}>{receiptDate.format(row.timestamp)}</time>
     </li>)}</ul>

@@ -14,6 +14,15 @@ export const incomingOutcomeLabels:Record<IncomingOutcome,string>={
 const pad=(n:number)=>String(n).padStart(2,'0');
 const dateKey=(date:Date)=>date.getFullYear()+'-'+pad(date.getMonth()+1)+'-'+pad(date.getDate());
 
+const byteLabel=(n:number)=>n<1024?n+' B':n<1024**2?(n/1024).toFixed(1)+' KB':n<1024**3?(n/1024**2).toFixed(1)+' MB':(n/1024**3).toFixed(1)+' GB';
+export function incomingDetail(row:IncomingOperation):string {
+  const d=row.detail;if(!d||!['confirmed','dispatched'].includes(row.outcome))return '';
+  const file=['file_list','file_send','file_receive'].includes(row.action);
+  const name=file&&typeof d.object_name==='string'&&d.object_name.length<=320?(d.object_name==='.'?'授权根目录':d.object_name):'';
+  const bytes=typeof d.bytes==='number'&&Number.isSafeInteger(d.bytes)&&d.bytes>=0?byteLabel(d.bytes):'';
+  const entries=row.action==='file_list'&&typeof d.page_entries==='number'&&Number.isSafeInteger(d.page_entries)&&d.page_entries>=0?'本页 '+d.page_entries+' 项':'';
+  return [name,file?bytes:row.action==='terminal_input'&&bytes?'已发送 '+bytes:'',entries].filter(Boolean).join(' · ');
+}
 export interface IncomingRow extends IncomingOperation {timestamp:number;day:string}
 /** Local calendar days; using setDate rather than 24h subtraction preserves
  * the midnight boundary through daylight saving changes. */

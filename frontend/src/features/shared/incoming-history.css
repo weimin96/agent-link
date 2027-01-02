@@ -20,3 +20,5 @@
 .incoming-history-categories{max-width:100%}
 @media(min-width:1100px){.incoming-history{gap:24px}.incoming-history-row{min-height:74px;padding-block:16px}}
 @media(max-width:680px){.incoming-history-search,.incoming-history-categories{flex-basis:100%;width:100%}}
+
+.incoming-history-action small{color:var(--text-secondary);font-size:var(--wii-type-caption);overflow-wrap:anywhere}

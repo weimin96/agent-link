@@ -15,8 +15,8 @@ use sha2::{Digest, Sha256};
 use std::sync::Mutex;
 
 pub use authority::{
-    AuditEvent, AuditSink, InMemoryAuditSink, IncomingAction, IncomingOperation, IncomingOutcome,
-    InviteManager, LocalSessionAuthority, PeerRegistry, SessionGrant,
+    AuditEvent, AuditSink, InMemoryAuditSink, IncomingAction, IncomingDetail, IncomingOperation,
+    IncomingOutcome, InviteManager, LocalSessionAuthority, PeerRegistry, SessionGrant,
 };
 pub use credentials::{CredentialStore, MemoryCredentialStore, SqliteCredentialStore};
 pub use noise::{NoiseChannel, NoiseInitiator, NoiseResponder, NOISE_PARAMS};

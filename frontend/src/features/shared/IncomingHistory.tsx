@@ -5,7 +5,7 @@ import {PageHeader} from '../../components/layout/PageHeader';
 import {Button} from '../../components/ui';
 import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 import type {IncomingAction,IncomingOperation,IncomingOutcome} from '../../lib/types';
-import {groupIncomingRows,incomingActionLabels,incomingOutcomeLabels,incomingRows} from './incomingHistoryModel';
+import {groupIncomingRows,incomingActionLabels,incomingOutcomeLabels,incomingRows,incomingDetail} from './incomingHistoryModel';
 import '../../components/filled-field.css';
 import './incoming-history.css';
 
@@ -67,7 +67,7 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
       {groups.map(({day,rows})=><Card.Root variant="plain" padding="none" gap="none" className="incoming-history-day" aria-label={day} key={day}>
         <Card.Header density="compact" padding="sm" divider className="incoming-history-date"><Card.Heading><Card.Title as="h2">{dayLabel(day,now)}</Card.Title></Card.Heading><Card.Actions><span className="incoming-history-count">{rows.length} 条记录</span></Card.Actions></Card.Header>
         <ul aria-label={day+' 远端操作'}>{rows.map(row=><li className="incoming-history-row" key={row.event_id}>
-          <div className="incoming-history-device"><OperationIcon action={row.action}/><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span></div></div>
+          <div className="incoming-history-device"><OperationIcon action={row.action}/><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span>{incomingDetail(row)&&<small>{incomingDetail(row)}</small>}</div></div>
           <StatusIndicator tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'} label={incomingOutcomeLabels[row.outcome]}/>
           <time dateTime={row.at}>{new Date(row.timestamp).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>
         </li>)}</ul>

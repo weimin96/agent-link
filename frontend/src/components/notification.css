@@ -5,9 +5,8 @@
   inset-block-end:max(20px,env(safe-area-inset-bottom));
   inset-inline-start:auto;
   inset-inline-end:max(20px,env(safe-area-inset-right));
-  margin-inline:0;
   flex-direction:column-reverse; /* newest at the bottom; older receipts stack upward */
-  max-height:min(42dvh,280px);
+  max-height:min(calc(42dvh + 2 * var(--wii-toast-shadow-gutter,0px)),calc(280px + 2 * var(--wii-toast-shadow-gutter,0px)));
   z-index:40; /* owner approval/modals must remain above notifications */
 }
 .toast-stack > [data-wii-toast] {flex-shrink:0;}

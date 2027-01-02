@@ -60,3 +60,8 @@ it('does not poll while hidden, discards hidden in-flight results, and stops whe
     unmount();await vi.advanceTimersByTimeAsync(10000);expect(read).toHaveBeenCalledTimes(3);
   }finally{unmount();spy.mockRestore();vi.useRealTimers();}
 });
+
+it('shows confirmed file details alongside status and time',async()=>{
+ render(<HostWorkspaceDashboard session={host} connected read={async()=>[{...receipt,detail:{object_name:'report.txt',bytes:2048}}]}/>);
+ expect(await screen.findByText('report.txt · 2.0 KB')).toBeVisible();
+});

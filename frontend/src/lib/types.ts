@@ -179,6 +179,7 @@ export type IncomingOutcome = 'confirmed'|'accepted'|'dispatched'|'cancelled'|'r
 export interface IncomingOperation {
   event_id:string;host_connection_id:string;session_id:string;request_id:string;peer_device_id:string;peer_name:string;
   action:IncomingAction;outcome:IncomingOutcome;at:string;
+  detail?:{object_name?:string;bytes?:number;page_entries?:number}|null;
 }
 export interface AuditEntry {
   eventId: string;

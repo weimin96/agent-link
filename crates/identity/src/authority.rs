@@ -70,6 +70,16 @@ pub enum IncomingOutcome {
     Unconfirmed,
 }
 
+/// Bounded, owner-local display evidence. Never contains command text or contents.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct IncomingDetail {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub object_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bytes: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_entries: Option<u32>,
+}
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct IncomingOperation {
     pub event_id: Uuid,
@@ -81,6 +91,8 @@ pub struct IncomingOperation {
     pub peer_name: String,
     pub action: IncomingAction,
     pub outcome: IncomingOutcome,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<IncomingDetail>,
     pub at: DateTime<Utc>,
 }
 

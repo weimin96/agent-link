@@ -7,3 +7,5 @@
 .host-event-list time{font-variant-numeric:tabular-nums}
 .host-receipt-warning{padding:8px 16px;color:var(--text-secondary);font-size:var(--wii-type-label)}
 @container(max-width:560px){.host-dashboard-columns{grid-template-columns:1fr;gap:14px}.host-dashboard-columns>.workspace-dashboard-panel+.workspace-dashboard-panel{border-inline-start-color:transparent}}
+
+.host-event-content{display:grid;gap:3px;min-width:0}.host-event-content small{font-size:var(--wii-type-caption);color:var(--text-secondary);overflow-wrap:anywhere}
