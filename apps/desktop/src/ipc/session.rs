@@ -282,10 +282,12 @@ impl DesktopAppCore {
                     }
                 }
                 let _ = live.pairing_auth.revoke();
-                if outcome
-                    .as_ref()
-                    .err()
-                    .is_some_and(|e| e.code() != ErrorCode::SessionExpired)
+                let natural_invite_expiry = !authenticated && Utc::now() >= original_expiry;
+                if !natural_invite_expiry
+                    && outcome
+                        .as_ref()
+                        .err()
+                        .is_some_and(|e| e.code() != ErrorCode::SessionExpired)
                 {
                     break outcome;
                 }
