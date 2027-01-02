@@ -10,7 +10,7 @@ const row:FavoriteDevice={id:'local-1',address:'123456789',device_id:id,label:'ç
 function fixture(initial:FavoriteDevice[]=[]){
   let rows=initial;
   const favoriteList=vi.fn(async()=>rows);
-  const favoriteRevealCode=vi.fn(async(_id:string,_address:string,_deviceId:string|null)=>code);
+  const favoriteRevealCode=vi.fn<(id:string,address:string,deviceId:string|null)=>Promise<string>>(async()=>code);
   const favoriteSave=vi.fn(async(input:FavoriteInput)=>{
     const old=rows.find(r=>r.id===input.id);
     const result:FavoriteDevice=old?{...old,label:input.label||null,has_code:input.code===undefined?old.has_code:!!input.code}:{
