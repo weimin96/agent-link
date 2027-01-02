@@ -1,5 +1,10 @@
 import {expect,it,vi} from 'vitest';
-import {isWindowVisible,subscribeWindowActivity} from './windowActivity';
+import {isWindowVisible,refreshNativeWindowVisibility,subscribeWindowActivity} from './windowActivity';
+
+const native=vi.hoisted(()=>({
+  isVisible:vi.fn(),isMinimized:vi.fn(),onFocusChanged:vi.fn(),onResized:vi.fn()
+}));
+vi.mock('@tauri-apps/api/window',()=>({getCurrentWindow:()=>native}));
 
 it('distinguishes a visible blur from hiding, wakes after focus/restore and cleans all listeners',()=>{
   let visible=true;
@@ -21,4 +26,41 @@ it('distinguishes a visible blur from hiding, wakes after focus/restore and clea
     expect(a).toHaveBeenCalledTimes(2);
     stopB();window.dispatchEvent(new Event('focus'));expect(b).toHaveBeenCalledTimes(4);
   }finally{stopA();stopB();state.mockRestore();}
+});
+
+it('uses native visibility when WebView2 never reports a hidden document and releases listeners',async()=>{
+  vi.useFakeTimers();
+  vi.stubGlobal('__TAURI_INTERNALS__',{});
+  const dom=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+  const offFocus=vi.fn(),offResize=vi.fn();
+  let focus=()=>{}, resize=()=>{};
+  native.onFocusChanged.mockImplementation(async(fn:()=>void)=>{focus=fn;return offFocus;});
+  native.onResized.mockImplementation(async(fn:()=>void)=>{resize=fn;return offResize;});
+  native.isVisible.mockResolvedValue(true);
+  native.isMinimized.mockResolvedValue(false);
+  const listener=vi.fn(),stop=subscribeWindowActivity(listener);
+  try{
+    expect(await refreshNativeWindowVisibility()).toBe(true);
+    native.isVisible.mockResolvedValue(false);
+    focus();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(isWindowVisible()).toBe(false);
+    expect(listener.mock.calls).toEqual([['hidden']]);
+    native.isVisible.mockResolvedValue(true);
+    native.isMinimized.mockResolvedValue(true);
+    resize();
+    await vi.advanceTimersByTimeAsync(50);
+    expect(isWindowVisible()).toBe(false);
+    native.isMinimized.mockResolvedValue(false);
+    // Recovery works even when native focus/resize notification is absent.
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(isWindowVisible()).toBe(true);
+    expect(listener.mock.calls).toEqual([['hidden'],['foreground']]);
+    native.isVisible.mockRejectedValue(new Error('native probe failed'));
+    expect(await refreshNativeWindowVisibility()).toBe(true);
+    stop();
+    expect(offFocus).toHaveBeenCalledOnce();
+    expect(offResize).toHaveBeenCalledOnce();
+    expect(vi.getTimerCount()).toBe(0);
+  }finally{stop();dom.mockRestore();vi.unstubAllGlobals();vi.useRealTimers();vi.clearAllMocks();}
 });

@@ -2,7 +2,7 @@ import {useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type
 import type {DesktopBridge} from '../../lib/bridge';
 import type {AppStateSnapshot} from '../../lib/types';
 import {SnapshotOrder} from './snapshotOrder';
-import {isWindowVisible, subscribeWindowActivity} from '../../lib/windowActivity';
+import {isWindowVisible, refreshNativeWindowVisibility, subscribeWindowActivity} from '../../lib/windowActivity';
 
 type Selection = {id: string; sessionId: string} | null;
 type Options = {
@@ -79,6 +79,7 @@ export function useDesktopSnapshot({bridge, apply, selected, stopping, connected
   useEffect(() => {
     if (!connected) return;
     let timer: number | undefined;
+    let alive = true;
     const schedule = () => {
       window.clearTimeout(timer);
       // With native push active, a hidden window has no periodic display
@@ -87,7 +88,16 @@ export function useDesktopSnapshot({bridge, apply, selected, stopping, connected
       // the bounded fallback poll.
       if (!isWindowVisible() && events) return;
       const delay = watching ? (events ? 5000 : 1000) : 15000;
-      timer = window.setTimeout(() => { void pump(); schedule(); }, delay);
+      timer = window.setTimeout(() => {
+        // Native visibility is authoritative on platforms where the WebView
+        // never receives visibilitychange. Probe before a display-only state
+        // request; urgent pushes and the no-subscription fallback still run.
+        void refreshNativeWindowVisibility().then(visible => {
+          if (!alive) return;
+          if (visible || !events) void pump();
+          schedule();
+        });
+      }, delay);
     };
     const unsubscribe = subscribeWindowActivity(activity => {
       schedule();
@@ -97,7 +107,7 @@ export function useDesktopSnapshot({bridge, apply, selected, stopping, connected
       if (activity === 'foreground') void pump();
     });
     schedule();
-    return () => { window.clearTimeout(timer); unsubscribe(); };
+    return () => { alive = false; window.clearTimeout(timer); unsubscribe(); };
   }, [connected, events, pump, watching]);
   return {read, retire, error, events};
 }

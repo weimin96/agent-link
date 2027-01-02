@@ -5,6 +5,10 @@ import type {AppStateSnapshot} from '../../lib/types';
 import {useDesktopSnapshot} from './useDesktopSnapshot';
 import {useDeadlineClock, useDisplayClock} from './displayClock';
 
+const native=vi.hoisted(()=>({
+  isVisible:vi.fn(),isMinimized:vi.fn(),onFocusChanged:vi.fn(),onResized:vi.fn()
+}));
+vi.mock('@tauri-apps/api/window',()=>({getCurrentWindow:()=>native}));
 afterEach(()=>vi.useRealTimers());
 describe('native observation wiring', ()=>{
   it('coalesces event bursts and timer ticks and does not re-read after unmount',async()=>{
@@ -53,6 +57,37 @@ describe('native observation wiring', ()=>{
       await act(async()=>vi.advanceTimersByTimeAsync(10000));
       expect(getAppState.mock.calls.length).toBeLessThanOrEqual(initial+5);
     }finally{view.unmount();visibility.mockRestore();}
+  });
+  it('suppresses native hidden window polling even when DOM remains visible, retaining urgent events',async()=>{
+    vi.useFakeTimers();
+    vi.stubGlobal('__TAURI_INTERNALS__',{});
+    const dom=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+    native.isVisible.mockResolvedValue(true);
+    native.isMinimized.mockResolvedValue(false);
+    let focus=()=>{};
+    native.onFocusChanged.mockImplementation(async(fn:()=>void)=>{focus=fn;return ()=>{};});
+    native.onResized.mockResolvedValue(()=>{});
+    let notify:(change?:{urgent?:boolean})=>void=()=>{};
+    const getAppState=vi.fn(async()=>({} as AppStateSnapshot));
+    const bridge={getAppState,subscribeStateChanges:async(fn:typeof notify)=>{notify=fn;return ()=>{};}} as unknown as DesktopBridge;
+    const options={bridge,apply:vi.fn(),selected:{current:null},stopping:{current:false},connected:true,watching:false};
+    const view=renderHook(()=>useDesktopSnapshot(options));
+    try{
+      await act(async()=>{});
+      const initial=getAppState.mock.calls.length;
+      // No focus/visibility event: the first periodic probe must detect hide
+      // before issuing any expensive state materialization.
+      native.isVisible.mockResolvedValue(false);
+      await act(async()=>{await vi.advanceTimersByTimeAsync(60000);});
+      expect(getAppState).toHaveBeenCalledTimes(initial);
+      await act(async()=>{notify({urgent:false});await vi.advanceTimersByTimeAsync(1);});
+      expect(getAppState).toHaveBeenCalledTimes(initial);
+      await act(async()=>{notify({urgent:true});await vi.advanceTimersByTimeAsync(1);});
+      expect(getAppState).toHaveBeenCalledTimes(initial+1);
+      native.isVisible.mockResolvedValue(true);
+      await act(async()=>{focus();await vi.advanceTimersByTimeAsync(50);});
+      expect(getAppState).toHaveBeenCalledTimes(initial+2);
+    }finally{view.unmount();dom.mockRestore();vi.unstubAllGlobals();vi.clearAllMocks();}
   });
   it('shares display ticks without re-rendering the authority owner before expiry',async()=>{
     vi.useFakeTimers();vi.setSystemTime(600000);
