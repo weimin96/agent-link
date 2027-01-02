@@ -1,6 +1,6 @@
 //! Exact relay WebSocket channel queue depth and byte gauges. Counters are
-//! updated before enqueue (compensated on failure) and on receive, so items can
-//! never be dequeued before they are counted and totals never drift.
+//! owned by each admitted queue element. Waiting for an MPSC permit does not
+//! count as queued data; aborting or dropping a queue releases all its gauges.
 use std::sync::atomic::{AtomicIsize, Ordering};
 
 static OUT_MESSAGES: AtomicIsize = AtomicIsize::new(0);
@@ -8,21 +8,57 @@ static OUT_BYTES: AtomicIsize = AtomicIsize::new(0);
 static IN_MESSAGES: AtomicIsize = AtomicIsize::new(0);
 static IN_BYTES: AtomicIsize = AtomicIsize::new(0);
 
-pub(crate) fn out_add(bytes: usize) {
-    OUT_MESSAGES.fetch_add(1, Ordering::Relaxed);
-    OUT_BYTES.fetch_add(bytes.min(isize::MAX as usize) as isize, Ordering::Relaxed);
+struct QueueGauge {
+    messages: &'static AtomicIsize,
+    total_bytes: &'static AtomicIsize,
+    bytes: isize,
 }
-pub(crate) fn out_sub(bytes: usize) {
-    OUT_MESSAGES.fetch_sub(1, Ordering::Relaxed);
-    OUT_BYTES.fetch_sub(bytes.min(isize::MAX as usize) as isize, Ordering::Relaxed);
+impl QueueGauge {
+    fn new(
+        messages: &'static AtomicIsize,
+        total_bytes: &'static AtomicIsize,
+        bytes: usize,
+    ) -> Self {
+        let bytes = bytes.min(isize::MAX as usize) as isize;
+        messages.fetch_add(1, Ordering::Relaxed);
+        total_bytes.fetch_add(bytes, Ordering::Relaxed);
+        Self {
+            messages,
+            total_bytes,
+            bytes,
+        }
+    }
 }
-pub(crate) fn in_add(bytes: usize) {
-    IN_MESSAGES.fetch_add(1, Ordering::Relaxed);
-    IN_BYTES.fetch_add(bytes.min(isize::MAX as usize) as isize, Ordering::Relaxed);
+impl Drop for QueueGauge {
+    fn drop(&mut self) {
+        self.messages.fetch_sub(1, Ordering::Relaxed);
+        self.total_bytes.fetch_sub(self.bytes, Ordering::Relaxed);
+    }
 }
-pub(crate) fn in_sub(bytes: usize) {
-    IN_MESSAGES.fetch_sub(1, Ordering::Relaxed);
-    IN_BYTES.fetch_sub(bytes.min(isize::MAX as usize) as isize, Ordering::Relaxed);
+
+/// Construct only after acquiring a bounded send permit. Separate ownership of
+/// the gauge permits moving the payload out without duplicating or forgetting
+/// the accounting on the receive path.
+pub(crate) struct Queued<T> {
+    item: T,
+    _gauge: QueueGauge,
+}
+impl<T> Queued<T> {
+    pub(crate) fn outbound(item: T, bytes: usize) -> Self {
+        Self {
+            item,
+            _gauge: QueueGauge::new(&OUT_MESSAGES, &OUT_BYTES, bytes),
+        }
+    }
+    pub(crate) fn inbound(item: T, bytes: usize) -> Self {
+        Self {
+            item,
+            _gauge: QueueGauge::new(&IN_MESSAGES, &IN_BYTES, bytes),
+        }
+    }
+    pub(crate) fn into_inner(self) -> T {
+        self.item
+    }
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -43,22 +79,5 @@ pub fn relay_ws_queue_snapshot() -> RelayWsQueueSnapshot {
         out_bytes: non_negative(OUT_BYTES.load(Ordering::Relaxed)),
         in_messages: non_negative(IN_MESSAGES.load(Ordering::Relaxed)),
         in_bytes: non_negative(IN_BYTES.load(Ordering::Relaxed)),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn paired_add_sub_returns_to_zero_even_interleaved() {
-        out_add(100);
-        in_add(40);
-        out_add(50);
-        out_sub(100);
-        assert_eq!(relay_ws_queue_snapshot().out_bytes, 50);
-        assert_eq!(relay_ws_queue_snapshot().out_messages, 1);
-        in_sub(40);
-        out_sub(50);
-        assert_eq!(relay_ws_queue_snapshot(), RelayWsQueueSnapshot::default());
     }
 }
