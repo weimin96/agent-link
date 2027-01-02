@@ -57,8 +57,9 @@ def base_result(scenario_id: str, status: str = "not_executed", reason: Optional
     return out
 
 
-def run_capture(argv: list[str], timeout: float = 30.0, env: Optional[dict[str, str]] = None) -> subprocess.CompletedProcess[str]:
-    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, env=env)
+def run_capture(argv: list[str], timeout: float = 30.0, env: Optional[dict[str, str]] = None,
+                cwd: Optional[Path] = None) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(argv, capture_output=True, text=True, timeout=timeout, check=False, env=env, cwd=cwd)
 
 
 def mean(values: Iterable[Optional[float]]) -> Optional[float]:
@@ -325,7 +326,7 @@ def _windows_msvc_evidence() -> dict[str, Any]:
     return info
 
 
-def _windows_pnpm_version(env: dict[str, str]) -> Optional[str]:
+def _windows_pnpm_version(env: dict[str, str], cwd: Path) -> Optional[str]:
     import shutil
     executable = shutil.which("pnpm", path=env.get("PATH"))
     if not executable:
@@ -335,7 +336,9 @@ def _windows_pnpm_version(env: dict[str, str]) -> Optional[str]:
         # CreateProcess cannot start a batch shim directly; run it through the
         # command interpreter with the resolved absolute script path.
         argv = [env.get("COMSPEC", "cmd.exe"), "/D", "/S", "/C", executable, "--version"]
-    return run_capture(argv, env=env).stdout.strip() or None
+    # Resolve packageManager from the frontend directory, where the local
+    # pnpm shim may switch to a different pinned release than the global one.
+    return run_capture(argv, env=env, cwd=cwd).stdout.strip() or None
 
 
 def windows_build_profile(repo: Path, env: dict[str, str]) -> dict[str, Any]:
@@ -349,7 +352,7 @@ def windows_build_profile(repo: Path, env: dict[str, str]) -> dict[str, Any]:
         "rust_release": fields.get("release"),
         "rust_commit_hash": fields.get("commit-hash"),
         "node": run_capture(["node", "--version"], env=env).stdout.strip() or None,
-        "pnpm": _windows_pnpm_version(env),
+        "pnpm": _windows_pnpm_version(env, repo / "frontend"),
         "msvc": _windows_msvc_evidence(),
         # Never record arbitrary environment values or credentials.
         "build_env": {key: env[key] for key in (
