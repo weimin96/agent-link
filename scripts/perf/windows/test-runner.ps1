@@ -122,7 +122,7 @@ function Find-Scenario($Payload, [string]$Id) {
     return $null
 }
 
-Save-Env @('HOME','USERPROFILE','APPDATA','LOCALAPPDATA','WEBVIEW2_USER_DATA_FOLDER','AGENTLINK_SENTINEL','DEVBRIDGE_DATA_DIR','RUST_LOG','ALP_FIXTURE_MODE','ALP_FIXTURE_DUMP')
+Save-Env @('HOME','USERPROFILE','APPDATA','LOCALAPPDATA','WEBVIEW2_USER_DATA_FOLDER','AGENTLINK_SENTINEL','DEVBRIDGE_DATA_DIR','RUST_LOG','ALP_FIXTURE_MODE','ALP_FIXTURE_DUMP','ALP_FIXTURE_DELAY_MS')
 
 try {
     New-Item -ItemType Directory -Force -Path $script:TmpRoot | Out-Null
@@ -332,6 +332,24 @@ try {
         $reFraction = Get-Prop $re 'window_hidden_fraction'
         Assert-Equal (Get-Prop $re 'status') 'partial' 'P03 window reappearing mid-measurement is partial'
         Assert-True (($reFraction -gt 0) -and ($reFraction -lt 0.8)) ('P03 reappear fraction partially hidden [' + $reFraction + ']')
+
+        Write-Host '== runner waits for delayed native startup =='
+        # The real desktop validates its owner-private profile before the
+        # window and native metrics exist; a fixed short sleep measured an app
+        # that had not started yet. The fixture delays its first window and
+        # metrics row past the old fixed delay.
+        $env:ALP_FIXTURE_MODE = 'slow-start'
+        $env:ALP_FIXTURE_DELAY_MS = '8000'
+        $slowOut = Join-Path $script:TmpRoot 'slow-start'
+        $payload = Invoke-Runner 'P02' 2 1 $slowOut
+        $slow = Find-Scenario $payload 'P02'
+        Assert-Equal (Get-Prop $slow 'status') 'measured' 'P02 measured after delayed native readiness'
+        $slowObs = Get-Prop $slow 'observations'
+        Assert-Equal (Get-Prop $slowObs 'app_ready') $true 'delayed native startup reported ready'
+        Assert-True ((Get-Prop $slowObs 'ready_wait_ms') -ge 7500) 'runner waited for delayed native readiness instead of a fixed delay'
+        Assert-True ($null -ne (Get-Prop $slow 'ipc_requests')) 'native counters captured after delayed readiness'
+        $env:ALP_FIXTURE_DELAY_MS = $null
+        Remove-Item -LiteralPath 'Env:ALP_FIXTURE_DELAY_MS' -ErrorAction SilentlyContinue
     }
 
     if ([string]::IsNullOrEmpty($Only) -or $Only -eq 'exit') {

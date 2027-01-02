@@ -48,6 +48,7 @@ python3 scripts/perf/compare/compare.py baseline-results.json candidate-results.
 
 # Windows（在 Windows 主机 PowerShell 中运行；本机无 Windows 实测时不得宣称 Windows 指标已验证）
 powershell -ExecutionPolicy Bypass -File scripts/perf/windows/run.ps1 -AppExe 'C:\path\to\devbridge-desktop.exe' -Scenario P01,P02,P03 -OutDir .\target\perf-results\win
+# 可选：-ReadyTimeoutSeconds 300（等待原生 webview_ready 与窗口的最长秒数）
 ```
 
 ## 指标口径
@@ -57,7 +58,7 @@ powershell -ExecutionPolicy Bypass -File scripts/perf/windows/run.ps1 -AppExe 'C
 - 速率：不变计数输出精确 `0.0`；窗口内观测增量 ≥3 时取全部样本对计数的最小二乘斜率（平滑 1s 采样网格量化，不做单步外推）；1–2 次跳变时取跳变中点间距均值；观测不到两个跳变时输出 `null`。完整 60s 相位默认覆盖 15s 发现周期至少 3 个间隔。
 - 冷启动 P01：`webview_ready_unix_ms`（原生首次收到 WebView 状态 IPC 的毫秒时间戳）减去外部 `Popen` 启动墙钟时间，默认 3 个独立新 profile 重复；不等同于完整交互 P95，完整交互时间单列 `operational_time_ms: null`。
 - 后台场景 P03/P05/P06：必须用新鲜的原生 `window_visible == false` 采样确认窗口确实隐藏（`window_hidden_fraction >= 0.8` 且 `status == measured`）才评级隐藏态目标；Windows 还要求窗口句柄与测试进程启动身份匹配、IsWindowVisible/IsIconic 与原生证据都确认隐藏，缺失样本不得计为成功。osascript 无辅助功能权限时如实标 `partial`。
-- Windows 测试每次启动独立 HOME、USERPROFILE、APPDATA、LOCALAPPDATA 和 WebView2 用户目录，恢复父进程环境；原始 native JSONL 保留在结果目录。WebView2 通过启动时间、进程树或精确测试用户数据路径归属，PID 复用不能计入或被清理。尚未实际执行的 Windows 指标不宣称通过。
+- Windows 测试每次启动独立 HOME、USERPROFILE、APPDATA、LOCALAPPDATA 和 WebView2 用户目录，恢复父进程环境；原始 native JSONL 保留在结果目录。WebView2 通过启动时间、进程树或精确测试用户数据路径归属，PID 复用不能计入或被清理。尚未实际执行的 Windows 指标不宣称通过。Windows 桌面首次启动会串行核验私有 profile 的 ACL，窗口与原生指标出现较晚：`run.ps1` 用 `-ReadyTimeoutSeconds`（默认 300）显式等待原生 `webview_ready` 与窗口就绪后再采样，并在 P02/P03/P05 的 `observations` 记录 `app_ready` 与 `ready_wait_ms`，不使用固定短休眠。
 
 ## 制品身份与严格验收
 

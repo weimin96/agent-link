@@ -165,6 +165,12 @@ static class FixtureProgram {
             return 0;
         }
         long startupMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        if (mode == "slow-start") {
+            int delayMs = 8000;
+            int.TryParse(Environment.GetEnvironmentVariable("ALP_FIXTURE_DELAY_MS"), out delayMs);
+            if (delayMs > 0) { Thread.Sleep(delayMs); }
+            startupMs = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+        }
         if (mode == "orphan-webview") {
             SpawnWebViewChild(Environment.GetEnvironmentVariable("WEBVIEW2_USER_DATA_FOLDER"));
             Thread.Sleep(800);

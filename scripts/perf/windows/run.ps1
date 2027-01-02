@@ -10,6 +10,7 @@ param(
     [double]$DurationSeconds = 60,
     [double]$DurationScale = 1.0,
     [int]$ColdStartRepetitions = 3,
+    [double]$ReadyTimeoutSeconds = 300,
     [string]$OutDir = "",
     [string]$InstallerPath = ""
 )
@@ -237,6 +238,27 @@ function Get-CounterDelta($First, $Last, [string]$Key) {
     $a = Get-MetricField $First $Key; $b = Get-MetricField $Last $Key
     if ($null -eq $a -or $null -eq $b -or $b -lt $a) { return $null }
     return ([double]$b - [double]$a)
+}
+
+function Wait-AppReady($Handle, [double]$TimeoutSeconds) {
+    # Cold start is not a fixed delay: on Windows the first run validates the
+    # owner-private profile through many sequential ACL checks before the
+    # WebView and its native first-state IPC exist. Sample before measuring so
+    # a slow but healthy startup is never reported as missing native counters.
+    $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $deadline = $started + [long]($TimeoutSeconds * 1000)
+    while ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $deadline) {
+        if ($Handle.Proc.HasExited) { break }
+        $native = Get-NativeMetric $Handle
+        if ((Get-MetricField $native "webview_ready") -eq $true) {
+            $Handle.Proc.Refresh()
+            if ($Handle.Proc.MainWindowHandle -ne [IntPtr]::Zero) {
+                return @{ Ready = $true; WaitedMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started }
+            }
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    return @{ Ready = $false; WaitedMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started }
 }
 
 function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zero) {
@@ -492,21 +514,11 @@ foreach ($id in $Scenario) {
             $h = Start-IsolatedApp
             try {
                 $seenWv2 = $false
-                $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 30000
+                $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + [long]($ReadyTimeoutSeconds * 1000)
                 while ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $deadline) {
                     if ($h.Proc.HasExited) {
                         Write-Warning "P01 run $i exited before WebView2 readiness"
                         break
-                    }
-                    $snap = Get-ProcessSnapshot
-                    $tree = @(Get-OwnedProcessIds $snap $h)
-                    $foundWv = $false
-                    foreach ($tid in $tree) {
-                        if ($snap.Table.ContainsKey($tid) -and $snap.Table[$tid].Name -eq "msedgewebview2") { $foundWv = $true }
-                    }
-                    if ($foundWv -and -not $seenWv2) {
-                        [void]$times.Add(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $h.SpawnMs))
-                        $seenWv2 = $true
                     }
                     $native = Get-NativeMetric $h
                     $readyAt = Get-MetricField $native "webview_ready_unix_ms"
@@ -514,7 +526,21 @@ foreach ($id in $Scenario) {
                         [void]$readyTimes.Add(([long]$readyAt - $h.SpawnMs))
                         break
                     }
-                    Start-Sleep -Milliseconds 25
+                    if (-not $seenWv2) {
+                        $candidates = @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue)
+                        if ($candidates.Count -gt 0) {
+                            $snap = Get-ProcessSnapshot
+                            $tree = @(Get-OwnedProcessIds $snap $h)
+                            foreach ($tid in $tree) {
+                                if ($snap.Table.ContainsKey($tid) -and $snap.Table[$tid].Name -eq "msedgewebview2") {
+                                    [void]$times.Add(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $h.SpawnMs))
+                                    $seenWv2 = $true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    Start-Sleep -Milliseconds 50
                 }
                 if (-not $seenWv2) { Write-Warning "P01 run $i timed out waiting for WebView2 process" }
             } finally { Stop-IsolatedApp $h }
@@ -529,14 +555,15 @@ foreach ($id in $Scenario) {
     } elseif ($id -in @("P02","P03","P05")) {
         $h = Start-IsolatedApp
         try {
-            Start-Sleep -Seconds 6
+            $ready = Wait-AppReady $h $ReadyTimeoutSeconds
+            $readyWaitMs = $ready.WaitedMs
             $seconds = [math]::Max(2.0, $DurationSeconds * $DurationScale)
             if ($id -eq "P02") {
                 $m = Measure-Window $h $seconds
                 $verified = $null -ne $m.core_cpu_average -and $null -ne $m.ipc_requests
                 $r = New-Result "P02" $(if ($verified) { "measured" } else { "partial" }) $(if ($verified) { $null } else { "root CPU or native counters unavailable" })
                 foreach ($k in $m.Keys) { $r[$k] = $m[$k] }
-                $r.observations = @{ condition = "visible foreground window, isolated profile" }
+                $r.observations = @{ condition = "visible foreground window, isolated profile"; app_ready = $ready.Ready; ready_wait_ms = $readyWaitMs }
                 [void]$results.Add($r)
             } elseif ($id -eq "P03") {
                 $h.Proc.Refresh()
@@ -550,7 +577,7 @@ foreach ($id in $Scenario) {
                 $verified = $hidePosted -and $null -ne $m.window_hidden_fraction -and $m.window_hidden_fraction -ge 0.8
                 $r = New-Result "P03" $(if ($verified) { "measured" } else { "partial" }) $(if ($verified) { $null } else { "OS window ownership/visibility and native window_visible did not corroborate hidden state for >=80% of intervals" })
                 foreach ($k in $m.Keys) { $r[$k] = $m[$k] }
-                $r.observations = @{ hwnd = [string]$hwnd; hide_request_posted = $hidePosted; state_ipc_per_min = $m.state_ipc_per_min; hidden_evidence = "IsWindowVisible/IsIconic and fresh native window_visible must both agree; missing samples count as unverified" }
+                $r.observations = @{ hwnd = [string]$hwnd; hide_request_posted = $hidePosted; state_ipc_per_min = $m.state_ipc_per_min; app_ready = $ready.Ready; ready_wait_ms = $readyWaitMs; hidden_evidence = "IsWindowVisible/IsIconic and fresh native window_visible must both agree; missing samples count as unverified" }
                 [void]$results.Add($r)
             } else {
                 $fg = Measure-Window $h $seconds
@@ -566,7 +593,7 @@ foreach ($id in $Scenario) {
                 $verified = $fgVerified -and $bgVerified
                 $r = New-Result "P05" $(if ($verified) { "measured" } else { "partial" }) $(if ($verified) { $null } else { "daemon absence, native counters or hidden phase not verified" })
                 foreach ($k in $fg.Keys) { $r[$k] = $fg[$k] }
-                $r.observations = @{ foreground = $fg; background = $bg; foreground_shared_tauri_ipc_per_min = $fg.shared_tauri_ipc_per_min; background_discovery_probes_per_min = $bg.daemon_absent_probes_per_min; daemon_absence_verified = $verified }
+                $r.observations = @{ foreground = $fg; background = $bg; foreground_shared_tauri_ipc_per_min = $fg.shared_tauri_ipc_per_min; background_discovery_probes_per_min = $bg.daemon_absent_probes_per_min; daemon_absence_verified = $verified; app_ready = $ready.Ready; ready_wait_ms = $readyWaitMs }
                 [void]$results.Add($r)
             }
         } finally { Stop-IsolatedApp $h }
@@ -636,6 +663,7 @@ $metadata = [ordered]@{
     logical_cores = [Environment]::ProcessorCount
     app_path = $AppExe
     duration_scale = $DurationScale
+    ready_timeout_seconds = $ReadyTimeoutSeconds
     installer_nsis_mib = $installerMiB
     generated_at = (Get-Date).ToUniversalTime().ToString("o")
 }
