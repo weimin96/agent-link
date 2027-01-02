@@ -206,21 +206,15 @@ it('shows a failed folder retry only on an affirmative durable owner retry route
 });
 
 
-it('preserves exact directory receipt text in a keyboard-accessible shared disclosure',()=>{
- const row:TransferItem={id:'folder',entryKind:'directory',transferRequestId:'directory-receipt',sessionId:'s',direction:'push',targetPath:'source/nested',status:'completed',totalBytes:42,transferredBytes:42,error:null,ownerControlled:true};
+it('keeps the filename and native measured speed without a transfer detail expander',()=>{
+ const row:TransferItem={id:'folder',entryKind:'directory',transferRequestId:'directory-receipt',sessionId:'s',direction:'push',targetPath:'source/nested',status:'completed',totalBytes:3763,transferredBytes:3763,measuredBytesPerSecond:188150,error:null,ownerControlled:true};
  render(<TransferList transfers={[row]}/>);
- const toggle=screen.getByRole('button',{name:'传输详情'});
- expect(toggle).toHaveAttribute('aria-expanded','false');
- expect(screen.getByText('完整目录路径')).not.toBeVisible();
- fireEvent.click(toggle);
- expect(screen.getByText('完整目录路径')).toBeVisible();
- expect(screen.getByText('source/nested',{exact:true,selector:'dd'})).toBeVisible();
- expect(screen.getByText('directory-receipt')).toBeVisible();
- fireEvent.click(toggle);
- expect(screen.getByText('directory-receipt')).not.toBeVisible();
+ expect(screen.queryByRole('button',{name:'传输详情'})).toBeNull();
+ expect(screen.queryByText('directory-receipt')).toBeNull();
+ expect(screen.getByText(/source\/nested/)).toBeVisible();
+ expect(screen.getByText('183.7 KB/s')).toBeVisible();
  expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','100');
 });
-
 
 it('keeps a normalized failure reason off the visible row, accessible before focus and in the real tooltip',async()=>{
  const base:TransferItem={id:'r',sessionId:'s',direction:'pull',targetPath:'folder',entryKind:'directory',status:'failed',transferredBytes:0,totalBytes:42,error:'RequestConflict: directory destination already exists'};

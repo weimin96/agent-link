@@ -60,3 +60,8 @@ it('maps directory identity and actual byte/owner state without converting a sib
     {id:'directory-row',sessionId:'selected',direction:'push',entryKind:'directory',targetPath:'src',status:'verifying',transferredBytes:42,totalBytes:42,ownerControlled:true,canContinue:false,canRetry:true,error:null,transferRequestId:undefined},
   ]);
 });
+
+it('preserves native measured rate even if the first UI receipt is already completed',()=>{
+ const row:SharedTransferReceipt={id:'small',session_id:'selected',direction:'push',target_path:'small.txt',state:'completed',transferred_bytes:3763,total_bytes:3763,measured_bytes_per_second:188150,error:null};
+ expect(mapSharedTransfers([row],'selected')[0]?.measuredBytesPerSecond).toBe(188150);
+});

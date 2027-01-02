@@ -11,6 +11,11 @@ pub use host_admission::{HostOperationGate, PendingAdmission};
 include!("native.rs");
 
 #[cfg(feature = "native-adapters")]
+mod transfer_speed;
+#[cfg(feature = "native-adapters")]
+pub use transfer_speed::TransferRateMeter;
+
+#[cfg(feature = "native-adapters")]
 pub use transfer_memory_metrics::{transfer_memory_snapshot, TransferMemorySnapshot};
 
 /// Normalize the existing owner-controlled stream receipt. In directory mode

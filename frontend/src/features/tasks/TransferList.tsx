@@ -1,4 +1,3 @@
-import {Disclosure} from '../../components/Disclosure';
 import {AlertDialog,Card,Progress,SegmentedControl} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle,Pause,Play,Square,Trash2,RotateCcw} from 'lucide-react';
@@ -170,7 +169,6 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
           {row.status==='unknown'&&<p className="transfer-message">提交结果待核实，请先检查{send?'目标':'本机'}{directory?'目录':'文件'}，不要重复传输。</p>}
           {send&&row.sentBytes!==undefined&&row.sentBytes>row.transferredBytes&&<p className="transfer-message">本机已提交发送 {row.sentBytes.toLocaleString()} B · {row.status==='streaming'?'等待目标持久确认':'未获目标持久确认'}</p>}
           {(row.status==='streaming'||row.status==='verifying')&&row.totalBytes!==null&&row.transferredBytes===row.totalBytes&&<p className="transfer-message">{send?'目标端已持久确认全部数据':'本机已接收全部数据'}，仍待{directory?'文件夹完整校验及最终提交确认':'校验及最终提交确认'}。</p>}
-          <Disclosure inline className="transfer-detail" label="传输详情"><dl><dt>{directory?'完整目录路径':'完整项目路径'}</dt><dd>{row.targetPath}</dd>{row.transferRequestId&&<><dt>传输编号</dt><dd>{row.transferRequestId}</dd></>}</dl></Disclosure>
         </li>;
       })}</ul>}
     {confirmation&&<AlertDialog.Root open onOpenChange={open=>{if(!open){

@@ -167,6 +167,7 @@ export interface TransferItem {
   direction: 'push' | 'pull';
   targetPath: string;
   transferredBytes: number;
+  measuredBytesPerSecond?:number;
   sentBytes?:number;
   dataPath?:"relay"|"lan_direct"|"p2p_direct"|"turn_relay"|"public_tcp_direct"|"routed_private_tcp_direct"|"mixed";
   totalBytes: number | null;
@@ -516,7 +517,7 @@ export type SharedWorkspaceOperation =
 export interface SharedTransferReceipt {
   entry_kind?:'directory'|'file';
   transfer_request_id?:string|null; owner_controlled?:boolean; can_continue?:boolean; can_retry?:boolean; id:string; session_id:string; direction:'push'|'pull';
-  target_path:string; state:TransferState; transferred_bytes:number; sent_bytes?:number; data_path?:"relay"|"lan_direct"|"p2p_direct"|"turn_relay"|"public_tcp_direct"|"routed_private_tcp_direct"|"mixed"; total_bytes:number|null; error:string|null;
+  target_path:string; state:TransferState; transferred_bytes:number; measured_bytes_per_second?:number; sent_bytes?:number; data_path?:"relay"|"lan_direct"|"p2p_direct"|"turn_relay"|"public_tcp_direct"|"routed_private_tcp_direct"|"mixed"; total_bytes:number|null; error:string|null;
 }
 export interface SharedDevice {
   device_id:string; fingerprint:string; label:string|null; remote_alias:string|null; os:string|null; arch:string|null;

@@ -16,6 +16,8 @@ pub struct DesktopTransferDto {
     pub target_path: String,
     pub state: String,
     pub transferred_bytes: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub measured_bytes_per_second: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_bytes: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -36,6 +38,7 @@ pub struct DesktopTransferDto {
 struct TransferObservation {
     rows: Arc<StateCell<Vec<DesktopTransferDto>>>,
     id: Uuid,
+    meter: std::sync::Mutex<agentlink_application::TransferRateMeter>,
 }
 impl TransferObservation {
     fn observe(&self, progress: agentlink_application::TransferProgress) {
@@ -53,6 +56,11 @@ impl TransferObservation {
                     row.error = None;
                 }
                 row.transferred_bytes = progress.transferred_bytes;
+                row.measured_bytes_per_second = self
+                    .meter
+                    .lock()
+                    .ok()
+                    .and_then(|mut meter| meter.observe(progress));
                 if let Some(sent) = progress.sent_bytes {
                     row.sent_bytes = Some(sent);
                 }
@@ -175,6 +183,7 @@ fn reconcile_owner_stops(
             }
             .into(),
             transferred_bytes: task.confirmed_offset,
+            measured_bytes_per_second: None,
             sent_bytes: None,
             data_path: None,
             total_bytes: Some(task.size_bytes),
@@ -267,6 +276,7 @@ impl DesktopAppCore {
             target_path: path.to_owned(),
             state: "preparing".to_owned(),
             transferred_bytes: 0,
+            measured_bytes_per_second: None,
             sent_bytes: None,
             data_path: None,
             total_bytes: None,
@@ -280,6 +290,7 @@ impl DesktopAppCore {
         Ok(TransferObservation {
             rows: self.transfers.clone(),
             id,
+            meter: Default::default(),
         })
     }
 
@@ -351,6 +362,7 @@ impl DesktopAppCore {
             target_path: remote.to_owned(),
             state: "preparing".into(),
             transferred_bytes: 0,
+            measured_bytes_per_second: None,
             sent_bytes: None,
             data_path: None,
             total_bytes: None,
@@ -366,6 +378,7 @@ impl DesktopAppCore {
             TransferObservation {
                 rows: self.transfers.clone(),
                 id,
+                meter: Default::default(),
             },
             lease,
         ))
@@ -1079,6 +1092,7 @@ mod recovery_tests {
             target_path: "test.bin".into(),
             state: "paused".into(),
             transferred_bytes: 48,
+            measured_bytes_per_second: None,
             sent_bytes: None,
             data_path: None,
             total_bytes: Some(64),

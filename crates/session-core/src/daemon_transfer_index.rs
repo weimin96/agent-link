@@ -21,6 +21,8 @@ pub struct TransferReceipt {
     pub state: &'static str,
     pub transferred_bytes: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub measured_bytes_per_second: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub sent_bytes: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub data_path: Option<agentlink_application::TransferDataPath>,
@@ -159,6 +161,7 @@ impl TransferIndex {
             target_path: path.into(),
             state: "preparing",
             transferred_bytes: 0,
+            measured_bytes_per_second: None,
             sent_bytes: None,
             data_path: None,
             total_bytes: None,
@@ -176,6 +179,7 @@ impl TransferIndex {
             index: self.clone(),
             id,
             last: Mutex::new(row),
+            meter: Mutex::new(agentlink_application::TransferRateMeter::default()),
         })
     }
     pub fn get(&self, session: SessionId, id: RequestId) -> Result<TransferReceipt, DomainError> {
@@ -250,6 +254,7 @@ impl TransferIndex {
                     "unknown"
                 },
                 transferred_bytes: task.confirmed_offset,
+                measured_bytes_per_second: None,
                 sent_bytes: None,
                 data_path: None,
                 total_bytes: Some(task.size_bytes),
@@ -338,6 +343,7 @@ pub(crate) struct Observation {
     index: TransferIndex,
     id: RequestId,
     last: Mutex<TransferReceipt>,
+    meter: Mutex<agentlink_application::TransferRateMeter>,
 }
 impl Observation {
     pub fn receipt(&self) -> Option<TransferReceipt> {
@@ -364,6 +370,11 @@ impl Observation {
                 return;
             }
             row.transferred_bytes = p.transferred_bytes;
+            row.measured_bytes_per_second = self
+                .meter
+                .lock()
+                .ok()
+                .and_then(|mut meter| meter.observe(p));
             if let Some(sent) = p.sent_bytes {
                 row.sent_bytes = Some(sent);
             }
@@ -447,6 +458,44 @@ mod tests {
         assert!(!saved.can_continue);
         assert_eq!(saved.transferred_bytes, 64);
         assert_eq!(index.get(session, changed.id)?.state, "completed");
+        Ok(())
+    }
+    #[test]
+    fn retains_native_rate_for_a_single_ack_completed_before_any_reader() -> Result<(), DomainError>
+    {
+        let index = TransferIndex::default();
+        let session = SessionId::new();
+        let observation = index.start(session, "push", "small.txt", None)?;
+        observation.observe(TransferProgress::new(
+            TransferPhase::Streaming,
+            0,
+            Some(3763),
+        ));
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        observation.observe(TransferProgress::new(
+            TransferPhase::Streaming,
+            3763,
+            Some(3763),
+        ));
+        let rate = observation
+            .receipt()
+            .and_then(|r| r.measured_bytes_per_second)
+            .ok_or_else(unavailable)?;
+        assert!(rate > 0);
+        observation.observe(TransferProgress::new(
+            TransferPhase::Verifying,
+            3763,
+            Some(3763),
+        ));
+        observation.observe(TransferProgress::new(
+            TransferPhase::Verified,
+            3763,
+            Some(3763),
+        ));
+        drop(observation);
+        let row = index.list(session)?.pop().ok_or_else(unavailable)?;
+        assert_eq!(row.state, "completed");
+        assert_eq!(row.measured_bytes_per_second, Some(rate));
         Ok(())
     }
     #[test]

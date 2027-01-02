@@ -130,6 +130,8 @@ export function useTransferRates(rows:TransferItem[]){
     return()=>window.clearInterval(timer);
   },[active,measure,visible]);
   return (row:TransferItem)=>{
+    // Native callbacks see even tiny transfers completed between UI snapshots.
+    if(finishing(row)&&typeof row.measuredBytesPerSecond==='number'&&Number.isSafeInteger(row.measuredBytesPerSecond)&&row.measuredBytesPerSecond>0)return row.measuredBytesPerSecond;
     const key=identity(row),prior=observations.current.get(key);
     const last=prior?.samples.at(-1);
     if((row.status==='streaming'||finishing(row))&&prior&&last&&continuous(row,prior,last)){
