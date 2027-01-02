@@ -160,7 +160,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
           <div className="transfer-measure">
             {(percentage!==null||row.status==='streaming'||row.status==='verifying')&&<Progress label={row.targetPath+' 传输进度'} value={percentage??undefined} tone={row.status==='completed'?'success':'primary'} className="transfer-progress" thickness={6} radius={999}/>}
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
-            <span className="transfer-rate" role="group" aria-label={row.targetPath+' 传输速度（已确认字节）'}>{formatTransferRate(transferRate(row))}</span>
+            <span className="transfer-rate" role="group" aria-label={row.targetPath+(row.status==='completed'||row.status==='verifying'?' 最近实测传输速度':' 传输速度')+'（已确认字节）'}>{formatTransferRate(transferRate(row))}</span>
           </div>
           <TransferStatusIndicator label={statusLabel} reason={reason} state={row.status} loading={['preparing','streaming','verifying'].includes(row.status)} icon={<Status size={16} aria-hidden="true"/>}/>
           {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{

@@ -8,6 +8,21 @@ const row: TransferItem = {id:'transfer', sessionId:'session', transferRequestId
   targetPath:'fixture', direction:'push', status:'streaming', transferredBytes:0, totalBytes:1_000_000, error:null};
 const barriers = ['new-session', 'new-attempt', 'rollback', 'new-size', 'pause', 'vanish', 'clock-regression'] as const;
 
+it('property: completion retains only the measured rate, regardless of verification duration or unconfirmed sent bytes',()=>{
+  fc.assert(fc.property(fc.integer({min:1,max:1_000_000}),fc.integer({min:250,max:2000}),
+    fc.integer({min:1,max:100_000}),fc.nat(10_000_000),(bytes,elapsed,verifyMs,extraSent)=>{
+      const item={...row,totalBytes:bytes,transferredBytes:0};
+      const active={...item,transferredBytes:bytes,sentBytes:bytes+extraSent};
+      let state=observeTransferRates(new Map(),[item],100);
+      state=observeTransferRates(state.observations,[active],100+elapsed);
+      const measured=[...state.rates.values()];
+      expect(measured).toEqual([Math.round(bytes*1000/elapsed)]);
+      state=observeTransferRates(state.observations,[{...active,status:'verifying'}],100+elapsed+1);
+      state=observeTransferRates(state.observations,[{...active,status:'completed'}],100+elapsed+verifyMs);
+      expect([...state.rates.values()]).toEqual(measured);
+    }),propertyCheck(100));
+});
+
 it('property: speed never inherits samples across attempts, discontinuities or inactive rows', () => {
   fc.assert(fc.property(fc.integer({min:1,max:100_000}), fc.integer({min:1,max:100_000}),
     fc.integer({min:250,max:2000}), fc.constantFrom(...barriers), (initial, increment, elapsed, barrier) => {

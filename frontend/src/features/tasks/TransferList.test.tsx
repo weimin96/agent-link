@@ -5,6 +5,30 @@ import {TRANSFER_STATUS_LABELS,type TransferItem} from '../../lib/types';
 
 describe('verified transfer progress',()=>{
   const item:TransferItem={id:'id',sessionId:'s',direction:'push',targetPath:'a.txt',transferredBytes:100,totalBytes:100,status:'verifying',error:null};
+  it('retains the exact measured rate after success, filtering and reopening, scoped to the completed attempt',()=>{
+    const row:TransferItem={...item,sessionId:'retained-session',transferRequestId:'retained-attempt',status:'streaming',transferredBytes:0,totalBytes:2048};
+    const done={...row,transferredBytes:2048,status:'completed' as const};
+    const clock=vi.spyOn(performance,'now').mockReturnValue(1000);
+    try{
+      const queue=render(<TransferList transfers={[row]}/>);
+      clock.mockReturnValue(2000);
+      queue.rerender(<TransferList transfers={[{...row,transferredBytes:2048}]}/>);
+      expect(screen.getByText('2.0 KB/s')).toBeVisible();
+      queue.rerender(<TransferList transfers={[done]}/>);
+      fireEvent.click(screen.getByRole('radio',{name:'下载'}));
+      fireEvent.click(screen.getByRole('radio',{name:'全部'}));
+      expect(screen.getByText('2.0 KB/s')).toBeVisible();
+      queue.unmount();
+      const reopened=render(<TransferList transfers={[done]}/>);
+      expect(screen.getByText('2.0 KB/s')).toBeVisible();
+      for(const changed of [{sessionId:'other'},{transferRequestId:'other'},{status:'failed' as const},{}]){
+        // Once a non-successful attempt intervenes, the old result is stale
+        // even if a retry reuses its transfer ID, size, and path.
+        reopened.rerender(<TransferList transfers={[{...done,...changed}]}/>);
+        expect(screen.queryByText('2.0 KB/s')).toBeNull();
+      }
+    }finally{clock.mockRestore();}
+  });
   it('distinguishes sent-only bytes from durable acknowledged progress',()=>{
     const pending={...item,status:'streaming' as const,transferredBytes:40,sentBytes:80};
     const {rerender}=render(<TransferList transfers={[pending]}/>);
