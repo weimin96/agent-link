@@ -13,6 +13,7 @@ import sys
 import tarfile
 import tempfile
 import time
+from session_list_contract import verify_empty_session_list
 
 ROOT = Path(__file__).resolve().parents[2]
 DESKTOP = ROOT / "apps" / "desktop"
@@ -182,8 +183,9 @@ def check_mac_desktop_core(directory):
                                     "--socket", str(sock)], env=env, capture_output=True,
                                    timeout=8, check=True, text=True, encoding="utf-8")
             result = json.loads(query.stdout)
-            if result.get("ok") is not True or result.get("data") not in ([], {"sessions": []}):
-                raise ValueError("expected an empty list from the isolated desktop core")
+            if result.get("ok") is not True:
+                raise ValueError("isolated core did not confirm the session read")
+            verify_empty_session_list(result.get("data"))
         finally:
             daemon.terminate()
             try:

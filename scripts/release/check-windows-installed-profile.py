@@ -13,6 +13,7 @@ import shutil
 import subprocess
 import tempfile
 import time
+from session_list_contract import verify_empty_session_list
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("installed", type=Path)
@@ -69,7 +70,7 @@ with tempfile.TemporaryDirectory(prefix="agentlink-profile-", dir=os.environ["RU
                 raise RuntimeError("isolated core readiness timeout")
             time.sleep(.25)
         sessions = query("session", "list")
-        assert sessions in ([], {"sessions": []}), "expected an isolated empty session list"
+        verify_empty_session_list(sessions)
         query("daemon", "--stop-idle")
         assert child.wait(timeout=60) == 0, "installed core did not stop cleanly"
     finally:

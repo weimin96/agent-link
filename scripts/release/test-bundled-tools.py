@@ -20,6 +20,14 @@ spec.loader.exec_module(tools)
 
 
 class BundleTests(unittest.TestCase):
+    def test_empty_session_contract_data(self):
+        from session_list_contract import verify_empty_session_list
+        verify_empty_session_list({"sessions": [], "ended": []})
+        for bad in ([], {"sessions": []}, {"sessions": ["active"], "ended": []},
+                    {"sessions": [], "ended": ["ended"]}, {"sessions": [], "ended": [], "unknown": True}):
+            with self.assertRaises(ValueError):
+                verify_empty_session_list(bad)
+
     def test_all_builds_include_same_config(self):
         cfg = json.loads((ROOT / "apps/desktop/tauri.bundle-tools.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["bundle"]["externalBin"], ["sidecars/agentlink", "sidecars/agentlink-mcp"])

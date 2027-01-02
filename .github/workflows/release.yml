@@ -363,8 +363,15 @@ jobs:
           sudo apt-get install -y --no-install-recommends musl-tools
           arch="${{ matrix.arch }}"
           [[ "$(uname -m)" == "$arch" ]]
-          if [[ "$arch" == x86_64 ]]; then export CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS="-C target-feature=+crt-static -C link-arg=-static"; fi
-          env "CARGO_TARGET_${arch^^}_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc" "CC_${arch}_unknown_linux_musl=musl-gcc" cargo build --release --locked --target "${{ matrix.target }}" -p agentlink-cli --bins
+          native_env=("CC_${arch}_unknown_linux_musl=musl-gcc")
+          if [[ "$arch" == x86_64 ]]; then
+            # Keep Rust's self-contained static PIE CRT; musl-gcc is only
+            # for native C dependencies, not the Rust executable linker.
+            native_env+=("CARGO_TARGET_X86_64_UNKNOWN_LINUX_MUSL_RUSTFLAGS=-C target-feature=+crt-static -C link-self-contained=yes")
+          else
+            native_env+=("CARGO_TARGET_${arch^^}_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc")
+          fi
+          env "${native_env[@]}" cargo build --release --locked --target "${{ matrix.target }}" -p agentlink-cli --bins
       - name: Verify extracted native CLI and MCP, then stage exact archive
         shell: bash
         run: |
