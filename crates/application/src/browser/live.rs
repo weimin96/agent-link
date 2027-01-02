@@ -28,6 +28,8 @@ pub struct LiveSnapshot {
 pub trait LiveBrowserSurface: Send + Sync {
     /// No content from the underlying profile may be exposed without approval.
     async fn inspect(&self) -> Result<LiveSnapshot, DomainError>;
+    /// Open the exact reviewed starting page and verify it without exposing content.
+    async fn open_initial(&self) -> Result<(), DomainError> { Err(unavailable()) }
     async fn perform(&self, op: &BrowserOperation) -> Result<(), DomainError>;
     async fn close(&self) -> Result<(), DomainError>;
     fn available(&self) -> bool;
@@ -35,7 +37,7 @@ pub trait LiveBrowserSurface: Send + Sync {
 fn unavailable() -> DomainError {
     DomainError::new(
         ErrorCode::CapabilityUnavailable,
-        "select a project page on the target and enable its managed Agent Browser",
+        "provide a website address for target approval and enable its managed Agent Browser",
     )
 }
 fn unknown() -> DomainError {
@@ -72,6 +74,7 @@ impl SessionBrowser {
     /// Session-end teardown: close live surface AND the driver's own preflight
     /// Run (check_form `state` slot is not covered by close_live alone).
     pub(crate) async fn shutdown(&mut self) -> Result<(), DomainError> {
+        self.approved_scope = None;
         let live = self.close_live().await;
         let driver_closed = match self.driver.as_ref() {
             Some(driver) => matches!(
@@ -92,6 +95,8 @@ impl SessionBrowser {
     }
     pub(crate) async fn settle_live_on_pause(&mut self, paused: bool) -> Result<(), DomainError> {
         if paused || self.live.as_ref().is_some_and(|s| !s.available()) {
+            self.approved_scope = None;
+            self.page = None;
             self.close_live().await?;
         }
         Ok(())
@@ -133,6 +138,8 @@ impl SessionBrowser {
         // Stop never requires an additional prompt, but cannot stop resources
         // belonging to another session.
         if matches!(op, BrowserOperation::Close {}) {
+            self.approved_scope = None;
+            self.page = None;
             self.close_live().await?;
             receipt.resources_closed = true;
             return Ok(receipt);
@@ -166,10 +173,13 @@ impl SessionBrowser {
             .live_source
             .clone()
             .unwrap_or_else(|| selected.url.clone());
+        // Only a newly approved session origin can open its first live page via
+        // Navigate. Legacy local selections retain the existing Inspect path.
+        let first_navigation = self.live.is_none() && owner_scope && self.approved_scope.as_ref()==Some(selected) && matches!(&op,BrowserOperation::Navigate{url} if url==&selected.url);
         let label = match &op {
             BrowserOperation::Inspect {} => None,
             BrowserOperation::Navigate { url } => {
-                if self.live.is_none() || origin(url)?.origin() != origin(&selected.url)?.origin() {
+                if (self.live.is_none() && !first_navigation) || origin(url)?.origin() != origin(&selected.url)?.origin() {
                     return Err(conflict());
                 }
                 scope = url.clone();
@@ -246,7 +256,7 @@ impl SessionBrowser {
             return Err(unknown());
         }
         let result = tokio::select! {biased;_=revoke.changed()=>Err(denied()),r=tokio::time::timeout(Duration::from_secs(20),async {
-            if matches!(op,BrowserOperation::Inspect {}){surface.inspect().await.map(Some)}else{surface.perform(&op).await.map(|_|None)}
+            if matches!(op,BrowserOperation::Inspect {}){surface.inspect().await.map(Some)}else if first_navigation {surface.open_initial().await.map(|_|None)} else{surface.perform(&op).await.map(|_|None)}
         })=>r.unwrap_or_else(|_|Err(unknown()))};
         let result = match result {
             Ok(v) => v,
@@ -293,6 +303,7 @@ impl SessionBrowser {
             self.live_controls = receipt.controls.clone();
         } else {
             receipt.performed = true;
+            if first_navigation { receipt.source_url = Some(selected.url.clone()); }
         }
         audit(
             "completed",

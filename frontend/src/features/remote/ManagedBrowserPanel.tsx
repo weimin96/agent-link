@@ -37,6 +37,7 @@ export function ManagedBrowserPanel({bridge,disabled,closeDisabled=disabled,pend
   const [receipt,setReceipt]=useState<BrowserOperationReceipt|null>(null);
   const [source,setSource]=useState<string|null>(null);
   const [destination,setDestination]=useState('');
+  const [initialUrl,setInitialUrl]=useState('');
   const [field,setField]=useState<BrowserControl|null>(null);
   const [actionNotice,setActionNotice]=useState('');
   const [text,setText]=useState('');
@@ -62,7 +63,12 @@ export function ManagedBrowserPanel({bridge,disabled,closeDisabled=disabled,pend
   }
   return <section aria-label="独立受管浏览器" className="remote-tool-slice space-y-3">
     <h3 className="font-semibold">独立受管浏览器</h3>
-    <p className="text-sm text-[var(--text-secondary)]">从目标端插件中心选定的起始网页开始，在单独浏览器配置内运行。使用浏览器原生沙箱与批准范围，不等同系统级网络隔离，不接管个人登录标签。</p>
+    <p className="text-sm text-[var(--text-secondary)]">输入网址并由对方批准网页范围，在独立临时浏览器内操作，不接管个人登录标签。</p>
+    {!source&&<form className="remote-tool-slice form-stack" onSubmit={event=>{event.preventDefault();const address=parseBrowserDocumentUrl(initialUrl);if(address)operate({kind:'navigate',url:address.href});}}>
+      <label htmlFor="managed-browser-initial-url" className="form-label">网页地址</label>
+      <Input id="managed-browser-initial-url" className="filled-field" type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/" value={initialUrl} disabled={blocked} onChange={e=>setInitialUrl(e.target.value)}/>
+      <Button size="md" variant="primary" type="submit" disabled={blocked||!parseBrowserDocumentUrl(initialUrl)}>申请访问网页</Button>
+    </form>}
     <div className="flex flex-wrap gap-2">
       <Button size="md" variant="primary" disabled={blocked} onClick={()=>operate({kind:'inspect'})}>{mayBeOpen?'申请重新识别网页':'申请打开并识别网页'}</Button>
       {mayBeOpen&&<Button size="md" variant="danger" disabled={closeBlocked} onClick={()=>operate({kind:'close'})}>关闭受管浏览器</Button>}

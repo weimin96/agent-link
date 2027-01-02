@@ -441,6 +441,13 @@ impl LiveBrowserSurface for Surface {
             controls,
         })
     }
+    async fn open_initial(&self) -> Result<(), DomainError> {
+        let mut state=self.state.lock().await;
+        self.start(&mut state).await?;
+        self.renew().await?;
+        if self.page().await?.0 != self.run.url { return Err(unknown()); }
+        Ok(())
+    }
     async fn perform(&self, op: &BrowserOperation) -> Result<(), DomainError> {
         let mut state = self.state.lock().await;
         if state.closed || !state.launched || !self.available() {

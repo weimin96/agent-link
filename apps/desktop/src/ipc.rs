@@ -548,6 +548,13 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
             }
         }
     }
+    async fn approve_browser_scope(
+        &self,
+        p: &agentlink_application::browser::PendingBrowserNavigation,
+    ) -> bool {
+        let details = serde_json::json!({"peer":p.peer,"session":p.session,"request_id":p.request_id,"url":p.request.url,"operation":"批准本次协助的网页范围","phase":"scope","scope":"仅当前协助会话、所示网址的同源范围。允许在独立临时浏览器中读取、填写普通文本、点击和同源导航，可能产生真实业务副作用。不接管个人标签或凭据；暂停、关闭浏览器或断开后重新批准。"});
+        self.confirm_operation("browser", details).await
+    }
     async fn approve_browser_read(
         &self,
         p: &agentlink_application::browser::PendingBrowserNavigation,

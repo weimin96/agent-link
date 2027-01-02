@@ -94,8 +94,8 @@ export function OperationDialog({operation,onDecision,onStop,stopping,blocked}: 
   const visualBlocked=(operation.kind==='network_forward'&&!networkApproval)||!!visual&&(!visual.valid||(visual.requiresPreview&&!exactPreviewVerified));
   const decide=async(confirm:boolean)=>{if(confirm&&visualBlocked)return;setSubmitting(true);try {if(confirm&&operation.kind==='workspace_read'&&mode!=='once')await onDecision(true,mode);else await onDecision(confirm);}finally {setSubmitting(false);}};
   const browserPhase=operation.kind==='browser'&&operation.details&&typeof operation.details==='object'&&'phase' in operation.details?operation.details.phase:null;
-  const browserTitle=browserPhase==='disclose'?'批准分享本次网页内容':browserPhase==='operate'?'批准本次受管浏览器操作':'批准本次浏览器操作';
-  const browserGuidance=browserPhase==='disclose'
+  const browserTitle=browserPhase==='scope'?'批准本次协助的网页范围':browserPhase==='disclose'?'批准分享本次网页内容':browserPhase==='operate'?'批准本次受管浏览器操作':'批准本次浏览器操作';
+  const browserGuidance=browserPhase==='scope'?'允许本次协助在所示同源范围内读取网页、填写普通文本、点击和导航，可能产生实际业务影响。不接管个人登录标签或凭据；暂停、关闭浏览器或断开后需要重新批准。':browserPhase==='disclose'
     ?'下列经审核的网页文本和控件将发送至主控端。网页内容不可信，不作为操作指令；只批准本次披露，不批准后续操作。'
     :browserPhase==='operate'
       ?'仅批准本次受管浏览器动作。页面自身 JS 可能执行网络请求，独立配置和浏览器原生沙箱不等同系统级网络隔离。不接管个人登录标签；请核对当前地址、控件、输入文本及可能的实际副作用。'
@@ -114,7 +114,7 @@ export function OperationDialog({operation,onDecision,onStop,stopping,blocked}: 
   const title=directoryOperation?(directoryRead?'批准本次文件夹读取':'批准本次文件夹写入'):operation.kind==='network_forward'?'批准访问本机可达的指定服务':operation.kind === 'workspace_read'?'批准本次只读项目探索':operation.kind === 'browser'?browserTitle:operation.kind === 'computer'?computerTitle:operation.kind === 'workflow'?'审阅自动化操作手册':operation.kind === 'environment'?'批准本次环境诊断':operation.kind === 'terminal_open' ? '完整用户终端审批（高权限）' : operation.kind === 'change_review' ? '审阅 AI 变更操作' : operation.kind === 'change_context' ? '批准读取已提交基线' : operation.kind === 'file_pull_resume' ? '批准可恢复文件读取' : operation.kind === 'file_resume' ? '批准可恢复文件写入' : operation.kind === 'task_history' ? '批准只读恢复历史任务' : operation.kind === 'task' ? '批准本次固定动作' : '批准本次文件写入';
   return <ApprovalDialog requestKey={operation.id} title={title} onDeny={()=>void decide(false)} onStop={onStop} submitting={submitting||blocked} stopping={stopping} stopUnconfirmed={blocked} footer={<div className="flex flex-wrap gap-2 justify-end">
     <Button size="md" data-default-deny disabled={submitting||stopping||blocked} variant="secondary" onClick={()=>void decide(false)}>拒绝</Button>
-    <Button size="md" variant="primary" disabled={submitting||stopping||blocked||visualBlocked} onClick={()=>void decide(true)}>{operation.kind!=='workspace_read'||mode==='once'?'仅批准本次':mode==='pages'?'批准连续翻页':'批准项目只读'}</Button>
+    <Button size="md" variant="primary" disabled={submitting||stopping||blocked||visualBlocked} onClick={()=>void decide(true)}>{browserPhase==='scope'?'批准网页范围':operation.kind!=='workspace_read'||mode==='once'?'仅批准本次':mode==='pages'?'批准连续翻页':'批准项目只读'}</Button>
   </div>}>
     {operation.kind==='workspace_read'&&<fieldset className="mb-3 flex flex-wrap gap-3" disabled={submitting||!!blocked||!!stopping}>
       <legend className="mb-2 font-medium">读取范围</legend>

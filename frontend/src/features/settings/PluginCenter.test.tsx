@@ -168,40 +168,19 @@ describe('target-local plugin center',()=>{
     await waitFor(()=>expect(computerSelect).toHaveBeenCalledWith('opaque-fixture'));
     expect(await screen.findByText('已选定窗口，本次已批准协助内免逐次确认。')).toBeVisible();
   });
-  it('enables the managed browser only after a local origin selection and verified receipt',async()=>{
+  it('enables the managed browser preference without authorizing any webpage',async()=>{
     const base=fixture({...initial,current_version:'0.45.1',browser_scope:{selection_supported:true,selected:false}});
-    const browserSelect=vi.fn(async(url:string)=>{
-      const row=(await base.list())[0]!;
-      base.list.mockResolvedValue([{...row,browser_scope:{selection_supported:true,selected:true}}]);
-      return {selected:true,url};
-    });
-    render(<PluginCenter api={{...base,browserSelect}} networkAllowed/>);
-    const toggle=await screen.findByRole('switch');
-    fireEvent.click(toggle);
-    expect(await screen.findByRole('form',{name:'本机网页范围'})).toBeVisible();
-    expect(base.change).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button',{name:'取消'}));
-    expect(base.change).not.toHaveBeenCalled();
-    fireEvent.click(toggle);
-    fireEvent.change(screen.getByLabelText('网页地址'),{target:{value:'https://example.test/page'}});
-    fireEvent.click(screen.getByRole('button',{name:'开启并确认'}));
-    await waitFor(()=>expect(browserSelect).toHaveBeenCalledWith('https://example.test/page'));
-    expect(base.change).toHaveBeenCalledWith('agent-browser','enable',null);
-    expect(await screen.findByText('已启用 · 已选网页')).toBeVisible();
-    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','true');
-    expect(screen.queryByRole('form',{name:'本机网页范围'})).toBeNull();
-  });
-  it('does not claim a browser scope if the native selection fails',async()=>{
-    const base=fixture({...initial,current_version:'0.45.1',browser_scope:{selection_supported:true,selected:false}});
-    const browserSelect=vi.fn(async()=>{throw new Error('验证失败');});
+    const browserSelect=vi.fn(async(url:string)=>({selected:true,url}));
     render(<PluginCenter api={{...base,browserSelect}} networkAllowed/>);
     fireEvent.click(await screen.findByRole('switch'));
-    fireEvent.change(screen.getByLabelText('网页地址'),{target:{value:'https://example.test'}});
-    fireEvent.click(screen.getByRole('button',{name:'开启并确认'}));
-    await waitFor(()=>expect(browserSelect).toHaveBeenCalledWith('https://example.test/'));
-    expect(await screen.findByRole('alert')).toBeVisible();
-    expect(screen.queryByText('已启用 · 已选网页')).toBeNull();
-    expect(screen.getByRole('form',{name:'本机网页范围'})).toBeVisible();
+    await waitFor(()=>expect(base.change).toHaveBeenCalledWith('agent-browser','enable',null));
+    expect(await screen.findByText('已启用')).toBeVisible();
+    expect(screen.getByRole('switch')).toHaveAttribute('aria-checked','true');
+    expect(browserSelect).not.toHaveBeenCalled();
+    expect(screen.queryByRole('form',{name:'本机网页范围'})).toBeNull();
+    fireEvent.click(screen.getByRole('switch'));
+    await waitFor(()=>expect(base.change).toHaveBeenCalledWith('agent-browser','disable',null));
+    expect(await screen.findByText('已停用')).toBeVisible();
   });
   it('retains the cleanup block after restarting the local catalog',async()=>{
     const api=fixture({...initial,id:'cua-driver',name:'Cua Driver',current_version:'0.87.0',

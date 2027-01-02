@@ -24,10 +24,6 @@
 .plugin-notice[role="alert"]{color:var(--danger-ink)}
 .plugin-confirm{display:grid;gap:9px;border:1px solid var(--border-default)}
 .plugin-scope{margin-top:10px;--wii-card-pad:clamp(12px,1.8vw,16px);--wii-surface-raised:var(--surface-well)}
-.plugin-scope-action{display:flex;justify-content:flex-end;padding-top:4px}
-.plugin-browser-scope{display:grid;gap:7px;background:var(--surface-panel)}
-.plugin-browser-scope label{font-weight:var(--wii-weight-strong);font-size:var(--wii-type-label)}
-.plugin-browser-scope p{font-size:var(--wii-type-caption);color:var(--text-secondary)}
 @container plugins (max-width:530px){
   .plugin-list-item{--wii-card-pad:14px}
   .plugin-summary{flex-direction:column;align-items:flex-start;gap:11px}

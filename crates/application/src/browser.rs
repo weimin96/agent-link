@@ -173,6 +173,8 @@ impl ScopedBrowserNavigator for StaticDocumentReader {
 type LocalSelection = watch::Receiver<Option<BrowserNavigationRequest>>;
 pub(crate) struct SessionBrowser {
     selection: Option<LocalSelection>,
+    /// Explicit target-owner approval for this session and exact origin only.
+    approved_scope: Option<BrowserNavigationRequest>,
     live: Option<Arc<dyn LiveBrowserSurface>>,
     live_controls: Vec<agentlink_protocol::BrowserControl>,
     live_source: Option<String>,
@@ -203,6 +205,7 @@ impl SessionBrowser {
     ) -> Self {
         Self {
             selection,
+            approved_scope: None,
             live: None,
             live_controls: vec![],
             live_source: None,
@@ -236,6 +239,7 @@ impl SessionBrowser {
             return Ok(());
         }
         if self.owner_managed {
+            self.approved_scope = None;
             self.page = None;
             self.close_live().await?;
             if let Some(prior) = self.driver.as_ref() {
@@ -310,6 +314,7 @@ impl SessionBrowser {
         let mut change = None;
         if let Some(rx) = self.selection.as_ref() {
             if rx.has_changed().map_err(|_| denied())? {
+                self.approved_scope = None;
                 self.page = None;
                 self.close_live().await?;
             }
@@ -330,6 +335,7 @@ impl SessionBrowser {
         }
         // A local change/clear invalidates the entire old observation, even while
         // the address/disclosure dialog is open. Never release a stale result.
+        self.approved_scope = None;
         self.page = None;
         self.close_live().await?;
         if let Some(driver) = self.driver.as_ref() {
@@ -374,6 +380,27 @@ impl SessionBrowser {
             }
             authority.authorize(self.session, self.peer, Capability::Browser)
         };
+        let mut scoped = selected.cloned().or_else(|| self.approved_scope.clone());
+        if self.owner_managed && scoped.is_none() {
+            let candidate = match &operation {
+                Operation::Navigate(request) => Some(request.clone()),
+                Operation::Read(request) if matches!(request.action, None | Some(agentlink_protocol::DocumentAction::Inspect)) => Some(request.page()),
+                Operation::Live(agentlink_protocol::BrowserOperation::Navigate {url}) => Some(BrowserNavigationRequest {url:url.clone()}),
+                _ => None,
+            };
+            if let Some(candidate) = candidate {
+                candidate.validate()?;
+                check(revoke)?;
+                if self.cleanup_unknown || !self.driver.as_ref().is_some_and(|d|d.owner_scope_active()) { return Err(denied()); }
+                let pending = PendingBrowserNavigation {peer:self.peer,session:self.session,request_id,request:candidate.clone(),expires_at:expires};
+                let limit = (expires-Utc::now()).to_std().unwrap_or_default().min(Duration::from_secs(60));
+                let approved = tokio::select! {biased;_=revoke.changed()=>false,r=tokio::time::timeout(limit,prompt.approve_browser_scope(&pending))=>r.unwrap_or(false)};
+                if !approved || check(revoke).is_err() || !self.driver.as_ref().is_some_and(|d|d.owner_scope_active()) { return Err(denied()); }
+                self.approved_scope = Some(candidate.clone());
+                scoped = Some(candidate);
+            }
+        }
+        let selected = scoped.as_ref();
         if let Operation::Live(op) = operation {
             return self
                 .perform_live(
@@ -865,12 +892,24 @@ mod owner_scope_tests {
     struct Driver {
         enabled: AtomicBool,
         calls: AtomicUsize,
+        opens: Arc<AtomicUsize>,
+    }
+    struct FirstSurface(Arc<AtomicUsize>);
+    #[async_trait]
+    impl LiveBrowserSurface for FirstSurface {
+        fn available(&self) -> bool { true }
+        async fn inspect(&self) -> Result<LiveSnapshot,DomainError> { Err(denied()) }
+        async fn open_initial(&self) -> Result<(),DomainError> { self.0.fetch_add(1,Ordering::SeqCst);Ok(()) }
+        async fn perform(&self,_:&agentlink_protocol::BrowserOperation)->Result<(),DomainError>{ Err(denied()) }
+        async fn close(&self)->Result<(),DomainError>{ Ok(()) }
     }
     #[async_trait]
     impl ScopedBrowserNavigator for Driver {
         fn owner_scope_active(&self) -> bool {
             self.enabled.load(Ordering::SeqCst)
         }
+        fn supports_live(&self)->bool {true}
+        async fn open_live(&self,_:&BrowserNavigationRequest)->Result<Arc<dyn LiveBrowserSurface>,DomainError>{Ok(Arc::new(FirstSurface(self.opens.clone())))}
         async fn navigate_exact(&self, _: &BrowserNavigationRequest) -> Result<(), DomainError> {
             self.calls.fetch_add(1, Ordering::SeqCst);
             Ok(())
@@ -891,6 +930,48 @@ mod owner_scope_tests {
         }
     }
 
+    struct ApproveScope(AtomicUsize);
+    #[async_trait]
+    impl ApprovalPrompt for ApproveScope {
+        async fn prompt_owner(&self, _: &PendingApproval) -> OwnerDecision { unreachable!() }
+        async fn approve_browser_scope(&self, pending: &PendingBrowserNavigation) -> bool {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            pending.request.url=="https://test.invalid/start"
+        }
+    }
+    #[tokio::test]
+    async fn enabled_plugin_still_needs_session_origin_approval_and_revokes_on_pause() -> Result<(),Box<dyn std::error::Error>> {
+        let audit=Arc::new(InMemoryAuditSink::new());
+        let authority=LocalSessionAuthority::new(Arc::new(SystemClock), audit.clone());
+        let session=SessionId::new();let peer=DeviceId::new();
+        let grant=authority.approve_connected_session(session,peer,[1;32],[Capability::Browser].into_iter().collect())?;
+        let driver=Arc::new(Driver{enabled:AtomicBool::new(true),calls:AtomicUsize::new(0),opens:Arc::new(AtomicUsize::new(0))});
+        let factory=Arc::new(Factory(driver.clone(),AtomicUsize::new(0)));
+        let (_stop,mut revoke)=watch::channel(false);
+        let (_selection,rx)=watch::channel(None);
+        let mut scoped=SessionBrowser::new(None,Some(rx),audit,session,peer).with_owner_factory(Some(factory));
+        let navigate=|url:&str|Operation::Navigate(BrowserNavigationRequest{url:url.into()});
+        let approved=ApproveScope(AtomicUsize::new(0));
+        assert!(scoped.execute(RequestId::new(),navigate("https://test.invalid/start"),&Deny,&authority,grant.expires_at,&mut revoke,||true).await.is_err());
+        assert_eq!(driver.calls.load(Ordering::SeqCst),0);
+        scoped.execute(RequestId::new(),navigate("https://test.invalid/start"),&approved,&authority,grant.expires_at,&mut revoke,||true).await?;
+        scoped.execute(RequestId::new(),navigate("https://test.invalid/other"),&Deny,&authority,grant.expires_at,&mut revoke,||true).await?;
+        assert_eq!(approved.0.load(Ordering::SeqCst),1);
+        assert!(scoped.execute(RequestId::new(),navigate("https://other.invalid/"),&approved,&authority,grant.expires_at,&mut revoke,||true).await.is_err());
+        assert_eq!(driver.calls.load(Ordering::SeqCst),2);
+        scoped.settle_live_on_pause(true).await?;
+        assert!(scoped.execute(RequestId::new(),navigate("https://test.invalid/other"),&Deny,&authority,grant.expires_at,&mut revoke,||true).await.is_err());
+        assert_eq!(driver.calls.load(Ordering::SeqCst),2);
+        let first=||Operation::Live(agentlink_protocol::BrowserOperation::Navigate{url:"https://test.invalid/start".into()});
+        assert!(scoped.execute(RequestId::new(),first(),&Deny,&authority,grant.expires_at,&mut revoke,||true).await.is_err());
+        assert_eq!(driver.opens.load(Ordering::SeqCst),0);
+        let reply=scoped.execute(RequestId::new(),first(),&approved,&authority,grant.expires_at,&mut revoke,||true).await?;
+        assert!(matches!(reply,MessageBody::BrowserObserved(receipt) if receipt.performed && receipt.source_url.as_deref()==Some("https://test.invalid/start")));
+        assert_eq!(driver.opens.load(Ordering::SeqCst),1);
+        scoped.execute(RequestId::new(),Operation::Live(agentlink_protocol::BrowserOperation::Close{}),&Deny,&authority,grant.expires_at,&mut revoke,||true).await?;
+        assert!(scoped.approved_scope.is_none());
+        Ok(())
+    }
     #[tokio::test]
     async fn only_granted_enabled_same_origin_is_admitted_without_dialog(
     ) -> Result<(), Box<dyn std::error::Error>> {
@@ -907,6 +988,7 @@ mod owner_scope_tests {
         let driver = Arc::new(Driver {
             enabled: AtomicBool::new(true),
             calls: AtomicUsize::new(0),
+            opens:Arc::new(AtomicUsize::new(0)),
         });
         let factory = Arc::new(Factory(driver.clone(), AtomicUsize::new(0)));
         let (_stop, mut revoke) = watch::channel(false);

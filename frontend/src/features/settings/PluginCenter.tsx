@@ -6,7 +6,7 @@ import {ReadLifecycle} from '../shared/readLifecycle';
 import {DesktopOperationError} from '../../lib/desktopFeedback';
 import {OperationNotice} from '../../components/OperationNotice';
 import {useCallback,useEffect,useId,useLayoutEffect,useMemo,useRef,useState} from 'react';
-import {Button,Input} from '../../components/ui';
+import {Button} from '../../components/ui';
 import {Globe, Monitor, CircleCheck, CircleAlert, Circle, RefreshCw} from 'lucide-react';
 import '../../components/filled-field.css';
 import './plugin-center.css';
@@ -110,10 +110,6 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
 }) {
   const statusId=useId();
   const [scopePickerOpen,setScopePickerOpen]=useState(false);
-  const [browserPickerOpen,setBrowserPickerOpen]=useState(false);
-  const [browserUrl,setBrowserUrl]=useState('');
-  const [browserWorking,setBrowserWorking]=useState(false);
-  const browserInput=useRef<HTMLInputElement>(null);
   const [pending,setPending]=useState<PluginOperation|null>(null);
   const [cancelPending,setCancelPending]=useState(false);
   const [confirmRemove,setConfirmRemove]=useState(false);
@@ -142,10 +138,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
   const scopePanel=useRef<HTMLElement>(null);
   const [scopeIntent,setScopeIntent]=useState(0);
   useLayoutEffect(()=>{if(scopeIntent)scopePanel.current?.focus();},[scopeIntent]);
-  const busy=baseBusy||scope.working||browserWorking;
-  const browserScopeAvailable=!windowPlugin&&!!row.browser_scope?.selection_supported&&!!api.browserSelect;
-  const browserScopeSelected=browserScopeAvailable&&row.browser_scope?.selected===true;
-  useLayoutEffect(()=>{if(browserPickerOpen)browserInput.current?.focus();},[browserPickerOpen]);
+  const busy=baseBusy||scope.working;
   const transfer=!preflighting&&(pending==='install'||pending==='update'||(pending===null&&row.progress!==null));
   const canEnable=installed&&!row.enabled&&!busy&&!stale&&!row.unavailable_reason&&!row.enable_unavailable_reason&&!row.cleanup_pending&&!row.health_error&&!row.management_blocked;
   // Preserve a way to turn off the most recently confirmed enabled extension even
@@ -160,34 +153,8 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
     if(windowPlugin){
       if(localScopeSelected){scope.clear();return;}
       setScopePickerOpen(true);setScopeIntent(n=>n+1);scope.list();
-    }else if(switchChecked){setBrowserPickerOpen(false);void change('disable');}
-    else if(browserScopeAvailable){openBrowserPicker();}
+    }else if(switchChecked)void change('disable');
     else void change('enable');
-  }
-  function openBrowserPicker(){
-    setFeedback(null);setBrowserUrl('');setBrowserPickerOpen(true);
-  }
-  async function saveBrowserScope(event:React.FormEvent){
-    event.preventDefault();
-    // Friendly spelling of a bare origin; do not normalize any other path,
-    // credential, query or fragment (native validation is authoritative).
-    const input=browserUrl.trim();
-    const url=/^https?:\/\/[^/?#]+$/.test(input)?input+'/':input;
-    if(opLock.current||!url||!api.browserSelect||!browserScopeAvailable||busy||stale||(!row.enabled&&!canEnable))return;
-    opLock.current=true;setBrowserWorking(true);setFeedback(null);onStart();
-    try{
-      if(!row.enabled){
-        const enabled=await api.change(row.id,'enable',null);
-        if(enabled.id!==row.id||!enabled.current_version||!enabled.enabled||enabled.progress||enabled.health_error||enabled.management_blocked||enabled.cleanup_pending)throw unconfirmed('开启状态未确认');
-        if(mounted.current)onReceipt(enabled);
-      }
-      const selection=await api.browserSelect(url);
-      if(!selection.selected||selection.url!==url)throw unconfirmed('网页范围未确认');
-      const verified=(await api.list()).find(p=>p.id===row.id);
-      if(!verified?.enabled||verified.browser_scope?.selected!==true)throw unconfirmed('网页范围回读未确认');
-      if(mounted.current){onReceipt(verified);setBrowserPickerOpen(false);setFeedback({message:row.name+'：已选定网页范围'});}
-    }catch(e){if(mounted.current){setFeedback(failed(e));onUncertain();}}
-    finally{opLock.current=false;if(mounted.current){setBrowserWorking(false);onStart();}}
   }
   const unverified=stale||!!row.health_error||!!row.management_blocked||!!row.cleanup_pending||(installed&&!!row.unavailable_reason);
   async function change(op:PluginOperation,confirmed=false) {
@@ -224,7 +191,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
     finally{if(mounted.current){setCancelPending(false);onStart();}}
   }
   const showSource=!row.enabled&&offered&&(!installed||row.current_version!==row.available_version);
-  const status=stale?'状态待核实':row.management_blocked?'检查清理待核实':row.cleanup_pending?'卸载待重试':row.health_error?'状态待核实':localScopeSelected?'已选择窗口':builtin&&!installed?(row.id==='cua-driver'?'内置 · 待选窗口':'未安装'):installed?(row.unavailable_reason?'不可用':row.id==='cua-driver'&&row.enable_unavailable_reason&&row.computer_scope?.selection_supported?'按窗口启用':row.enabled?(browserScopeAvailable?(browserScopeSelected?'已启用 · 已选网页':'已启用 · 待选网页'):'已启用'):'已停用'):row.unavailable_reason?'不可用':'未安装';
+  const status=stale?'状态待核实':row.management_blocked?'检查清理待核实':row.cleanup_pending?'卸载待重试':row.health_error?'状态待核实':localScopeSelected?'已选择窗口':builtin&&!installed?(row.id==='cua-driver'?'内置 · 待选窗口':'未安装'):installed?(row.unavailable_reason?'不可用':row.id==='cua-driver'&&row.enable_unavailable_reason&&row.computer_scope?.selection_supported?'按窗口启用':row.enabled?'已启用':'已停用'):row.unavailable_reason?'不可用':'未安装';
   const tone=unverified?'warning':localScopeSelected||switchChecked?'success':'neutral';
   const switchTitle=busy?'正在处理':stale?'状态待核实':row.management_blocked?'检查清理待核实':row.cleanup_pending?'卸载待重试':windowPlugin?(scopeAvailable?(localScopeSelected?'清除本机窗口范围':'选择本机窗口'):row.enable_unavailable_reason||'本机窗口选择不可用'):!installed?'扩展未安装':row.enable_unavailable_reason&&!switchChecked?row.enable_unavailable_reason:row.health_error||row.unavailable_reason||(switchChecked?'停用扩展':'启用扩展');
   const StateIcon=tone==='warning'?CircleAlert:tone==='success'?CircleCheck:Circle;
@@ -264,8 +231,8 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
             {windowPlugin&&row.enabled&&<Button size="sm" variant="ghost" disabled={!canDisable} onClick={()=>void change('disable')}>停用旧版扩展</Button>}
           </>}
         </>}
-        <AppTooltip content={switchTitle}><Switch className="plugin-switch" checked={switchChecked} aria-label={row.name+(windowPlugin?' 窗口范围':' 扩展')} aria-describedby={statusId} aria-busy={pending==='enable'||pending==='disable'||scope.working||browserWorking||undefined} data-unverified={unverified}
-          disabled={!switchAllowed||pending==='enable'||pending==='disable'||scope.working||browserWorking} onCheckedChange={()=>toggle()}/></AppTooltip>
+        <AppTooltip content={switchTitle}><Switch className="plugin-switch" checked={switchChecked} aria-label={row.name+(windowPlugin?' 窗口范围':' 扩展')} aria-describedby={statusId} aria-busy={pending==='enable'||pending==='disable'||scope.working||undefined} data-unverified={unverified}
+          disabled={!switchAllowed||pending==='enable'||pending==='disable'||scope.working} onCheckedChange={()=>toggle()}/></AppTooltip>
       </div>
     </div>
     {row.unavailable_reason&&<p className="plugin-notice">{row.unavailable_reason}</p>}
@@ -294,13 +261,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
       <p>{preflight.reason}</p><p>宿主：{preflight.host_verified?'已核实':'未确认'} · 辅助功能：{permissionLabel(preflight.accessibility)} · 屏幕录制：{permissionLabel(preflight.screen_recording)}</p>
       <div className="form-actions"><Button size="md" variant="secondary" onClick={()=>setPreflight(null)}>关闭</Button></div>
     </div>}
-    {browserScopeAvailable&&row.enabled&&!browserPickerOpen&&<div className="plugin-scope-action"><Button size="sm" variant="secondary" disabled={busy||stale||!!row.health_error} onClick={openBrowserPicker}>{browserScopeSelected?'更换网页范围':'选择网页范围'}</Button></div>}
-    {browserPickerOpen&&browserScopeAvailable&&<form aria-label="本机网页范围" className="plugin-confirm plugin-browser-scope" onSubmit={saveBrowserScope}>
-      <label htmlFor={statusId+'-browser-url'}>网页地址</label>
-      <Input className="filled-field" ref={browserInput} id={statusId+'-browser-url'} type="url" autoComplete="off" spellCheck={false} maxLength={2048} placeholder="https://example.com/ 或本机回环地址" value={browserUrl} disabled={browserWorking} onChange={event=>setBrowserUrl(event.target.value)}/>
-      <p>已批准协助内，仅此网站同源操作免逐次确认。</p>
-      <div className="form-actions"><Button type="submit" variant="primary" disabled={busy||stale||!browserUrl.trim()}>{browserWorking?'正在核实…':row.enabled?'确认范围':'开启并确认'}</Button><Button type="button" disabled={browserWorking} variant="secondary" onClick={()=>setBrowserPickerOpen(false)}>取消</Button></div>
-    </form>}
+
     {scopePickerOpen&&scopeAvailable&&<LocalComputerScope panelRef={scopePanel} scope={scope} disabled={!allowSelection} onClose={()=>{scope.reset();setScopePickerOpen(false);}}/>}
   </Card.Root>;
 }

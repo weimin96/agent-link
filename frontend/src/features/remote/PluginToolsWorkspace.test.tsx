@@ -370,3 +370,16 @@ it('allows a verified browser close after target pauses new browser actions',asy
  expect(await screen.findByText('已确认本次受管浏览器资源关闭。')).toBeVisible();
  expect(browser).toHaveBeenLastCalledWith(expect.any(String),{kind:'close'});
 });
+
+it('requests an exact initial webpage from the controller only after the user supplies its address',async()=>{
+ const url='https://example.test/project';
+ const remoteBrowserOperate=vi.fn(async(id:string)=>({request_id:id,source_url:url,performed:true,resources_closed:false,controls:[]}));
+ render(<BrowserToolsWorkspace bridge={{remoteBrowserOperate} as unknown as RemoteWorkspaceBridge} disabled={false}/>);
+ const panel=within(screen.getByRole('region',{name:'独立受管浏览器'}));
+ const user=userEvent.setup();
+ expect(panel.getByRole('button',{name:'申请访问网页'})).toBeDisabled();
+ await user.type(panel.getByLabelText('网页地址'),url);
+ await user.click(panel.getByRole('button',{name:'申请访问网页'}));
+ await waitFor(()=>expect(remoteBrowserOperate).toHaveBeenCalledWith(expect.any(String),{kind:'navigate',url}));
+ expect(await panel.findByText(url)).toBeVisible();
+});

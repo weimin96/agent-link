@@ -303,6 +303,9 @@ pub trait ApprovalPrompt: Send + Sync {
 
     /// Legacy/static browser navigation requires local approval. An authorized
     /// owner factory may operate within its current exact-origin selection.
+    /// New owner-reviewed website origin, never inferred from plugin enable.
+    async fn approve_browser_scope(&self, _pending: &browser::PendingBrowserNavigation) -> bool { false }
+
     async fn approve_browser_navigation(
         &self,
         _pending: &browser::PendingBrowserNavigation,
