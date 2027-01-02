@@ -351,6 +351,16 @@ mod queue_tests {
         )
         .await
         .is_err());
+        // A bounded wait that times out must not count the rejected frame.
+        assert_eq!(
+            relay_ws_queue_snapshot(),
+            RelayWsQueueSnapshot {
+                out_messages: 1,
+                out_bytes: 4,
+                in_messages: 1,
+                in_bytes: 8,
+            }
+        );
 
         // Explicit task cancellation while waiting for capacity.
         let tx2 = tx.clone();
@@ -393,12 +403,41 @@ mod queue_tests {
         assert!(abortable.await.is_err());
         assert_eq!(relay_ws_queue_snapshot().out_messages, 1);
         assert!(send_out(&other_tx, frame("closed")).await.is_err());
+        assert_eq!(
+            relay_ws_queue_snapshot(),
+            RelayWsQueueSnapshot {
+                out_messages: 1,
+                out_bytes: 0,
+                in_messages: 0,
+                in_bytes: 0,
+            }
+        );
         assert!(
             send_in(
                 &in_tx,
                 Err(DomainError::new(ErrorCode::NetworkFailure, "fixture"))
             )
             .await
+        );
+        // An error item occupies a bounded slot but has no payload bytes.
+        assert_eq!(
+            relay_ws_queue_snapshot(),
+            RelayWsQueueSnapshot {
+                out_messages: 1,
+                out_bytes: 0,
+                in_messages: 1,
+                in_bytes: 0,
+            }
+        );
+        let _ = in_rx.recv().await.ok_or("missing error item")?;
+        assert_eq!(
+            relay_ws_queue_snapshot(),
+            RelayWsQueueSnapshot {
+                out_messages: 1,
+                out_bytes: 0,
+                in_messages: 0,
+                in_bytes: 0,
+            }
         );
         drop(in_rx);
         assert!(!send_in(&in_tx, Ok(envelope("closed"))).await);

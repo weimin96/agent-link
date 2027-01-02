@@ -584,7 +584,15 @@ fn helper_run() -> Result<(), Box<dyn std::error::Error>> {
                 w.flush()?;
             }
             Ok(HelperEvent::Command(END_INPUT, bytes)) if bytes.is_empty() => {
-                writer.take();
+                // Closing the ConPTY input pipe is not a half-close: ConPTY
+                // tears down the console with STATUS_CONTROL_C_EXIT and can
+                // drop input that has not reached the console yet. The shell
+                // is the fixed cmd.exe, whose interactive EOF equivalent is a
+                // line ending (to flush a partial line) followed by `exit`.
+                if let Some(w) = writer.as_mut() {
+                    w.write_all(b"\rexit\r")?;
+                    w.flush()?;
+                }
             }
             Ok(HelperEvent::Command(RESIZE, bytes)) if bytes.len() == 12 => {
                 let seq = &bytes[..8];

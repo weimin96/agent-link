@@ -63,6 +63,23 @@ def isolated_env(home: Path, metrics_file: Optional[Path]) -> dict[str, str]:
 def stop_owned_process(proc: Optional[subprocess.Popen[bytes]]) -> None:
     if proc is None:
         return
+    if os.name == "nt":
+        # Windows has no SIGKILL/killpg; terminate only the exact spawned
+        # process handle. This helper is for the Unix scenario runner, but the
+        # evidence regression test runs on Windows too.
+        if proc.poll() is not None:
+            return
+        try:
+            proc.terminate()
+            proc.wait(timeout=5)
+        except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):
+            if proc.poll() is None:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=3)
+                except (ProcessLookupError, PermissionError, subprocess.TimeoutExpired):
+                    pass
+        return
     # Every fixture starts a new session; signal only its exact live process
     # group. Never scan and terminate other processes just because they run
     # the same app binary. Launchd-owned WebKit services are left to the OS.
