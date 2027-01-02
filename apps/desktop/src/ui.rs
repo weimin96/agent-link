@@ -959,10 +959,10 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                                     let minimized = window.is_minimized().ok()?;
                                     Some(visible && !minimized)
                                 });
-                            let shared_events_emitted = perf_app
+                            let shared_state = perf_app
                                 .try_state::<crate::shared_observer::SharedObserver>()
-                                .map(|observer| observer.current().seq)
-                                .unwrap_or(0);
+                                .map(|observer| observer.current());
+                            let shared_events_emitted = shared_state.as_ref().map(|state| state.seq).unwrap_or(0);
                             let ready_ms = WEBVIEW_READY_AT_UNIX_MS.load(Ordering::Relaxed);
                             let ready_at = if ready_ms > 0 { Some(ready_ms) } else { None };
                             serde_json::json!({
@@ -971,6 +971,9 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                                 "state_ipc_requests": STATE_IPC_REQUESTS.load(Ordering::Relaxed),
                                 "shared_tauri_ipc_requests": SHARED_IPC_REQUESTS.load(Ordering::Relaxed),
                                 "shared_discovery_probes": probes,
+                                "shared_probe_reasons": crate::shared_observer::probe_reason_counts(),
+                                "shared_endpoint_present": shared_state.as_ref().map(|state| state.endpoint_present),
+                                "shared_watching": shared_state.as_ref().map(|state| state.watching),
                                 "shared_probe_interval_sum_ms": probe_sum_ms,
                                 "shared_probe_interval_count": probe_count,
                                 "shared_watch_calls": watches,
@@ -1111,7 +1114,7 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                     if let Some(observer) =
                         window.try_state::<crate::shared_observer::SharedObserver>()
                     {
-                        observer.wake();
+                        observer.wake_foreground();
                     }
                 }
                 _ => {}

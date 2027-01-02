@@ -18,7 +18,7 @@
 桌面进程或显式启动的 `--shared-core-daemon` 进程在设置 `AGENTLINK_PERF_METRICS_FILE=/abs/path.jsonl` 时，每秒追加一行 JSON 并 flush：
 
 - `transfer_memory`：14 个真实传输内存计数器（16/8 MiB 接收窗口 semaphore 预留字节、实时接收窗口字节、未确认上传窗口字节/分片数、SHA worker/队列块字节、磁盘 worker 数、WSS 收发队列消息数与 `payload` 字节）。
-- `desktop`：`state_materialization_passes` / `state_materialized_sections`、`state_ipc_requests`（`get_app_state`、`get_app_state_delta`、`get_cached_task_log` 调用数）、`shared_tauri_ipc_requests`（`shared_sessions`、`shared_watch_changes`、`shared_daemon_snapshot` 调用数）、原生 `shared_discovery_probes` / `shared_watch_calls` / `shared_events_emitted`、`window_visible`、`webview_ready` 和精确的 `webview_ready_unix_ms`。
+- `desktop`：`state_materialization_passes` / `state_materialized_sections`、`state_ipc_requests`（`get_app_state`、`get_app_state_delta`、`get_cached_task_log` 调用数）、`shared_tauri_ipc_requests`（`shared_sessions`、`shared_watch_changes`、`shared_daemon_snapshot` 调用数）、原生 `shared_discovery_probes` / `shared_probe_reasons`（实际探测原因计数）/ `shared_watch_calls` / `shared_events_emitted`、`shared_endpoint_present`、`window_visible`、`webview_ready` 和精确的 `webview_ready_unix_ms`。
 
 不设置该环境变量时不会启动任何观测任务或定时器；由桌面拉起的子 daemon 会清除该变量继承，避免多进程写同一文件。传输内存指标的计数均挂在真实缓冲/队列所有权生命周期上（RAII guard 或 semaphore/channel 配对计数），取消或异常路径自动释放。
 
@@ -51,7 +51,14 @@ powershell -ExecutionPolicy Bypass -File scripts/perf/windows/run.ps1 -AppExe 'C
 - 内存：macOS 使用 `/usr/bin/footprint -j` 每进程 `footprint`（Physical Footprint）之和，并单列 `webkit_footprint_mib` 衡量 WebView 内存贡献；`memory_private_mib` 在 macOS 保持 `null`（Windows 脚本输出真实 Private Bytes）。
 - 速率：不变计数输出精确 `0.0`；窗口内观测增量 ≥3 时取全部样本对计数的最小二乘斜率（平滑 1s 采样网格量化，不做单步外推）；1–2 次跳变时取跳变中点间距均值；观测不到两个跳变时输出 `null`。完整 60s 相位默认覆盖 15s 发现周期至少 3 个间隔。
 - 冷启动 P01：`webview_ready_unix_ms`（原生首次收到 WebView 状态 IPC 的毫秒时间戳）减去外部 `Popen` 启动墙钟时间，默认 3 个独立新 profile 重复；不等同于完整交互 P95，完整交互时间单列 `operational_time_ms: null`。
-- 后台场景 P03/P05/P06：必须用原生 `window_visible == false` 采样确认窗口确实隐藏（`window_hidden_fraction >= 0.8` 且 `status == measured`）才评级隐藏态目标；osascript 无辅助功能权限时如实标 `partial`。
+- 后台场景 P03/P05/P06：必须用新鲜的原生 `window_visible == false` 采样确认窗口确实隐藏（`window_hidden_fraction >= 0.8` 且 `status == measured`）才评级隐藏态目标；Windows 还要求窗口句柄与测试进程启动身份匹配、IsWindowVisible/IsIconic 与原生证据都确认隐藏，缺失样本不得计为成功。osascript 无辅助功能权限时如实标 `partial`。
+- Windows 测试每次启动独立 HOME、USERPROFILE、APPDATA、LOCALAPPDATA 和 WebView2 用户目录，恢复父进程环境；原始 native JSONL 保留在结果目录。WebView2 通过启动时间、进程树或精确测试用户数据路径归属，PID 复用不能计入或被清理。尚未实际执行的 Windows 指标不宣称通过。
+
+## 制品身份与严格验收
+
+macOS 构建脚本在签名后的 App 旁生成 `AgentLink.app.perf-build.json`，记录构建前后 Git HEAD/tree、工作区状态与变更摘要、锁文件 SHA-256、Release profile、三个实际可执行文件 SHA-256 和已打包的前端入口。测量前后验证同一制品；无凭据、dirty 构建或字节变化一律是诊断数据，不能作严格验收。Windows 至少记录实际执行文件哈希和当前源码参考，未能证明源码与制品完全一致时标记 `unverified`。
+
+`--fail-on-target-miss` 会检查完整证据而不仅是数值超标；可用 `--require-scenarios P01,P02,P03,P05,P06` 指定必须执行的场景。缺失、部分执行以及无法确认隐藏状态的结果分别显示 NOT_EXECUTED / INCONCLUSIVE，不能算 PASS。首个状态 IPC 仍与完整可操作时间区分。
 
 ## 未自动执行的场景
 

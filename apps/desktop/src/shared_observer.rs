@@ -23,6 +23,43 @@ static DISCOVERY_INTERVAL_SUM_MS: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
 static DISCOVERY_INTERVAL_COUNT: std::sync::atomic::AtomicU64 =
     std::sync::atomic::AtomicU64::new(0);
+// Reason tags count *actual endpoint checks*, not incoming focus events.
+// Explicit operations outrank redundant native/renderer foreground wakes.
+#[repr(u8)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum ProbeReason {
+    Initial,
+    Periodic,
+    HealthyWatch,
+    FailureRetry,
+    FailureRecheck,
+    Foreground,
+    Explicit,
+}
+const REASON_NAMES: [&str; 7] = [
+    "initial",
+    "periodic_discovery",
+    "healthy_watch",
+    "failure_retry_discovery",
+    "failure_recheck",
+    "window_focus_discovery",
+    "explicit_connect_discovery",
+];
+static PROBE_REASONS: [std::sync::atomic::AtomicU64; 7] =
+    [const { std::sync::atomic::AtomicU64::new(0) }; 7];
+fn record_probe(reason: ProbeReason) {
+    use std::sync::atomic::Ordering::Relaxed;
+    DISCOVERY_PROBES.fetch_add(1, Relaxed);
+    PROBE_REASONS[reason as usize].fetch_add(1, Relaxed);
+}
+pub(crate) fn probe_reason_counts() -> std::collections::BTreeMap<&'static str, u64> {
+    use std::sync::atomic::Ordering::Relaxed;
+    REASON_NAMES
+        .into_iter()
+        .zip(PROBE_REASONS.iter().map(|counter| counter.load(Relaxed)))
+        .collect()
+}
+
 pub(crate) fn observation_counters() -> (u64, u64) {
     (
         DISCOVERY_PROBES.load(std::sync::atomic::Ordering::Relaxed),
@@ -111,6 +148,8 @@ struct ObserverInner {
     transport: Arc<dyn SharedWatchTransport>,
     config: ObserverConfig,
     wake: Notify,
+    wake_reason: std::sync::atomic::AtomicU8,
+    last_foreground_wake: std::sync::Mutex<Option<Instant>>,
     state: watch::Sender<SharedDaemonSnapshot>,
 }
 
@@ -136,6 +175,8 @@ impl SharedObserver {
                 transport,
                 config,
                 wake: Notify::new(),
+                wake_reason: std::sync::atomic::AtomicU8::new(0),
+                last_foreground_wake: std::sync::Mutex::new(None),
                 state,
             }),
         }
@@ -145,8 +186,30 @@ impl SharedObserver {
         self.inner.state.borrow().clone()
     }
 
-    pub(crate) fn wake(&self) {
+    fn wake_for(&self, reason: ProbeReason) {
+        self.inner
+            .wake_reason
+            .fetch_max(reason as u8, std::sync::atomic::Ordering::AcqRel);
         self.inner.wake.notify_one();
+    }
+
+    pub(crate) fn wake(&self) {
+        self.wake_for(ProbeReason::Explicit);
+    }
+
+    pub(crate) fn wake_foreground(&self) {
+        // The native focus event and WebView visibility/focus notifications
+        // describe the same return. Coalesce that burst only; explicit
+        // connection and management wakes are never throttled.
+        if let Ok(mut previous) = self.inner.last_foreground_wake.lock() {
+            let now = Instant::now();
+            if previous.is_some_and(|at| now.saturating_duration_since(at) < Duration::from_secs(1))
+            {
+                return;
+            }
+            *previous = Some(now);
+        }
+        self.wake_for(ProbeReason::Foreground);
     }
 
     pub(crate) fn spawn(&self, app: tauri::AppHandle) {
@@ -180,7 +243,7 @@ pub(crate) fn shared_daemon_snapshot(observer: State<'_, SharedObserver>) -> Sha
 
 #[tauri::command]
 pub(crate) fn shared_daemon_wake(observer: State<'_, SharedObserver>) {
-    observer.wake();
+    observer.wake_foreground();
 }
 
 fn retry_delay(failures: u32, foreground: bool, config: &ObserverConfig) -> Duration {
@@ -193,10 +256,17 @@ fn retry_delay(failures: u32, foreground: bool, config: &ObserverConfig) -> Dura
     config.retry_base.saturating_mul(1u32 << shift).min(cap)
 }
 
-async fn sleep_or_wake(duration: Duration, wake: &Notify) {
-    tokio::select! {
-        _ = tokio::time::sleep(duration) => {}
-        _ = wake.notified() => {}
+async fn sleep_or_wake(
+    duration: Duration,
+    inner: &ObserverInner,
+    timer: ProbeReason,
+) -> ProbeReason {
+    tokio::select! { biased;
+        _ = inner.wake.notified() => {
+            let kind = inner.wake_reason.swap(0, std::sync::atomic::Ordering::AcqRel);
+            if kind == ProbeReason::Explicit as u8 { ProbeReason::Explicit } else { ProbeReason::Foreground }
+        }
+        _ = tokio::time::sleep(duration) => timer,
     }
 }
 
@@ -290,6 +360,7 @@ where
     let mut failures: u32 = 0;
     let mut last_watch_start: Option<Instant> = None;
     let mut last_discovery_at: Option<Instant> = None;
+    let mut reason = ProbeReason::Initial;
 
     loop {
         let discovery_now = Instant::now();
@@ -304,7 +375,7 @@ where
             DISCOVERY_INTERVAL_COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
         last_discovery_at = Some(discovery_now);
-        DISCOVERY_PROBES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        record_probe(reason);
         if !inner.transport.endpoint_present().unwrap_or(false) {
             cursor = None;
             failures = 0;
@@ -314,7 +385,7 @@ where
             } else {
                 inner.config.discovery_background
             };
-            sleep_or_wake(wait, &inner.wake).await;
+            reason = sleep_or_wake(wait, &inner, ProbeReason::Periodic).await;
             continue;
         }
 
@@ -341,10 +412,12 @@ where
                 cursor = Some(batch.cursor);
                 failures = 0;
                 bus.connected(&batch, reset, meaningful, &mut emit);
+                reason = ProbeReason::HealthyWatch;
             }
             Err(_) => {
                 failures = failures.saturating_add(1);
                 cursor = None;
+                record_probe(ProbeReason::FailureRecheck);
                 let still_present = inner.transport.endpoint_present().unwrap_or(false);
                 bus.status(still_present, false, &mut emit);
                 let wait = if still_present {
@@ -354,7 +427,7 @@ where
                 } else {
                     inner.config.discovery_background
                 };
-                sleep_or_wake(wait, &inner.wake).await;
+                reason = sleep_or_wake(wait, &inner, ProbeReason::FailureRetry).await;
             }
         }
     }
@@ -443,6 +516,43 @@ mod tests {
             retry_max_foreground: Duration::from_millis(50),
             retry_max_background: Duration::from_millis(120),
         }
+    }
+
+    #[tokio::test]
+    async fn duplicate_foreground_wakes_coalesce_but_explicit_connect_is_immediate() {
+        let observer =
+            SharedObserver::with_transport(Arc::new(MockTransport::new(false)), test_config());
+        observer.wake_foreground();
+        observer.wake_foreground();
+        assert_eq!(
+            sleep_or_wake(
+                Duration::from_secs(2),
+                &observer.inner,
+                ProbeReason::Periodic
+            )
+            .await,
+            ProbeReason::Foreground
+        );
+        observer.wake_foreground();
+        assert_eq!(
+            sleep_or_wake(
+                Duration::from_millis(5),
+                &observer.inner,
+                ProbeReason::Periodic
+            )
+            .await,
+            ProbeReason::Periodic
+        );
+        observer.wake();
+        assert_eq!(
+            sleep_or_wake(
+                Duration::from_secs(2),
+                &observer.inner,
+                ProbeReason::Periodic
+            )
+            .await,
+            ProbeReason::Explicit
+        );
     }
 
     #[tokio::test]
