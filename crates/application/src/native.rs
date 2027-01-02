@@ -30,13 +30,12 @@ mod host_session;
 mod session_confirmation;
 pub use session_confirmation::CONNECTION_SETUP_TIMEOUT;
 mod incoming_history;
+mod pairing_auth;
+pub use pairing_auth::{PairingCredentials, PairingKind};
 mod pairing_metadata;
 pub use pairing_metadata::PairingPeerMetadata;
 mod host_tasks;
-pub use host_session::{
-    prepare_host_invite, prepare_remembered_invite, serve_host_session,
-    serve_host_session_with_services,
-};
+pub use host_session::{prepare_host_invite, serve_host_session, serve_host_session_with_services};
 pub mod browser;
 pub mod computer;
 pub mod diagnostics;
@@ -113,24 +112,13 @@ use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::watch;
 
-/// Generate a random six-digit, one-use rendezvous code. Not authentication:
-/// relay target-bound rate limits, Noise identity and target-local approval
-/// remain mandatory. Only its hash is sent to the relay.
+/// Generate a six-digit password for an owner-local OPAQUE enrollment.
 #[must_use]
-pub fn generate_invite_code_and_hash() -> (Redacted<String>, String) {
-    let code = format!("{:06}", rand::rngs::OsRng.gen_range(0..1_000_000u32));
-    let hash = hash_invite_code(&code);
-    (Redacted::new(code), hash)
-}
-
-#[must_use]
-pub fn hash_invite_code(code: &str) -> String {
-    if let Some(index) = agentlink_protocol::rendezvous::lookup(code) {
-        return index;
-    }
-    let normalized = code.trim().to_ascii_uppercase();
-    let digest = Sha256::digest(normalized.as_bytes());
-    hex::encode(digest)
+pub fn generate_invite_code() -> Redacted<String> {
+    Redacted::new(format!(
+        "{:06}",
+        rand::rngs::OsRng.gen_range(0..1_000_000u32)
+    ))
 }
 
 /// A local-only observation of the completed Noise handshake, before the
@@ -410,6 +398,18 @@ pub trait ApprovalPrompt: Send + Sync {
 /// 主控端首次配对指纹核验端口（P0-07）：在 Noise XX 握手完成后、发送 SessionRequest 或固定公钥前调用。
 #[async_trait]
 pub trait FingerprintVerifier: Send + Sync {
+    /// Check any locally configured peer policy after the code authenticated this exact Noise channel.
+    /// This is not a user prompt. Adapters without support fail closed.
+    async fn verify_authenticated_peer(
+        &self,
+        _device: DeviceId,
+        _fingerprint: &str,
+        _already_pinned: bool,
+        _metadata: &PairingPeerMetadata,
+    ) -> bool {
+        false
+    }
+
     async fn verify_peer(
         &self,
         peer_device_id: DeviceId,
@@ -476,6 +476,7 @@ pub trait TaskApprover: Send + Sync {
 /// 目标端宿主可挂载的业务服务集合（任务编排器、审批器、受限文件作用域与流式传输管理器）。
 #[derive(Default, Clone)]
 pub struct HostServices {
+    pub pairing_auth: Option<Arc<PairingCredentials>>,
     /// Ephemeral relay-issued role credential, carried from this exact invitation.
     pub network_lane_credential: Option<agentlink_transport::network_lane::NetworkLaneCredential>,
     /// Optional target-local signal only; an incoming handshake spends both invite aliases.
@@ -684,6 +685,7 @@ pub struct HostSessionConfig {
 
 /// 目标端已发布的邀请上下文。
 pub struct PreparedHostInvite {
+    pub pairing_auth: Arc<PairingCredentials>,
     pub mailbox: agentlink_transport::MailboxCredential,
     pub network_lane_credential: Option<agentlink_transport::network_lane::NetworkLaneCredential>,
     pub target_device_id: DeviceId,

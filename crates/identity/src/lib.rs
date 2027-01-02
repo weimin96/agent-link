@@ -4,6 +4,7 @@ pub mod authority;
 pub mod credentials;
 pub mod local_paths;
 pub mod noise;
+pub mod pairing;
 mod sqlite_vault;
 
 use agentlink_domain::{DeviceId, DomainError, ErrorCode, Redacted};

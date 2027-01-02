@@ -1,10 +1,9 @@
-//! Optional, explicitly negotiated Noise XX handshake display metadata.
+//! Versioned pairing marker and post-authentication, Noise-encrypted display metadata.
 //! Relay feature/address observations never authenticate identity or grant access.
 use agentlink_domain::{device_name, DeviceId, DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 
-// Stable v1 marker used by already released clients.
-const MARKER: &[u8] = b"devbridge-pairing-metadata-v1:";
+const MARKER: &[u8] = b"AgentLink/opaque-pairing/v1:";
 const MAX_PAYLOAD: usize = 512;
 
 /// Local display metadata from the current authenticated Noise peer and the
@@ -28,24 +27,14 @@ fn malformed() -> DomainError {
     DomainError::new(ErrorCode::ProtocolViolation, "invalid pairing metadata")
 }
 
-pub(crate) fn first_message(id: DeviceId, negotiated: bool) -> Vec<u8> {
-    let mut value = if negotiated {
-        MARKER.to_vec()
-    } else {
-        Vec::new()
-    };
-    value.extend_from_slice(id.to_string().as_bytes());
-    value
+pub(crate) fn first_message(id: DeviceId) -> Vec<u8> {
+    [MARKER, id.to_string().as_bytes()].concat()
 }
-
-/// Marker is explicit, not inferred from alternate spellings of a UUID.
-pub(crate) fn parse_first_message(raw: &[u8]) -> Result<(DeviceId, bool), DomainError> {
-    let (raw, negotiated) = match raw.strip_prefix(MARKER) {
-        Some(id) => (id, true),
-        None => (raw, false),
-    };
-    let text = std::str::from_utf8(raw).map_err(|_| malformed())?;
-    Ok((DeviceId::parse(text).map_err(|_| malformed())?, negotiated))
+pub(crate) fn parse_first_message(raw: &[u8]) -> Result<DeviceId, DomainError> {
+    let id = raw.strip_prefix(MARKER).ok_or_else(|| {
+        DomainError::new(ErrorCode::UnsupportedVersion, "对端不支持端到端协助码认证")
+    })?;
+    DeviceId::parse(std::str::from_utf8(id).map_err(|_| malformed())?).map_err(|_| malformed())
 }
 
 pub(crate) fn encode(
@@ -95,8 +84,8 @@ mod tests {
     #[test]
     fn explicit_negotiation_and_exact_uuid() -> Result<(), DomainError> {
         let id = DeviceId::new();
-        assert_eq!(parse_first_message(&first_message(id, false))?, (id, false));
-        assert_eq!(parse_first_message(&first_message(id, true))?, (id, true));
+        assert!(parse_first_message(id.to_string().as_bytes()).is_err());
+        assert_eq!(parse_first_message(&first_message(id))?, id);
         let value = encode(id, "对端设备", Some(123_456_789))?;
         assert_eq!(
             decode(&value, id)?,

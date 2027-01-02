@@ -8,18 +8,6 @@ use crate::host_rpc::HostRpcContext;
 use session_confirmation::OWNER_APPROVAL_SECONDS;
 use wire::pump_wire_during;
 
-/// Clear only this route's pending display even when the wait is cancelled,
-/// fails to decrypt, or returns early. The owner approval lifecycle is separate.
-struct PairingDisplay<'a> {
-    prompt: &'a dyn ApprovalPrompt,
-    route: RouteId,
-}
-impl Drop for PairingDisplay<'_> {
-    fn drop(&mut self) {
-        self.prompt.pairing_finished(self.route);
-    }
-}
-
 /// Every owner independently supplies its cleanup receipt. A session is not
 /// successfully stopped while any resource has an unconfirmed outcome. Keep
 /// the original single-resource error; when several fail, identify each owner
@@ -86,72 +74,81 @@ mod lifecycle_cleanup_tests {
     }
 }
 
-/// 第一步：在本地生成一次性邀请码并仅向中继注册哈希。
+/// Publish only a public slot selector and independent route-management credential.
 pub async fn prepare_host_invite(
     config: &HostSessionConfig,
     target_identity: &DeviceIdentity,
 ) -> Result<PreparedHostInvite, DomainError> {
-    ensure_network_allowed(config.policy)?;
-    let client = RelayHttpClient::new(&config.relay_url)?
-        .with_stun_endpoint(config.stun_endpoint.clone())?
-        .with_turn(config.turn_config.clone())?
-        .with_pairing_metadata();
-    let (invite_code, code_hash) = generate_invite_code_and_hash();
-    let created = client
-        .create_invite(
-            target_identity.device_id,
-            &code_hash,
-            config.invite_ttl_seconds,
-        )
-        .await?;
-    Ok(PreparedHostInvite {
-        mailbox: created.mailbox_credential,
-        network_lane_credential: created.network_lane_credential,
-        target_device_id: target_identity.device_id,
-        route_id: created.route_id,
-        invite_code,
-        local_fingerprint: target_identity.fingerprint(),
-    })
+    let code = generate_invite_code();
+    prepare_code_invite(config, target_identity, code, PairingKind::Short).await
 }
-
-/// An owner-armed single-use invitation. The reader code stays stable, but
-/// every arm obtains a fresh route, fresh Noise handshake and host approval.
-pub async fn prepare_remembered_invite(
+async fn prepare_code_invite(
     config: &HostSessionConfig,
     target_identity: &DeviceIdentity,
-    publisher: &str,
+    invite_code: Redacted<String>,
+    kind: PairingKind,
 ) -> Result<PreparedHostInvite, DomainError> {
     ensure_network_allowed(config.policy)?;
-    let invite_code =
-        agentlink_protocol::rendezvous::reader_code(target_identity.device_id, publisher)?;
+    let target = target_identity.device_id;
     let client = RelayHttpClient::new(&config.relay_url)?
         .with_stun_endpoint(config.stun_endpoint.clone())?
         .with_turn(config.turn_config.clone())?
         .with_pairing_metadata();
+    let publisher = agentlink_identity::SqliteCredentialStore::generate_publisher()?;
     let created = client
-        .arm_remembered_invite(
-            target_identity.device_id,
-            publisher,
-            config.invite_ttl_seconds,
-        )
+        .arm_pake_invite(target, publisher.expose(), config.invite_ttl_seconds)
         .await?;
+    let pairing_auth = Arc::new(PairingCredentials::new(target));
+    let provision = async {
+        pairing_auth
+            .set(
+                kind,
+                invite_code.expose(),
+                created.expires_at.min(
+                    Utc::now()
+                        + Duration::seconds(config.invite_ttl_seconds.unwrap_or(600).clamp(1, 600)),
+                ),
+            )
+            .await?;
+        client
+            .set_invite_alias(
+                target,
+                created.route_id,
+                publisher.expose(),
+                kind == PairingKind::Long,
+                Some(kind.tag()),
+                None,
+            )
+            .await
+    }
+    .await;
+    if let Err(error) = provision {
+        let _ = client
+            .disarm_remembered_invite(target, publisher.expose(), created.route_id)
+            .await;
+        return Err(error);
+    }
     Ok(PreparedHostInvite {
+        pairing_auth,
         mailbox: created.mailbox_credential,
         network_lane_credential: created.network_lane_credential,
-        target_device_id: target_identity.device_id,
+        target_device_id: target,
         route_id: created.route_id,
         invite_code,
         local_fingerprint: target_identity.fingerprint(),
     })
 }
-
 /// 第二步：目标端在指定 `route_id` 上等待主控端握手、本地审批并响应已授权只读查询，
 /// 直至收到本地撤销信号或主控端断开。所有等待阶段均响应本地撤销信号（P0-06）。
 #[allow(clippy::too_many_arguments)]
 pub async fn serve_host_session(
     config: &HostSessionConfig,
     target_identity: &DeviceIdentity,
-    route: (RouteId, agentlink_transport::MailboxCredential),
+    route: (
+        RouteId,
+        agentlink_transport::MailboxCredential,
+        Arc<PairingCredentials>,
+    ),
     prompt: &dyn ApprovalPrompt,
     clock: Arc<dyn Clock>,
     audit: Arc<dyn AuditSink>,
@@ -160,12 +157,15 @@ pub async fn serve_host_session(
     serve_host_session_with_services(
         config,
         target_identity,
-        route,
+        (route.0, route.1),
         prompt,
         clock,
         audit,
         local_revoke_rx,
-        HostServices::default(),
+        HostServices {
+            pairing_auth: Some(route.2),
+            ..HostServices::default()
+        },
     )
     .await
 }
@@ -186,6 +186,9 @@ pub async fn serve_host_session_with_services(
     if *local_revoke_rx.borrow() {
         return Ok(());
     }
+    let pairing_auth = services.pairing_auth.as_ref().ok_or_else(|| {
+        DomainError::new(ErrorCode::Unauthenticated, "本次邀请没有端到端认证凭据")
+    })?;
     let started_at = Instant::now();
     let (route_id, mailbox) = route;
     let client = RelayHttpClient::new(&config.relay_url)?
@@ -219,19 +222,15 @@ pub async fn serve_host_session_with_services(
         let _ = ingress.close().await;
         return Ok(());
     };
-    if let Some(used) = &services.invitation_used {
-        used.store(true, std::sync::atomic::Ordering::Release);
-        prompt.invitation_consumed();
-    }
     // 同步通过 HTTP 确认移除 env1，避免切换连接前 WS 异步 ack 尚未落盘导致重投
     let _ = client
         .ack_envelope(route_id, target_identity.device_id, env1.message_id)
         .await;
+    let preauth_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(20);
     let raw1 = decode_payload(&env1)?;
     let mut responder = NoiseResponder::new(target_identity)?;
     let peer_id_bytes = responder.read_msg1(&raw1)?;
-    let (controller_device_id, metadata_negotiated) =
-        pairing_metadata::parse_first_message(&peer_id_bytes)?;
+    let controller_device_id = pairing_metadata::parse_first_message(&peer_id_bytes)?;
     let _ = ingress.close().await;
 
     if *local_revoke_rx.borrow() {
@@ -260,35 +259,52 @@ pub async fn serve_host_session_with_services(
     )
     .await?;
 
-    let m2_payload = if metadata_negotiated {
-        // Persistent invitation listeners must use the owner's current name.
-        let alias = prompt
-            .current_device_alias()
-            .and_then(|alias| agentlink_domain::device_name(&alias).ok())
-            .unwrap_or_else(|| config.device_alias.clone());
-        pairing_metadata::encode(target_identity.device_id, &alias, None)?
-    } else {
-        target_identity.device_id.to_string().into_bytes()
-    };
-    let m2 = responder.write_msg2(&m2_payload)?;
+    let m2 = responder.write_msg2(target_identity.device_id.to_string().as_bytes())?;
     transport.send(wrap_envelope(route_id, &m2)).await?;
 
-    let Some(env3) = tokio::time::timeout(
-        std::time::Duration::from_secs(120),
+    let Some(env3) = tokio::time::timeout_at(
+        preauth_deadline,
         recv_next_cancellable(&*transport, &mut local_revoke_rx),
     )
     .await
-    .unwrap_or(Ok(None))?
+    .map_err(|_| DomainError::new(ErrorCode::Timeout, "连接认证超时"))??
     else {
         let _ = transport.close().await;
         return Ok(());
     };
     let raw3 = decode_payload(&env3)?;
     let (p3, noise) = responder.read_msg3_and_finish(&raw3)?;
-    let mut peer_metadata = if metadata_negotiated {
-        pairing_metadata::decode(&p3, controller_device_id)?
-    } else {
-        PairingPeerMetadata::default()
+    if !p3.is_empty() {
+        return Err(DomainError::new(
+            ErrorCode::ProtocolViolation,
+            "unexpected payload before code authentication",
+        ));
+    }
+    if *local_revoke_rx.borrow() {
+        let _ = transport.close().await;
+        return Ok(());
+    }
+    let authenticated = tokio::select! {biased;
+        _=wait_for_revoke(&mut local_revoke_rx)=>{let _=transport.close().await;return Ok(());}
+        result=tokio::time::timeout_at(preauth_deadline,pairing_auth::owner(&*transport,&noise,route_id,controller_device_id,target_identity.device_id,pairing_auth))=>
+            result.unwrap_or_else(|_|Err(DomainError::new(ErrorCode::Timeout,"连接认证超时"))),
+    };
+    let proof = match authenticated {
+        Ok(value) => value,
+        Err(error) => {
+            let _ = transport.close().await;
+            return Err(error);
+        }
+    };
+    let alias = prompt
+        .current_device_alias()
+        .and_then(|alias| agentlink_domain::device_name(&alias).ok())
+        .unwrap_or_else(|| config.device_alias.clone());
+    let mut peer_metadata = tokio::select! {biased;
+        _=wait_for_revoke(&mut local_revoke_rx)=>{let _=transport.close().await;return Ok(());}
+        data=tokio::time::timeout(std::time::Duration::from_secs(10),pairing_auth::metadata(
+            &*transport,&noise,route_id,proof.kind(),false,target_identity.device_id,controller_device_id,&alias,None))=>
+                data.map_err(|_|DomainError::new(ErrorCode::Timeout,"设备信息交换超时"))??,
     };
     if let Some(address) = peer_metadata.public_address {
         // The sender's authenticated assertion is not a relay directory proof.
@@ -305,37 +321,11 @@ pub async fn serve_host_session_with_services(
         }
     }
 
-    if *local_revoke_rx.borrow() {
-        let _ = transport.close().await;
-        return Ok(());
-    }
-    let pairing_deadline = tokio::time::Instant::now() + std::time::Duration::from_secs(120);
-    let pairing = PendingPairing {
-        route_id,
-        peer_device_id: controller_device_id,
-        peer_metadata: peer_metadata.clone(),
-        peer_public_key: noise.remote_public_key(),
-        peer_fingerprint: noise.remote_fingerprint(),
-        local_fingerprint: target_identity.fingerprint(),
-        verification_code: Redacted::new(noise.verification_code()),
-        expires_at: Utc::now() + Duration::seconds(120),
-    };
-    // Visible before SessionRequest so both people can compare, with no
-    // approval or message-order dependency. Guard clears on every exit path.
-    let display = PairingDisplay {
-        prompt,
-        route: route_id,
-    };
-    if let Err(error) = prompt.pairing_started(&pairing) {
-        let _ = transport.close().await;
-        return Err(error);
-    }
-    let received = tokio::time::timeout_at(
-        pairing_deadline,
+    let received = tokio::time::timeout(
+        std::time::Duration::from_secs(15),
         recv_encrypted_cancellable(&*transport, &noise, &mut local_revoke_rx),
     )
     .await;
-    drop(display);
     let Some(req_msg) = received.unwrap_or(Ok(None))? else {
         let _ = transport.close().await;
         return Ok(());
@@ -371,6 +361,11 @@ pub async fn serve_host_session_with_services(
             ErrorCode::ProtocolViolation,
             "requester alias changed after handshake",
         ));
+    }
+    proof.claim(pairing_auth)?;
+    if let Some(used) = &services.invitation_used {
+        used.store(true, std::sync::atomic::Ordering::Release);
+        prompt.invitation_consumed();
     }
     let mut allowed_here = config.allowed_capabilities.clone();
     if services.terminal_config.is_none()
@@ -409,8 +404,8 @@ pub async fn serve_host_session_with_services(
         peer_public_address: peer_metadata.public_address,
         peer_public_key: noise.remote_public_key(),
         peer_fingerprint: noise.remote_fingerprint(),
-        local_fingerprint: pairing.local_fingerprint,
-        verification_code: pairing.verification_code,
+        local_fingerprint: target_identity.fingerprint(),
+        verification_code: Redacted::new(noise.verification_code()),
         local_write_root: services
             .transfer_manager
             .as_ref()
@@ -450,6 +445,7 @@ pub async fn serve_host_session_with_services(
         }
         decision = tokio::time::timeout(owner_budget, prompt.prompt_owner(&pending)) => decision.unwrap_or(OwnerDecision::Deny { reason: "approval_timeout".to_owned() }),
     };
+    proof.validate(pairing_auth)?;
     let owner_decision = if Utc::now() >= approval_deadline {
         OwnerDecision::Deny {
             reason: "approval_timeout".into(),

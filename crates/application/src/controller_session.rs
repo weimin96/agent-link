@@ -241,9 +241,9 @@ impl ControllerSession {
             } else {
                 None
             })?;
-        let code_hash = hash_invite_code(invite_code);
+        let (kind, password) = PairingKind::parse(invite_code)?;
         let claimed = client
-            .claim_invite(controller_identity.device_id, target_device_id, &code_hash)
+            .claim_pake_invite(controller_identity.device_id, target_device_id, kind.tag())
             .await?;
         // Role-specific bearer is only attached to the actual paired WSS,
         // never inferred from public route/device IDs.
@@ -272,7 +272,6 @@ impl ControllerSession {
         let mut initiator = NoiseInitiator::new(controller_identity)?;
         let m1 = initiator.write_msg1(&pairing_metadata::first_message(
             controller_identity.device_id,
-            claimed.pairing_metadata_v1,
         ))?;
         transport.send(wrap_envelope(claimed.route_id, &m1)).await?;
 
@@ -292,92 +291,74 @@ impl ControllerSession {
         let raw2 = decode_payload(&env2)?;
         // Match the host's authenticated Noise handshake identity, not just the relay receipt.
         let peer_id = initiator.read_msg2(&raw2)?;
-        let metadata = if claimed.pairing_metadata_v1 {
-            pairing_metadata::decode(&peer_id, target_device_id)
-        } else if matches_target_id(target_device_id, &peer_id) {
-            Ok(PairingPeerMetadata::default())
-        } else {
-            Err(DomainError::new(
+        if !matches_target_id(target_device_id, &peer_id) {
+            let _ = transport.close().await;
+            return Err(DomainError::new(
                 ErrorCode::IdentityChanged,
                 "对端设备 ID 与指定目标不一致，连接已停止。",
-            ))
-        };
-        let mut metadata = match metadata {
-            Ok(value) => value,
-            Err(error) => {
-                let _ = transport.close().await;
-                return Err(error);
-            }
-        };
-        // The relay's existing exact UUID->address mapping is for display only.
-        // Do not use an unverified numeric address received from the peer.
-        metadata.public_address = claimed.target_public_address;
-        let payload3 = if claimed.pairing_metadata_v1 {
-            pairing_metadata::encode(
-                controller_identity.device_id,
-                controller_alias,
-                claimed.controller_public_address,
-            )?
-        } else {
-            b"devbridge-v1-init".to_vec()
-        };
-        let (m3, noise) = initiator.write_msg3_and_finish(&payload3)?;
+            ));
+        }
+        let (m3, noise) = initiator.write_msg3_and_finish(&[])?;
         transport.send(wrap_envelope(claimed.route_id, &m3)).await?;
 
-        // 核验对端静态公钥是否发生变化（已绑定但变化立即返回 IdentityChanged）
+        // A remembered full key mismatch is never replaced by a new code.
         let remote_pub = noise.remote_public_key();
-        let already_pinned =
-            peer_registry.verify_peer_key(claimed.target_device_id, &remote_pub)?;
+        let already_pinned = peer_registry.verify_peer_key(target_device_id, &remote_pub)?;
         let target_fingerprint = noise.remote_fingerprint();
-
-        // P0-07：双端首次身份核验——在发送 SessionRequest 或 pin 公钥前要求主控端确认
-        let verification_code = noise.verification_code();
-        let verification_end = tokio::time::Instant::now() + std::time::Duration::from_secs(120);
-        let verified = tokio::time::timeout_at(
-            verification_end,
-            verifier.verify_peer_with_metadata(
-                claimed.target_device_id,
-                &target_fingerprint,
-                &controller_identity.fingerprint(),
-                already_pinned,
-                Some(&verification_code),
-                Some((Utc::now() + Duration::seconds(120)).timestamp_millis()),
-                &metadata,
+        let authenticated = tokio::time::timeout(
+            std::time::Duration::from_secs(20),
+            pairing_auth::controller(
+                &*transport,
+                &noise,
+                claimed.route_id,
+                controller_identity.device_id,
+                target_device_id,
+                kind,
+                password,
             ),
         )
         .await;
-        let verification_expired =
-            verified.is_err() || tokio::time::Instant::now() >= verification_end;
-        if verification_expired || !verified.unwrap_or(false) {
-            // Existing encrypted revoke is a terminal request even before an
-            // approval/session exists; older hosts also reject this non-request.
-            // Best effort only, no receipt or actual remote stop is inferred.
-            let cancel = InnerMessage {
-                session_id: SessionId::new(),
-                request_id: RequestId::new(),
-                seq: 1,
-                deadline: Utc::now() + Duration::seconds(30),
-                body: MessageBody::SessionRevoke(SessionRevokeBody {
-                    reason: "identity_rejected".into(),
-                }),
-            };
-            let _ = tokio::time::timeout(
-                std::time::Duration::from_secs(2),
-                send_encrypted(&*transport, &noise, claimed.route_id, &cancel),
-            )
-            .await;
+        if let Err(error) = authenticated
+            .unwrap_or_else(|_| Err(DomainError::new(ErrorCode::Timeout, "协助码认证超时")))
+        {
             let _ = transport.close().await;
-            return Err(if verification_expired {
-                DomainError::new(
-                    ErrorCode::Timeout,
-                    "controller pairing verification expired",
-                )
-            } else {
-                DomainError::new(
-                    ErrorCode::PermissionDenied,
-                    "controller rejected target device fingerprint verification",
-                )
-            });
+            return Err(error);
+        }
+        let mut metadata = tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            pairing_auth::metadata(
+                &*transport,
+                &noise,
+                claimed.route_id,
+                kind,
+                true,
+                controller_identity.device_id,
+                target_device_id,
+                controller_alias,
+                claimed.controller_public_address,
+            ),
+        )
+        .await
+        .map_err(|_| DomainError::new(ErrorCode::Timeout, "设备信息交换超时"))??;
+        // The relay's exact UUID->address mapping supplies display only, never identity.
+        metadata.public_address = claimed.target_public_address;
+        if !tokio::time::timeout(
+            std::time::Duration::from_secs(10),
+            verifier.verify_authenticated_peer(
+                target_device_id,
+                &target_fingerprint,
+                already_pinned,
+                &metadata,
+            ),
+        )
+        .await
+        .unwrap_or(false)
+        {
+            let _ = transport.close().await;
+            return Err(DomainError::new(
+                ErrorCode::IdentityChanged,
+                "设备身份与本地记录不符，已停止连接。",
+            ));
         }
 
         // 发送加密后的 session.request，等待目标端用户本地审批

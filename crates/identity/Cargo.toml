@@ -6,6 +6,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+opaque-ke = { version = "=4.0.1", default-features = false, features = ["ristretto255", "argon2"] }
 base64.workspace = true
 chrono.workspace = true
 agentlink-domain.workspace = true

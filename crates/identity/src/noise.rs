@@ -143,6 +143,12 @@ fn into_channel(state: snow::HandshakeState) -> Result<NoiseChannel, DomainError
     let digest = digest.finalize();
     let mut verification = [0u8; 8];
     verification.copy_from_slice(&digest[..8]);
+    let transcript = state.get_handshake_hash().try_into().map_err(|_| {
+        DomainError::new(
+            ErrorCode::InternalError,
+            "unexpected Noise handshake hash size",
+        )
+    })?;
     let transport = state.into_transport_mode().map_err(|_| {
         DomainError::new(
             ErrorCode::Unauthenticated,
@@ -152,6 +158,7 @@ fn into_channel(state: snow::HandshakeState) -> Result<NoiseChannel, DomainError
     Ok(NoiseChannel {
         transport: Mutex::new(transport),
         remote_static,
+        transcript,
         verification,
     })
 }
@@ -160,10 +167,16 @@ fn into_channel(state: snow::HandshakeState) -> Result<NoiseChannel, DomainError
 pub struct NoiseChannel {
     transport: Mutex<snow::TransportState>,
     remote_static: [u8; 32],
+    transcript: [u8; 32],
     verification: [u8; 8],
 }
 
 impl NoiseChannel {
+    /// Full Noise channel binding, distinct from the abbreviated human-readable code.
+    pub const fn handshake_hash(&self) -> &[u8; 32] {
+        &self.transcript
+    }
+
     #[must_use]
     pub const fn remote_public_key(&self) -> [u8; 32] {
         self.remote_static
