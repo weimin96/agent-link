@@ -6,6 +6,7 @@
 @import "@weimin96/wiui/styles/native-select.css";
 @import "@weimin96/wiui/styles/textarea.css";
 @import "@weimin96/wiui/styles/badge.css";
+@import "@weimin96/wiui/styles/status-indicator.css";
 @import "@weimin96/wiui/styles/alert.css";
 @import "@weimin96/wiui/styles/card.css";
 @import "@weimin96/wiui/styles/sidebar.css";
@@ -196,8 +197,6 @@
   --wii-border: var(--border-default);
   --wii-border-subtle: var(--border-subtle);
   --wii-border-strong: var(--border-strong);
-  --wii-field-height-md: 32px;
-  --wii-button-height-md: 32px;
   --wii-control-border: var(--border-default);
   --wii-control-border-hover: var(--border-strong);
   --wii-primary: var(--accent-primary);
@@ -277,7 +276,6 @@ code, pre, .font-mono {
 .form-actions > button {min-inline-size:0}
 .field-group>p{font-size:var(--wii-type-label);color:var(--text-secondary)}.field-group .field-error{color:var(--danger-ink);overflow-wrap:anywhere}
 .ui-button {flex:none;max-inline-size:100%}
-.ui-badge {gap:5px}
 .ui-field {min-inline-size:0;max-inline-size:100%}
 .ui-alert {overflow-wrap:anywhere}
 

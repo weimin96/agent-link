@@ -1,6 +1,6 @@
 import '../../components/filled-field.css';
 import './remote-tools.css';
-import {Card,Badge} from '@weimin96/wiui';
+import {Card,StatusIndicator} from '@weimin96/wiui';
 import {Disclosure} from '../../components/Disclosure';
 import {lazy,Suspense,useEffect,useRef,useState} from 'react';
 import type {TaskLinks} from '../tasks/LinkedTask';
@@ -70,7 +70,7 @@ export function WorkflowWorkspace({bridge,disabled,observationDisabled=disabled,
  const adoptDraft=(plan:WorkflowPlan,source:'template'|'handoff')=>{if(lock.current||!alive.current||blocked.current)throw Error('当前手册运行中或会话已变化，无法替换草案');setDraftId(plan.plan_id);setDraftSource(source);setTitle(plan.title);setSteps(plan.steps);setMaxActions('');setMaxElapsed('');setUsed(false);setJournal('');setBinding(null);setError('');};
  const pickLog=bridge.pickLocalPath&&<Button size="md" variant="secondary" disabled={draftBusy||used||disabled} onClick={()=>void selectPath()}>选择新的手册日志</Button>;
  return <Card.Root variant="plain" padding="sm" gap="sm" role="region" aria-label="可审阅自动化操作手册" className="remote-tool-panel">
-  <Card.Header padding="none" className="remote-tool-heading"><h3>自动化手册</h3><Badge variant="plain" tone={binding?'neutral':'warning'} dot size="sm">{binding?'本次执行':draftSource==='handoff'?'交接新草案 · 尚未授权':draftSource==='template'?'模板新草案 · 尚未授权':'新草案 · 尚未授权'}</Badge></Card.Header>
+  <Card.Header density="compact" padding="none" className="remote-tool-heading"><Card.Heading><Card.Title as="h3">自动化手册</Card.Title></Card.Heading><Card.Actions><StatusIndicator tone={binding?'neutral':'warning'} label={binding?'本次执行':draftSource==='handoff'?'交接新草案 · 尚未授权':draftSource==='template'?'模板新草案 · 尚未授权':'新草案 · 尚未授权'}/></Card.Actions></Card.Header>
   <p className="text-xs text-[var(--text-secondary)]">按顺序选择固定动作。每一步仍须目标端批准。</p>
   <Disclosure className="text-xs" label="审批与停止规则" keepMounted={false}><p>目标端先批准完整计划、再逐步批准。前一步必须有成功凭证才继续；失败、未知或观察超时停止后续，不自动取消、重放或恢复。</p></Disclosure>
   <label className="form-field">手册名称<Input aria-label="手册名称" disabled={disabled||draftBusy||used} maxLength={120} className="block w-full filled-field" value={title} onChange={e=>{setTitle(e.target.value);setDraftId(null);setDraftSource('manual')}}/></label>

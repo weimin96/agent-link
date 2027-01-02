@@ -4,11 +4,8 @@
 /* A quiet header uses the raised surface; the outline Card remains the single outer boundary. */
 .db-pane-heading{--wii-card-section-surface:var(--surface-raised);--wii-border:var(--border-subtle)}
 .db-pane-footer{--wii-border:var(--border-subtle)}
-.db-pane-icon{color:var(--text-secondary);flex:none}
-.db-pane-identity{flex:1;min-width:0;display:grid;grid-template-columns:minmax(0,1fr);align-items:center;gap:2px}
-.db-pane-identity>strong{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading);white-space:nowrap}
-.db-pane-path{grid-column:1/-1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-family:var(--wii-font-mono);font-size:var(--wii-type-caption);color:var(--text-secondary)}
-.db-pane-actions,.db-file-nav{display:flex;flex:none;align-items:center;gap:3px;min-width:0}
+.db-pane-path{font-family:var(--wii-font-mono)}
+.db-pane-actions,.db-file-nav{display:flex;align-items:center;gap:3px;min-width:0}
 .db-file-scroll{flex:1;min-height:100px;max-height:clamp(12rem,40vh,31rem);overflow:auto;scrollbar-gutter:stable}
 .db-file-list{margin:0;padding:0;list-style:none}
 .db-file-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(58px,auto) minmax(66px,auto);gap:12px;align-items:center;min-height:39px;padding:6px 16px;border-bottom:1px solid var(--border-subtle);min-width:0}

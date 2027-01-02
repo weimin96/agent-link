@@ -1,7 +1,7 @@
 import {AppTooltip} from '../AppTooltip';
 import {ArrowLeft,ArrowRight,MonitorDown,Moon,RefreshCw,Sun,Wifi,WifiOff} from 'lucide-react';
 import {IconButton} from '../ui';
-import {Badge,DropdownMenu,Spinner} from '@weimin96/wiui';
+import {StatusIndicator,DropdownMenu} from '@weimin96/wiui';
 import {type CSSProperties,type ReactNode} from 'react';
 import type {RelayStatus} from '../../lib/types';
 import {classifyReceiving,type ReceivingIndicator} from '../../features/desktop/receivingStatus';
@@ -41,7 +41,7 @@ export function GlobalToolbar({runtimeConnected,localDeviceName,relayStatus,pref
     </div>}
     <div className="toolbar-actions">
       <div className="toolbar-status-pill">
-        <AppTooltip content={status.tooltip}><div className="relay-indicator" aria-label={`接收状态：${status.label}`}><Badge variant="plain" size="sm" className="toolbar-relay-badge" tone={connectable?'success':'neutral'} pulse={connectable} pulsePattern={connectable?'stagger':undefined} indicator={connectable?<OnlineWifi/>:connecting?<Spinner size="sm" label="连接中"/>:<RelayIcon size={14}/>}><span className="toolbar-status-label">{status.label}</span></Badge></div></AppTooltip>
+        <div className="relay-indicator" aria-label={`接收状态：${status.label}`}><StatusIndicator size="sm" className="toolbar-relay-badge" tone={connectable?'success':'neutral'} label={status.label} description={status.tooltip} loading={connecting} motion={connectable?'stagger':'none'} icon={connectable?<OnlineWifi/>:<RelayIcon size={14}/>}/></div>
         {name&&<AppTooltip content={name}><span className="toolbar-device" aria-label="本机协助名称"><bdi>{name}</bdi></span></AppTooltip>}
       </div>
       <DropdownMenu.Root>

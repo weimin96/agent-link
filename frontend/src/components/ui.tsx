@@ -1,7 +1,7 @@
 import type {ReactNode} from 'react';
 import {forwardRef} from 'react';
 import {AppTooltip} from './AppTooltip';
-import {Button as WiiButton,IconButton as WiiIconButton,Input as WiiInput,NativeSelect,Textarea as WiiTextarea,Badge,Alert,type ButtonProps as WiiButtonProps,type IconButtonProps as WiiIconButtonProps,type InputProps as WiiInputProps,type NativeSelectProps as WiiSelectProps,type TextareaProps as WiiTextareaProps,type BadgeProps} from '@weimin96/wiui';
+import {Button as WiiButton,IconButton as WiiIconButton,Input as WiiInput,NativeSelect,Textarea as WiiTextarea,Alert,type ButtonProps as WiiButtonProps,type IconButtonProps as WiiIconButtonProps,type InputProps as WiiInputProps,type NativeSelectProps as WiiSelectProps,type TextareaProps as WiiTextareaProps} from '@weimin96/wiui';
 
 // Thin application defaults; underlying WiUI APIs remain available and the
 // existing native ref/event and pending-action contracts are preserved.
@@ -37,8 +37,4 @@ export function Field({label,htmlFor,description,error,children,hideLabel=false}
 }
 export function InlineAlert({tone='neutral',children}:{tone?:'warning'|'danger'|'success'|'neutral';children:ReactNode}){
   return <Alert variant={tone==='neutral'?'info':tone} icon={false} className="ui-alert" role={tone==='danger'?'alert':'status'}>{children}</Alert>;
-}
-interface StatusBadgeProps {tone:'success'|'warning'|'danger'|'neutral';icon:ReactNode;label:string;pulse?:boolean;pulsePattern?:BadgeProps['pulsePattern'];}
-export function StatusBadge({tone,icon,label,pulse=false,pulsePattern}:StatusBadgeProps){
-  return <Badge variant="plain" tone={tone} size="sm" pulse={pulse} pulsePattern={pulsePattern} indicator={<span className="inline-flex ui-badge-icon">{icon}</span>} className={`ui-badge ui-badge--${tone}`}><span>{label}</span></Badge>;
 }

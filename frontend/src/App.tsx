@@ -18,7 +18,7 @@ import { SharedWorkspaceView,useSharedSessionModel } from './features/shared/Sha
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { Button } from './components/ui';
 import { createLazyPage } from './components/LazyModule';
-import {Spinner} from '@weimin96/wiui';
+import {StatusIndicator} from '@weimin96/wiui';
 import {AppShell} from './components/layout/AppShell';
 import {GlobalToolbar} from './components/layout/GlobalToolbar';
 import {HostAssistanceCode} from './features/shared/SavedAssistance';
@@ -542,7 +542,7 @@ export function App({ bridge: providedBridge }: AppProps) {
             <RemoteWorkspaceSlot store={store} session={activeSession} bridge={directWorkspace} section={directSection} taskViewMode={taskViewMode} selectedTaskId={selectedTaskId} onNavigate={navigateDirectSection} remoteAvailable={directOperational} openLinkedTask={openLinkedTask} onTask={() => setDirectSection('tasks')}/>
             </div>
           </section></div>}
-          {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><span className="inline-flex items-center gap-2">{(connecting||sharedConnecting)&&<Spinner size="sm" label="正在连接"/>}等待连接 / 核验</span><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
+          {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><StatusIndicator tone="neutral" loading={connecting||sharedConnecting} label="等待连接 / 核验"/><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
           {activeTab === 'assist' && !activeSession && !hasSharedWork && (
             <AssistHome
               runtimeConnected={runtimeConnected}

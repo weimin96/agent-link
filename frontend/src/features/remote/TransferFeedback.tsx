@@ -1,25 +1,19 @@
-import {useId,type ReactNode} from 'react';
+import {type ReactNode} from 'react';
 import {CircleX} from 'lucide-react';
-import {AppTooltip} from '../../components/AppTooltip';
+import {StatusIndicator} from '@weimin96/wiui';
 import './file-workspace.css';
 
-/** The reason is available to assistive technology even while the visual
- * tooltip is closed. The permanent status icon never adds a second row. */
-export function TransferStatusIndicator({label,reason,state,children,className='transfer-state'}:{label:string;reason?:string;state?:string;children:ReactNode;className?:string}){
-  const reasonId=useId();
-  return <>
-    <AppTooltip content={reason?<><strong>{label}</strong><br/>{reason}</>:label}>
-      <span className={className} data-state={state} role="img" aria-label={label} aria-describedby={reason?reasonId:undefined} tabIndex={0}>{children}</span>
-    </AppTooltip>
-    {reason&&<span hidden id={reasonId}>{reason}</span>}
-  </>;
+/** The file-transfer state is a business mapping. WiUI owns status visuals,
+ * accessible reason, keyboard Tooltip, animation and reduced motion. */
+export function TransferStatusIndicator({label,reason,state,icon,loading=false,className='transfer-state'}:{label:string;reason?:string;state?:string;icon:ReactNode;loading?:boolean;className?:string}){
+  const tone=state==='completed'?'success':state==='failed'?'danger':state==='unknown'||state==='suspended'||state==='awaiting_approval'?'warning':loading?'primary':'neutral';
+  return <StatusIndicator label={label} description={reason} tone={tone} icon={icon} loading={loading} iconOnly data-state={state} className={className}/>;
 }
 
-/** Compact feedback when the request fails before a queue item is available,
- * or a task-control request fails separately from the task's receipt. */
+/** Compact feedback when a request fails before a queue item is available. */
 export function TransferFeedback({summary,reason}:{summary:string;reason:string}){
   return <div role="alert" className="transfer-feedback">
     <span>{summary}</span>
-    <TransferStatusIndicator className="transfer-feedback-indicator" state="failed" label="错误原因" reason={reason}><CircleX size={16} aria-hidden="true"/></TransferStatusIndicator>
+    <TransferStatusIndicator className="transfer-feedback-indicator" state="failed" label="错误原因" reason={reason} icon={<CircleX size={16} aria-hidden="true"/>}/>
   </div>;
 }

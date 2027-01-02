@@ -43,10 +43,7 @@
 .transfer-row+.transfer-row{border-top:1px solid var(--border-subtle)}
 .transfer-direction,.transfer-state{display:flex;align-items:center}
 .transfer-direction{color:var(--text-secondary)}
-.transfer-path{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}.transfer-state[data-state=completed]{color:var(--success-text)}
-.transfer-state:is([data-state=unknown],[data-state=suspended]){color:var(--warning-text)}
-.transfer-state[data-state=failed]{color:var(--danger-ink)}
-.transfer-state:is([data-state=preparing],[data-state=streaming],[data-state=verifying]){color:var(--accent-primary)}
+.transfer-path{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}
 .transfer-measure{grid-column:2/-1;display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 6px;font-variant-numeric:tabular-nums}
 
 .transfer-message,.transfer-detail{grid-column:2/-1}
@@ -80,9 +77,8 @@
 .transfer-progress{grid-column:1;min-width:0;width:100%;--wii-progress-track-color:var(--surface-well)}
 .transfer-percent{grid-column:2;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 .transfer-rate{grid-column:3;text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
-.transfer-state{grid-column:4;display:inline-flex;width:28px;height:28px;min-width:0;justify-self:center;justify-content:center;align-items:center;line-height:1;color:var(--text-secondary);border-radius:4px;cursor:default}
+.transfer-state{grid-column:4;display:inline-flex;width:28px;height:28px;min-width:0;justify-self:center;justify-content:center;align-items:center;line-height:1;border-radius:4px;cursor:default}
 .transfer-state:focus-visible{outline:2px solid var(--wii-focus-outline);outline-offset:1px}
-.transfer-state svg{flex:none}
 .transfer-message,.transfer-detail{grid-column:2/-1;font-size:var(--wii-type-caption)}
 @container (max-width:530px){.transfer-row{grid-template-columns:28px minmax(0,1fr) 28px;gap:5px 8px}.transfer-main{grid-column:2/-1}.transfer-measure{grid-column:2;grid-row:2}.transfer-state{grid-column:3;grid-row:2}.transfer-message,.transfer-detail{grid-column:2/-1}}
 

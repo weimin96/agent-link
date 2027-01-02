@@ -30,7 +30,7 @@ summary {cursor:pointer}
 @media(max-width:760px){.toolbar-sessions .session-caution-label{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.toolbar-leading:has(.session-control) .toolbar-device{max-width:110px}}
 @media(max-width:680px){.toolbar-sessions,.session-control{gap:3px}.session-stop{--wii-button-padding-inline:6px}}
 @media(max-width:470px){.session-stop-label{display:none}.session-stop{--wii-button-padding-inline:5px;min-inline-size:28px}}
-@media(max-width:360px){.toolbar-leading:has(.session-control) .toolbar-sessions{gap:2px}.toolbar-leading:has(.session-control + .session-control) .relay-indicator .toolbar-status-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.toolbar-leading:has(.session-control + .session-control) .relay-indicator{padding-inline:5px}}
+@media(max-width:360px){.toolbar-leading:has(.session-control) .toolbar-sessions{gap:2px}.toolbar-leading:has(.session-control + .session-control) .relay-indicator [data-wii-status-label]{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.toolbar-leading:has(.session-control + .session-control) .relay-indicator{padding-inline:5px}}
 @media(max-width:959px){.desk-content{padding:14px 16px}.desk-content--workspace{padding:6px 10px}}
 @media(max-width:760px){.desk-content--workspace{padding:6px 8px}}
 @media(max-width:680px){.desk-body{flex-direction:row}.desk-toolbar{padding-inline:8px;min-height:40px}.toolbar-actions{gap:3px}.toolbar-leading{gap:6px}.toolbar-role-status{gap:2px}.toolbar-role-status>span{width:20px;height:22px}}

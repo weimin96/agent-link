@@ -18,8 +18,7 @@
 .network-group-dialog textarea{min-height:112px;resize:vertical}
 .network-rules-panel[data-wii-card]{flex:1 0 auto;min-height:220px}
 .network-preset-panel[data-wii-card]{flex:0 0 auto}
-.network-panel-heading h3{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading)}
-.network-panel-heading>div{display:flex;gap:8px;align-items:center;color:var(--text-secondary);font-size:var(--wii-type-caption)}
+.network-heading-actions{color:var(--text-secondary);font-size:var(--wii-type-caption)}
 .network-rule-mapping{display:flex;gap:5px;align-items:center;flex-wrap:wrap;min-width:0;color:var(--text-primary)}
 .network-rule-mapping code{font-size:var(--wii-type-caption);overflow-wrap:anywhere;user-select:text}
 .network-rule-mapping>small{flex-basis:100%;font-size:var(--wii-type-caption);color:var(--text-secondary)}
@@ -44,7 +43,7 @@
 .network-rules-panel tbody td{padding-block:9px}
 /* Stretch the independent rule-list surface, not its header. */
 .network-rules-panel[data-wii-card]{display:flex;flex-direction:column;align-items:stretch}
-.network-rules-panel .network-panel-heading{flex:none;min-height:38px}
+.network-rules-panel .network-panel-heading{flex:none}
 .network-rules-panel>.network-rule-table{flex:1;min-height:0;align-content:stretch}
 .network-rule-table{--wii-table-header-bg:var(--surface-well)}
 .network-presets li:last-child{border-bottom:0}

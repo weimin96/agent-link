@@ -1,5 +1,5 @@
 import {File,Terminal,Globe,Network,Monitor,GitBranch,RefreshCw} from 'lucide-react';
-import {Badge,Avatar,Card,SegmentedControl,SearchInput} from '@weimin96/wiui';
+import {StatusIndicator,Avatar,Card,SegmentedControl,SearchInput} from '@weimin96/wiui';
 import {useEffect,useMemo,useState} from 'react';
 import {PageHeader} from '../../components/layout/PageHeader';
 import {Button} from '../../components/ui';
@@ -65,10 +65,10 @@ export function IncomingHistory({connected,read}:{connected:boolean;read?:()=>Pr
       {error&&<p role="status" className="incoming-history-empty">记录暂时读取失败</p>}
       {!records&&!error?<p className="incoming-history-empty">读取记录中…</p>:records&&rows.length===0?<p className="incoming-history-empty">{query.trim()||category!=='all'?'没有匹配的设备记录':'最近 7 天暂无远端操作'}</p>:null}
       {groups.map(({day,rows})=><Card.Root variant="plain" padding="none" gap="none" className="incoming-history-day" aria-label={day} key={day}>
-        <Card.Header padding="md" divider className="incoming-history-date"><h2>{dayLabel(day,now)}</h2><span>{rows.length} 条记录</span></Card.Header>
+        <Card.Header density="compact" padding="sm" divider className="incoming-history-date"><Card.Heading><Card.Title as="h2">{dayLabel(day,now)}</Card.Title></Card.Heading><Card.Actions><span className="incoming-history-count">{rows.length} 条记录</span></Card.Actions></Card.Header>
         <ul aria-label={day+' 远端操作'}>{rows.map(row=><li className="incoming-history-row" key={row.event_id}>
           <div className="incoming-history-device"><OperationIcon action={row.action}/><div className="incoming-history-action"><strong>{row.peer_name}</strong><span>{incomingActionLabels[row.action]}</span></div></div>
-          <Badge variant="plain" dot tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'}>{incomingOutcomeLabels[row.outcome]}</Badge>
+          <StatusIndicator tone={row.outcome==='confirmed'?'success':row.outcome==='dispatched'?'primary':row.outcome==='failed'||row.outcome==='rejected'?'danger':row.outcome==='unconfirmed'?'warning':'neutral'} label={incomingOutcomeLabels[row.outcome]}/>
           <time dateTime={row.at}>{new Date(row.timestamp).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit',second:'2-digit',hour12:false})}</time>
         </li>)}</ul>
       </Card.Root>)}

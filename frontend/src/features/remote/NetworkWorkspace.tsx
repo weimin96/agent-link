@@ -1,5 +1,5 @@
 import '../../components/filled-field.css';
-import {Badge,Card,DataTable,Dialog,Spinner} from '@weimin96/wiui';
+import {StatusIndicator,Card,DataTable,Dialog} from '@weimin96/wiui';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
@@ -188,7 +188,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         <Dialog.Footer><Dialog.Close><Button variant="secondary">取消</Button></Dialog.Close><Button variant="primary" disabled={!groupTargets||startDisabled} onClick={applyGroup}>确认服务列表</Button></Dialog.Footer>
       </Dialog.Content>
     </Dialog.Root>}
-    {presets.length>0&&<Card.Root variant="outline" role="region" aria-label="此设备的服务组" className="network-preset-panel" padding="none" gap="none"><Card.Header padding="md" divider className="network-panel-heading"><h3>常用服务组</h3></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
+    {presets.length>0&&<Card.Root variant="outline" role="region" aria-label="此设备的服务组" className="network-preset-panel" padding="none" gap="none"><Card.Header density="compact" padding="sm" divider className="network-panel-heading"><Card.Heading><Card.Title as="h3">常用服务组</Card.Title></Card.Heading></Card.Header><ul className="network-presets">{presets.map((p,i)=><li key={JSON.stringify(p)}><div><code>{p.targets.map(represent).join('、')}</code><span>{modeLabel(p.mode)} · {p.local_port||'自动端口'}</span>{p.mode==='browser_socks5'&&<span>{browserRisk}</span>}</div>
       <Button size="sm" variant="primary" disabled={startDisabled||rows.some(r=>r.state==='active'&&(p.local_port?r.local_port===p.local_port:r.mode===p.mode&&sameTargets(r.targets,p.targets)))} onClick={()=>start(p)}>{requestOnly?'申请服务组':p.mode==='browser_socks5'?'开启免密代理':'开启服务组'}</Button>
       <Button size="sm" variant="ghost" disabled={startDisabled} onClick={()=>edit(p)}>编辑服务组</Button>
       <Button size="sm" variant="danger" onClick={()=>{if(persist(presets.filter((_,n)=>n!==i))&&editing===p)setEditing(null);}}>移除预设</Button></li>)}</ul></Card.Root>}
@@ -196,13 +196,13 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     <OperationNotice source={'network-result:'+(session.key??'none')} message={notice} tone="error"/>
     {pending&&<p role="status">待确认…</p>}<OperationNotice source={'network-operation:'+(session.key??'none')} message={error} tone="error"/>
     <Card.Root variant="plain" role="region" aria-label="端口转发规则列表" className="network-rules-panel" padding="none" gap="none">
-      <Card.Header padding="md" className="network-panel-heading"><h3>端口转发规则列表</h3><div><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} feedback="rotate" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button></div></Card.Header>
+      <Card.Header density="compact" padding="sm" className="network-panel-heading"><Card.Heading><Card.Title as="h3">端口转发规则列表</Card.Title></Card.Heading><Card.Actions className="network-heading-actions"><span>{confirmed?rows.length+' 条规则':'规则待核实'}</span><Button size="sm" variant="ghost" aria-label="刷新" loading={refreshing} feedback="rotate" disabled={disabled||!bridge.remoteNetworkList} onClick={()=>void session.refresh()}><RefreshCw size={14} aria-hidden="true" data-wii-feedback-icon=""/>刷新</Button></Card.Actions></Card.Header>
       {listError&&<p role="status" className="network-list-error">{listError}</p>}
       <DataTable className="network-rule-table" resizable={false} rows={rows} getRowKey={row=>row.id} pagination={false} selectable={false} ariaLabel="转发规则" emptyText={confirmed?'暂无转发':'等待转发状态'} columns={[
         {id:'mapping',header:'映射通道',minWidth:240,cell:row=><div className="network-rule-mapping"><code>{'127.0.0.1:'+row.local_port}</code><span aria-hidden="true">→</span><code>{row.targets.map(represent).join('、')}</code>{confirmed&&row.state==='active'&&row.mode==='browser_socks5'&&<small>在独立浏览器配置 SOCKS5，地址栏继续输入服务原网址。不更改系统代理。</small>}</div>},
         {id:'mode',header:'转发模式',minWidth:116,cell:row=><div className="network-rule-mode"><span>{modeLabel(row.mode)}</span><small>{pathLabel(row.path)}</small></div>},
         {id:'traffic',header:'连接 / 流量',minWidth:130,cell:row=><div className="network-rule-traffic"><span>{row.active_connections} 个连接</span><small>发送 {formatBytes(row.bytes_sent)} · 接收 {formatBytes(row.bytes_received)}</small></div>},
-        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><Badge variant="plain" dot={row.state!=='pending'} indicator={confirmed&&row.state==='pending'?<Spinner size="sm" label="待审批"/>:undefined} pulse={confirmed&&row.state==='active'&&row.active_connections>0} tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'}>{confirmed?stateLabel(row.state):'状态待核实'}</Badge>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
+        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><StatusIndicator loading={confirmed&&row.state==='pending'} motion={confirmed&&row.state==='active'&&row.active_connections>0?'pulse':'none'} tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'} label={confirmed?stateLabel(row.state):'状态待核实'}/>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
         {id:'actions',header:'操作',align:'center',minWidth:176,width:176,cell:actions},
       ]}/>
     </Card.Root>

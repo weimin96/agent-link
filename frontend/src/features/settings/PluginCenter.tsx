@@ -1,7 +1,7 @@
 import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 import {AppTooltip} from '../../components/AppTooltip';
 import {PageHeader} from '../../components/layout/PageHeader';
-import {Card,Switch,Badge,Radio,Avatar,Progress,Spinner} from '@weimin96/wiui';
+import {Card,Switch,StatusIndicator,Radio,Avatar,Progress} from '@weimin96/wiui';
 import {ReadLifecycle} from '../shared/readLifecycle';
 import {DesktopOperationError} from '../../lib/desktopFeedback';
 import {OperationNotice} from '../../components/OperationNotice';
@@ -238,7 +238,7 @@ function PluginRow({row,api,networkAllowed,stale,onStart,onReceipt,onUncertain}:
         <div className="plugin-heading">
           <div className="plugin-title">
             <h2>{row.name}</h2>
-            <Badge variant="plain" size="sm" id={statusId} className="plugin-status" tone={tone} indicator={row.progress!==null?<Spinner size="sm" label="正在处理"/>:<StateIcon size={14} aria-hidden="true"/>}>{status}</Badge>
+            <StatusIndicator size="sm" id={statusId} className="plugin-status" tone={tone} loading={row.progress!==null} icon={<StateIcon size={14} aria-hidden="true"/>} label={status}/>
           </div>
           <p className="plugin-description">{descriptions[row.id]}</p>
           <div className="plugin-metadata">

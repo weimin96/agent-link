@@ -971,7 +971,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     });
 
     await user.click(screen.getByRole('button', { name: '远程协助' }));
-    expect(screen.getByText(/当前处于离线策略/)).toBeInTheDocument();
+    expect(screen.getByText('当前处于离线策略，无法连接或生成协助码。')).toBeVisible();
     expect(screen.getByRole('button', { name: /生成一次性协助码/ })).toBeDisabled();
   });
 });

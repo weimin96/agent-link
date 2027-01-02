@@ -2,8 +2,8 @@ import {useRef,useEffect,useMemo,type ReactNode} from 'react';
 import type {TaskViewMode} from './useTaskNavigation';
 import {TaskDetailTabs} from './TaskDetailTabs';
 import {Ban, CheckCircle2, CircleHelp, CircleStop, Clock, ListChecks, Loader2, XCircle} from 'lucide-react';
-import {Button, StatusBadge} from '../../components/ui';
-import {Description,List,Spinner} from '@weimin96/wiui';
+import {Button} from '../../components/ui';
+import {Description,List,StatusIndicator} from '@weimin96/wiui';
 import {EmptyState} from '../../components/EmptyState';
 import {TaskEvidence} from './TaskEvidence';
 import {createLazyPage} from '../../components/LazyModule';
@@ -41,7 +41,7 @@ function TaskStatus({state}:{state:TaskState}) {
   const previous=useRef(state);
   const completed=previous.current!==state&&state==='succeeded';
   useEffect(()=>{previous.current=state;},[state]);
-  return <span key={state} className="task-state-token" data-completed={completed||undefined}><StatusBadge tone={tone} icon={state==='running'||state==='cancelling'?<Spinner size="sm" label={label}/>:<Icon size={14}/>} label={label}/></span>;
+  return <span key={state} className="task-state-token" data-completed={completed||undefined}><StatusIndicator tone={tone} icon={<Icon size={14}/>} loading={state==='running'||state==='cancelling'} label={label}/></span>;
 }
 
 type DetailProps=Pick<TasksAndTransfersViewProps,'logCatchup'|'logNotice'|'onJumpToLatest'|'onReadEarlier'|'onReadAt'|'onSearchLogs'|'onCancelTask'|'canCancel'> & {

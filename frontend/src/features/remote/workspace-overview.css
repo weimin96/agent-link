@@ -19,9 +19,8 @@
 .workspace-metric>small{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .workspace-dashboard-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:24px;align-items:stretch}
 .workspace-dashboard-panel[data-wii-card]{display:flex;flex-direction:column;min-width:0}
-.workspace-panel-heading{min-height:42px;--wii-border:var(--border-subtle)}
-.workspace-panel-heading h2{font-size:var(--al-type-subtitle);font-weight:var(--wii-weight-heading);font-family:var(--wii-font-heading)}
-.workspace-panel-heading>span:not([data-wii-badge]){font-size:var(--wii-type-caption);color:var(--text-secondary)}
+.workspace-panel-heading{--wii-border:var(--border-subtle)}
+.workspace-panel-count{font-size:var(--wii-type-caption);color:var(--text-secondary)}
 .workspace-boundary-list{flex:1;display:grid;align-content:start;min-width:0}
 .workspace-boundary-list>div{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 16px;border-bottom:1px solid var(--border-subtle);min-width:0}
 .workspace-boundary-list dt{color:var(--text-secondary);font-size:var(--wii-type-label);flex:none}

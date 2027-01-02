@@ -1,5 +1,5 @@
 import {Bot} from 'lucide-react';
-import {Card,Badge} from '@weimin96/wiui';
+import {Card,StatusIndicator} from '@weimin96/wiui';
 import {useEffect,useMemo,useState} from 'react';
 import {isTauri} from '@tauri-apps/api/core';
 import {invoke} from '../../lib/desktopFeedbackInvoke';
@@ -52,7 +52,7 @@ export function AiAccess({skillAccess=local,toolAccess}:{skillAccess?:SkillAcces
   return <div className="ai-access-workbench"><div className="ai-access-grid"><BundledCommandTools access={toolAccess} heading="AI 接入与 MCP 配置" leadingCard={<Card.Root variant="plain" padding="md" aria-label="Skill" className="form-stack ai-skill-card">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h2 className="ai-card-heading"><Bot size={18} aria-hidden="true"/>Skill</h2>
-        <Badge variant="plain" dot role="status" tone={receipt?.status==='linked'?'success':'neutral'}>{!skillAccess.available?'仅桌面客户端':pending==='status'?'正在检查…':status?labels[status]:'状态待核实'}</Badge>
+        <StatusIndicator announce loading={pending==='status'} tone={receipt?.status==='linked'?'success':'neutral'} label={!skillAccess.available?'仅桌面客户端':pending==='status'?'正在检查…':status?labels[status]:'状态待核实'}/>
       </div>
       <code className="ai-path-field">~/.agent/skills/agentlink/SKILL.md</code>
       <div className="flex flex-wrap gap-2">

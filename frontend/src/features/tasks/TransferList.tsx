@@ -1,5 +1,5 @@
 import {Disclosure} from '../../components/Disclosure';
-import {AlertDialog,Card,Progress,SegmentedControl,Spinner} from '@weimin96/wiui';
+import {AlertDialog,Card,Progress,SegmentedControl} from '@weimin96/wiui';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowDownToLine, ArrowUpFromLine, ArrowLeftRight, CheckCircle2, CircleHelp, CircleX, Clock3, FileCheck2, PauseCircle,Pause,Play,Square,Trash2,RotateCcw} from 'lucide-react';
 import {EmptyState} from '../../components/EmptyState';
@@ -126,8 +126,8 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
   const rows=filtered.slice(Math.max(0,end-pageSize),end).reverse();
   const completed=filtered.reduce((count,row)=>count+Number(row.status==='completed'),0);
   return <Card.Root ref={queueRef} style={queueFloor?{minBlockSize:queueFloor}:undefined} variant="outline" role="region" className="transfer-workspace" padding="none" gap="none" data-controls={!!control} aria-label="文件传输进度">
-    <Card.Header appearance="subtle" divider className="transfer-head">
-      <h2>{title}</h2>
+    <Card.Header appearance="subtle" density="compact" divider className="transfer-head">
+      <Card.Title as="h2">{title}</Card.Title>
       <SegmentedControl aria-label="传输方向筛选" className="transfer-direction-filter" size="sm" value={direction} options={[{value:'all',label:'全部'},{value:'push',label:'上传'},{value:'pull',label:'下载'}]} onValueChange={selectDirection}/>
       {filtered.length>0&&<span aria-live="polite" className="transfer-count">{filtered.filter(row=>['preparing','awaiting_approval','streaming','verifying'].includes(row.status)).length} 项进行中 · {completed} 项已完成</span>}
     </Card.Header>
@@ -151,7 +151,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
             {percentage!==null&&<span className="transfer-percent">{percentage}%</span>}
             <span className="transfer-rate" role="group" aria-label={row.targetPath+' 传输速度（已确认字节）'}>{formatTransferRate(transferRate(row))}</span>
           </div>
-          <TransferStatusIndicator label={statusLabel} reason={reason} state={row.status}>{['preparing','streaming','verifying'].includes(row.status)?<span aria-hidden="true"><Spinner size="sm" label={statusLabel}/></span>:<Status size={16} aria-hidden="true"/>}</TransferStatusIndicator>
+          <TransferStatusIndicator label={statusLabel} reason={reason} state={row.status} loading={['preparing','streaming','verifying'].includes(row.status)} icon={<Status size={16} aria-hidden="true"/>}/>
           {control&&<div className="transfer-actions" aria-label={row.targetPath+' 操作'}>{actions(row).map(action=>{
             const Icon=actionIcon[action];const busy=!!pending[row.id];
             return <IconButton key={action} variant={action==='cancel'||action==='delete'?'danger':'ghost'} size="sm" aria-label={actionLabel[action]+' '+row.targetPath} tooltip={actionLabel[action]} disabled={busy} loading={pending[row.id]?.action===action} onClick={()=>action==='cancel'||action==='delete'?setConfirmation({row,action}):void perform(row,action)}><Icon size={14} aria-hidden="true"/></IconButton>;
