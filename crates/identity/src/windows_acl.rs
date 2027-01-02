@@ -8,7 +8,9 @@ use std::{
 use windows_permissions::{
     constants::{AceType, SeObjectType, SecurityInformation},
     utilities::current_process_sid,
-    wrappers::{GetSecurityInfo, SetSecurityInfo},
+    wrappers::{
+        ConvertSecurityDescriptorToStringSecurityDescriptor, GetSecurityInfo, SetSecurityInfo,
+    },
     LocalBox, SecurityDescriptor, Sid,
 };
 
@@ -44,6 +46,27 @@ fn open(path: &Path, directory: bool, restrict: bool) -> Result<File, DomainErro
 }
 
 fn private_descriptor(sd: &SecurityDescriptor, user: &Sid) -> Result<(), DomainError> {
+    // The safe wrapper in windows-permissions v0.2.4 panics on a present
+    // NULL ACL, although the Win32 API treats this as a legal descriptor
+    // granting everyone access. Reject it before obtaining an ACL reference.
+    // Other malformed/unsupported wrapper encodings are also fail-closed.
+    std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let sddl =
+            ConvertSecurityDescriptorToStringSecurityDescriptor(sd, SecurityInformation::Dacl)
+                .map_err(|_| denied())?;
+        if sddl
+            .to_str()
+            .ok_or_else(denied)?
+            .contains("NO_ACCESS_CONTROL")
+        {
+            return Err(denied());
+        }
+        private_non_null_descriptor(sd, user)
+    }))
+    .map_err(|_| denied())?
+}
+
+fn private_non_null_descriptor(sd: &SecurityDescriptor, user: &Sid) -> Result<(), DomainError> {
     if sd.owner() != Some(user) {
         return Err(denied());
     }

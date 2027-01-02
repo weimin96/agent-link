@@ -113,9 +113,14 @@ fn trusted_ancestors(path: &Path) -> Result<(), DomainError> {
 pub(crate) fn init_dir(root: &Path) -> Result<(), DomainError> {
     #[cfg(unix)]
     trusted_ancestors(root.parent().ok_or_else(unsafe_path)?)?;
-    let mut builder = fs::DirBuilder::new();
     #[cfg(unix)]
-    builder.mode(0o700);
+    let builder = {
+        let mut builder = fs::DirBuilder::new();
+        builder.mode(0o700);
+        builder
+    };
+    #[cfg(not(unix))]
+    let builder = fs::DirBuilder::new();
     let created = match builder.create(root) {
         Ok(()) => true,
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => false,
