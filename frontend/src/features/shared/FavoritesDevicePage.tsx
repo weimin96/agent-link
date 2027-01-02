@@ -205,7 +205,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     {!!matchingRows.length&&<DataTable resizable={false} rows={matchingRows} getRowKey={row=>row.id} selectable={false} pagination={false}
       ariaLabel="收藏设备列表" className="favorites-table"
       columns={[
-        {id:'device',header:'设备名称与系统',minWidth:210,cell:row=><FavoriteDeviceIdentity className="favorite-table-identity" row={row} device={favoriteDeviceFact(row,directory)} showDetails/>},
+        {id:'device',header:'设备名称与系统',minWidth:210,cell:row=><FavoriteDeviceIdentity className="favorite-table-identity" row={row} device={favoriteDeviceFact(row,directory)} sessionState={row.active_sessions.length?'active':'unknown'} showDetails/>},
         {id:'address',header:'设备 ID',minWidth:126,cell:row=><AppTooltip content={row.address.length>9?row.address:undefined}><code tabIndex={row.address.length>9?0:undefined}>{displayDeviceId(row.address)}</code></AppTooltip>},
         {id:'lastConnected',header:'最近连接',minWidth:136,cell:row=><FavoriteConnectionTime value={row.last_connected_at_ms}/>},
         {id:'actions',header:'操作',align:'center',width:248,minWidth:248,cell:row=><div className="favorite-table-actions">
