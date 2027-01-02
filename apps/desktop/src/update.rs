@@ -3,6 +3,7 @@
 use crate::ipc::DesktopAppCore;
 use serde::Serialize;
 use std::{
+    collections::HashSet,
     fs::File,
     io::{Read, Seek},
     sync::Arc,
@@ -65,6 +66,8 @@ const DOWNLOAD_MIRRORS: &[&str] = &[
     "https://ghproxy.net/",
     "https://hk.gh-proxy.org/",
 ];
+const NPM_HOSTS: &[&str] = &["registry.npmjs.org", "registry.npmmirror.com"];
+const NPM_OVERHEAD: usize = 1024 * 1024;
 const GITHUB_ASSET_HOSTS: &[&str] = &[
     "github.com",
     "release-assets.githubusercontent.com",
@@ -107,14 +110,35 @@ fn trusted_release(download: &str, version: &str, os: &str, arch: &str) -> Resul
     Ok(expected)
 }
 
-fn download_sources(canonical: &Url) -> Vec<Url> {
-    std::iter::once(canonical.clone())
+fn download_sources(canonical: &Url, version: &str, os: &str, arch: &str) -> Vec<Url> {
+    // The official feed stays GitHub-only; npm is another transport for the
+    // exact same inner signed binary, never an alternate trust root.
+    let mut urls: Vec<Url> = std::iter::once(canonical.clone())
         .chain(
             DOWNLOAD_MIRRORS
                 .iter()
                 .filter_map(|prefix| Url::parse(&format!("{prefix}{canonical}")).ok()),
         )
-        .collect()
+        .collect();
+    let slug = match (os, arch) {
+        ("macos", "aarch64") => "macos-arm64-app",
+        ("windows", "x86_64") => "windows-x64",
+        _ => return urls,
+    };
+    if release_version(version).is_ok() {
+        urls.extend(NPM_HOSTS.iter().filter_map(|host| {
+            Url::parse(&format!(
+                "https://{host}/@weimin96/agentlink-{slug}/-/agentlink-{slug}-{version}.tgz"
+            ))
+            .ok()
+        }));
+    }
+    urls
+}
+fn is_npm_source(source: &Url) -> bool {
+    source
+        .host_str()
+        .is_some_and(|host| NPM_HOSTS.contains(&host))
 }
 
 const PROBE_BYTES: usize = 256 * 1024;
@@ -123,11 +147,11 @@ const DOWNLOAD_BUDGET: Duration = Duration::from_secs(600);
 const MIN_PARTIAL_PROBE_BYTES: usize = 4096;
 
 // Range responses are only a transport speed hint, never update metadata.
-fn probe_range_len(raw: &str) -> Option<usize> {
+fn probe_range_len(raw: &str, limit: usize) -> Option<usize> {
     let (range, total) = raw.strip_prefix("bytes ")?.split_once('/')?;
     let (start, end) = range.split_once('-')?;
     let total = total.parse::<usize>().ok()?;
-    if start != "0" || total == 0 || total > MAX_UPDATE_BYTES {
+    if start != "0" || total == 0 || total > limit {
         return None;
     }
     let expected = total.min(PROBE_BYTES);
@@ -141,6 +165,12 @@ async fn probe_download_source(
 ) -> Option<u64> {
     let start = tokio::time::Instant::now();
     let deadline = start + budget;
+    let limit = MAX_UPDATE_BYTES
+        + if is_npm_source(&source) {
+            NPM_OVERHEAD
+        } else {
+            0
+        };
     let mut response = tokio::time::timeout_at(
         deadline,
         client
@@ -156,7 +186,7 @@ async fn probe_download_source(
     if response.status() != update_http::StatusCode::PARTIAL_CONTENT {
         return None;
     }
-    let expected = probe_range_len(response.headers().get(CONTENT_RANGE)?.to_str().ok()?)?;
+    let expected = probe_range_len(response.headers().get(CONTENT_RANGE)?.to_str().ok()?, limit)?;
     if response
         .content_length()
         .is_some_and(|n| n != expected as u64)
@@ -231,6 +261,8 @@ fn approved_redirect(url: &Url) -> bool {
         return false;
     };
     GITHUB_ASSET_HOSTS.contains(&host)
+        || NPM_HOSTS.contains(&host)
+        || host == "cdn.npmmirror.com"
         || DOWNLOAD_MIRRORS.iter().any(|mirror| {
             Url::parse(mirror)
                 .ok()
@@ -384,9 +416,25 @@ async fn stage_download(
     }
     let client = client.build().map_err(|_| "升级服务配置无效")?;
     report(0, None); // probes do not count as update progress
-    let sources = rank_download_sources(&client, download_sources(&canonical)).await;
+    let sources = rank_download_sources(
+        &client,
+        download_sources(
+            &canonical,
+            &update.version,
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+        ),
+    )
+    .await;
+    let filename = canonical
+        .path_segments()
+        .and_then(Iterator::last)
+        .ok_or("升级文件名无效")?
+        .to_owned();
     for source in sources {
         report(0, None);
+        let npm = is_npm_source(&source);
+        let limit = MAX_UPDATE_BYTES + if npm { NPM_OVERHEAD } else { 0 };
         let Ok(response) = client
             .get(source)
             .header(ACCEPT, HeaderValue::from_static("application/octet-stream"))
@@ -395,14 +443,22 @@ async fn stage_download(
         else {
             continue;
         };
-        let Ok(file) = stage_response(response, MAX_UPDATE_BYTES, &mut report).await else {
+        let Ok(file) = stage_response(response, limit, &mut report).await else {
             continue;
         };
         let key = key.to_owned();
         let signature = update.signature.clone();
         let version = update.version.clone();
-        match tokio::task::spawn_blocking(move || stage_verified(file, &key, &signature, &version))
-            .await
+        let filename = filename.clone();
+        match tokio::task::spawn_blocking(move || {
+            let file = if npm {
+                extract_npm_payload(file, &filename)?
+            } else {
+                file
+            };
+            stage_verified(file, &key, &signature, &version)
+        })
+        .await
         {
             Ok(Ok(file)) => return Ok(file),
             Ok(Err(_)) => continue, // corrupt mirror content is never stored or executed
@@ -442,6 +498,48 @@ async fn stage_response(
     }
     file.flush().await.map_err(|_| "无法暂存升级包")?;
     Ok(file.into_std().await)
+}
+
+/// Unwrap only a regular, exact release member from the bounded npm archive.
+/// No package script is executed, no archive pathname is written to disk.
+fn extract_npm_payload(mut file: File, filename: &str) -> Result<File, String> {
+    let invalid = || "npm 升级制品格式无效".to_owned();
+    file.rewind().map_err(|_| invalid())?;
+    let decoder = flate2::read::GzDecoder::new(file);
+    let mut archive = tar::Archive::new(decoder.take((MAX_UPDATE_BYTES + 2 * NPM_OVERHEAD) as u64));
+    let wanted = format!("package/payload/{filename}");
+    let allowed = [
+        "package/launcher.cjs",
+        "package/LICENSE",
+        "package/THIRD-PARTY-NOTICES",
+        "package/DISCLOSURE",
+        "package/package.json",
+        "package/artifact.json",
+        "package/README.md",
+    ];
+    let mut seen = HashSet::new();
+    let mut payload = None;
+    for item in archive.entries().map_err(|_| invalid())? {
+        let mut entry = item.map_err(|_| invalid())?;
+        let path = entry.path().map_err(|_| invalid())?;
+        let path = path.to_str().ok_or_else(invalid)?.to_owned();
+        if !entry.header().entry_type().is_file() || !seen.insert(path.clone()) {
+            return Err(invalid());
+        }
+        if path == wanted {
+            if entry.size() == 0 || entry.size() > MAX_UPDATE_BYTES as u64 {
+                return Err(invalid());
+            }
+            let mut out = tempfile::tempfile().map_err(|_| invalid())?;
+            if std::io::copy(&mut entry, &mut out).map_err(|_| invalid())? != entry.size() {
+                return Err(invalid());
+            }
+            payload = Some(out);
+        } else if !allowed.contains(&path.as_str()) || entry.size() > NPM_OVERHEAD as u64 {
+            return Err(invalid());
+        }
+    }
+    payload.ok_or_else(invalid)
 }
 
 fn stage_verified(
@@ -648,10 +746,10 @@ mod tests {
     #[test]
     fn probes_require_a_bounded_exact_partial_range() {
         assert_eq!(
-            probe_range_len("bytes 0-262143/34321494"),
+            probe_range_len("bytes 0-262143/34321494", MAX_UPDATE_BYTES),
             Some(PROBE_BYTES)
         );
-        assert_eq!(probe_range_len("bytes 0-15/16"), Some(16));
+        assert_eq!(probe_range_len("bytes 0-15/16", MAX_UPDATE_BYTES), Some(16));
         for raw in [
             "bytes 1-262144/34321494",
             "bytes 0-262142/34321494",
@@ -662,21 +760,36 @@ mod tests {
             "bytes 0-262143/1",
             "garbage",
         ] {
-            assert!(probe_range_len(raw).is_none(), "{raw}");
+            assert!(probe_range_len(raw, MAX_UPDATE_BYTES).is_none(), "{raw}");
         }
     }
 
     #[test]
     fn fastest_valid_probes_first_unmeasured_sources_remain_stable() {
-        let sources = download_sources(&release_url("0.2.2", "macos", "aarch64").unwrap());
+        let sources = download_sources(
+            &release_url("0.2.2", "macos", "aarch64").unwrap(),
+            "0.2.2",
+            "macos",
+            "aarch64",
+        );
         let sorted = order_download_sources(
             sources.clone(),
-            vec![Some(10), None, Some(100), Some(100), None, Some(25), None],
+            vec![
+                Some(10),
+                None,
+                Some(100),
+                Some(100),
+                None,
+                Some(25),
+                None,
+                None,
+                None,
+            ],
         );
-        let expected = [2, 3, 5, 0, 1, 4, 6].map(|i| sources[i].clone());
+        let expected = [2, 3, 5, 0, 1, 4, 6, 7, 8].map(|i| sources[i].clone());
         assert_eq!(sorted, expected);
         assert_eq!(
-            order_download_sources(sources.clone(), vec![None; 7]),
+            order_download_sources(sources.clone(), vec![None; 9]),
             sources
         );
     }
@@ -769,11 +882,60 @@ mod tests {
     }
 
     #[test]
+    fn npm_wrappers_extract_only_the_exact_release_payload(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        fn wrap(rows: &[(&str, &[u8])]) -> File {
+            let file = tempfile::tempfile().unwrap();
+            let gz = flate2::write::GzEncoder::new(file, flate2::Compression::fast());
+            let mut tar = tar::Builder::new(gz);
+            for (name, data) in rows {
+                let mut header = tar::Header::new_ustar();
+                header.set_size(data.len() as u64);
+                header.set_mode(0o644);
+                header.set_cksum();
+                tar.append_data(&mut header, name, *data).unwrap();
+            }
+            tar.into_inner().unwrap().finish().unwrap()
+        }
+        let name = "AgentLink-0.2.2-macos-arm64.app.tar.gz";
+        let member = "package/payload/AgentLink-0.2.2-macos-arm64.app.tar.gz";
+        let mut out = extract_npm_payload(
+            wrap(&[("package/package.json", b"{}"), (member, b"sample")]),
+            name,
+        )?;
+        out.rewind()?;
+        let mut bytes = Vec::new();
+        out.read_to_end(&mut bytes)?;
+        assert_eq!(bytes, b"sample");
+        assert!(
+            extract_npm_payload(wrap(&[(member, b"sample"), (member, b"other")]), name).is_err()
+        );
+        assert!(extract_npm_payload(wrap(&[("package/payload/wrong", b"sample")]), name).is_err());
+        assert!(extract_npm_payload(
+            wrap(&[(member, b"sample"), ("package/evil.js", b"script")]),
+            name
+        )
+        .is_err());
+        let canonical = release_url("0.2.2", "macos", "aarch64").unwrap();
+        let sources = download_sources(&canonical, "0.2.2", "macos", "aarch64");
+        assert_eq!(sources[8].as_str(),"https://registry.npmmirror.com/@weimin96/agentlink-macos-arm64-app/-/agentlink-macos-arm64-app-0.2.2.tgz");
+        let win = release_url("0.2.2", "windows", "x86_64").unwrap();
+        assert_eq!(download_sources(&win,"0.2.2","windows","x86_64")[7].as_str(),"https://registry.npmjs.org/@weimin96/agentlink-windows-x64/-/agentlink-windows-x64-0.2.2.tgz");
+        Ok(())
+    }
+
+    #[test]
     fn official_release_uses_exact_repository_version_and_platform() {
         let github = "https://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-macos-arm64.app.tar.gz";
         let canonical = trusted_release(github, "0.2.2", "macos", "aarch64").unwrap();
-        assert_eq!(download_sources(&canonical).len(), 7);
-        assert_eq!(download_sources(&canonical)[0].as_str(), github);
+        assert_eq!(
+            download_sources(&canonical, "0.2.2", "macos", "aarch64").len(),
+            9
+        );
+        assert_eq!(
+            download_sources(&canonical, "0.2.2", "macos", "aarch64")[0].as_str(),
+            github
+        );
         assert!(trusted_release("https://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-windows-x64-setup.exe","0.2.2","windows","x86_64").is_ok());
         for url in [
             "http://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-macos-arm64.app.tar.gz",
@@ -803,6 +965,9 @@ mod tests {
             "https://gh-proxy.org/file",
             "https://ghproxy.net/file",
             "https://hk.gh-proxy.org/file",
+            "https://registry.npmjs.org/@weimin96/agentlink",
+            "https://registry.npmmirror.com/@weimin96/agentlink",
+            "https://cdn.npmmirror.com/packages/%40weimin96/agentlink/0.2.3/agentlink-0.2.3.tgz",
         ] {
             assert!(approved_redirect(&Url::parse(good).unwrap()));
         }
