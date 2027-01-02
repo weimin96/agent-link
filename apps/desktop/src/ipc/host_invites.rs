@@ -1,6 +1,7 @@
 //! Owner-only aliases for one invitation. Both addresses reach the same fresh
 //! route; the relay spends that single route atomically before any approval.
 use super::*;
+use agentlink_application::{PairingCredentials, PairingKind};
 use agentlink_domain::{Redacted, RouteId};
 use agentlink_protocol::rendezvous;
 use agentlink_transport::RelayHttpClient;
@@ -17,7 +18,8 @@ pub(super) struct LiveInvite {
     pub view: Arc<InviteView>,
     publisher: Redacted<String>,
     pub long: Option<LongCode>,
-    short_hash: Option<String>,
+    pub pairing_auth: Arc<PairingCredentials>,
+    short_code: Option<Redacted<String>>,
 }
 /// Non-secret projections only; mutations and publisher credentials never leave the writer.
 pub(super) struct InviteView {
@@ -70,7 +72,7 @@ pub(super) fn temporary_code(input: Option<&str>) -> Result<Redacted<String>, Do
     if input.is_some() {
         return Err(DomainError::invalid_argument("临时码由系统随机生成"));
     }
-    Ok(agentlink_application::generate_invite_code_and_hash().0)
+    Ok(agentlink_application::generate_invite_code())
 }
 impl LiveInvite {
     pub async fn open(
@@ -83,7 +85,7 @@ impl LiveInvite {
         let client = RelayHttpClient::new(&cfg.relay_url)?.with_pairing_metadata();
         let secret = SqliteCredentialStore::generate_publisher()?;
         let receipt = client
-            .arm_remembered_invite(id, secret.expose(), cfg.invite_ttl_seconds)
+            .arm_pake_invite(id, secret.expose(), cfg.invite_ttl_seconds)
             .await?;
         let mut live = Self {
             route: receipt.route_id,
@@ -97,7 +99,8 @@ impl LiveInvite {
             }),
             publisher: secret,
             long: None,
-            short_hash: None,
+            pairing_auth: Arc::new(PairingCredentials::new(id)),
+            short_code: None,
         };
         let result = live.set(&client, id, long, short).await;
         match result {
@@ -121,58 +124,162 @@ impl LiveInvite {
                 "本次等待已停止",
             ));
         }
+        if self.view.used.load(Ordering::Acquire) || Utc::now() >= self.view.expires_at {
+            return Err(DomainError::new(
+                ErrorCode::SessionExpired,
+                "协助邀请已失效",
+            ));
+        }
         if let Some(secret) = long {
-            let lookup = rendezvous::lookup(secret.reader.expose())
-                .ok_or_else(|| DomainError::invalid_argument("长期码格式无效"))?;
-            client
+            if rendezvous::normalize(secret.reader.expose()).is_none() {
+                return Err(DomainError::invalid_argument("长期码格式无效"));
+            }
+            self.pairing_auth
+                .set(
+                    PairingKind::Long,
+                    secret.reader.expose(),
+                    self.view.expires_at,
+                )
+                .await?;
+            if let Err(error) = client
                 .set_invite_alias(
                     id,
                     self.route,
                     self.publisher.expose(),
                     true,
-                    Some(&lookup),
-                    Some(secret.publisher.expose()),
+                    Some(PairingKind::Long.tag()),
+                    None,
                 )
-                .await?;
+                .await
+            {
+                self.pairing_auth.disable(PairingKind::Long)?;
+                self.long = None;
+                return Err(error);
+            }
             let code = secret.reader.clone();
             self.long = Some(secret);
             Ok(code)
         } else {
             let mut code = temporary_code(short)?;
-            let mut hash = agentlink_application::hash_invite_code(code.expose());
             for _ in 0..32 {
-                if self.short_hash.as_deref() != Some(&hash) {
+                if self
+                    .short_code
+                    .as_ref()
+                    .is_none_or(|last| last.expose() != code.expose())
+                {
                     break;
                 }
                 code = temporary_code(None)?;
-                hash = agentlink_application::hash_invite_code(code.expose());
             }
-            if self.short_hash.as_deref() == Some(&hash) {
+            if self
+                .short_code
+                .as_ref()
+                .is_some_and(|last| last.expose() == code.expose())
+            {
                 return Err(DomainError::new(
                     ErrorCode::StateUnknown,
                     "无法生成不同的临时协助码，请重试",
                 ));
             }
-            client
+            self.pairing_auth
+                .set(PairingKind::Short, code.expose(), self.view.expires_at)
+                .await?;
+            if let Err(error) = client
                 .set_invite_alias(
                     id,
                     self.route,
                     self.publisher.expose(),
                     false,
-                    Some(&hash),
+                    Some(PairingKind::Short.tag()),
                     None,
                 )
-                .await?;
-            self.short_hash = Some(hash);
+                .await
+            {
+                self.pairing_auth.disable(PairingKind::Short)?;
+                self.short_code = None;
+                self.view.short.store(false, Ordering::Release);
+                return Err(error);
+            }
+            self.short_code = Some(code.clone());
             self.view.short.store(true, Ordering::Release);
             Ok(code)
         }
+    }
+
+    /// A routing claim is public, not proof of possession. Re-arm only the
+    /// unchanged local credentials and original deadline after a failed PAKE.
+    /// The caller independently limits attempts and rejects owner revocation.
+    pub async fn rearm_failed(
+        mut self,
+        client: &RelayHttpClient,
+        id: DeviceId,
+    ) -> Result<Self, DomainError> {
+        if *self.view.stop.borrow() || self.view.used.load(Ordering::Acquire) {
+            return Err(DomainError::new(ErrorCode::SessionRevoked, "邀请已停止"));
+        }
+        let expiry = self.view.expires_at;
+        let ttl = (expiry - Utc::now()).num_seconds();
+        if ttl < 1 {
+            return Err(DomainError::new(ErrorCode::SessionExpired, "邀请已过期"));
+        }
+        let publisher = SqliteCredentialStore::generate_publisher()?;
+        let receipt = client
+            .arm_pake_invite(id, publisher.expose(), Some(ttl))
+            .await?;
+        self.route = receipt.route_id;
+        self.mailbox = receipt.mailbox_credential;
+        self.network_lane_credential = receipt.network_lane_credential;
+        self.publisher = publisher;
+        self.view = Arc::new(InviteView {
+            expires_at: expiry.min(receipt.expires_at),
+            short: AtomicBool::new(self.short_code.is_some()),
+            used: Default::default(),
+            stop: self.view.stop.clone(),
+        });
+        let result: Result<(), DomainError> = async {
+            if self.short_code.is_some() {
+                client
+                    .set_invite_alias(
+                        id,
+                        self.route,
+                        self.publisher.expose(),
+                        false,
+                        Some(PairingKind::Short.tag()),
+                        None,
+                    )
+                    .await?;
+            }
+            if self.long.is_some() {
+                client
+                    .set_invite_alias(
+                        id,
+                        self.route,
+                        self.publisher.expose(),
+                        true,
+                        Some(PairingKind::Long.tag()),
+                        None,
+                    )
+                    .await?;
+            }
+            if *self.view.stop.borrow() {
+                return Err(DomainError::new(ErrorCode::SessionRevoked, "邀请已停止"));
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(error) = result {
+            let _ = self.retire(client, id).await;
+            self.pairing_auth.revoke()?;
+            return Err(error);
+        }
+        Ok(self)
     }
     pub async fn disable_long(
         &mut self,
         client: &RelayHttpClient,
         id: DeviceId,
     ) -> Result<(), DomainError> {
+        self.pairing_auth.disable(PairingKind::Long)?;
         client
             .set_invite_alias(id, self.route, self.publisher.expose(), true, None, None)
             .await?;

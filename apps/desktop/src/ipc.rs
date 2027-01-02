@@ -743,6 +743,16 @@ impl DesktopFingerprintVerifier {
 
 #[async_trait]
 impl FingerprintVerifier for DesktopFingerprintVerifier {
+    async fn verify_authenticated_peer(
+        &self,
+        _device: DeviceId,
+        _fingerprint: &str,
+        _already_pinned: bool,
+        _metadata: &PairingPeerMetadata,
+    ) -> bool {
+        // Called only after the application verifies OPAQUE and the exact Noise key.
+        !*self.revoke.borrow()
+    }
     async fn verify_peer(
         &self,
         peer_device_id: DeviceId,

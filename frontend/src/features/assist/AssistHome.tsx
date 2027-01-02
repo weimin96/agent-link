@@ -167,7 +167,7 @@ export function AssistHome({
           <div className="launch-peer-field form-field filled-field"><label htmlFor="peer-invite-input" className="sr-only">对方协助码</label><Input id="peer-invite-input" ref={field} type={showPeerCode?'text':'password'} autoComplete="off" spellCheck={false} value={inputCode} disabled={disabled} placeholder="临时或长期协助码" aria-invalid={invalid} aria-describedby={invalid?'connect-code-error':undefined} onChange={event=>{setInputCode(event.target.value);setInvalid(false);}} suffix={<IconButton type="button" size="xs" shape="rounded" className="launch-icon-button" aria-label={showPeerCode?'隐藏对方协助码':'显示对方协助码'} disabled={disabled||!inputCode} onClick={()=>setShowPeerCode(v=>!v)}>{showPeerCode?<EyeOff size={16}/>:<Eye size={16}/>}</IconButton>}/>
             {invalid&&<p id="connect-code-error" role="alert" className="launch-error">请输入对方提供的协助码。</p>}
           </div>
-          <Button size="lg" variant="primary" tone="neutral" fullWidth type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} loading={pending==='connect'||connecting}><Zap size={15} aria-hidden="true"/>{pending==='connect'||connecting?'正在连接':'连接'}</Button>
+          <Button size="lg" variant="primary" tone="neutral" fullWidth type="submit" className="connect-cta" aria-label="连接设备" disabled={disabled} loading={pending==='connect'||connecting}><Zap size={15} aria-hidden="true"/>{pending==='connect'||connecting?'等待对方确认':'连接'}</Button>
         </div>
       </form>
     </Card.Root>

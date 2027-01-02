@@ -62,18 +62,18 @@ function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, 
     onStop={stopping||stopUnconfirmed?onStop:undefined} submitting={submitting || stopUnconfirmed} stopping={stopping} stopUnconfirmed={stopUnconfirmed}
     footer={<>
       <Button data-default-deny variant="secondary" disabled={disabled} onClick={onDeny}>拒绝</Button>
-      <Button variant="primary" aria-label="批准本次协助" loading={submitting} aria-describedby={summaryId+' '+identityId} tooltip={request.knownPeer?'批准所选权限':'批准表示已核对身份并允许所选权限'} disabled={disabled || selection.length === 0}
+      <Button variant="primary" aria-label="批准本次协助" loading={submitting} aria-describedby={summaryId+' '+identityId} tooltip='批准所选权限' disabled={disabled || selection.length === 0}
         onClick={() => onApprove({capabilities:selection,...(ordinarySelected?{sessionOperationsPreauthorized:true as const}:{}),commandPreauthorized:false,untilDisconnect:!!request.supportsConnectedLifetime&&untilDisconnect})}>批准本次协助</Button>
     </>}>
     <div className="approval-session-review">
       <p className="sr-only" id={summaryId} aria-live="polite">{selection.length?'本次允许：'+selection.map(cap=>capabilityLabel(cap)+(cap==='file_write'?'（含覆盖）':'')).join('、'):'未选择权限'}{ordinarySelected?'。所选文件及命令权限，本次连接无需重复批准。':''}</p>
-      <span className="sr-only" id={identityId}>{request.knownPeer?'身份已核验，批准仍须确认本次权限。':'批准表示已通过可信渠道核对设备身份，并明确允许所选权限。'}</span>
+      <span className="sr-only" id={identityId}>设备身份已通过协助码认证，仍须确认本次权限。</span>
       <header className="approval-peer approval-peer-card">
         <h3>{request.peerAlias}</h3><p>设备 ID <bdi>{pairingDeviceId(request.peerDeviceId,request.peerPublicAddress)}</bdi></p>
       </header>
       <div id={detailsId} hidden={!detailsOpen}>
         {detailsOpen&&<>
-          <p className="pairing-caution">{request.knownPeer?'设备身份已核验；仍须确认本次权限。':'请通过可信渠道核对身份，批准表示核对一致。'}</p>
+          <p className="pairing-caution">设备身份已通过端到端协助码认证；仍须确认本次权限。</p>
           <VerificationDetails {...request} showCode/>
           <p className="approval-notice">对端可能将获准数据提供给 AI，后续用途无法验证。</p>
           <p className="approval-destination">数据去向（对端声明）：<bdi>{request.dataDestination}</bdi></p>

@@ -43,10 +43,9 @@ impl DesktopAppCore {
         let turn_config = self.load_turn_config(&cfg).await?;
 
         let client = agentlink_transport::RelayHttpClient::new(&cfg.relay_url)?;
-        let secure = client.ensure_remembered_transport().is_ok();
-        if !secure && (remembered.is_some() || short.is_some()) {
-            client.ensure_remembered_transport()?;
-        }
+        // New sessions must use password-authenticated routes; never fall back
+        // to code-hash rendezvous or first-use human trust.
+        client.ensure_remembered_transport()?;
         {
             let mut slot = self.live_invite.lock().await;
             if let Some(live) = slot.as_mut() {
@@ -126,43 +125,35 @@ impl DesktopAppCore {
             invite_ttl_seconds: Some(600),
         };
         let prepare = async {
-            if secure {
-                let (mut live, code) = LiveInvite::open(
-                    &host_cfg,
-                    self.identity.device_id,
-                    remembered.clone(),
-                    short,
-                    revoke_rx.clone(),
-                )
-                .await?;
-                let expires = live.view.expires_at;
-                let route = (live.route, live.mailbox.clone());
-                let credential = live.network_lane_credential.take();
-                self.live_invite
-                    .replace(&mut self.live_invite.lock().await, Some(live));
-                Ok((route, code, expires, credential))
-            } else {
-                let legacy = prepare_host_invite(&host_cfg, &self.identity).await?;
-                Ok((
-                    (legacy.route_id, legacy.mailbox),
-                    legacy.invite_code,
-                    Utc::now() + Duration::seconds(600),
-                    legacy.network_lane_credential,
-                ))
-            }
+            let (mut live, code) = LiveInvite::open(
+                &host_cfg,
+                self.identity.device_id,
+                remembered.clone(),
+                short,
+                revoke_rx.clone(),
+            )
+            .await?;
+            let expires = live.view.expires_at;
+            let route = (live.route, live.mailbox.clone());
+            let credential = live.network_lane_credential.take();
+            let pairing = live.pairing_auth.clone();
+            self.live_invite
+                .replace(&mut self.live_invite.lock().await, Some(live));
+            Ok((route, code, expires, credential, pairing))
         };
         let cancelled = revoke_rx.clone();
         let prepared = tokio::select! {
             result=prepare=>result,
             _=async move{let mut r=cancelled;r.changed().await}=>Err(DomainError::new(ErrorCode::SessionRevoked,"invitation cancelled")),
         };
-        let (mut route_id, invite_code, expires_at, mut network_lane_credential) = match prepared {
-            Ok(value) => value,
-            Err(e) => {
-                self.finish_connection();
-                return Err(e);
-            }
-        };
+        let (mut route_id, invite_code, expires_at, mut network_lane_credential, mut pairing_auth) =
+            match prepared {
+                Ok(value) => value,
+                Err(e) => {
+                    self.finish_connection();
+                    return Err(e);
+                }
+            };
         if let Ok(mut status) = self.relay_status.lock() {
             if !*revoke_rx.borrow() && *status != "offline" {
                 *status = "connected".to_owned();
@@ -213,8 +204,10 @@ impl DesktopAppCore {
         tokio::spawn(async move {
             // Never inherit a selected window from an earlier attempt, including
             // when a persistent invitation automatically registers a fresh route.
+            let mut failed_rearms = 0usize;
             let result = loop {
                 let mut round_services = services.clone();
+                round_services.pairing_auth = Some(pairing_auth.clone());
                 round_services.network_lane_credential = network_lane_credential.take();
                 round_services.invitation_used = live_slot.observe().map(|view| view.used.clone());
                 let outcome = serve_host_session_with_services(
@@ -242,29 +235,61 @@ impl DesktopAppCore {
                 }
                 let mut slot = live_slot.lock().await;
                 let previous = live_slot.replace(&mut slot, None);
-                let desired = previous.as_ref().and_then(|live| live.long.clone());
-                if let Some(live) = previous {
-                    // Disarm only this exact route. Keep the local stop fence authoritative offline.
-                    if relay_status.lock().is_ok_and(|s| *s != "offline") {
-                        let _ = tokio::time::timeout(
-                            std::time::Duration::from_secs(3),
-                            live.retire(&client, identity.device_id),
-                        )
-                        .await;
+                let Some(live) = previous else { break outcome };
+                let desired = live.long.clone();
+                let authenticated = live.view.used.load(Ordering::Acquire);
+                let original_expiry = live.view.expires_at;
+                if relay_status.lock().is_ok_and(|s| *s != "offline") {
+                    let _ = tokio::time::timeout(
+                        std::time::Duration::from_secs(3),
+                        live.retire(&client, identity.device_id),
+                    )
+                    .await;
+                }
+                if *revoke_rx.borrow() {
+                    let _ = live.pairing_auth.revoke();
+                    break outcome;
+                }
+                // Public routing tags may be claimed without knowing the code.
+                // No unauthenticated request spends the owner's code; bounded
+                // setup/PAKE failures re-arm the same record and original TTL.
+                if !authenticated && Utc::now() < original_expiry {
+                    if failed_rearms >= 4 || !live.pairing_auth.can_retry() {
+                        let _ = live.pairing_auth.revoke();
+                        break Err(DomainError::new(
+                            ErrorCode::RateLimited,
+                            "协助码认证尝试达到上限，请重新开启接收",
+                        ));
+                    }
+                    failed_rearms += 1;
+                    let next = tokio::select! {biased;
+                        _=revoke_rx.changed()=>break Ok(()),
+                        next=live.rearm_failed(&client, identity.device_id)=>next
+                    };
+                    match next {
+                        Ok(mut live) => {
+                            route_id = (live.route, live.mailbox.clone());
+                            network_lane_credential = live.network_lane_credential.take();
+                            pairing_auth = live.pairing_auth.clone();
+                            live_slot.replace(&mut slot, Some(live));
+                            continue;
+                        }
+                        Err(e) => break Err(e),
                     }
                 }
-                if *revoke_rx.borrow()
-                    || outcome
-                        .as_ref()
-                        .err()
-                        .is_some_and(|e| e.code() != ErrorCode::SessionExpired)
+                let _ = live.pairing_auth.revoke();
+                if outcome
+                    .as_ref()
+                    .err()
+                    .is_some_and(|e| e.code() != ErrorCode::SessionExpired)
                 {
                     break outcome;
                 }
-                let Some(long) = desired else {
-                    break outcome;
-                };
-                // Fresh route, Noise channel, owner approval. Temporary code never re-arms.
+                let Some(long) = desired else { break outcome };
+                // Long-code acceptance persists by owner choice; a normal
+                // session or natural expiry creates a fresh invitation only.
+                // Never reuse the prior grant or the one-time code.
+                failed_rearms = 0;
                 let stop = revoke_rx.clone();
                 let next = tokio::select! {biased;
                     _=revoke_rx.changed()=>break Ok(()),
@@ -274,11 +299,13 @@ impl DesktopAppCore {
                     Ok((mut live, _)) => {
                         route_id = (live.route, live.mailbox.clone());
                         network_lane_credential = live.network_lane_credential.take();
+                        pairing_auth = live.pairing_auth.clone();
                         live_slot.replace(&mut slot, Some(live));
                     }
                     Err(e) => break Err(e),
                 }
             };
+            let _ = pairing_auth.revoke();
             listening.store(false, Ordering::Release);
             live_slot.changed();
             if let Err(err) = result {

@@ -865,6 +865,16 @@ struct InteractiveFingerprintVerifier;
 
 #[async_trait]
 impl FingerprintVerifier for InteractiveFingerprintVerifier {
+    async fn verify_authenticated_peer(
+        &self,
+        _device: DeviceId,
+        _fingerprint: &str,
+        _already_pinned: bool,
+        _metadata: &agentlink_application::PairingPeerMetadata,
+    ) -> bool {
+        eprintln!("设备身份已安全核验，等待被协助方授权…");
+        true
+    }
     async fn verify_peer(
         &self,
         peer_device_id: DeviceId,
@@ -3566,6 +3576,7 @@ async fn run_host(
         .flatten();
     let prepared = prepare_host_invite(&config, &identity).await?;
     services.network_lane_credential = prepared.network_lane_credential;
+    services.pairing_auth = Some(prepared.pairing_auth.clone());
 
     eprintln!("=== AgentLink 目标端控制台 ===");
     eprintln!("本机设备 ID : {}", identity.device_id);

@@ -137,7 +137,26 @@ impl DesktopAppCore {
             action
         };
         let relay = cfg.relay_url;
-        let account = SqliteCredentialStore::account_for_rendezvous(id, &relay, None);
+        let legacy_account = SqliteCredentialStore::account_for_rendezvous(id, &relay, None);
+        // Old publishers/reader indexes could be known by the relay. They must
+        // never be silently promoted into the password-authenticated protocol.
+        let account = format!("{legacy_account}.pake1");
+        if restoring
+            && cfg.long_invite_device == Some(id)
+            && cfg.network_policy != NetworkPolicy::Offline
+        {
+            let current = account.clone();
+            if !self
+                .vault(move |store| Ok(store.load_secret(&current)?.is_some()))
+                .await?
+            {
+                self.save_host_code_switch(false, &relay, Some(epoch))?;
+                return Err(DomainError::new(
+                    ErrorCode::Unauthenticated,
+                    "协助码认证已升级，请重新设置长期协助码",
+                ));
+            }
+        }
         let mut code = None;
         let disable = async {
             let mut slot = self.live_invite.lock().await;
@@ -161,6 +180,8 @@ impl DesktopAppCore {
             if let Some(live) = slot.as_mut().filter(|v| v.long.is_some()) {
                 if active || pending || live.view.used.load(Ordering::Acquire) {
                     // Its parent invitation has already been spent. Keep this independently approved session.
+                    live.pairing_auth
+                        .disable(agentlink_application::PairingKind::Long)?;
                     live.long = None;
                 } else {
                     if let Err(reason) = live
@@ -222,6 +243,16 @@ impl DesktopAppCore {
                 let account_read = account.clone();
                 let (secret, needs_save) = self
                     .vault(move |store| {
+                        if let Some(value) = custom.as_ref() {
+                            if let Some(previous) = store.load_secret(&legacy_account)? {
+                                if previous.expose().strip_prefix("custom:") == Some(value.as_str())
+                                {
+                                    return Err(DomainError::invalid_argument(
+                                        "请使用与升级前不同的长期协助码",
+                                    ));
+                                }
+                            }
+                        }
                         if !edit {
                             if let Some(stored) = store.load_secret(&account_read)? {
                                 if let Some(custom) = stored.expose().strip_prefix("custom:") {
@@ -432,6 +463,42 @@ pub(super) struct VerifiedContact {
 }
 #[async_trait]
 impl FingerprintVerifier for VerifiedContact {
+    async fn verify_authenticated_peer(
+        &self,
+        device: DeviceId,
+        peer: &str,
+        already_pinned: bool,
+        _metadata: &PairingPeerMetadata,
+    ) -> bool {
+        if *self.ordinary.revoke.borrow() {
+            return false;
+        }
+        if let Some((expected, pin, _)) = &self.expected {
+            if device != *expected || peer != pin {
+                return false;
+            }
+            if self.require_bound
+                && !(already_pinned
+                    && self.directory.devices().await.is_ok_and(|d| {
+                        d.manager_running
+                            && d.devices
+                                .iter()
+                                .any(|r| r.bound && r.device_id == device && r.fingerprint == *pin)
+                    }))
+            {
+                return false;
+            }
+        }
+        if *self.ordinary.revoke.borrow() {
+            return false;
+        }
+        // Persist only the cryptographically verified identity, after the
+        // independent target-local authorization succeeds. No permission is saved.
+        if let Some(remember) = &self.ordinary.remember {
+            remember.store(true, Ordering::Release);
+        }
+        true
+    }
     async fn verify_peer(
         &self,
         device: DeviceId,

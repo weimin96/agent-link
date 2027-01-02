@@ -27,7 +27,7 @@ it('keeps only the short ID, scope and selected permissions visible; details are
   expect(within(permissions).getByRole('checkbox',{name:'文件只读'})).toBeChecked();
   expect(approve).not.toHaveBeenCalled();
   const button=within(dialog).getByRole('button',{name:'批准本次协助'});
-  expect(button).toHaveAccessibleDescription(/批准表示已通过可信渠道核对设备身份/);
+  expect(button).toHaveAccessibleDescription(/设备身份已通过协助码认证/);
   await user.click(button);
   expect(approve).toHaveBeenCalledExactlyOnceWith({capabilities:['file_read'],commandPreauthorized:false,untilDisconnect:true,sessionOperationsPreauthorized:true});
 });

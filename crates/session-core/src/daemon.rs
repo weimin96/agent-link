@@ -373,6 +373,12 @@ pub enum ChangeDaemonOperation {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum DaemonMessage {
+    VerifyAuthenticatedPeer {
+        peer_device_id: DeviceId,
+        peer_fingerprint: String,
+        already_pinned: bool,
+        peer_metadata: PairingPeerMetadata,
+    },
     VerifyFingerprint {
         peer_device_id: DeviceId,
         peer_fingerprint: String,
@@ -895,6 +901,42 @@ struct IpcFingerprintVerifier {
 #[cfg(any(unix, windows))]
 #[async_trait]
 impl FingerprintVerifier for IpcFingerprintVerifier {
+    async fn verify_authenticated_peer(
+        &self,
+        peer_device_id: DeviceId,
+        peer_fingerprint: &str,
+        already_pinned: bool,
+        metadata: &PairingPeerMetadata,
+    ) -> bool {
+        let mut guard = self.io.lock().await;
+        let Some(now) = verification_clock_ms() else {
+            return false;
+        };
+        let deadline = self.expires_at_ms;
+        let Ok(remaining) = u64::try_from(deadline.saturating_sub(now)) else {
+            return false;
+        };
+        if remaining == 0 {
+            return false;
+        }
+        let msg = DaemonMessage::VerifyAuthenticatedPeer {
+            peer_device_id,
+            peer_fingerprint: peer_fingerprint.to_owned(),
+            already_pinned,
+            peer_metadata: metadata.clone(),
+        };
+        if write_frame(&mut guard.1, &msg).await.is_err() {
+            return false;
+        }
+        match read_frame(&mut guard.0, Duration::from_millis(remaining)).await {
+            Ok(frame) => {
+                verification_clock_ms().is_some_and(|current| current < deadline)
+                    && serde_json::from_slice::<VerifyFingerprintReply>(&frame)
+                        .is_ok_and(|r| r.confirm)
+            }
+            Err(_) => false,
+        }
+    }
     async fn verify_peer(
         &self,
         peer_device_id: DeviceId,
@@ -2087,10 +2129,12 @@ async fn send_daemon_request_inner(
             retryable,
             message,
         } => Err(DomainError::new(code, message).with_retryable(retryable)),
-        DaemonMessage::VerifyFingerprint { .. } => Err(DomainError::new(
-            ErrorCode::ProtocolViolation,
-            "unexpected fingerprint verification prompt",
-        )),
+        DaemonMessage::VerifyFingerprint { .. } | DaemonMessage::VerifyAuthenticatedPeer { .. } => {
+            Err(DomainError::new(
+                ErrorCode::ProtocolViolation,
+                "unexpected fingerprint verification prompt",
+            ))
+        }
     }
 }
 
@@ -2114,24 +2158,27 @@ pub async fn send_daemon_connect(
         match serde_json::from_slice::<DaemonMessage>(&resp_line)
             .map_err(|_| DomainError::new(ErrorCode::ProtocolViolation, "invalid daemon message"))?
         {
-            DaemonMessage::VerifyFingerprint {
+            DaemonMessage::VerifyFingerprint { .. } => {
+                // Old daemon cannot provide the authenticated receipt. Do not
+                // show a manual prompt or downgrade this connection.
+                write_frame(&mut write_half, &VerifyFingerprintReply { confirm: false }).await?;
+                return Err(DomainError::new(
+                    ErrorCode::ProtocolViolation,
+                    "共享核心尚不支持端到端协助码认证，请重启到最新版本",
+                ));
+            }
+            DaemonMessage::VerifyAuthenticatedPeer {
                 peer_device_id,
                 peer_fingerprint,
-                local_fingerprint,
                 already_pinned,
-                verification_code,
-                verification_expires_at_ms,
                 peer_metadata,
             } => {
                 let confirm = tokio::time::timeout_at(
                     deadline,
-                    verifier.verify_peer_with_metadata(
+                    verifier.verify_authenticated_peer(
                         peer_device_id,
                         &peer_fingerprint,
-                        &local_fingerprint,
                         already_pinned,
-                        verification_code.as_deref(),
-                        verification_expires_at_ms,
                         &peer_metadata,
                     ),
                 )
