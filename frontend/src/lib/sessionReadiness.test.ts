@@ -45,7 +45,9 @@ it('requires affirmative directory transfer negotiation as well as the same file
 });
 
 it('preserves the public address from daemon session summaries without replacing identity',()=>{
- const mapped=mapSharedSession({...row,target_public_address:123456789},true);
+ const mapped=mapSharedSession({...row,target_public_address:123456789,target_os:'windows',target_arch:'x86_64'},true);
  expect(mapped.peerPublicAddress).toBe(123456789);
+ expect(mapped.peerOs).toBe('windows');
+ expect(mapped.peerArch).toBe('x86_64');
  expect(mapped.peerDeviceId).toBe(row.target_device_id);
 });

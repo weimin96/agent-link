@@ -171,6 +171,10 @@ pub struct DesktopSessionDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub peer_public_address: Option<u32>,
     pub peer_alias: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_os: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub peer_arch: Option<String>,
     pub state: SessionState,
     pub capabilities: BTreeSet<Capability>,
     pub connected_at: DateTime<Utc>,
@@ -508,6 +512,8 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
                     peer_device_id: pending.peer_device_id,
                     peer_public_address: pending.peer_public_address,
                     peer_alias: pending.peer_alias.clone(),
+                    peer_os: None,
+                    peer_arch: None,
                     state: SessionState::Active,
                     capabilities: caps.clone(),
                     connected_at: Utc::now(),

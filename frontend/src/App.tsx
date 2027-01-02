@@ -87,7 +87,7 @@ function sameShellSession(a:ActiveSession|null,b:ActiveSession|null):boolean{
   if(!a||!b)return false;
   if((a.rpcQueue?.waiting??0)!==(b.rpcQueue?.waiting??0))return false;
   if(a.capabilities.length!==b.capabilities.length||a.capabilities.some((cap,i)=>cap!==b.capabilities[i]))return false;
-  const keys=['sessionId','peerDeviceId','peerPublicAddress','knownPeer','peerAlias','state','connectedAt','expiresAt','role','newOperationsPaused','commandPreauthorized','untilDisconnect'] as const;
+  const keys=['sessionId','peerDeviceId','peerPublicAddress','peerOs','peerArch','knownPeer','peerAlias','state','connectedAt','expiresAt','role','newOperationsPaused','commandPreauthorized','untilDisconnect'] as const;
   for(const key of keys)if(!Object.is(a[key],b[key]))return false;
   return JSON.stringify(a.readiness)===JSON.stringify(b.readiness);
 }

@@ -43,7 +43,7 @@ export function operationAllowed(session:Authority,op:Operation,available=true,n
 }
 export function mapSharedSession(session:SharedCliSession,available:boolean):ActiveSession{
  const readiness=parseReadiness(session.readiness);
- const mapped:ActiveSession={sessionId:session.session_id,peerDeviceId:session.target_device_id,peerPublicAddress:session.target_public_address??undefined,peerAlias:session.target_alias??session.target_fingerprint,
+ const mapped:ActiveSession={sessionId:session.session_id,peerDeviceId:session.target_device_id,peerPublicAddress:session.target_public_address??undefined,peerOs:session.target_os??undefined,peerArch:session.target_arch??undefined,peerAlias:session.target_alias??session.target_fingerprint,
   state:readiness?.state??(available?'active':'unavailable'),role:'controller',capabilities:session.granted_capabilities,untilDisconnect:session.until_disconnect,
   connectedAt:session.connected_at??undefined,expiresAt:session.expires_at??'',rpcQueue:session.rpc_queue,readiness};
  mapped.state=sessionState(mapped,available);mapped.newOperationsPaused=mapped.state==='paused';return mapped;

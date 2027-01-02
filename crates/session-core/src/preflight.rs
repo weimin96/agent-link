@@ -340,6 +340,8 @@ mod tests {
             target_fingerprint: "fixture".into(),
             target_alias: None,
             target_public_address: None,
+            target_os: None,
+            target_arch: None,
             inspection_tools_by_grant: vec![],
             transport_mode: "wss".into(),
             lan_file_lane: false,

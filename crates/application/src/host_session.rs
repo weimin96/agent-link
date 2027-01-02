@@ -498,6 +498,8 @@ pub async fn serve_host_session_with_services(
                 body: MessageBody::SessionDecision(SessionDecisionBody {
                     target_paused: None,
                     target_alias: None,
+                    target_os: None,
+                    target_arch: None,
                     first_challenge: None,
                     confirmation_challenge: None,
                     lan_file_offer: None,
@@ -688,6 +690,8 @@ pub async fn serve_host_session_with_services(
                             .is_some_and(HostOperationGate::is_paused),
                     ),
                     target_alias: agentlink_domain::device_name(&grant_alias).ok(),
+                    target_os: Some(std::env::consts::OS.to_owned()),
+                    target_arch: Some(std::env::consts::ARCH.to_owned()),
                     first_challenge: challenge,
                     confirmation_challenge,
                     lan_file_offer: offered_lane.as_ref().map(|lane| lane.offer.clone()),

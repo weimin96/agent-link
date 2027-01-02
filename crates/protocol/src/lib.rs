@@ -667,6 +667,11 @@ pub struct SessionDecisionBody {
     /// Display metadata sent only inside the encrypted positive decision.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_alias: Option<String>,
+    /// Basic platform display metadata, sent only upon approval.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_os: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_arch: Option<String>,
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub paged_file_list: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1318,6 +1323,13 @@ mod tests {
             .is_none());
         assert!(!decision.public_file_lane);
         assert!(!decision.turn_relay);
+        assert!(decision.target_os.is_none());
+        assert!(decision.target_arch.is_none());
+        let mut modern = decision.clone();
+        modern.target_os = Some("windows".into());
+        modern.target_arch = Some("x86_64".into());
+        let wire = serde_json::to_value(&modern)?;
+        assert_eq!(serde_json::from_value::<SessionDecisionBody>(wire)?, modern);
         assert!(serde_json::to_value(decision)?
             .get("first_challenge")
             .is_none());

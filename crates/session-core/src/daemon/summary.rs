@@ -14,6 +14,10 @@ pub struct SessionSummary {
     pub target_alias: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_public_address: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_os: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_arch: Option<String>,
     pub transport_mode: String,
     #[serde(default)]
     pub lan_file_lane: bool,
@@ -120,6 +124,8 @@ impl SessionSummary {
             target_fingerprint: s.target_fingerprint.clone(),
             target_alias: s.target_alias.clone(),
             target_public_address: s.target_public_address,
+            target_os: s.target_os.clone(),
+            target_arch: s.target_arch.clone(),
             transport_mode: mode.to_owned(),
             lan_file_lane: s.has_direct_file_lane(),
             direct_file_kind: s.direct_file_kind(),

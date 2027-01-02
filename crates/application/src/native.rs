@@ -612,6 +612,8 @@ pub struct ControllerConnection {
     pub target_alias: Option<String>,
     /// Relay-resolved public device address, display only; UUID remains the identity.
     pub target_public_address: Option<u32>,
+    pub target_os: Option<String>,
+    pub target_arch: Option<String>,
     pub connected_at: chrono::DateTime<Utc>,
     pub transport_mode: TransportMode,
     pub fallback_reason: Option<String>,

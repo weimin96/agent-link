@@ -103,6 +103,8 @@ export interface ActiveSession {
   sessionId: string;
   peerDeviceId: string;
   peerPublicAddress?: number;
+  peerOs?:string;
+  peerArch?:string;
   peerAlias: string;
   state: SessionState;
   capabilities: Capability[];
@@ -304,6 +306,8 @@ export interface SharedCliSession {
   target_fingerprint:string;
   target_alias?:string|null;
   target_public_address?:number|null;
+  target_os?:string|null;
+  target_arch?:string|null;
   transport_mode:string;
   direct_file_kind?:'lan'|'public_tcp'|'routed_private_tcp'|'p2p'|'turn_relay'|null;
   direct_file_lane_available?:boolean|null;

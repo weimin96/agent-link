@@ -38,7 +38,7 @@ export function WorkspaceOverview({session,nowMs,label='工程协助概览',acti
   const host=session.role==='host';
   const meta=[facts?.route||facts?.transport,facts?.routeDetail,facts?.directory?'授权目录：'+facts.directory:null].filter(Boolean).join(' · ')||(!host&&hasTabs?(session.untilDisconnect?'直到断开或撤销':'授权有效期内')+' · '+session.capabilities.length+' 项权限':'');
   return <Card.Root variant="plain" role="region" aria-label={label} className="host-connection-summary workspace-peer-header">
-    <DeviceAvatar platform={facts?.platformId} sizePx={44}/>
+    <DeviceAvatar platform={session.peerOs??facts?.platformId} sizePx={44}/>
     <dl className="workspace-peer-main"><div><dt className="sr-only">对方设备</dt><dd className="workspace-peer-line"><strong><bdi>{session.peerAlias}</bdi></strong>{shortId(session)&&<code>{shortId(session)}</code>}<StatusIndicator motion={state==='active'?'pulse':'none'} tone={state==='active'?'success':state==='paused'?'warning':'neutral'} label={state==='active'?'协助中':state==='paused'?'已暂停':'状态待确认'}/></dd></div>{!host&&meta&&<div className="workspace-peer-meta"><dt className="sr-only">会话实际连接信息</dt><dd>{meta}</dd></div>}</dl>
     {!hasTabs&&<dl className="workspace-peer-time"><div><dt>连接时长</dt><dd className="font-mono" aria-label="连接时长">{connectionDuration(session.connectedAt,nowMs??now)}</dd></div></dl>}
     {actions&&<div className="workspace-peer-actions">{actions}</div>}
@@ -63,7 +63,7 @@ export function WorkspaceDashboard({session,facts={},transfers,tasks,events,onNa
     {label:'设备身份',value:facts.fingerprint?'身份已确认':session.knownPeer?'已记住身份':allowed?'会话已确认':'状态待核实',detail:facts.fingerprint?facts.fingerprint:'仅本次授权范围'},
   ];
   const rows=[
-    {label:'系统环境',value:facts.platform||'未读取'},
+    {label:'系统环境',value:[session.peerOs,session.peerArch].filter(Boolean).join(' · ')||facts.platform||'未获取'},
     {label:'授权目录',value:facts.directory||'由对端授权',mono:!!facts.directory},
     {label:'会话时长',value:session.untilDisconnect?'直到断开或撤销':'授权有效期内'},
     {label:'对方设备 ID',value:shortId(session)??'未获取',mono:!!shortId(session)},

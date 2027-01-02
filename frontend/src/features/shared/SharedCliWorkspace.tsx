@@ -459,7 +459,7 @@ export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,
       const name=deviceLabels[row.target_device_id]??row.target_alias??("远程设备 · "+row.target_fingerprint.slice(0,12));
       const active=selected===row.session_id;
       return <List.Item key={row.session_id} selected={active} aria-label={'查看会话 '+name} disabled={!available||stopPending} onClick={()=>setSelected(row.session_id)}>
-        <List.Leading><DeviceAvatar platform={deviceFacts[row.target_device_id]?.os} sizePx={34}/></List.Leading><List.Content><List.Title>{name}</List.Title><List.Meta>{row.granted_capabilities.length} 项授权 · {row.transport_mode==='wss'?'WSS':'轮询'}</List.Meta></List.Content>
+        <List.Leading><DeviceAvatar platform={row.target_os??deviceFacts[row.target_device_id]?.os} sizePx={34}/></List.Leading><List.Content><List.Title>{name}</List.Title><List.Meta>{row.granted_capabilities.length} 项授权 · {row.transport_mode==='wss'?'WSS':'轮询'}</List.Meta></List.Content>
         {active&&<List.Trailing>已选中</List.Trailing>}
       </List.Item>
     })}</List.Root>}

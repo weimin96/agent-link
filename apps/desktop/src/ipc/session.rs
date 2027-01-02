@@ -841,6 +841,8 @@ impl DesktopAppCore {
                                 &target_address,
                             )
                         }),
+                        peer_os: session.target_os.clone(),
+                        peer_arch: session.target_arch.clone(),
                         peer_alias: session.target_alias.clone().unwrap_or_else(|| {
                             format!(
                                 "远程设备 ({})",

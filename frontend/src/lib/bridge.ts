@@ -139,6 +139,8 @@ interface RawAppStateDto {
     peer_public_address?: number;
     known_peer?:boolean;
     peer_alias: string;
+    peer_os?:string;
+    peer_arch?:string;
     state: 'pending' | 'active' | 'paused' | 'revoked' | 'expired';
     capabilities: Capability[];
     connected_at?: string;
@@ -346,6 +348,8 @@ export function createTauriBridge(): DesktopBridge {
             sessionId: raw.active_session.session_id,
             peerDeviceId: raw.active_session.peer_device_id,
             peerPublicAddress: raw.active_session.peer_public_address,
+            peerOs: raw.active_session.peer_os,
+            peerArch: raw.active_session.peer_arch,
             knownPeer: raw.active_session.known_peer===true,
             peerAlias: raw.active_session.peer_alias,
             state: raw.active_session.state === 'paused' ? 'paused' : 'active',

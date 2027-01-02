@@ -51,6 +51,10 @@ impl ControllerStateSubscription {
         }
     }
 }
+fn valid_platform_token(value: &str) -> bool {
+    !value.is_empty() && value.len() <= 32 && value.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_' || b == b'-')
+}
+
 impl ControllerSession {
     /// Only this task may read/decrypt frames after connection establishment.
     /// RPCs keep the existing ordered gate and consume correlated receipts from
@@ -547,6 +551,8 @@ impl ControllerSession {
                 granted_capabilities,
                 expires_at: Some(expires_at),
                 target_alias,
+                target_os,
+                target_arch,
                 first_challenge,
                 confirmation_challenge,
                 lan_file_offer,
@@ -758,6 +764,8 @@ impl ControllerSession {
                     route_id: claimed.route_id,
                     target_device_id: claimed.target_device_id,
                     target_public_address: metadata.public_address,
+                    target_os: target_os.filter(|v| valid_platform_token(v)),
+                    target_arch: target_arch.filter(|v| valid_platform_token(v)),
                     target_fingerprint,
                     target_alias: target_alias
                         .as_deref()
@@ -1453,6 +1461,8 @@ mod termination_tests {
                 target_device_id: target.device_id,
                 target_alias: None,
                 target_public_address: None,
+                target_os: None,
+                target_arch: None,
                 target_fingerprint: target.fingerprint(),
                 connected_at: Utc::now(),
                 transport_mode: TransportMode::InMemory,
