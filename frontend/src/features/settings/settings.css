@@ -93,6 +93,7 @@
 .ai-card-heading{display:flex;align-items:center;gap:8px;font-size:var(--al-type-section);font-weight:var(--wii-weight-strong)}
 .ai-card-heading svg{color:var(--accent-primary)}
 .ai-path-field{display:block;font-size:var(--wii-type-caption);line-height:1.6;padding:9px 10px;border-radius:6px;background:var(--surface-well);color:var(--text-secondary);overflow-wrap:anywhere;width:100%;min-width:0}
+.ai-cli-flag{white-space:nowrap;overflow-wrap:normal}
 .ai-cli-command{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ai-mcp-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ai-access-grid .ai-client-tabs{min-width:0;grid-template-columns:minmax(0,1fr)}

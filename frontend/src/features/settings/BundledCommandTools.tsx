@@ -20,7 +20,8 @@ const native:ToolAccess={
   check:()=>invoke('ai_connection_check'),
 };
 const shellPath=(path:string)=>path.toLowerCase().endsWith('.exe')?"'"+path.replaceAll("'","''")+"'":"'"+path.replaceAll("'","'\\''")+"'";
-export const versionCommand=(path:string)=>(path.toLowerCase().endsWith('.exe')?'& ':'')+shellPath(path)+' --version';
+const executableCommand=(path:string)=>(path.toLowerCase().endsWith('.exe')?'& ':'')+shellPath(path);
+export const versionCommand=(path:string)=>executableCommand(path)+' --version';
 const configJson=(path:string)=>JSON.stringify({mcpServers:{agentlink:{command:path,args:[]}}},null,2);
 const clients={
   codex:{name:'Codex',location:'~/.codex/config.toml',snippet:(path:string)=>'[mcp_servers.agentlink]\ncommand = '+JSON.stringify(path).replaceAll('\u007f','\\u007F')+'\nargs = []'},
@@ -62,7 +63,7 @@ export function BundledCommandTools({access=native,heading,leadingCard}:{access?
     {leadingCard}
     <Card.Root variant="plain" padding="md" aria-label="内置 CLI 工具" className="form-stack ai-cli-card">
       <div className="flex flex-wrap items-center justify-between gap-2"><h2 className="ai-card-heading"><Terminal size={18} aria-hidden="true"/>内置 CLI 工具</h2>{!heading&&checkAction}</div>
-      {tools?<div className="ai-cli-command"><code className="ai-path-field">{versionCommand(tools.cli)}</code><CopyButton key={tools.cli} size="sm" shape="rounded" variant="secondary" aria-label="CLI" label="复制命令" copiedLabel="已复制" value={versionCommand(tools.cli)} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/></div>:<span className="text-sm text-[var(--text-secondary)]">{access.bundled?(busy?'正在读取安装位置…':loadError?'未找到内置工具。':'等待读取'):'仅桌面安装包'}</span>}
+      {tools?<div className="ai-cli-command"><code className="ai-path-field"><span>{executableCommand(tools.cli)}</span>{' '}<span className="ai-cli-flag">--version</span></code><CopyButton key={tools.cli} size="sm" shape="rounded" variant="secondary" aria-label="CLI" label="复制命令" copiedLabel="已复制" value={versionCommand(tools.cli)} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/></div>:<span className="text-sm text-[var(--text-secondary)]">{access.bundled?(busy?'正在读取安装位置…':loadError?'未找到内置工具。':'等待读取'):'仅桌面安装包'}</span>}
     </Card.Root>
     <Card.Root variant="plain" padding="none" gap="none" aria-label="MCP 接入" className="form-stack ai-mcp-card">
       <header className="ai-mcp-header"><h2 className="ai-card-heading"><Braces size={18} aria-hidden="true"/>MCP 接入</h2>{tools&&<CopyButton key={config} size="md" shape="rounded" variant="primary" aria-label="复制配置" label="复制配置" copiedLabel="已复制" value={config} onCopy={()=>setNotice('')} onError={()=>setNotice('剪贴板不可用，请手动复制')}/>}</header>

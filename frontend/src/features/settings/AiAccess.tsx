@@ -8,11 +8,11 @@ import {OperationNotice} from '../../components/OperationNotice';
 import {BundledCommandTools,type ToolAccess} from './BundledCommandTools';
 
 type SkillAction='status'|'link'|'unlink';
-type SkillStatus='unlinked'|'linked'|'conflict'|'relink_required'|'unavailable'|'link_unsupported';
+type SkillStatus='unlinked'|'linked'|'conflict'|'relink_required'|'unavailable'|'link_unsupported'|'directory_unsafe';
 export type SkillReceipt={status:SkillStatus;managed:boolean};
 export type SkillAccess={available:boolean;manage:(action:SkillAction)=>Promise<SkillReceipt>};
 const local:SkillAccess={get available(){return isTauri();},manage:action=>invoke('manage_skill_link',{action})};
-const labels:Record<SkillStatus,string>={unlinked:'未安装',linked:'已链接',conflict:'已存在其他内容，未修改',relink_required:'安装位置已改变，请删除后安装',unavailable:'内置 Skill 不可用',link_unsupported:'系统不允许创建目录链接'};
+const labels:Record<SkillStatus,string>={unlinked:'未安装',linked:'已链接',conflict:'已存在其他内容，未修改',relink_required:'安装位置已改变，请删除后安装',unavailable:'内置 Skill 不可用',link_unsupported:'系统不允许创建目录链接',directory_unsafe:'Skill 目录权限不安全'};
 export function AiAccess({skillAccess=local,toolAccess}:{skillAccess?:SkillAccess;toolAccess?:ToolAccess}={}){
   const [receipt,setReceipt]=useState<SkillReceipt|null>(null);
   const [pending,setPending]=useState<SkillAction|null>(null);

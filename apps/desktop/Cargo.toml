@@ -60,6 +60,7 @@ security-framework = "3.7"
 
 [target.'cfg(windows)'.dependencies]
 windows-permissions = "0.2"
+winapi-util = "0.1"
 # Own and reap CUA service, MCP client, and the official Windows UIA helper.
 process-wrap = { version = "11.1.0", default-features = false, features = ["tokio1", "job-object", "kill-on-drop", "creation-flags"] }
 

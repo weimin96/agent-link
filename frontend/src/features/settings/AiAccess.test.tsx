@@ -42,6 +42,13 @@ describe('owner skill link',()=>{
     expect(screen.getByRole('button',{name:/^删除$/})).toBeEnabled();
     expect(previous).toHaveBeenCalledExactlyOnceWith('status');
   });
+  it('distinguishes unsafe directory permissions from conflicting skill content',async()=>{
+    const manage=vi.fn<SkillAccess['manage']>().mockResolvedValue({status:'directory_unsafe',managed:false});
+    render(<AiAccess skillAccess={{available:true,manage}} toolAccess={tools}/>);
+    expect(await screen.findByText('Skill 目录权限不安全')).toBeVisible();
+    expect(screen.getByRole('button',{name:'安装 Skill'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:/^删除$/})).toBeDisabled();
+  });
   it('only offers explicit adoption, not removal, of an identical unmanaged link',async()=>{
     const manage=vi.fn<SkillAccess['manage']>().mockResolvedValue({status:'linked',managed:false});
     render(<AiAccess skillAccess={{available:true,manage}} toolAccess={tools}/>);

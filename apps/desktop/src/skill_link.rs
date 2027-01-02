@@ -35,6 +35,7 @@ pub enum LinkStatus {
     RelinkRequired,
     Unavailable,
     LinkUnsupported,
+    DirectoryUnsafe,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 pub struct SkillLinkReceipt {
@@ -483,9 +484,10 @@ mod platform {
         os::windows::fs::OpenOptionsExt,
     };
     use windows_permissions::{
-        constants::{SeObjectType, SecurityInformation},
+        constants::{AccessRights, AceFlags, AceType, SeObjectType, SecurityInformation},
         utilities::current_process_sid,
         wrappers::{ConvertStringSidToSid, GetSecurityInfo},
+        Sid,
     };
     pub(super) struct Directory {
         path: PathBuf,
@@ -526,46 +528,125 @@ mod platform {
         }
         Ok(f)
     }
+    // Skill resources and their link receipt are not credential stores. They
+    // require integrity, not confidentiality: a read-only sandbox ACE on a
+    // normal Windows user profile is safe, while foreign writes or ownership
+    // are not. Never change existing profile permissions.
+    fn directory_integrity(file: &File, directory: bool) -> Result<()> {
+        let accepted =
+            std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| -> Option<bool> {
+                let current = current_process_sid().ok()?;
+                let system = ConvertStringSidToSid("S-1-5-18").ok()?;
+                let admins = ConvertStringSidToSid("S-1-5-32-544").ok()?;
+                let creator = ConvertStringSidToSid("S-1-3-0").ok()?;
+                let trusted = |sid: &Sid| sid == &*current || sid == &*system || sid == &*admins;
+                let sd = GetSecurityInfo(
+                    file,
+                    SeObjectType::SE_FILE_OBJECT,
+                    SecurityInformation::Owner | SecurityInformation::Dacl,
+                )
+                .ok()?;
+                if !trusted(sd.owner()?) {
+                    return Some(false);
+                }
+                let dacl = sd.dacl()?;
+                let read_only = AccessRights::FileGenericRead
+                    | AccessRights::FileGenericExecute
+                    | AccessRights::GenericRead
+                    | AccessRights::GenericExecute;
+                let mut current_allow = false;
+                for i in 0..dacl.len() {
+                    let ace = dacl.get_ace(i)?;
+                    match ace.ace_type() {
+                        AceType::ACCESS_DENIED_ACE_TYPE => (),
+                        AceType::ACCESS_ALLOWED_ACE_TYPE => {
+                            let sid = ace.sid()?;
+                            let inherit_only = ace.flags().contains(AceFlags::InheritOnly);
+                            if sid == &*current && !inherit_only {
+                                current_allow = true;
+                            }
+                            if !trusted(sid)
+                                && !(directory && sid == &*creator && inherit_only)
+                                && ace.mask().bits() & !read_only.bits() != 0
+                            {
+                                return Some(false);
+                            }
+                        }
+                        _ => return Some(false),
+                    }
+                }
+                Some(current_allow)
+            }))
+            .ok()
+            .flatten()
+            .unwrap_or(false);
+        if accepted {
+            Ok(())
+        } else {
+            Err(LinkStatus::DirectoryUnsafe)
+        }
+    }
+    fn verify_receipt(file: &File) -> Result<()> {
+        let m = file.metadata().map_err(|_| LinkStatus::Conflict)?;
+        if !m.is_file()
+            || reparse(&m)
+            || winapi_util::file::information(file)
+                .map_err(|_| LinkStatus::Conflict)?
+                .number_of_links()
+                != 1
+            || !winapi_util::file::typ(file)
+                .map_err(|_| LinkStatus::Conflict)?
+                .is_disk()
+        {
+            return Err(LinkStatus::Conflict);
+        }
+        directory_integrity(file, false)
+    }
     impl Directory {
         pub(super) fn open(home: &Path, create: bool) -> Result<Option<Self>> {
             if !home.is_absolute() {
                 return Err(LinkStatus::Conflict);
             }
-            // The actual profile root must belong to the current account, not
-            // SYSTEM/another administrative user's profile.
-            let owner = current_process_sid().map_err(|_| LinkStatus::Conflict)?;
+            let owner = current_process_sid().map_err(|_| LinkStatus::DirectoryUnsafe)?;
             for service in ["S-1-5-18", "S-1-5-19", "S-1-5-20"] {
-                if owner == ConvertStringSidToSid(service).map_err(|_| LinkStatus::Conflict)? {
-                    return Err(LinkStatus::Conflict);
+                if owner
+                    == ConvertStringSidToSid(service).map_err(|_| LinkStatus::DirectoryUnsafe)?
+                {
+                    return Err(LinkStatus::DirectoryUnsafe);
                 }
             }
-            let home_file = open_dir(home)?;
-            let sd = GetSecurityInfo(
-                &home_file,
-                SeObjectType::SE_FILE_OBJECT,
-                SecurityInformation::Owner,
-            )
-            .map_err(|_| LinkStatus::Conflict)?;
-            if sd.owner() != Some(&*owner) {
-                return Err(LinkStatus::Conflict);
+            // Pin each real ancestor without FILE_SHARE_DELETE before resolving
+            // a descendant. Refuse junctions and symlinks in the profile path.
+            use std::path::Component;
+            let normalized = normalize_target(home)?;
+            let mut path = PathBuf::new();
+            let mut anchors = Vec::new();
+            for component in normalized.components() {
+                path.push(component.as_os_str());
+                if matches!(component, Component::Prefix(_)) {
+                    continue;
+                }
+                anchors.push(open_dir(&path)?);
             }
-            agentlink_storage::verify_private_directory(home).map_err(|_| LinkStatus::Conflict)?;
-            let mut path = home.canonicalize().map_err(|_| LinkStatus::Conflict)?;
-            let mut anchors = vec![home_file];
+            directory_integrity(anchors.last().ok_or(LinkStatus::DirectoryUnsafe)?, true)?;
+            let mut path = home
+                .canonicalize()
+                .map_err(|_| LinkStatus::DirectoryUnsafe)?;
             for component in [".agent", "skills"] {
                 path.push(component);
                 match fs::symlink_metadata(&path) {
                     Ok(_) => (),
                     Err(e) if e.kind() == ErrorKind::NotFound && !create => return Ok(None),
-                    Err(e) if e.kind() == ErrorKind::NotFound => {
-                        agentlink_storage::ensure_private_directory(&path)
-                            .map_err(|_| LinkStatus::Conflict)?;
-                    }
+                    Err(e) if e.kind() == ErrorKind::NotFound => match fs::create_dir(&path) {
+                        Ok(()) => (),
+                        Err(e) if e.kind() == ErrorKind::AlreadyExists => (),
+                        Err(_) => return Err(LinkStatus::DirectoryUnsafe),
+                    },
                     Err(_) => return Err(LinkStatus::Conflict),
                 }
-                anchors.push(open_dir(&path)?);
-                agentlink_storage::verify_private_directory(&path)
-                    .map_err(|_| LinkStatus::Conflict)?;
+                let anchored = open_dir(&path)?;
+                directory_integrity(&anchored, true)?;
+                anchors.push(anchored);
             }
             Ok(Some(Self {
                 path,
@@ -617,7 +698,7 @@ mod platform {
                 Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
                 Err(_) => return Err(LinkStatus::Conflict),
             };
-            agentlink_storage::verify_private_file(&f).map_err(|_| LinkStatus::Conflict)?;
+            verify_receipt(&f)?;
             let mut bytes = Vec::new();
             f.take(MAX_RECEIPT + 1)
                 .read_to_end(&mut bytes)
@@ -638,8 +719,7 @@ mod platform {
             }
             let mut file =
                 tempfile::NamedTempFile::new_in(&self.path).map_err(|_| LinkStatus::Unavailable)?;
-            agentlink_storage::verify_private_file(file.as_file())
-                .map_err(|_| LinkStatus::Conflict)?;
+            verify_receipt(file.as_file())?;
             file.write_all(&encode(target, spec)?)
                 .and_then(|_| file.as_file().sync_all())
                 .map_err(|_| LinkStatus::Unavailable)?;
@@ -695,10 +775,71 @@ mod tests {
         Ok(())
     }
     #[cfg(windows)]
+    fn fixture_profile_acl(
+        home: &Path,
+        foreign_rights: &str,
+    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_permissions::{
+            constants::{SeObjectType, SecurityInformation},
+            utilities::current_process_sid,
+            wrappers::{
+                ConvertSidToStringSid, ConvertStringSecurityDescriptorToSecurityDescriptor,
+                SetSecurityInfo,
+            },
+        };
+        let current = current_process_sid()?;
+        let sid = ConvertSidToStringSid(&current)?;
+        let sid = sid.to_str().ok_or("SID")?;
+        // Explicit read-only SID models Windows sandbox access without relying
+        // on a particular machine's local groups. Foreign write/delete is
+        // separately tested and must not allow directory creation.
+        let sddl = format!("D:P(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{sid})(A;OICI;{foreign_rights};;;S-1-5-32-545)");
+        let descriptor = ConvertStringSecurityDescriptorToSecurityDescriptor(&sddl)?;
+        let mut dir = fs::OpenOptions::new()
+            .access_mode(0x0002_0000 | 0x0004_0000 | 0x80)
+            .share_mode(3)
+            .custom_flags(0x0200_0000 | 0x0020_0000)
+            .open(home)?;
+        SetSecurityInfo(
+            &mut dir,
+            SeObjectType::SE_FILE_OBJECT,
+            SecurityInformation::Dacl | SecurityInformation::ProtectedDacl,
+            None,
+            None,
+            descriptor.dacl(),
+            None,
+        )?;
+        Ok(())
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_profile_foreign_write_is_rejected_without_creating_agent(
+    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
+        let (_tmp, home, resources) = fixture()?;
+        fixture_profile_acl(&home, "FW")?;
+        assert_eq!(
+            run(&home, &resources, Action::Status),
+            Err(LinkStatus::DirectoryUnsafe)
+        );
+        assert_eq!(
+            run(&home, &resources, Action::Link),
+            Err(LinkStatus::DirectoryUnsafe)
+        );
+        assert!(!home.join(".agent").exists());
+        Ok(())
+    }
+    #[cfg(windows)]
     #[test]
     fn windows_link_or_explicit_unsupported_never_copies(
     ) -> std::result::Result<(), Box<dyn std::error::Error>> {
         let (_tmp, home, resources) = fixture()?;
+        fixture_profile_acl(&home, "FRFX")?;
+        assert_eq!(
+            run(&home, &resources, Action::Status),
+            Ok(SkillLinkReceipt::new(LinkStatus::Unlinked, false))
+        );
+        assert!(!home.join(".agent").exists());
         let link = home.join(".agent/skills/agentlink");
         match run(&home, &resources, Action::Link) {
             Ok(receipt) => {

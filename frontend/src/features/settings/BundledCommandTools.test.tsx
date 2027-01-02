@@ -41,6 +41,7 @@ describe('bundled MCP tools', () => {
     choose('opencode');
     expect(JSON.parse(text()).mcp.servers.agentlink).toEqual({type:'local',command:[mcp],protocol:'legacy'});
     expect(versionCommand(base+'agentlink'+ext)).toBe(expected);
+    expect(screen.getByText('--version')).toHaveClass('ai-cli-flag');
     expect(resolveExternalBin).toHaveBeenCalledTimes(2);
     const clip=vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:clip}});

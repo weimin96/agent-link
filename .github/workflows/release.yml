@@ -182,6 +182,9 @@ jobs:
       - name: Build and exercise the unsigned NSIS candidate
         shell: pwsh
         run: python scripts/worktree-build.py package windows
+      - name: Verify native Skill directory integrity and links
+        shell: pwsh
+        run: python scripts/worktree-build.py run cargo test --release --locked -p agentlink-desktop --features custom-protocol --lib skill_link::tests
       - name: Report compiler cache results
         id: cache_report
         if: always() && steps.compiler_cache.outcome == 'success'
