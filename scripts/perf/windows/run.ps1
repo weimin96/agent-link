@@ -117,6 +117,37 @@ function Get-UnexpectedManagedProcessIds($Snapshot, $Handle, [int[]]$OwnedIds) {
     return @($unexpected.ToArray())
 }
 
+function Protect-OwnerPrivateDirectory([string]$Path) {
+    # The real desktop rejects credential/state directories with inherited
+    # broad ACLs from %TEMP% (sandbox users, ALL APPLICATION PACKAGES, ...).
+    # Match the application's own contract: protected DACL, only SYSTEM,
+    # Administrators and the current user, inherited by run-owned children.
+    $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $inheritance = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    $propagation = [System.Security.AccessControl.PropagationFlags]::None
+    foreach ($trustee in @(
+        $sid,
+        [System.Security.Principal.SecurityIdentifier]'S-1-5-18',
+        [System.Security.Principal.SecurityIdentifier]'S-1-5-32-544'
+    )) {
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            $trustee,
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            $inheritance,
+            $propagation,
+            [System.Security.AccessControl.AccessControlType]::Allow
+        )
+        $acl.AddAccessRule($rule)
+    }
+    if ($PSVersionTable.PSVersion.Major -ge 6) {
+        Set-Acl -LiteralPath $Path -AclObject $acl
+    } else {
+        (Get-Item -LiteralPath $Path -Force).SetAccessControl($acl)
+    }
+}
+
 function Get-JsonField($Object, [string]$Name) {
     if ($null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name]) { return $Object.$Name }
     return $null
@@ -352,7 +383,9 @@ function Start-IsolatedApp {
     $tmp = Join-Path $env:TEMP ("alp-win-" + $tag)
     $wvProfile = Join-Path $tmp "webview"
     $metricsFile = Join-Path (Resolve-Path -LiteralPath $OutDir).Path ("metrics-" + $tag + ".jsonl")
-    foreach ($dir in @($tmp, $wvProfile, (Join-Path $tmp "local"), (Join-Path $tmp "roaming"))) {
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    Protect-OwnerPrivateDirectory $tmp
+    foreach ($dir in @($wvProfile, (Join-Path $tmp "local"), (Join-Path $tmp "roaming"))) {
         New-Item -ItemType Directory -Path $dir | Out-Null
     }
     $saved = @{}

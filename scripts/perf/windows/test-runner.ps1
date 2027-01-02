@@ -215,6 +215,9 @@ try {
         $script:OutDir = $resultsDir
         $handle = Start-IsolatedApp
         [void]$script:Tracked.Add($handle.Proc)
+        $profileAcl = Get-Acl -LiteralPath $handle.TmpHome
+        Assert-True $profileAcl.AreAccessRulesProtected 'temporary profile has a protected DACL'
+        Assert-Equal @($profileAcl.Access | Where-Object { $_.IsInherited }).Count 0 'temporary profile inherits no broad ACEs'
         Assert-True (Wait-Until { (Test-Path -LiteralPath $dumpFile -PathType Leaf) -and ((Get-Item -LiteralPath $dumpFile).Length -gt 0) } 5000) 'fixture dumped its environment'
         $childEnv = @{}
         foreach ($line in (Get-Content -LiteralPath $dumpFile)) {
