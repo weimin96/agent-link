@@ -1,7 +1,10 @@
 import {describe,it,expect,vi} from 'vitest';
-import {render,screen,fireEvent,waitFor,within} from '@testing-library/react';
+import {StrictMode} from 'react';
+import {act,render,screen,fireEvent,waitFor,within} from '@testing-library/react';
 import {DualPaneTransfer} from './DualPaneTransfer';
 import {transferFileKind} from './TransferFileIcon';
+import type {RemoteWorkspaceBridge} from '../../lib/bridge';
+import type {TransferItem} from '../../lib/types';
 import type {FolderGrant,LocalBrowser} from '../../lib/localBrowser';
 function fixture(){
   const local:LocalBrowser={
@@ -72,15 +75,41 @@ describe('default directory metadata',()=>{
     p.local.defaultFolder=vi.fn(async()=>null);
     render(<DualPaneTransfer {...p} active read={false}/>);
     await screen.findByText('本机桌面不可用');
-    expect(screen.getByRole('img',{name:'错误原因'})).toHaveAccessibleDescription(/请选择文件夹/);
+    expect(screen.getByRole('img',{name:'错误原因'})).toHaveAccessibleDescription(/选择文件夹/);
     expect(p.list).not.toHaveBeenCalled();await openLocal();
     expect(p.local.choose).toHaveBeenCalledTimes(1);
+  });
+  it('retries the Desktop on demand after it becomes available, without opening the picker or changing the remote listing',async()=>{
+    const p=fixture();p.local.defaultFolder=vi.fn<NonNullable<LocalBrowser['defaultFolder']>>().mockResolvedValueOnce(null).mockResolvedValueOnce({id:'ready',path:'/fixture/Desktop'});
+    vi.mocked(p.local.choose).mockResolvedValueOnce(null);
+    render(<DualPaneTransfer {...p} active/>);
+    await screen.findByText('本机桌面不可用');fireEvent.click(await screen.findByLabelText('选择 take.txt'));
+    fireEvent.click(screen.getByRole('button',{name:'选择文件夹'}));await waitFor(()=>expect(p.local.choose).toHaveBeenCalledOnce());
+    expect(screen.getByText('本机桌面不可用')).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'重新读取桌面'}));
+    expect(await screen.findByLabelText('选择 send.txt')).toBeVisible();expect(screen.queryByText('本机桌面不可用')).toBeNull();
+    expect(p.local.defaultFolder).toHaveBeenCalledTimes(2);expect(p.local.list).toHaveBeenCalledExactlyOnceWith('ready','');
+    expect(screen.getByLabelText('选择 take.txt')).toBeChecked();expect(p.list).toHaveBeenCalledOnce();expect(p.pull).not.toHaveBeenCalled();
+  });
+  it('retries an absent default on a deliberate return to File Transfer, but not on a busy rerender',async()=>{
+    const p=fixture(),get=vi.fn<NonNullable<LocalBrowser['defaultFolder']>>().mockResolvedValueOnce(null).mockResolvedValueOnce({id:'ready',path:'/fixture'});
+    p.local.defaultFolder=get;const view=render(<DualPaneTransfer {...p} active/>);
+    await screen.findByText('本机桌面不可用');view.rerender(<DualPaneTransfer {...p} active busy/>);view.rerender(<DualPaneTransfer {...p} active/>);
+    expect(get).toHaveBeenCalledOnce();view.rerender(<DualPaneTransfer {...p}/>);view.rerender(<DualPaneTransfer {...p} active/>);
+    await screen.findByLabelText('选择 send.txt');expect(get).toHaveBeenCalledTimes(2);expect(p.local.choose).not.toHaveBeenCalled();
+  });
+  it('opens the single native Desktop grant only for the surviving mount in development',async()=>{
+    const p=fixture();let granted=false;
+    p.local.defaultFolder=vi.fn(async()=>{if(granted)return null;granted=true;return {id:'desktop',path:'/fixture/Desktop'};});
+    render(<StrictMode><DualPaneTransfer {...p} active/></StrictMode>);
+    await screen.findByLabelText('选择 send.txt');
+    expect(p.local.defaultFolder).toHaveBeenCalledOnce();expect(p.local.close).not.toHaveBeenCalled();
   });
   it('closes an overdue default grant without listing it after the workspace unmounts',async()=>{
     const p=fixture();let finish=()=>{};
     p.local.defaultFolder=vi.fn(()=>new Promise<FolderGrant>(resolve=>{finish=()=>resolve({id:'late',path:'/fixture/Desktop'});}));
     const view=render(<DualPaneTransfer {...p} active/>);
-    view.unmount();finish();await waitFor(()=>expect(p.local.close).toHaveBeenCalledWith('late'));
+    await waitFor(()=>expect(p.local.defaultFolder).toHaveBeenCalledOnce());view.unmount();finish();await waitFor(()=>expect(p.local.close).toHaveBeenCalledWith('late'));
     expect(p.local.list).not.toHaveBeenCalled();
   });
   it('reads only the requested remote page and ignores late results after authorization loss',async()=>{
@@ -378,4 +407,46 @@ it('restarts an explicitly expired snapshot only once; a permission failure is n
   await screen.findByText('目录列表已过期，已返回最新首页');expect(requests).toBe(3);
   fireEvent.click(pane.getByRole('button',{name:'下一页'}));
   await pane.findByRole('alert');expect(requests).toBe(4);expect(pane.getByLabelText('选择 row')).toBeVisible();
+});
+
+
+it('re-reads only the destination after a verified file batch, including earlier successes in a partially failed batch',async()=>{
+  const p=fixture();p.local.defaultFolder=async()=>({id:'desktop',path:'/fixture'});
+  p.push.mockImplementationOnce(async(_source,relative_path)=>({transfer_id:'commit',relative_path,size_bytes:4,sha256:'a'.repeat(64)})).mockRejectedValueOnce(Error('disk full'));
+  const view=render(<DualPaneTransfer {...p} active/>);
+  for(const name of ['send.txt','second.txt'])fireEvent.click(await screen.findByLabelText('选择 '+name));
+  fireEvent.click(await screen.findByLabelText('选择 take.txt'));
+  fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+  expect(await screen.findByText('已确认 1 / 2；已停止后续传输')).toBeVisible();
+  await waitFor(()=>expect(p.list).toHaveBeenCalledTimes(2));expect(p.local.list).toHaveBeenCalledOnce();
+  expect(screen.getByLabelText('选择 second.txt')).toBeChecked();expect(screen.getByLabelText('选择 take.txt')).toBeChecked();
+  fireEvent.click(screen.getByRole('button',{name:'下载到本机'}));await waitFor(()=>expect(p.local.list).toHaveBeenCalledTimes(2));
+  expect(p.list).toHaveBeenCalledTimes(2);expect(screen.getByLabelText('选择 second.txt')).toBeChecked();view.unmount();
+});
+
+it('refreshes a queue retry/continue destination only for its final, matching native receipt',async()=>{
+  const {RemoteWorkspace}=await import('./RemoteWorkspace');
+  const p=fixture();p.local.defaultFolder=async()=>({id:'folder',path:'/fixture'});
+  const done={transfer_id:'confirmed',size_bytes:4,sha256:'a'.repeat(64)};
+  let finish!:(value:unknown)=>void;
+  const control=vi.fn().mockResolvedValueOnce({...done,relative_path:'sent.txt',cancelled:true}).mockResolvedValueOnce({...done,relative_path:'sent.txt'})
+    .mockResolvedValueOnce({...done,to:'/another-root/taken.txt'}).mockResolvedValueOnce({...done,to:'/fixture/taken.txt'}).mockImplementationOnce(()=>new Promise(r=>{finish=r;}));
+  const rootEntries=[{relative_path:'sub',is_dir:true,size_bytes:0},{relative_path:'take.txt',is_dir:false,size_bytes:8}];
+  p.list.mockResolvedValue({entries:rootEntries,next_cursor:null,has_more:false,partial:false});
+  const bridge={localBrowser:p.local,remoteListFiles:p.list,remotePushAuto:p.push,remotePullAuto:p.pull,remoteTransferControl:control} as unknown as RemoteWorkspaceBridge;
+  const row:TransferItem={id:'push',entryKind:'file',sessionId:'s',direction:'push',targetPath:'sent.txt',status:'failed',ownerControlled:true,transferredBytes:0,totalBytes:4,error:null};
+  const transfers=[row,{...row,id:'pull',direction:'pull' as const,targetPath:'taken.txt',status:'paused' as const,canContinue:true}];
+  render(<RemoteWorkspace bridge={bridge} session={{sessionId:'s',peerDeviceId:'a',peerAlias:'a',state:'active',expiresAt:'',capabilities:['file_read','file_write']}} transfers={transfers} onTask={()=>{}} onTransferRefresh={()=>{}} section="transfers"/>);
+  fireEvent.click(await screen.findByLabelText('选择 send.txt'));fireEvent.click(await screen.findByLabelText('选择 take.txt'));
+  const retry=()=>screen.getByRole('button',{name:'重试 sent.txt'}),resume=()=>screen.getByRole('button',{name:'继续 taken.txt'});
+  await act(async()=>{fireEvent.click(retry());});expect(control).toHaveBeenCalledTimes(1);expect(p.list).toHaveBeenCalledOnce();
+  await act(async()=>{fireEvent.click(retry());});expect(control).toHaveBeenCalledTimes(2);await waitFor(()=>expect(p.list).toHaveBeenCalledTimes(2));expect(p.local.list).toHaveBeenCalledOnce();
+  await act(async()=>{fireEvent.click(resume());});expect(control).toHaveBeenCalledTimes(3);expect(p.local.list).toHaveBeenCalledOnce();
+  await act(async()=>{fireEvent.click(resume());});expect(control).toHaveBeenCalledTimes(4);await waitFor(()=>expect(p.local.list).toHaveBeenCalledTimes(2));expect(p.list).toHaveBeenCalledTimes(2);
+  expect(screen.getByLabelText('选择 send.txt')).toBeChecked();expect(screen.getByLabelText('选择 take.txt')).toBeChecked();
+  fireEvent.click(retry());await waitFor(()=>expect(control).toHaveBeenCalledTimes(5));
+  p.list.mockResolvedValueOnce({entries:[{relative_path:'sub/child.txt',is_dir:false,size_bytes:1}],next_cursor:null,has_more:false,partial:false});
+  fireEvent.click(screen.getByRole('button',{name:'sub'}));await screen.findByLabelText('选择 child.txt');
+  await act(async()=>{finish({...done,relative_path:'sent.txt'});});
+  expect(p.list).toHaveBeenCalledTimes(3);expect(screen.getByLabelText('选择 child.txt')).toBeVisible();
 });

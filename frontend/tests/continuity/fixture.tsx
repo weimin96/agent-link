@@ -1,6 +1,8 @@
 // Test-only browser entry. Real product components, no native commands or remote resources.
 import {useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {RemoteWorkspace} from '../../src/features/remote/RemoteWorkspace';
+import type {RemoteWorkspaceBridge} from '../../src/lib/bridge';
 import {DualPaneTransfer} from '../../src/features/remote/DualPaneTransfer';
 import {TransferList} from '../../src/features/tasks/TransferList';
 import {TerminalWorkspace} from '../../src/features/remote/TerminalWorkspace';
@@ -12,16 +14,17 @@ import '../../src/index.css';
 const controls={
   releaseRead:undefined as undefined|(()=>void),holdRead:false,
   releaseResize:undefined as undefined|(()=>void),holdResize:false,opens:0,
+  localCount:40,desktopReady:!new URLSearchParams(location.search).has('missingDesktop'),
   failRead:false, remoteCursors:[] as (string|null)[],
 };
 Object.assign(window,{continuity:controls});
 async function localRead(){
   if(controls.holdRead)await new Promise<void>(r=>{controls.releaseRead=r;});
   if(controls.failRead)throw Error('PermissionDenied');
-  return {entries:Array.from({length:40},(_,i)=>({name:'local-'+i+'.txt',is_dir:false,size_bytes:32,modified_ms:0})),partial:false};
+  return {entries:Array.from({length:controls.localCount},(_,i)=>({name:'local-'+i+'.txt',is_dir:false,size_bytes:32,modified_ms:0})),partial:false};
 }
 const local:LocalBrowser={
-  defaultFolder:async()=>({id:'fixture',path:'/fixture'}),choose:async()=>null,list:localRead,
+  defaultFolder:async()=>controls.desktopReady?{id:'fixture',path:'/fixture'}:null,choose:async()=>null,list:localRead,
   resolve:async()=>{throw Error('No transfers in this test');},close:async()=>{},
 };
 const list=async(_dir:string,cursor?:string)=>{
@@ -46,9 +49,31 @@ const bridge={remoteTerminal:async(r:TerminalRequest):Promise<TerminalResponse>=
   if(r.operation==='input')return {terminal_id:id,accepted_bytes:atob(r.body.data_b64).length};
   return {terminal_id:id,state:'running',start_offset:0,next_offset:0,produced_offset:0,gap:false,data_b64:'',exit_code:null};
 }};
+// Metadata and commit receipts are synthetic. Browser interactions use the real
+// workspace, queue controls, dual-pane lists and folder navigation.
+function receivingLists(){
+  const disk={local:new Set(['send.txt','more.txt']),remote:new Set(['take.txt'])};
+  const sha='a'.repeat(64),loc='/selected/';
+  const commit=(side:'local'|'remote',name:string)=>{
+    disk[side].add(name);
+    return {transfer_id:'receipt-'+name,size_bytes:10,sha256:sha,...(side==='local'?{to:loc+name}:{relative_path:name})};
+  };
+  const bridge={
+    localBrowser:{defaultFolder:async()=>({id:'selected',path:'/selected'}),choose:async()=>null,close:async()=>{},resolve:async(_id:string,name:string)=>loc+name,
+      list:async()=>({entries:[...disk.local].map(name=>({name,is_dir:false,size_bytes:10,modified_ms:null})),partial:false})},
+    remoteListFiles:async()=>({entries:[...disk.remote].map(relative_path=>({relative_path,is_dir:false,size_bytes:10})),partial:false,next_cursor:null,has_more:false}),
+    remotePushAuto:async(_src:string,name:string)=>commit('remote',name),
+    remotePullAuto:async(name:string)=>commit('local',name),
+    remoteTransferControl:async()=>commit('remote','retried.txt'),
+  } as unknown as RemoteWorkspaceBridge;
+  return <RemoteWorkspace bridge={bridge} section="transfers" onTask={()=>{}} onTransferRefresh={()=>{}}
+    session={{sessionId:'fixture',peerDeviceId:'peer',peerAlias:'peer',state:'active',expiresAt:'',capabilities:['file_read','file_write']}}
+    transfers={[{id:'retry',sessionId:'fixture',direction:'push',targetPath:'retried.txt',status:'failed',ownerControlled:true,transferredBytes:0,totalBytes:10,error:null}]}/>;
+}
 function Fixture(){
   const [rows,setRows]=useState(()=>new URLSearchParams(location.search).has('single')?initialRows.slice(0,1):initialRows);
   const {setPreference}=useTheme();
+  if(new URLSearchParams(location.search).has('receipts'))return receivingLists();
   // Keep the real nested scrollport arrangement without mounting native bridges.
   return new URLSearchParams(location.search).has('terminal')?
     <><button onClick={()=>setPreference('dark')}>测试深色</button><TerminalWorkspace bridge={bridge} sessionKey="fixture" disabled={false}/></>:

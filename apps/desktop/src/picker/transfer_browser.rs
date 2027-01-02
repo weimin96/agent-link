@@ -3,7 +3,7 @@ use super::{pick_local_path, PickerGate, PickerKind};
 use agentlink_files::local_browser::{LocalPage, TransferFolder};
 use serde::Serialize;
 use std::{
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{Arc, Mutex},
 };
 use tauri::{State, WebviewWindow};
@@ -45,12 +45,23 @@ impl FolderSelection {
 /// no new scope is published if another explicit selection already won.
 fn default_selection(
     folder: Option<PathBuf>,
+    home: Option<&Path>,
     folders: &FolderSelection,
 ) -> Result<Option<ChosenFolder>, String> {
     let Some(folder) = folder else {
         return Ok(None);
     };
     if folders.0.lock().map_err(|_| RESELECT)?.is_some() {
+        return Ok(None);
+    }
+    // A disabled/redirected known folder must not grant the entire profile or volume.
+    let Some((home, desktop)) = home
+        .and_then(|h| h.canonicalize().ok())
+        .zip(folder.canonicalize().ok())
+    else {
+        return Ok(None);
+    };
+    if home.starts_with(&desktop) || desktop.parent().is_none() {
         return Ok(None);
     }
     let Ok(root) = TransferFolder::selected(&folder) else {
@@ -74,7 +85,7 @@ pub fn default_transfer_folder(
     folders: State<'_, FolderSelection>,
 ) -> Result<Option<ChosenFolder>, String> {
     main_only(&window)?;
-    default_selection(dirs::desktop_dir(), &folders)
+    default_selection(dirs::desktop_dir(), dirs::home_dir().as_deref(), &folders)
 }
 
 #[tauri::command]
@@ -227,14 +238,24 @@ mod tests {
         std::fs::write(desktop.join("fixture.txt"), b"metadata only")?;
         std::fs::write(desktop.join(".env"), b"fixture hidden")?;
         let folders = FolderSelection::default();
-        assert!(default_selection(Some(fixture.path().join("missing")), &folders)?.is_none());
-        let chosen = default_selection(Some(desktop.clone()), &folders)?.ok_or("default folder")?;
+        assert!(default_selection(
+            Some(fixture.path().join("missing")),
+            Some(fixture.path()),
+            &folders
+        )?
+        .is_none());
+        assert!(
+            default_selection(Some(fixture.path().into()), Some(fixture.path()), &folders)?
+                .is_none()
+        );
+        let chosen = default_selection(Some(desktop.clone()), Some(fixture.path()), &folders)?
+            .ok_or("default folder")?;
         assert_eq!(PathBuf::from(chosen.path), desktop);
         let listing = folders.get(chosen.id)?.list("")?;
         assert_eq!(listing.entries.len(), 1);
         assert_eq!(listing.entries[0].name, "fixture.txt");
         assert_eq!(listing.entries[0].size_bytes, 13);
-        assert!(default_selection(Some(fixture.path().to_owned()), &folders)?.is_none());
+        assert!(default_selection(Some(desktop), Some(fixture.path()), &folders)?.is_none());
         assert!(folders
             .get(chosen.id)?
             .selection("../escape", false)
@@ -251,14 +272,21 @@ mod tests {
             let expected = PathBuf::from(home).join("Desktop");
             assert_eq!(dirs::desktop_dir(), Some(expected.clone()));
             let folders = FolderSelection::default();
-            let chosen = default_selection(dirs::desktop_dir(), &folders)?
-                .ok_or("fixture desktop missing")?;
+            assert!(
+                default_selection(dirs::desktop_dir(), dirs::home_dir().as_deref(), &folders)?
+                    .is_none()
+            );
+            assert!(!expected.exists());
+            std::fs::create_dir(&expected)?;
+            let chosen =
+                default_selection(dirs::desktop_dir(), dirs::home_dir().as_deref(), &folders)?
+                    .ok_or("fixture desktop missing")?;
             assert_eq!(PathBuf::from(chosen.path), expected);
             assert_eq!(folders.get(chosen.id)?.list("")?.entries.len(), 0);
             return Ok(());
         }
         let fixture = tempfile::tempdir()?;
-        std::fs::create_dir(fixture.path().join("Desktop"))?;
+        std::fs::write(fixture.path().join("not-on-desktop.txt"), b"outside")?;
         let result = std::process::Command::new(std::env::current_exe()?)
             .args(["--exact", "picker::transfer_browser::tests::isolated_home_resolves_its_own_desktop_not_the_user_desktop","--nocapture"])
             .env("HOME", fixture.path())

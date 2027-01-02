@@ -20,6 +20,7 @@ import type { DesktopBridge, RemoteWorkspaceBridge } from '../../lib/bridge';
 import {createLazyPage} from '../../components/LazyModule';
 import {loadDualPaneTransfer,loadPluginToolsWorkspace,loadTerminalWorkspace,loadWorkflowWorkspace} from './workspaceLoaders';
 import {useTransferObservations} from './useTransferObservations';
+import type {WatchQueueRestart} from './DualPaneTransfer';
 import {TransferList} from "../tasks/TransferList";
 import type { ComputerFrame, ChangeStatus, ActiveSession, LocalResources, OperationApproval, RemoteAction, TransferItem, SharedHistoryRecord } from '../../lib/types';
 
@@ -192,6 +193,15 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
   const transferObserver=useTransferObservations({sessionId:session.sessionId,enabled:transferView&&available&&!onTransferRefresh,read:bridge.remoteTransferList,snapshot:transfers});
   const refreshTransfers=onTransferRefresh??transferObserver.refresh;
   const queueTransfers=onTransferRefresh?transfers.filter(row=>row.sessionId===session.sessionId):transferObserver.rows;
+  const watchQueueRestart=useRef<WatchQueueRestart|null>(null);
+  const control=bridge.remoteTransferControl;
+  const controlTransfer:typeof control=available&&control?async(action,id)=>{
+    const row=(action==='continue'||action==='retry')&&queueTransfers.find(item=>item.id===id);
+    const onReceipt=row?watchQueueRestart.current?.(row):undefined;
+    const receipt=await control(action,id);
+    onReceipt?.(receipt);
+    return receipt;
+  }:undefined;
   const afterTransfer=(receipt:Promise<unknown>)=>receipt.finally(refreshTransfers);
   const networkAvailable=available&&allowed('network.list');
   const networkPaused=!allowed('network.open');
@@ -212,7 +222,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
       {lastRequest && <Disclosure className="text-xs break-all" label="高级：最近请求编号">{lastRequest}。若回执丢失可申请只读恢复。</Disclosure>}
       {visible('tasks')&&actions.map(action => <div key={action.name} className="action-choice flex flex-wrap gap-2 items-center text-sm"><span>{action.name} · {action.description}</span><Button variant="primary" size="sm" disabled={working || !allowed('task.submit')|| !can(action.required_capability) || action.allow_extra_args} onClick={() => {const requestId=crypto.randomUUID();setLastRequest(requestId);void run('等待目标端批准…',async () => {const id=await bridge.remoteRunTask(action.name,requestId);onTask();return id;});}}>申请执行</Button></div>)}
     </section>
-    {bridge.localBrowser?(mounted('transfers')&&<div hidden={!transferView}><LazyDualPaneTransfer key={session.sessionId} active={transferView} local={bridge.localBrowser} list={(p,c)=>bridge.remoteListFiles(p,c)} push={(l,r)=>afterTransfer(bridge.remotePushAuto!(l,r))} pull={(r,l)=>afterTransfer(bridge.remotePullAuto!(r,l))} read={allowed('file.list')} pullable={!!bridge.remotePullAuto&&allowed('file.pull')} pushable={!!bridge.remotePushAuto&&allowed('file.push')} pushDirectory={allowed('file.push_directory')&&bridge.remotePushDirectoryAuto?(folderId,localRelative,remote)=>afterTransfer(bridge.remotePushDirectoryAuto!(folderId,localRelative,remote)):undefined} pullDirectory={allowed('file.pull_directory')&&bridge.remotePullDirectoryAuto?(remote,folderId,localRelative)=>afterTransfer(bridge.remotePullDirectoryAuto!(remote,folderId,localRelative)):undefined} busy={working} acquire={()=>acquire('workspace')}/></div>):transferView&&<p role="status" className="empty-state">本机目录浏览不可用，请使用桌面客户端。</p>}
+    {bridge.localBrowser?(mounted('transfers')&&<div hidden={!transferView}><LazyDualPaneTransfer watchQueueRestart={watchQueueRestart} key={session.sessionId} active={transferView} local={bridge.localBrowser} list={(p,c)=>bridge.remoteListFiles(p,c)} push={(l,r)=>afterTransfer(bridge.remotePushAuto!(l,r))} pull={(r,l)=>afterTransfer(bridge.remotePullAuto!(r,l))} read={allowed('file.list')} pullable={!!bridge.remotePullAuto&&allowed('file.pull')} pushable={!!bridge.remotePushAuto&&allowed('file.push')} pushDirectory={allowed('file.push_directory')&&bridge.remotePushDirectoryAuto?(folderId,localRelative,remote)=>afterTransfer(bridge.remotePushDirectoryAuto!(folderId,localRelative,remote)):undefined} pullDirectory={allowed('file.pull_directory')&&bridge.remotePullDirectoryAuto?(remote,folderId,localRelative)=>afterTransfer(bridge.remotePullDirectoryAuto!(remote,folderId,localRelative)):undefined} busy={working} acquire={()=>acquire('workspace')}/></div>):transferView&&<p role="status" className="empty-state">本机目录浏览不可用，请使用桌面客户端。</p>}
     {transferView&&(!bridge.remotePushAuto||!bridge.remotePullAuto)&&<p role="status">自动断点传输不可用，请更新客户端。</p>}
     {can('predefined_action')&&can('diagnostics')&&mounted('automation')&&<div hidden={!visible('automation')}><LazyWorkflowWorkspace targetDeviceId={session.peerDeviceId} taskLinks={taskLinks} sessionId={session.sessionId} key={session.sessionId} bridge={bridge} disabled={working||!allowed('task.submit')} observationDisabled={working||!available}/></div>}
     {can('diagnostics')&&<div hidden={!visible('environment')}><EnvironmentCompare onOpenTasks={onNavigate?()=>onNavigate('tasks'):undefined} sessionId={session.sessionId} deviceId={session.peerDeviceId} taskLinks={taskLinks} changes={confirmedChanges} bridge={bridge} canProject={can('file_read')} disabled={working||!allowed('session.info')}/></div>}
@@ -220,7 +230,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
     {can('browser')&&mounted('browser')&&<div hidden={!visible('browser')}><LazyBrowserToolsWorkspace key={session.sessionId+':browser'} bridge={bridge} disabled={!browserAvailable||(working&&pendingKind!=='browser')} readDisabled={!allowed('browser.read')} operateDisabled={!allowed('browser.operate')} closeDisabled={!allowed('browser.close')} acquire={()=>acquire('browser')}/></div>}
     {can('computer')&&mounted('computer')&&<div hidden={!visible('computer')}><LazyComputerToolsWorkspace key={session.sessionId+':computer'} bridge={bridge} disabled={!computerAvailable||(working&&pendingKind!=='computer')} acquire={()=>acquire('computer')}/></div>}
     {can('full_terminal')&&mounted('terminal')&&<div hidden={!visible('terminal')}><LazyTerminalWorkspace key={session.sessionId} sessionKey={JSON.stringify([session.sessionId,session.peerDeviceId])} visible={visible('terminal')} autoOpenAllowed={session.readiness?.target_admission!=='unknown'} bridge={bridge} disabled={working||!available} connected={allowed('terminal.read')} openDisabled={!allowed('terminal.open')} inputDisabled={!allowed('terminal.input')} closeDisabled={!allowed('terminal.close')}/></div>}
-    {transferView && <TransferList key={session.sessionId} title="传输任务队列" transfers={queueTransfers} control={available?bridge.remoteTransferControl:undefined} onRefresh={refreshTransfers} canRestart={row=>allowed(row.entryKind==='directory'?(row.direction==='push'?'file.push_directory':'file.pull_directory'):(row.direction==='push'?'file.push':'file.pull'))}/>}
+    {transferView && <TransferList key={session.sessionId} title="传输任务队列" transfers={queueTransfers} control={controlTransfer} onRefresh={refreshTransfers} canRestart={row=>allowed(row.entryKind==='directory'?(row.direction==='push'?'file.push_directory':'file.pull_directory'):(row.direction==='push'?'file.push':'file.pull'))}/>}
     {status && !transferView && <p role="status" className="text-sm break-words">{status}</p>}
     {!transferView&&result !== null && <div className="space-y-2 text-sm">{typeof result==='object'&&result!==null&&Object.entries(result).filter(([,v])=>typeof v==='string'||typeof v==='number'||typeof v==='boolean').slice(0,12).map(([key,value])=>{const labels:Record<string,string>={os:'系统',arch:'架构',hostname:'设备名称',version:'版本',device_id:'设备 ID',size_bytes:'文件大小（B）',relative_path:'项目路径',from:'远程文件',to:'本机路径',suspended:'保留断点'};return labels[key]?<p key={key} className="break-all"><span className="text-[var(--text-secondary)]">{labels[key]}：</span>{typeof value==='boolean'?(value?'是':'否'):String(value)}</p>:null;})}<Disclosure keepMounted={false} label="高级：完整响应"><pre className="text-xs bg-[var(--bg-subtle)] rounded p-3 whitespace-pre-wrap break-all max-h-64 overflow-auto">{JSON.stringify(result,null,2)}</pre></Disclosure></div>}
   </div>;
