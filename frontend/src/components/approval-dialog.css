@@ -39,7 +39,6 @@
 .approval-grant, .approval-command label, .approval-verification { display: flex; gap: 8px; align-items: flex-start; font-size:var(--wii-type-body); cursor: pointer; }
 .approval-grant { padding-block: 5px; }
 .approval-grant-note { display: block; }
-.approval-panel input[type=checkbox] { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--accent-primary); flex: none; }
 .approval-risk { align-self: center; color: var(--warning-text); font-size:var(--wii-type-label); }
 .approval-command { margin-top: 9px; padding: 9px 12px; border-radius: 6px; background: var(--warning-bg); color: var(--warning-text); }
 .approval-command label, .approval-verification { font-weight:var(--wii-weight-medium); }
