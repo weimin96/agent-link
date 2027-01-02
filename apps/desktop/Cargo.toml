@@ -59,6 +59,7 @@ objc2-app-kit = { version = "0.3", default-features = false, features = ["std", 
 security-framework = "3.7"
 
 [target.'cfg(windows)'.dependencies]
+winreg = "0.56"
 windows-permissions = "0.2"
 winapi-util = "0.1"
 # Own and reap CUA service, MCP client, and the official Windows UIA helper.

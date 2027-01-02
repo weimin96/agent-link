@@ -54,6 +54,50 @@ function linuxPayload() {
   }
   check(dest);return dest;
 }
+// Do not look up "agentlink" via the shell: npm may own that very command.
+// On Windows, use the per-user native installer receipt for non-default paths.
+function installedDirs(platform=process.platform) {
+  if(platform==='darwin')return [path.join(os.homedir(),'Applications'),'/Applications'].map(p=>path.join(p,'AgentLink.app','Contents','MacOS'));
+  if(platform!=='win32')return [];
+  const dirs=[];
+  if(process.env.SystemRoot){
+    const powershell=path.join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe');
+    const query="[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);[Microsoft.Win32.Registry]::GetValue('HKEY_CURRENT_USER\\Software\\AgentLink\\CliEntry','InstallLocation',$null)";
+    const r=spawnSync(powershell,['-NoLogo','-NoProfile','-NonInteractive','-Command',query],{encoding:'utf8',timeout:2500,windowsHide:true,stdio:['ignore','pipe','ignore']});
+    if(r.status===0&&r.stdout?.trim())dirs.push(r.stdout.trimEnd());
+  }
+  if(process.env.LOCALAPPDATA)dirs.push(path.join(process.env.LOCALAPPDATA,'AgentLink'));
+  return dirs.filter(p=>/^[A-Z]:[\\/]/i.test(p));
+}
+function findInstalled(action,platform,dirs) {
+  const extension=platform==='win32'?'.exe':'';
+  // All three must be real native executables in the installation, never a
+  // JavaScript/shell shim. Native code signing/OS trust remain the OS's job.
+  const allowed=platform==='win32'?['4d5a']:['feedface','cefaedfe','feedfacf','cffaedfe','cafebabe','bebafeca','cafebabf','bfbafeca'];
+  for(const dir of dirs){
+    try{
+      if(!path.isAbsolute(dir))continue;
+      for(const name of ['agentlink-desktop','agentlink','agentlink-mcp']){
+        const f=path.join(dir,name+extension);
+        regular(f);fs.accessSync(f,fs.constants.X_OK);
+        const fd=fs.openSync(f,'r'), b=Buffer.alloc(platform==='win32'?2:4);
+        try{if(fs.readSync(fd,b,0,b.length,0)!==b.length||!allowed.includes(b.toString('hex')))throw Error('not native');}
+        finally{fs.closeSync(fd);}
+      }
+      return path.join(dir,(action==='mcp'?'agentlink-mcp':'agentlink')+extension);
+    }catch{ /* Not a complete native desktop installation. */ }
+  }
+  throw Error('Native AgentLink tools not found. Install the desktop app with agentlink install; on macOS move AgentLink.app into Applications, then retry.');
+}
+function forward(exe,args) {
+  const child=spawn(exe,args,{stdio:'inherit',shell:false});
+  const signals=['SIGINT','SIGTERM'].map(signal=>{
+    const relay=()=>child.kill(signal);process.once(signal,relay);return [signal,relay];
+  });
+  const clear=()=>signals.forEach(([signal,relay])=>process.removeListener(signal,relay));
+  child.once('error',e=>{clear();console.error('AgentLink: '+e.message);process.exitCode=1;});
+  child.once('exit',(code,signal)=>{clear();process.exitCode=code??(128+(os.constants.signals[signal]||1));});
+}
 function run(action,args) {
   if(manifest.kind==='launcher'){
     const slug=({'darwin:arm64':'macos-arm64','win32:x64':'windows-x64','linux:x64':'linux-x64','linux:arm64':'linux-arm64'})[process.platform+':'+process.arch];
@@ -68,12 +112,10 @@ function run(action,args) {
   if(manifest.kind==='linux'){
     const executable=action==='mcp'?'agentlink-mcp':'agentlink';
     if(action==='install'){console.log('AgentLink CLI and MCP are available through npm.');linuxPayload();return;}
-    const child=spawn(path.join(linuxPayload(),executable),args,{stdio:'inherit',shell:false});
-    for(const signal of ['SIGINT','SIGTERM'])process.once(signal,()=>child.kill(signal));
-    child.on('error',e=>{console.error(e.message);process.exitCode=1;});
-    child.on('exit',(code,signal)=>{process.exitCode=code??(signal==='SIGINT'?130:143);});
-    return;
+    return forward(path.join(linuxPayload(),executable),args);
   }
+  if(manifest.kind!=='mac-app'&&(action==='cli'||action==='mcp'))
+    return forward(findInstalled(action,process.platform,installedDirs()),args);
   if(action!=='install'||manifest.kind==='mac-app')throw Error('Use agentlink-install to open the native desktop installer; --path and --verify inspect this artifact.');
   // Standard, explicitly launched OS installer. No trust overrides, elevation,
   // remote connections, background services or automatic lifecycle execution.
@@ -85,10 +127,7 @@ function run(action,args) {
 function main(args,command) {
   const first=args[0];
   const action=command==='agentlink-mcp'?'mcp':command==='agentlink-install'?'install':first==='--path'?'path':first==='--verify'?'verify':first==='install'?'install':'cli';
-  if((manifest.kind==='launcher'||manifest.kind==='mac-installer'||manifest.kind==='windows')&&process.platform!=='linux'&&action==='cli'){
-    console.log('AgentLink desktop: run agentlink-install (or agentlink install) to open the native installer.');return;
-  }
-  run(action,first==='install'?args.slice(1):args);
+  run(action,action==='install'&&first==='install'?args.slice(1):args);
 }
-module.exports={payloadPath,run,main};
+module.exports={payloadPath,run,main,findInstalled};
 if(require.main===module){try{main(process.argv.slice(2),path.basename(process.argv[1]));}catch(e){console.error('AgentLink: '+e.message);process.exitCode=1;}}
