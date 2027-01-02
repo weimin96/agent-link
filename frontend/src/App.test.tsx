@@ -566,7 +566,7 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(screen.queryByRole('button',{name:'发送到远端'})).toBeNull();expect(bridge.remotePushAuto).not.toHaveBeenCalled();
   });
 
-  it('shows only peer name and elapsed connection time on the receiving page',async()=>{
+  it('shows the receiving workspace, leaves toolbar clear and keeps stop reachable',async()=>{
     const bridge=createMockBridge(),base=await bridge.getAppState();
     const session:ActiveSession={role:'host',sessionId:'receiving',peerDeviceId:'peer',peerPublicAddress:123456789,commandPreauthorized:true,peerAlias:'对方测试设备',state:'active',capabilities:['file_write'],connectedAt:new Date(Date.now()-65_000).toISOString(),expiresAt:new Date(Date.now()+60000).toISOString(),untilDisconnect:true};
     vi.mocked(bridge.getAppState).mockResolvedValue({...base,activeSession:session});
@@ -577,12 +577,54 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(elapsed.textContent).toMatch(/^00:01:0[45-7]$/);
     const initial=elapsed.textContent;
     await waitFor(()=>expect(elapsed.textContent).not.toBe(initial),{timeout:2500});
-    expect(within(card).queryByText(/已授权|正在接受协助|本次协助活动/)).not.toBeInTheDocument();
-    expect(within(card).queryByRole('button')).not.toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).getByRole('button',{name:'断开连接'})).toBeVisible();
-    await userEvent.click(screen.getByLabelText('本次授权范围'));
+    expect(screen.getByRole('region',{name:'被协助端会话概况'})).toBeVisible();
+    expect(within(card).getByRole('button',{name:'断开连接'})).toBeVisible();
+    expect(within(screen.getByRole('banner',{name:'状态栏'})).queryByRole('button',{name:'断开连接'})).not.toBeInTheDocument();
+    await userEvent.click(within(card).getByLabelText('本次授权范围'));
     expect(screen.getByText('设备 ID：123 456 789')).toBeVisible();
     expect(screen.queryByText(/本次命令免重复审批/)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button',{name:'设置'}));
+    expect(screen.getByRole('button',{name:'断开连接'})).toBeVisible();
+    expect(within(screen.getByRole('banner',{name:'状态栏'})).queryByRole('button',{name:'断开连接'})).not.toBeInTheDocument();
+  });
+
+  it.each([['remote_revoked','对方已断开连接'],['connection_lost','连接已中断']] as const)('shows authenticated direct end once (%s)',async(reason,title)=>{
+    const bridge=createMockBridge(),base=await bridge.getAppState();
+    const session:ActiveSession={role:'controller',sessionId:'observed-direct',peerDeviceId:'peer',peerAlias:'对端',state:'active',capabilities:['diagnostics'],expiresAt:new Date(Date.now()+60000).toISOString()};
+    let snapshot:AppStateSnapshot={...base,activeSession:session}, notify=()=>{};
+    bridge.subscribeStateChanges=vi.fn(async cb=>{notify=cb;return()=>{};});
+    vi.mocked(bridge.getAppState).mockImplementation(async()=>snapshot);
+    render(<App bridge={bridge}/>);
+    await screen.findByRole('region',{name:'工程协助概览'});
+    snapshot={...base,activeSession:null,busy:false,controllerEnd:{session_id:session.sessionId,reason}};
+    await act(async()=>{notify();});
+    const dialog=await screen.findByRole('alertdialog',{name:title});
+    expect(screen.queryByRole('region',{name:'工程协助概览'})).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button',{name:'知道了'}));
+    await act(async()=>{notify();});expect(screen.queryByRole('alertdialog',{name:title})).not.toBeInTheDocument();
+    snapshot={...snapshot,controllerEnd:{session_id:'unobserved',reason}};
+    await act(async()=>{notify();});expect(screen.queryByRole('alertdialog',{name:title})).not.toBeInTheDocument();
+  });
+
+  it('shows one remote disconnect modal on shared session journal events',async()=>{
+    const bridge=createMockBridge(),base=await bridge.getAppState();
+    const session:import('./lib/types').SharedCliSession={session_id:'observed-shared',target_device_id:'peer',target_alias:'目标设备',target_fingerprint:'FINGERPRINT-A',transport_mode:'wss',granted_capabilities:['diagnostics']};
+    let rows:import('./lib/types').SharedCliSession[]=[session];
+    let ended:import('./lib/types').SessionEnd[]=[];
+    let emit:(change:import('./lib/types').SharedDaemonChange)=>void=()=>{};
+    bridge.shared={workspace:async<T,>()=>[] as T,sessions:vi.fn(async()=>({sessions:rows,ended})),tasks:vi.fn(async()=>({tasks:[],omitted:0})),actions:vi.fn(async()=>[]),
+      daemonSnapshot:vi.fn(async()=>({seq:1,endpointPresent:true,watching:true,cursor:{epoch:'test',revision:1}})),
+      subscribeDaemonChanges:vi.fn(async cb=>{emit=cb;return()=>{};})} as unknown as NonNullable<DesktopBridge['shared']>;
+    vi.mocked(bridge.getAppState).mockResolvedValue({...base,preferredSharedSession:session.session_id});
+    render(<App bridge={bridge}/>);
+    await screen.findByRole('region',{name:'当前协助工作台'});
+    rows=[];ended=[{session_id:session.session_id,reason:'remote_revoked'}];
+    await act(async()=>{emit({seq:2,endpointPresent:true,watching:true,cursor:{epoch:'test',revision:2},batch:{cursor:{epoch:'test',revision:2},reset:false,scopes:[{kind:'sessions',session_id:session.session_id}]}});});
+    const dialog=await screen.findByRole('alertdialog',{name:'对方已断开连接'});
+    expect(screen.queryByRole('region',{name:'当前协助工作台'})).not.toBeInTheDocument();
+    await userEvent.click(within(dialog).getByRole('button',{name:'知道了'}));
+    await act(async()=>{emit({seq:3,endpointPresent:true,watching:true,cursor:{epoch:'test',revision:3},batch:{cursor:{epoch:'test',revision:3},reset:false,scopes:[{kind:'sessions',session_id:session.session_id}]}});});
+    expect(screen.queryByRole('alertdialog',{name:'对方已断开连接'})).not.toBeInTheDocument();
   });
 
   it('routes shared desktop file transmission to the exact selected daemon session',async()=>{

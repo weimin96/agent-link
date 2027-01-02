@@ -89,15 +89,15 @@ it.each([['connected','未开放'],['disconnected','离线'],['reconnecting','�
 });
 
 
-it.each([['host','active','connected','接受协助'],['controller','active','connected',null],['host','pending','connected',null],['controller','active','disconnected',null]] as const)('only marks real connected session roles (%s/%s/%s)',async(role,state,relayStatus,label)=>{
+it.each([['host','active','connected','接受协助'],['controller','active','connected',null],['host','pending','connected',null],['controller','active','disconnected',null]] as const)('keeps global toolbar clean across session roles (%s/%s/%s)',async(role,state,relayStatus,label)=>{
   const activeSession={sessionId:'fixture-session',peerDeviceId:'device',peerAlias:'对方设备',role,state,capabilities:['diagnostics' as const],expiresAt:new Date(Date.now()+60_000).toISOString()};
   const bridge={getAppState:vi.fn(async()=>({...base,relayStatus,activeSession}))} as unknown as DesktopBridge;
   render(<App bridge={bridge}/>);
   const toolbar=screen.getByRole('banner',{name:'状态栏'});
   expect(within(toolbar).queryByRole('button',{name:'本机身份'})).toBeNull();
   await within(toolbar).findByLabelText('本机协助名称');
-  if(label)expect(within(toolbar).getByRole('img',{name:label})).toBeVisible();
-  else {expect(within(toolbar).queryByRole('img',{name:'接受协助'})).toBeNull();expect(within(toolbar).queryByRole('img',{name:'协助对方'})).toBeNull();}
+  expect(within(toolbar).queryByRole('img',{name:'接受协助'})).toBeNull();expect(within(toolbar).queryByRole('img',{name:'协助对方'})).toBeNull();
+  if(label)expect(await screen.findByRole('region',{name:'当前连接'})).toBeVisible();
 });
 
 it('keeps ordinary outgoing controls only in the workbench and restores them through sidebar navigation',async()=>{

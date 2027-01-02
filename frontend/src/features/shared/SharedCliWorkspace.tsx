@@ -18,7 +18,8 @@ import {useEffect,useState,useRef,useCallback,useMemo,type ReactNode} from 'reac
 import {Terminal, RefreshCw, ListChecks, FileClock} from 'lucide-react';
 import {Button,Select} from '../../components/ui';
 import type {DesktopBridge} from '../../lib/bridge';
-import type {AuditEntry,SharedCliApi,SharedCliSession,SharedCliTask,SharedCliTasks,SharedCliObservation,RemoteAction,SharedHistoryView} from '../../lib/types';
+import {parseSessionEnd} from "../../lib/types";
+import type {SessionEnd,AuditEntry,SharedCliApi,SharedCliSession,SharedCliTask,SharedCliTasks,SharedCliObservation,RemoteAction,SharedHistoryView} from '../../lib/types';
 import {RemoteWorkspace,type WorkspaceSection} from '../remote/RemoteWorkspace';
 import {sharedWorkspaceBridge} from './sharedWorkspaceBridge';
 import {useTransferObservations} from '../remote/useTransferObservations';
@@ -359,6 +360,7 @@ interface SharedWorkspaceProps {api:SharedCliApi;audit?:AuditEntry[];remoteAllow
 
 export function useSharedSessionModel(api:SharedCliApi|undefined,preferredSessionId?:string|null,enabled=true) {
   const [sessions,setSessions]=useState<SharedCliSession[]>([]);
+  const [ended,setEnded]=useState<SessionEnd[]>([]);
   const [selected,setSelected]=useState('');
   const [deviceLabels,setDeviceLabels]=useState<Record<string,string>>({});
   const [deviceFacts,setDeviceFacts]=useState<Record<string,{os:string|null;arch:string|null}>>({});
@@ -381,6 +383,8 @@ export function useSharedSessionModel(api:SharedCliApi|undefined,preferredSessio
     if(!api||!enabled)return;
     await reads.read('sessions',()=>api.sessions(),result=>{
       setAvailable(true);setError('');setSessions(result.sessions);
+      const receipts=Array.isArray(result.ended)?result.ended.map(parseSessionEnd).filter((r):r is SessionEnd=>!!r).slice(-64):[];
+      setEnded(previous=>JSON.stringify(previous)===JSON.stringify(receipts)?previous:receipts);
       const remaining=stopWaiting.current.filter(id=>result.sessions.some(row=>row.session_id===id));
       const ended=stopWaiting.current.filter(id=>!remaining.includes(id));
       if(ended.length){
@@ -434,7 +438,7 @@ export function useSharedSessionModel(api:SharedCliApi|undefined,preferredSessio
   const current=sessions.find(row=>row.session_id===selected);
   const notice=stopNotice?.message??'';
   const dismissConfirmedNotice=useCallback(()=>setStopNotice(old=>old?.kind==='confirmed'?null:old),[]);
-  return {sessions,selected,setSelected,current,available,error,stopPending,stopFences,notice,noticeKind:stopNotice?.kind,stopRemoteAcknowledged:stopNotice?.remoteAcknowledged,dismissConfirmedNotice,refresh,stop,deviceLabels,deviceFacts};
+  return {sessions,ended,selected,setSelected,current,available,error,stopPending,stopFences,notice,noticeKind:stopNotice?.kind,stopRemoteAcknowledged:stopNotice?.remoteAcknowledged,dismissConfirmedNotice,refresh,stop,deviceLabels,deviceFacts};
 }
 export type SharedSessionModel=ReturnType<typeof useSharedSessionModel>;
 

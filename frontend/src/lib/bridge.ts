@@ -1,6 +1,7 @@
 import {applyCachedLogDelta,failedLogWindow,type CachedLogDelta,type LogWindow} from './taskLogWindow';
 import {localFolderBrowser,type LocalBrowser} from './localBrowser';
 import {parseReadiness,sessionState} from './sessionReadiness';
+import {parseSessionEnd} from './types';
 import type {NetworkRequest,NetworkStartReceipt,NetworkStatus,BrowserFormReceipt,BrowserExcerpt,BrowserReadRequest,BrowserOperation,BrowserOperationReceipt,ComputerOperation,ComputerReceipt} from './types';
 import { workspaceBridge,mapTransferReceipt } from "../features/shared/sharedWorkspaceBridge";
 import type { EnvironmentBaselineOperation,SupportExportReceipt,WorkflowPrecheck,WorkflowTemplateOperation,WorkflowTemplateRevision,WorkflowPlan,WorkflowBudget,WorkflowStopResponse,WorkflowJournalList,WorkflowJournal,WorkflowHandoff,HandoffTaskResult,EnvironmentRequest,EnvironmentComparison,LogSearchRequest, LogSearchPage, TaskRefreshResult, TaskLogPage, SharedCliApi, SharedWorkspaceOperation } from './types';
@@ -130,6 +131,7 @@ interface RawAppStateDto {
   relay_status?: string;
   preferred_shared_session?:string|null;
   shared_connect_pending?:boolean;
+  controller_end?:import("./types").SessionEnd|null;
   active_session: {
     readiness?:import("./types").SessionReadiness;
     session_id: string;
@@ -451,6 +453,7 @@ export function createTauriBridge(): DesktopBridge {
         turnEndpoint: raw.turn_endpoint ?? '',
         relayStatus: mapRelayStatus(raw.relay_status, raw.network_policy),
         activeSession,
+        controllerEnd:parseSessionEnd(raw.controller_end),
         preferredSharedSession:raw.preferred_shared_session,
         sharedConnectPending:raw.shared_connect_pending,
         pendingApproval,

@@ -7,7 +7,7 @@ import {sessionState,operational,mapSharedSession,operationAllowed} from './lib/
 import {NetworkSessionContext,networkKey,useNetworkSessionOwner} from './features/remote/networkSession';
 import {connectFavoriteFromSnapshot,type FavoriteConnectionDraft,type FavoriteDevice} from './lib/favorites';
 import {formatDeviceInvite,type DeviceInviteConnection} from './lib/deviceInvite';
-import type {SessionApprovalDecision} from './lib/types';
+import type {SessionApprovalDecision,SessionEnd} from './lib/types';
 import {displayPath} from './lib/displayPath';
 import {describeDesktopError} from './lib/desktopFeedback';
 import {useDeadlineClock} from './features/desktop/displayClock';
@@ -17,12 +17,15 @@ import {FavoritesDevicePage,CurrentFavoriteButton} from './features/shared/Favor
 import { SharedWorkspaceView,useSharedSessionModel } from './features/shared/SharedCliWorkspace';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { Button } from './components/ui';
+import {Power} from 'lucide-react';
+import {HostWorkspaceDashboard} from './features/remote/HostWorkspaceDashboard';
 import { createLazyPage } from './components/LazyModule';
 import {AppShell} from './components/layout/AppShell';
 import {GlobalToolbar} from './components/layout/GlobalToolbar';
 import {HostAssistanceCode} from './features/shared/SavedAssistance';
 import {SessionControlBar} from './components/layout/SessionControlBar';
 import {DisconnectNotice} from './components/layout/DisconnectNotice';
+import {PeerDisconnectDialog,type PeerDisconnectInfo} from './components/layout/PeerDisconnectDialog';
 import {useTheme} from './lib/theme';
 import { DeviceNameEditor,RememberController } from './features/shared/DeviceProfile';
 import { ApprovalModal } from './features/assist/ApprovalModal';
@@ -66,11 +69,11 @@ interface AppProps {
 
 function stoppedSnapshot(snap:AppStateSnapshot){return snap.runtimeConnected&&!snap.activeSession&&!snap.pendingApproval&&!snap.pendingFingerprint&&!snap.pendingPairing&&!snap.pendingOperation&&snap.busy!==true;}
 
-type ShellFacts=Pick<AppStateSnapshot,'runtimeConnected'|'deviceId'|'localDeviceName'|'localFingerprint'|'networkPolicy'|'relayUrl'|'stunEndpoint'|'turnEndpoint'|'relayStatus'|'enterpriseLocked'|'enterpriseLockReason'|'activeSession'|'preferredSharedSession'|'sharedConnectPending'|'pendingApproval'|'pendingFingerprint'|'pendingPairing'|'pendingOperation'|'busy'|'hostInviteEditable'|'hostShortAvailable'|'hostLongAvailable'|'hostInviteExpiresAt'|'connectionError'|'resources'>;
+type ShellFacts=Pick<AppStateSnapshot,'runtimeConnected'|'deviceId'|'localDeviceName'|'localFingerprint'|'networkPolicy'|'relayUrl'|'stunEndpoint'|'turnEndpoint'|'relayStatus'|'enterpriseLocked'|'enterpriseLockReason'|'activeSession'|'controllerEnd'|'preferredSharedSession'|'sharedConnectPending'|'pendingApproval'|'pendingFingerprint'|'pendingPairing'|'pendingOperation'|'busy'|'hostInviteEditable'|'hostShortAvailable'|'hostLongAvailable'|'hostInviteExpiresAt'|'connectionError'|'resources'>;
 const selectShellFacts=(s:AppStateSnapshot):ShellFacts=>({
   runtimeConnected:s.runtimeConnected,deviceId:s.deviceId,localDeviceName:s.localDeviceName,localFingerprint:s.localFingerprint,
   networkPolicy:s.networkPolicy,relayUrl:s.relayUrl,stunEndpoint:s.stunEndpoint,turnEndpoint:s.turnEndpoint,relayStatus:s.relayStatus,
-  enterpriseLocked:s.enterpriseLocked,enterpriseLockReason:s.enterpriseLockReason,activeSession:s.activeSession,
+  enterpriseLocked:s.enterpriseLocked,enterpriseLockReason:s.enterpriseLockReason,activeSession:s.activeSession,controllerEnd:s.controllerEnd,
   preferredSharedSession:s.preferredSharedSession,sharedConnectPending:s.sharedConnectPending,
   pendingApproval:s.pendingApproval,pendingFingerprint:s.pendingFingerprint,pendingPairing:s.pendingPairing,
   pendingOperation:s.pendingOperation,busy:s.busy,hostInviteEditable:s.hostInviteEditable,
@@ -89,7 +92,7 @@ function sameShellSession(a:ActiveSession|null,b:ActiveSession|null):boolean{
   return JSON.stringify(a.readiness)===JSON.stringify(b.readiness);
 }
 function sameShellFacts(a:ShellFacts,b:ShellFacts):boolean{
-  return (Object.keys(a) as (keyof ShellFacts)[]).every(key=>key==='activeSession'?sameShellSession(a.activeSession,b.activeSession):Object.is(a[key],b[key]));
+  return (Object.keys(a) as (keyof ShellFacts)[]).every(key=>key==='activeSession'?sameShellSession(a.activeSession,b.activeSession):key==='controllerEnd'?(a.controllerEnd?.session_id===b.controllerEnd?.session_id&&a.controllerEnd?.reason===b.controllerEnd?.reason):Object.is(a[key],b[key]));
 }
 const selectTasks=(s:AppStateSnapshot)=>s.tasks;
 const selectTransfers=(s:AppStateSnapshot)=>s.transfers;
@@ -181,6 +184,10 @@ export function App({ bridge: providedBridge }: AppProps) {
   const [approvalSubmitting,setApprovalSubmitting]=useState(false);
   const approvalSubmittingRef=useRef(false);
   const lastSession=useRef<string|null>(null);
+  const viewedPeerSessions=useRef(new Map<string,string>());
+  const localPeerStops=useRef(new Set<string>());
+  const consumedPeerEnds=useRef(new Set<string>());
+  const [peerDisconnect,setPeerDisconnect]=useState<PeerDisconnectInfo|null>(null);
   const setStop=useCallback((phase:typeof stopPhase)=>{stopRef.current=phase;setStopPhase(phase);if(phase==='stopped')setLocalEndConfirmed(true);},[]);
 
   const selectedLog=useRef<{id:string;sessionId:string}|null>(null);
@@ -191,6 +198,28 @@ export function App({ bridge: providedBridge }: AppProps) {
   const sharedAuthority=sharedCurrent?mapSharedSession(sharedCurrent,sharedModel.available&&!sharedModel.stopPending&&!sharedModel.stopFences.includes(sharedCurrent.session_id)&&networkPolicy!=='offline'):null;
   const sharedOperational=!!sharedAuthority&&operational(sharedAuthority);
   const showSessionWorkspace=activeTab==='assist';
+  useEffect(()=>{
+    const viewed=viewedPeerSessions.current, local=localPeerStops.current, consumed=consumedPeerEnds.current;
+    if(showSessionWorkspace&&activeSession?.role==='controller')viewed.set(activeSession.sessionId,activeSession.peerAlias);
+    if(showSessionWorkspace&&sharedCurrent)viewed.set(sharedCurrent.session_id,sharedModel.deviceLabels[sharedCurrent.target_device_id]??sharedCurrent.target_alias??'对方设备');
+    if(activeSession?.role==='controller'&&(stopPhase==='stopping'||stopPhase==='unconfirmed'||stopPhase==='stopped'))local.add(activeSession.sessionId);
+    for(const id of sharedModel.stopFences)local.add(id);
+    const receipts:SessionEnd[]=[...(facts.controllerEnd?[facts.controllerEnd]:[]),...sharedModel.ended];
+    for(const receipt of receipts){
+      const id=receipt.session_id,peer=viewed.get(id);
+      if(!peer||consumed.has(id))continue;
+      // An end receipt may arrive before the matching session list clears.
+      if(activeSession?.sessionId===id||sharedModel.sessions.some(row=>row.session_id===id))continue;
+      consumed.add(id);viewed.delete(id);
+      if(local.has(id))continue;
+      setDirectorySession(previous=>previous===id?null:previous);
+      setPeerDisconnect(previous=>previous??{sessionId:id,peer,reason:receipt.reason});
+    }
+    for(const bounded of [viewed,local,consumed]){
+      while(bounded.size>128){const first=bounded.keys().next().value;if(first===undefined)break;bounded.delete(first);}
+    }
+  },[showSessionWorkspace,activeSession,sharedCurrent,sharedModel.deviceLabels,sharedModel.sessions,sharedModel.ended,sharedModel.stopFences,facts.controllerEnd,stopPhase]);
+
   const navigateDirectSection=useCallback((section:WorkspaceSection)=>setDirectSection(section),[]);
   const directNetworkActive=activeSession?.role==='controller'&&directOperational&&operationAllowed(activeSession,'network.list',directOperational,nowMs);
   const sharedNetworkActive=!activeSession&&!!sharedAuthority&&sharedOperational&&operationAllowed(sharedAuthority,'network.list',sharedOperational,nowMs);
@@ -204,7 +233,6 @@ export function App({ bridge: providedBridge }: AppProps) {
   // the direct desktop host/controller transport is locally disconnected.
   const sharedRelayConnected=sharedModel.available&&sharedModel.sessions.some(session=>!sharedModel.stopFences.includes(session.session_id)&&operational(mapSharedSession(session,sharedModel.available),sharedModel.available,nowMs));
   const displayRelayStatus:RelayStatus=sharedRelayConnected&&networkPolicy!=='offline'&&relayStatus!=='offline'&&relayStatus!=='policy_blocked'?'connected':relayStatus;
-  const liveDirectRole=directOperational&&relayStatus==='connected'?activeSession?.role:null;
 
 
   const applySnapshot = useCallback(
@@ -395,6 +423,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   };
   const handleDisconnectImmediate=async()=>{
     if(stoppingRef.current)return;
+    if(activeSession?.role==='controller')localPeerStops.current.add(activeSession.sessionId);
     stoppingRef.current=true;setStop('stopping');inviteGeneration.current++;setGeneratingInvite(false);connectionEpoch.current++;retireSnapshot();setActionError(null);
     try{await bridge.revokeActiveSession('immediate_disconnect');}
     catch(err){setActionError(err instanceof Error?err.message:'停止请求未确认。');}
@@ -509,7 +538,7 @@ export function App({ bridge: providedBridge }: AppProps) {
       details={sameShared?<p className="break-all">目标指纹：{sameShared.target_fingerprint} · {sameShared.transport_mode==='wss'?'WSS':'HTTPS 轮询'}</p>:sharedStopUnconfirmed?<p>先前的协助会话</p>:undefined}
       stopLabel={sharedModel.stopPending?'正在确认…':sharedStopUnconfirmed?'重试停止协助':'断开连接'}
       stopPending={sharedModel.stopPending}
-      onStop={sharedStopId?()=>void sharedModel.stop(sharedStopId):undefined}
+      onStop={sharedStopId?()=>{localPeerStops.current.add(sharedStopId);void sharedModel.stop(sharedStopId);}:undefined}
     />;
   const sessionControls=<>{directSessionControls}{sharedSessionControls}</>;
   // Normal outgoing controls live only in the assistance workbench. Incoming
@@ -524,20 +553,28 @@ export function App({ bridge: providedBridge }: AppProps) {
   const homePendingAction=homeStopControl?(stopPhase==='stopping'?'stopping':'stop-unconfirmed'):
     homeCanShowControls&&(connecting||sharedConnecting||!!uncertainConnection)?'connect':
     homeCanShowControls&&busy&&!hostInviteEditable&&!generatingInvite&&!invite?'verify':undefined;
-  const showGlobalDirect=activeSession?.role==='host'||(stopPhase==='stopping'||stopPhase==='unconfirmed')&&!homeStopControl;
-  const showGlobalShared=sharedStopUnconfirmed||sharedModel.stopPending||(showSessionWorkspace&&hasSharedWork&&!inlineSessionControls);
-  const globalSessionControls=showGlobalDirect||showGlobalShared?<>{showGlobalDirect&&directSessionControls}{showGlobalShared&&sharedSessionControls}</>:undefined;
+  const hostWorkspace=activeTab==='assist'&&activeSession?.role==='host';
+  // Ordinary session controls live beside the peer card, never in the global
+  // navigation toolbar. Owners away from the receiving page retain one direct
+  // emergency stop in the rail; unresolved receipts still get a recovery strip.
+  const hostAway=activeSession?.role==='host'&&!hostWorkspace;
+  const hostShortcut=hostAway?<Button variant="danger" size="sm" aria-label={stopPhase==='unconfirmed'?'重试停止':'断开连接'} tooltip={stopPhase==='unconfirmed'?'重试停止协助':'立即停止当前协助'} disabled={stopPhase==='stopping'} onClick={()=>void handleDisconnectImmediate()}><Power size={17} aria-hidden="true"/></Button>:undefined;
+  const showRecoveryDirect=(stopPhase==='stopping'||stopPhase==='unconfirmed')&&!homeStopControl&&!hostWorkspace&&!hostAway;
+  const showRecoveryShared=sharedStopUnconfirmed||sharedModel.stopPending||(showSessionWorkspace&&hasSharedWork&&!inlineSessionControls);
   const sessionNotices=<>
+    {(showRecoveryDirect||showRecoveryShared)&&<div className="session-recovery-strip">{showRecoveryDirect&&directSessionControls}{showRecoveryShared&&sharedSessionControls}</div>}
     {!pendingOperation&&!pendingApproval&&!pendingFingerprint&&pendingPairing&&<WaitingPairingStatus key={pendingPairing.routeId} request={pendingPairing} stopping={stopPhase==='stopping'} stopUnconfirmed={stopPhase==='unconfirmed'} onStop={()=>void handleDisconnectImmediate()}/>}
     {sharedModel.notice&&sharedModel.noticeKind==='unconfirmed'&&<p role="status" className="px-4 py-2 text-sm">{sharedModel.notice}</p>}
     {(stopPhase==='stopped'||sharedModel.noticeKind==='confirmed')&&<DisconnectNotice remoteAcknowledged={stopPhase!=='stopped'&&sharedModel.stopRemoteAcknowledged} onDismiss={()=>{if(!activeSession&&!pendingApproval&&!pendingFingerprint&&!pendingPairing&&!busy)setLocalEndConfirmed(true);if(stopRef.current==='stopped')setStop('idle');sharedModel.dismissConfirmedNotice();}}/>}
   </>;
   return <NetworkSessionContext.Provider value={networkSession}><AppShell theme={preference}
     updateBadge={<UpdateBadge update={update} installBlocked={updateBlocked}/>}
-    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receivingIndicator={receivingIndicator} receiving={liveDirectRole==='host'} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing} sessionControls={globalSessionControls}/>}
+    sessionShortcut={hostShortcut}
+    toolbar={<GlobalToolbar localDeviceName={localDeviceName} runtimeConnected={runtimeConnected} relayStatus={displayRelayStatus} receivingIndicator={receivingIndicator} preference={preference} onTheme={setPreference} canGoBack={pageHistory.index>0} canGoForward={pageHistory.index<pageHistory.pages.length-1} onBack={()=>navigateHistory(-1)} onForward={()=>navigateHistory(1)} onRefresh={()=>void refreshPage()} refreshing={refreshing}/>}
     sessionControls={sessionNotices} activeTab={activeTab}
-    workspace={isWorkspace} internalHeading={activeTab==='assist'&&!activeSession&&!hasSharedWork||activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
+    workspace={isWorkspace} internalHeading={hostWorkspace||activeTab==='assist'&&!activeSession&&!hasSharedWork||activeTab==='audit'||activeTab==='ai'||activeTab==='settings'||activeTab==='plugins'&&runtimeConnected&&!!bridge.plugins||activeTab==='favorites'&&runtimeConnected&&!!bridge.shared?.devices} onNavigate={setActiveTab} onIdentity={showIdentity}
     overlays={<>
+      {peerDisconnect&&!pendingOperation&&!pendingApproval&&!pendingFingerprint&&<PeerDisconnectDialog key={peerDisconnect.sessionId} info={peerDisconnect} onDismiss={()=>setPeerDisconnect(null)}/>}
       {pendingOperation && <OperationDialog key={pendingOperation.id} operation={pendingOperation} blocked={stopPhase==='unconfirmed'} stopping={stopPhase==='stopping'} onStop={()=>void handleDisconnectImmediate()} onDecision={async(confirm,readMode)=>{if(stopRef.current==='unconfirmed'||stoppingRef.current)return;try{await bridge.confirmOperation(pendingOperation.id,confirm,readMode);retireSnapshot();if(!stoppingRef.current)await refreshSnapshot(()=>!stoppingRef.current);}catch(e){if(!stoppingRef.current)setActionError(String(e));}}}/>}
       {!pendingOperation&&pendingApproval&&<ApprovalModal request={pendingApproval} submitting={approvalSubmitting||!!uncertainConnection||stopPhase==='unconfirmed'} stopUnconfirmed={stopPhase==='unconfirmed'} stopping={stopPhase==='stopping'} onApprove={decision=>void handleApprove(decision)} onDeny={()=>void handleDeny()} onStop={()=>void handleDisconnectImmediate()}/>}
       {!pendingOperation&&!pendingApproval&&pendingFingerprint&&<PairingDialog request={pendingFingerprint} submitting={approvalSubmitting||!!uncertainConnection} stopping={stopPhase==='stopping'} stopUnconfirmed={stopPhase==='unconfirmed'} onDecision={(confirm,remember)=>void handleConfirmFingerprint(confirm,remember)} onStop={()=>void handleDisconnectImmediate()}/>}
@@ -582,13 +619,15 @@ export function App({ bridge: providedBridge }: AppProps) {
               onConnectFavorite={bridge.shared?.favoriteConnect?handleHomeFavoriteConnect:undefined}
             />
           )}
-          {activeTab==='assist'&&bridge.shared&&activeSession?.role==='host'&&directOperational&&<div className="mb-2 flex justify-end"><CurrentFavoriteButton
-            api={bridge.shared}
-            sessionId={activeSession?.sessionId??sharedCurrent!.session_id}
-            deviceId={activeSession?.peerDeviceId??sharedCurrent!.target_device_id}/></div>}
           {showSessionWorkspace&&!activeSession&&hasSharedWork&&bridge.shared&&
             <SharedWorkspaceSlot store={store} model={sharedModel} api={bridge.shared} pickLocalPath={bridge.pickLocalPath} localBrowser={bridge.localBrowser} remoteAllowed={networkPolicy!=='offline'} controls={inlineSessionControls?<>{sharedCurrent&&sharedOperational&&<CurrentFavoriteButton api={bridge.shared} sessionId={sharedCurrent.session_id} deviceId={sharedCurrent.target_device_id}/>}<div className="toolbar-sessions">{sessionControls}</div></>:undefined}/>}
-          {activeTab==='assist'&&activeSession?.role==='host'&&<WorkspaceOverview session={activeSession} label="当前连接"/>}
+          {hostWorkspace&&activeSession&&<section aria-label="接受协助工作台" className="host-workspace-layout" key={activeSession.sessionId}>
+            <WorkspaceOverview session={activeSession} label="当前连接" actions={<>
+              {bridge.shared&&directOperational&&<CurrentFavoriteButton api={bridge.shared} sessionId={activeSession.sessionId} deviceId={activeSession.peerDeviceId}/>}
+              {directSessionControls}
+            </>}/>
+            <HostWorkspaceDashboard session={activeSession} directory={resources?.project_root} connected={runtimeConnected} read={bridge.listIncomingOperations} onViewHistory={()=>setActiveTab('audit')}/>
+          </section>}
           {activeTab==='ai'&&<AiAccess/>}
           {activeTab==='plugins'&&(runtimeConnected&&bridge.plugins
             ? <PluginCenter api={bridge.plugins} networkAllowed={networkPolicy!=='offline'&&networkPolicy!=='relay-only'} remoteAllowed={networkPolicy==='auto'||networkPolicy==='lan-direct'||networkPolicy==='p2p-direct'}/>

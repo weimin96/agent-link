@@ -21,6 +21,7 @@ interface AppShellProps {
   toolbar:ReactNode;
   theme?:ThemePreference;
   updateBadge?:ReactNode;
+  sessionShortcut?:ReactNode;
   sessionControls:ReactNode;
   activeTab:NavTab;
   workspace:boolean;
@@ -30,7 +31,7 @@ interface AppShellProps {
   children:ReactNode;
   overlays:ReactNode;
 }
-export function AppShell({theme="system",updateBadge,toolbar,sessionControls,activeTab,workspace,internalHeading=false,onNavigate,onIdentity,children,overlays}:AppShellProps) {
+export function AppShell({theme="system",updateBadge,sessionShortcut,toolbar,sessionControls,activeTab,workspace,internalHeading=false,onNavigate,onIdentity,children,overlays}:AppShellProps) {
   const content=useRef<HTMLDivElement>(null);
   const previous=useRef({activeTab,workspace});
   useEffect(()=>{
@@ -62,7 +63,7 @@ export function AppShell({theme="system",updateBadge,toolbar,sessionControls,act
         {NAV_ITEMS.map(({id,label,shortLabel,icon:Icon,shortcut})=>
           <AppTooltip key={id} content={label+' · Alt+'+shortcut}><Sidebar.Item data-nav={id} active={activeTab===id} icon={<Icon size={20} strokeWidth={1.7} aria-hidden="true"/>} aria-label={label} aria-keyshortcuts={'Alt+'+shortcut} onClick={()=>onNavigate(id)}>{shortLabel}</Sidebar.Item></AppTooltip>)}
         </Sidebar.Nav>
-        <Sidebar.Footer>{updateBadge}{onIdentity&&<AppTooltip content="本机身份 · Alt+2"><IconButton variant="ghost" shape="rounded" size="md" aria-label="本机身份" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={20} strokeWidth={1.7} aria-hidden="true"/></IconButton></AppTooltip>}</Sidebar.Footer>
+        <Sidebar.Footer>{sessionShortcut}{updateBadge}{onIdentity&&<AppTooltip content="本机身份 · Alt+2"><IconButton variant="ghost" shape="rounded" size="md" aria-label="本机身份" aria-keyshortcuts="Alt+2" onClick={onIdentity}><Fingerprint size={20} strokeWidth={1.7} aria-hidden="true"/></IconButton></AppTooltip>}</Sidebar.Footer>
       </Sidebar.Root>
       <div className="desk-stage">
       {toolbar}

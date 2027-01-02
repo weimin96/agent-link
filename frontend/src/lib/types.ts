@@ -201,6 +201,16 @@ export interface OperationApproval { id: string; kind: string; details: unknown;
 export interface RemoteAction { name: string; description: string; required_capability: Capability; allow_extra_args: boolean; }
 export interface DirectoryPage { entries:RemoteFile[]; next_cursor: string|null; has_more:boolean; partial:boolean }
 export interface RemoteFile { relative_path: string; is_dir: boolean; size_bytes: number; }
+/** Authenticated owner-local terminal observation; not a transport guess. */
+export type SessionEndReason='remote_revoked'|'connection_lost'|'expired';
+export interface SessionEnd {session_id:string;reason:SessionEndReason}
+export function parseSessionEnd(value:unknown):SessionEnd|null{
+  if(!value||typeof value!=='object')return null;
+  const v=value as Partial<SessionEnd>;
+  return typeof v.session_id==='string'&&v.session_id.length>0&&v.session_id.length<=128&&
+    (v.reason==='remote_revoked'||v.reason==='connection_lost'||v.reason==='expired')
+    ?{session_id:v.session_id,reason:v.reason}:null;
+}
 export interface AppStateSnapshot {
   runtimeConnected: boolean;
   deviceId: string | null;
@@ -213,6 +223,7 @@ export interface AppStateSnapshot {
   turnEndpoint?: string | null;
   relayStatus: RelayStatus;
   activeSession: ActiveSession | null;
+  controllerEnd?:SessionEnd|null;
   preferredSharedSession?:string|null;
   sharedConnectPending?:boolean;
   pendingApproval: PendingApprovalRequest | null;
@@ -538,7 +549,7 @@ export interface SharedCliApi extends Partial<FavoriteApi> {
   unbindDevice?(deviceId:string):Promise<void>;
   workspace?<T>(sessionId:string,operation:SharedWorkspaceOperation):Promise<T>;
   directoryTransfer?(sessionId:string,selection:DirectoryTransferSelection):Promise<unknown>;
-  sessions():Promise<{sessions:SharedCliSession[]}>;
+  sessions():Promise<{sessions:SharedCliSession[];ended?:SessionEnd[]}>;
   tasks(sessionId:string):Promise<SharedCliTasks>;
   actions(sessionId:string):Promise<Array<RemoteAction&{is_high_privilege:boolean}>>;
   run(sessionId:string,requestId:string,actionName:string):Promise<{task_id:string;state:string}>;
