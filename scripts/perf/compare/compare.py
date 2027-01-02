@@ -145,6 +145,13 @@ def strict_evidence(payload: dict[str, Any], manifest: dict[str, Any], required:
     exact = identity.get("status") == "verified" and set(hashes) == expected_names and all(isinstance(h, str) and len(h) == 64 and all(c in "0123456789abcdef" for c in h) for h in hashes.values())
     if platform == "Darwin":
         exact = exact and metadata.get("codesign_valid") is True
+    if platform == "Windows":
+        receipt_sha = identity.get("receipt_sha256")
+        exact = (exact
+                 and identity.get("verified_before_run") is True
+                 and identity.get("verified_after_run") is True
+                 and isinstance(receipt_sha, str) and len(receipt_sha) == 64
+                 and all(c in "0123456789abcdef" for c in receipt_sha))
     rows.append({"scope": "build_identity", "status": "PASS" if exact else "INCONCLUSIVE"})
     for scope in (["artifacts"] if platform == "Darwin" else []) + required:
         checks = by_scope.get(scope, [])

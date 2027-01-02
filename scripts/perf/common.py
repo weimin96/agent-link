@@ -274,6 +274,169 @@ def host_info() -> dict[str, Any]:
     }
 
 
+WINDOWS_BINARIES = ("devbridge-desktop.exe", "agentlink.exe", "agentlink-mcp.exe")
+WINDOWS_RECEIPT_SCHEMA = 2
+WINDOWS_CANDIDATE_KINDS = ("raw-release-unsigned",)
+
+
+def windows_binary_identity(directory: Path) -> dict[str, Optional[str]]:
+    return {name: sha256_file(directory / name) for name in WINDOWS_BINARIES}
+
+
+def windows_build_receipt_path(directory: Path) -> Path:
+    # Kept beside the three executables so the receipt travels with the
+    # exact bytes that were actually launched, never inside an installer.
+    return directory / "build-receipt.json"
+
+
+def _windows_msvc_evidence() -> dict[str, Any]:
+    import shutil
+    info: dict[str, Any] = {
+        "vswhere_installation_paths": [],
+        "vc_tools_versions": [],
+        "windows_sdk_versions": [],
+        "cl_on_path": shutil.which("cl.exe"),
+    }
+    if os.name != "nt":
+        return info
+    vswhere = (Path(os.environ.get("ProgramFiles(x86)", r"C:\Program Files (x86)"))
+               / "Microsoft Visual Studio" / "Installer" / "vswhere.exe")
+    if vswhere.is_file():
+        proc = run_capture(
+            [str(vswhere), "-all", "-products", "*", "-property", "installationPath"], timeout=15)
+        paths = [line.strip() for line in proc.stdout.splitlines() if line.strip()]
+        info["vswhere_installation_paths"] = paths
+        tools: list[str] = []
+        for base in paths:
+            msvc = Path(base) / "VC" / "Tools" / "MSVC"
+            if msvc.is_dir():
+                tools.extend(sorted(p.name for p in msvc.iterdir() if p.is_dir()))
+        info["vc_tools_versions"] = tools
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, r"SOFTWARE\Microsoft\Windows Kits\Installed Roots") as key:
+            kits_root, _ = winreg.QueryValueEx(key, "KitsRoot10")
+        include = Path(kits_root) / "Include"
+        if include.is_dir():
+            info["windows_sdk_versions"] = sorted(
+                p.name for p in include.iterdir() if p.is_dir() and p.name[:1].isdigit())
+    except (ImportError, OSError):
+        pass
+    return info
+
+
+def windows_build_profile(repo: Path, env: dict[str, str]) -> dict[str, Any]:
+    """Rust/Node/pnpm/MSVC/SDK and Release profile provenance for Windows."""
+    profile = build_profile(repo, env)
+    verbose = run_capture(["rustc", "-vV"], env=env).stdout
+    fields = dict(line.split(": ", 1) for line in verbose.splitlines() if ": " in line)
+    profile.update({
+        "rustc_verbose": verbose.strip() or None,
+        "rust_target": fields.get("host"),
+        "rust_release": fields.get("release"),
+        "rust_commit_hash": fields.get("commit-hash"),
+        "node": run_capture(["node", "--version"], env=env).stdout.strip() or None,
+        "pnpm": run_capture(["pnpm", "--version"], env=env).stdout.strip() or None,
+        "msvc": _windows_msvc_evidence(),
+        # Never record arbitrary environment values or credentials.
+        "build_env": {key: env[key] for key in (
+            "RUSTUP_TOOLCHAIN", "CARGO_BUILD_TARGET", "VITE_AGENTLINK_BUNDLED_TOOLS") if key in env},
+    })
+    return profile
+
+
+def write_windows_build_receipt(
+    repo: Path,
+    directory: Path,
+    before: dict[str, Any],
+    profile: dict[str, Any],
+    *,
+    candidate_kind: str = "raw-release-unsigned",
+) -> dict[str, Any]:
+    if candidate_kind not in WINDOWS_CANDIDATE_KINDS:
+        raise ValueError(f"unsupported Windows candidate kind: {candidate_kind}")
+    after = git_info(repo)
+    binaries = windows_binary_identity(directory)
+    wiui = before.get("wiui_build_input")
+    linked_clean = wiui is None or (wiui.get("files_complete") is True and wiui.get("git_dirty") is not True)
+    exact = bool(before.get("head") and before.get("tree") and before == after
+                 and before.get("dirty_files") == 0
+                 and all(before.get("locks_sha256", {}).values()) and all(binaries.values())
+                 and linked_clean)
+    result = {
+        "schema_version": WINDOWS_RECEIPT_SCHEMA,
+        "platform": "Windows",
+        "candidate_kind": candidate_kind,
+        "official_release": False,
+        "signature_verified": False,
+        "note": "Unsigned local raw Release executables built for performance verification; not an installer, online update artifact or official signed release.",
+        "source": before,
+        "source_after": after,
+        "exact_clean_source": exact,
+        "profile": profile,
+        "executed_directory": str(directory.resolve()),
+        "binary_sha256": binaries,
+        "frontend": frontend_dist_evidence(repo),
+    }
+    file = windows_build_receipt_path(directory)
+    temp = file.with_suffix(file.suffix + ".tmp")
+    temp.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temp.replace(file)
+    return result
+
+
+def verify_windows_build_receipt(repo: Path, directory: Path) -> dict[str, Any]:
+    directory = directory.resolve()
+    actual = windows_binary_identity(directory)
+    observed = git_info(repo)
+    current_frontend = frontend_dist_evidence(repo)
+    result: dict[str, Any] = {
+        "status": "unverified",
+        "platform": "Windows",
+        "executed_directory": str(directory),
+        "binary_sha256": actual,
+        "checkout": observed,
+        "receipt_sha256": sha256_file(windows_build_receipt_path(directory)),
+    }
+    try:
+        receipt = json.loads(windows_build_receipt_path(directory).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        result["reason"] = "no readable Windows build receipt"
+        return result
+    if not isinstance(receipt, dict):
+        result["reason"] = "invalid Windows build receipt"
+        return result
+    result["receipt"] = receipt
+    profile = receipt.get("profile")
+    source = receipt.get("source")
+    checks = {
+        "schema": (receipt.get("schema_version") == WINDOWS_RECEIPT_SCHEMA
+                   and receipt.get("platform") == "Windows"
+                   and receipt.get("candidate_kind") in WINDOWS_CANDIDATE_KINDS
+                   and receipt.get("official_release") is False
+                   and receipt.get("signature_verified") is False),
+        "exact_clean_source": receipt.get("exact_clean_source") is True,
+        "source_stable": (isinstance(source, dict) and source == receipt.get("source_after") == observed
+                          and observed.get("dirty_files") == 0),
+        "locks_present": bool(observed.get("locks_sha256")) and all(observed["locks_sha256"].values()),
+        "profile_recorded": (isinstance(profile, dict) and bool(profile.get("rustc"))
+                             and bool(profile.get("cargo")) and bool(profile.get("rust_target"))
+                             and bool(profile.get("node")) and bool(profile.get("pnpm"))
+                             and isinstance(profile.get("cargo_profile_release"), dict)
+                             and isinstance(profile.get("msvc"), dict)),
+        "binaries_exact": bool(actual) and all(actual.values()) and actual == receipt.get("binary_sha256"),
+        "executed_directory": receipt.get("executed_directory") == str(directory),
+        "frontend_exact": bool(receipt.get("frontend")) and receipt.get("frontend") == current_frontend,
+    }
+    result["checks"] = checks
+    if all(checks.values()):
+        result["status"] = "verified"
+    else:
+        result["reason"] = "Windows build receipt checks failed: " + ", ".join(
+            name for name, ok in checks.items() if not ok)
+    return result
+
+
 def official_style_updater_targz_bytes(app_path: Path, scratch_dir: Path) -> int:
     """Uses the exact archive command from scripts/release/macos.sh (unsigned payload)."""
     import os

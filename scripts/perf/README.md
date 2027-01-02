@@ -11,7 +11,8 @@
 - `macos/build_release.py`：按官方锁定流程构建 release `AgentLink.app`（sidecar 暂存、身份与 MCP stdio 校验、ad-hoc 签名及 `bundled-tools installed` 验证）。支持 `--target-dir` 与 `--cargo-env KEY=VALUE` 做 LTO/opt-level 对照实验。
 - `macos/run.sh`：调用 `scenarios/run.py` 的 macOS 入口。
 - `macos/sampler.py`：macOS 进程树采样、WKWebView XPC 归属、`footprint` 物理内存采集。
-- `windows/run.ps1`：Windows PowerShell 进程树/WebView2 采样（单核 CPU 百分比、Private Bytes、Working Set、句柄数、精确归属的意外受管进程数）。
+- `windows/run.ps1`：Windows PowerShell 进程树/WebView2 采样（单核 CPU 百分比、Private Bytes、Working Set、句柄数、精确归属的意外受管进程数），并在运行前后核验隔离 Release 目录的 `build-receipt.json`。
+- `windows/verify-receipt.py`：校验 Windows 构建收据（源码、锁文件、工具链、前端入口、实际执行目录与三个 canonical 可执行文件 SHA-256）。
 - `windows/test-runner.ps1`：W01 真机测试（PowerShell 5.1/7）；用 `windows/test-fixture.cs` 编译的合成窗口/伪 WebView2 验证进程身份、可见性双证据、隐藏失败/重现、环境隔离恢复、根进程退出与清理隔离。
 - `scenarios/manifest.json`：P01–P14 场景定义、前置依赖和报告阶段一/理想目标阈值。
 - `scenarios/run.py`：场景执行器；每次运行使用隔离的临时 `HOME` profile（`0700`），结束后只回收属于本次测试实例的进程。
@@ -60,7 +61,7 @@ powershell -ExecutionPolicy Bypass -File scripts/perf/windows/run.ps1 -AppExe 'C
 
 ## 制品身份与严格验收
 
-macOS 构建脚本在签名后的 App 旁生成 `AgentLink.app.perf-build.json`，记录构建前后 Git HEAD/tree、工作区状态与变更摘要、锁文件 SHA-256、Release profile、三个实际可执行文件 SHA-256 和已打包的前端入口。测量前后验证同一制品；无凭据、dirty 构建或字节变化一律是诊断数据，不能作严格验收。Windows 至少记录实际执行文件哈希和当前源码参考，未能证明源码与制品完全一致时标记 `unverified`。
+macOS 构建脚本在签名后的 App 旁生成 `AgentLink.app.perf-build.json`，记录构建前后 Git HEAD/tree、工作区状态与变更摘要、锁文件 SHA-256、Release profile、三个实际可执行文件 SHA-256 和已打包的前端入口。测量前后验证同一制品；无凭据、dirty 构建或字节变化一律是诊断数据，不能作严格验收。Windows 在隔离 Release 目录生成 `build-receipt.json`（`schema_version: 2`，`candidate_kind: raw-release-unsigned`，明确未签名、非官方发布），同样绑定构建前后源码状态、锁文件、Rust/Node/pnpm/MSVC/SDK/Release profile、前端 dist 入口、实际执行目录及 `devbridge-desktop.exe`/`agentlink.exe`/`agentlink-mcp.exe` 三件 SHA-256；`run.ps1` 运行前后调用 `verify-receipt.py` 核验并把摘要写入 `build_identity`，严格门禁要求两次核验均通过、三件哈希匹配且 receipt 哈希有效，否则为 `unverified`/`INCONCLUSIVE`。
 
 `--fail-on-target-miss` 会检查完整证据而不仅是数值超标；可用 `--require-scenarios P01,P02,P03,P05,P06` 指定必须执行的场景。缺失、部分执行以及无法确认隐藏状态的结果分别显示 NOT_EXECUTED / INCONCLUSIVE，不能算 PASS。首个状态 IPC 仍与完整可操作时间区分。
 

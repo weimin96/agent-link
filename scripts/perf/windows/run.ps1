@@ -117,6 +117,56 @@ function Get-UnexpectedManagedProcessIds($Snapshot, $Handle, [int[]]$OwnedIds) {
     return @($unexpected.ToArray())
 }
 
+function Get-JsonField($Object, [string]$Name) {
+    if ($null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name]) { return $Object.$Name }
+    return $null
+}
+
+function Get-WindowsBuildReceiptCheck([string]$ExePath, [string]$SourceRoot) {
+    $directory = Split-Path -Parent $ExePath
+    $empty = [ordered]@{
+        status = "unverified"; reason = $null; receipt_sha256 = $null; checks = $null
+        binary_sha256 = [ordered]@{ "devbridge-desktop.exe" = $null; "agentlink.exe" = $null; "agentlink-mcp.exe" = $null }
+    }
+    $python = $env:AGENTLINK_PERF_PYTHON
+    if ([string]::IsNullOrWhiteSpace($python)) {
+        $command = Get-Command python -ErrorAction SilentlyContinue
+        if ($null -ne $command) { $python = $command.Source }
+    }
+    if ([string]::IsNullOrWhiteSpace($python)) {
+        $empty.reason = "Python interpreter unavailable for build receipt verification"
+        return $empty
+    }
+    $verifier = Join-Path $PSScriptRoot "verify-receipt.py"
+    try {
+        $output = & $python $verifier --repo $SourceRoot --directory $directory 2>$null | Out-String
+        if ([string]::IsNullOrWhiteSpace($output)) { throw "empty receipt verifier output" }
+        $parsed = $output | ConvertFrom-Json -ErrorAction Stop
+        $rawHashes = Get-JsonField $parsed "binary_sha256"
+        $binaries = [ordered]@{}
+        foreach ($name in @("devbridge-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
+            $binaries[$name] = [string](Get-JsonField $rawHashes $name)
+            if ([string]::IsNullOrEmpty($binaries[$name])) { $binaries[$name] = $null }
+        }
+        $parsedChecks = Get-JsonField $parsed "checks"
+        $checks = $null
+        if ($null -ne $parsedChecks) {
+            $checks = [ordered]@{}
+            foreach ($property in $parsedChecks.PSObject.Properties) { $checks[$property.Name] = [bool]$property.Value }
+        }
+        return [ordered]@{
+            status = [string](Get-JsonField $parsed "status")
+            reason = Get-JsonField $parsed "reason"
+            receipt_sha256 = Get-JsonField $parsed "receipt_sha256"
+            checks = $checks
+            binary_sha256 = $binaries
+        }
+    } catch {
+        $empty.reason = "receipt verification failed: $($_.Exception.Message)"
+        return $empty
+    }
+}
+
 function Get-WindowHidden([IntPtr]$Hwnd, $Handle) {
     if ($Hwnd -eq [IntPtr]::Zero -or -not [AgentLinkPerfWindow]::IsWindow($Hwnd)) { return $null }
     [uint32]$ownerPid = 0
@@ -397,6 +447,8 @@ New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
 # `powershell -File run.ps1 -Scenario P01,P02` passes the comma list as one
 # string under -File; split it so the documented command really runs each ID.
 $Scenario = @($Scenario | ForEach-Object { ([string]$_).Split(',') } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../../..")).Path
+$identityBefore = Get-WindowsBuildReceiptCheck $AppExe $sourceRoot
 
 $results = New-Object System.Collections.ArrayList
 foreach ($id in $Scenario) {
@@ -495,11 +547,31 @@ if (-not [string]::IsNullOrWhiteSpace($InstallerPath) -and (Test-Path -LiteralPa
     $installerMiB = [math]::Round((Get-Item -LiteralPath $InstallerPath).Length / 1MB, 3)
 }
 $binaryHashes = [ordered]@{}
-foreach ($name in @([IO.Path]::GetFileName($AppExe),"agentlink.exe","agentlink-mcp.exe") | Select-Object -Unique) {
+foreach ($name in @("devbridge-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
     $file = Join-Path (Split-Path -Parent $AppExe) $name
     if (Test-Path -LiteralPath $file -PathType Leaf) { $binaryHashes[$name] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+    else { $binaryHashes[$name] = $null }
 }
-$sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../../..")).Path
+$identityAfter = Get-WindowsBuildReceiptCheck $AppExe $sourceRoot
+$beforeVerified = $identityBefore.status -eq "verified"
+$afterVerified = $identityAfter.status -eq "verified"
+$hashesMatch = $beforeVerified -and $afterVerified
+if ($hashesMatch) {
+    foreach ($name in @("devbridge-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
+        $expected = [string]$binaryHashes[$name]
+        if ([string]::IsNullOrEmpty($expected) -or
+            [string]$identityBefore.binary_sha256[$name] -ne $expected -or
+            [string]$identityAfter.binary_sha256[$name] -ne $expected) { $hashesMatch = $false }
+    }
+    if ([string]$identityBefore.receipt_sha256 -ne [string]$identityAfter.receipt_sha256) { $hashesMatch = $false }
+}
+$identityVerified = $beforeVerified -and $afterVerified -and $hashesMatch
+$identityReason = $null
+if (-not $identityVerified) {
+    $identityReason = if (-not $beforeVerified) { [string]$identityBefore.reason }
+        elseif (-not $afterVerified) { [string]$identityAfter.reason }
+        else { "executed binary hashes or receipt changed during sampling" }
+}
 $sourceReference = [ordered]@{ git_head = $null; dirty_files = $null; locks_sha256 = @{} }
 if (Get-Command git -ErrorAction SilentlyContinue) {
     $head = & git -C $sourceRoot rev-parse HEAD 2>$null
@@ -512,7 +584,20 @@ foreach ($name in @("Cargo.lock","Cargo.toml","frontend/pnpm-lock.yaml")) {
     if (Test-Path -LiteralPath $file -PathType Leaf) { $sourceReference.locks_sha256[$name] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 $metadata = [ordered]@{
-    build_identity = @{ status = "unverified"; binary_sha256 = $binaryHashes; checkout_reference = $sourceReference; note = "exact executed file hashes; no build receipt links these files to source" }
+    build_identity = [ordered]@{
+        status = $(if ($identityVerified) { "verified" } else { "unverified" })
+        binary_sha256 = $binaryHashes
+        receipt_path = (Join-Path (Split-Path -Parent $AppExe) "build-receipt.json")
+        receipt_sha256 = $(if ($afterVerified) { [string]$identityAfter.receipt_sha256 } else { $null })
+        verified_before_run = $beforeVerified
+        verified_after_run = $afterVerified
+        executed_directory = (Split-Path -Parent $AppExe)
+        checks_before = $identityBefore.checks
+        checks_after = $identityAfter.checks
+        reason = $identityReason
+        checkout_reference = $sourceReference
+        note = "Verified only when the canonical three executables and their adjacent build receipt match the current clean checkout before and after sampling; otherwise unverified."
+    }
     platform = "Windows"
     os_version = [Environment]::OSVersion.VersionString
     logical_cores = [Environment]::ProcessorCount
