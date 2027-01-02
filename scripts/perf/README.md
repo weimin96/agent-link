@@ -11,7 +11,8 @@
 - `macos/build_release.py`：按官方锁定流程构建 release `AgentLink.app`（sidecar 暂存、身份与 MCP stdio 校验、ad-hoc 签名及 `bundled-tools installed` 验证）。支持 `--target-dir` 与 `--cargo-env KEY=VALUE` 做 LTO/opt-level 对照实验。
 - `macos/run.sh`：调用 `scenarios/run.py` 的 macOS 入口。
 - `macos/sampler.py`：macOS 进程树采样、WKWebView XPC 归属、`footprint` 物理内存采集。
-- `windows/run.ps1`：Windows PowerShell 进程树/WebView2 采样（单核 CPU 百分比、Private Bytes、Working Set、句柄数）。
+- `windows/run.ps1`：Windows PowerShell 进程树/WebView2 采样（单核 CPU 百分比、Private Bytes、Working Set、句柄数、精确归属的意外受管进程数）。
+- `windows/test-runner.ps1`：W01 真机测试（PowerShell 5.1/7）；用 `windows/test-fixture.cs` 编译的合成窗口/伪 WebView2 验证进程身份、可见性双证据、隐藏失败/重现、环境隔离恢复、根进程退出与清理隔离。
 - `scenarios/manifest.json`：P01–P14 场景定义、前置依赖和报告阶段一/理想目标阈值。
 - `scenarios/run.py`：场景执行器；每次运行使用隔离的临时 `HOME` profile（`0700`），结束后只回收属于本次测试实例的进程。
 - `compare/compare.py`：阶段一/理想目标门禁评估与两次基线对比（平台一致时才比较 CPU/内存差异）。

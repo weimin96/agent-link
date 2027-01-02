@@ -5,7 +5,7 @@
 # Unmeasured fields are emitted as $null.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)][string]$AppExe,
+    [string]$AppExe = "",
     [string[]]$Scenario = @("P01","P02","P03","P05"),
     [double]$DurationSeconds = 60,
     [double]$DurationScale = 1.0,
@@ -17,16 +17,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-if (-not (Test-Path -LiteralPath $AppExe -PathType Leaf)) {
-    throw "App executable not found: $AppExe"
-}
-$AppExe = (Resolve-Path -LiteralPath $AppExe).Path
-if ([string]::IsNullOrWhiteSpace($OutDir)) {
-    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-    $OutDir = Join-Path (Get-Location) "target/perf-results/windows-$stamp"
-}
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-
+if (-not ("AgentLinkPerfWindow" -as [type])) {
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -38,6 +29,7 @@ public static class AgentLinkPerfWindow {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 }
 "@ -ErrorAction Stop
+}
 
 function Get-ProcessSnapshot {
     $table = @{}; $procMap = @{}
@@ -84,7 +76,7 @@ function Get-Descendants([int[]]$Roots, $PpidMap, $Table) {
 function Get-OwnedProcessIds($Snapshot, $Handle) {
     $root = [int]$Handle.Proc.Id; $table = $Snapshot.Table
     $tree = @()
-    if ($table.ContainsKey($root) -and $table[$root].StartTicks -eq $Handle.StartTicks) {
+    if ($null -ne $Handle.StartTicks -and $table.ContainsKey($root) -and $table[$root].StartTicks -eq $Handle.StartTicks) {
         $tree = @(Get-Descendants -Roots @($root) -PpidMap $Snapshot.Ppid -Table $table)
     }
     # A reparented WebView2 process is attributable only by this run's unique
@@ -94,6 +86,7 @@ function Get-OwnedProcessIds($Snapshot, $Handle) {
     $allCim = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue
     foreach ($row in $allCim) {
         $id = [int]$row.ProcessId
+        if ($null -eq $Handle.StartTicks) { continue }
         if (-not $table.ContainsKey($id) -or $table[$id].StartTicks -lt $Handle.StartTicks) { continue }
         $cmd = [string]$row.CommandLine
         if ($cmd -match '(?:^|\s)--user-data-dir=(?:"([^"]+)"|([^\s]+))') {
@@ -108,6 +101,20 @@ function Get-OwnedProcessIds($Snapshot, $Handle) {
         }
     }
     return @($tree + @($matched.ToArray()) | Select-Object -Unique)
+}
+
+function Get-UnexpectedManagedProcessIds($Snapshot, $Handle, [int[]]$OwnedIds) {
+    $root = [int]$Handle.Proc.Id
+    $unexpected = New-Object System.Collections.ArrayList
+    foreach ($id in $OwnedIds) {
+        if ($id -eq $root) { continue }
+        if (-not $Snapshot.Table.ContainsKey($id)) { continue }
+        # WebView2 runtime processes are expected only because they were
+        # attributed by the exact tree or this run's unique user-data dir.
+        if ($Snapshot.Table[$id].Name -eq "msedgewebview2") { continue }
+        [void]$unexpected.Add($id)
+    }
+    return @($unexpected.ToArray())
 }
 
 function Get-WindowHidden([IntPtr]$Hwnd, $Handle) {
@@ -155,6 +162,7 @@ function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zer
     $RootPid = [int]$Handle.Proc.Id
     $firstMetric = Get-NativeMetric $Handle; $lastMetric = $firstMetric
     $hiddenVerified = 0; $nativeSamples = 0; $absentSamples = 0; $sampleCount = 0
+    $unexpectedPeak = $null; $unexpectedDetails = @{}
     $lastSampleMetricMs = 0
     $memoryPeaks = @{}
     $end = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0 + $Seconds
@@ -166,6 +174,17 @@ function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zer
         $wall = $cur.Mono - $prev.Mono
         if ($wall -gt 0) {
             $allIds = @(Get-OwnedProcessIds $cur $Handle)
+            $unexpectedIds = @(Get-UnexpectedManagedProcessIds $cur $Handle $allIds)
+            $unexpectedCount = $unexpectedIds.Count
+            if ($null -eq $unexpectedPeak -or $unexpectedCount -gt $unexpectedPeak) { $unexpectedPeak = $unexpectedCount }
+            foreach ($uid in $unexpectedIds) {
+                if (-not $unexpectedDetails.ContainsKey([string]$uid)) {
+                    $unexpectedDetails[[string]$uid] = [ordered]@{
+                        pid = [int]$uid
+                        name = if ($cur.Table.ContainsKey($uid)) { $cur.Table[$uid].Name } else { $null }
+                    }
+                }
+            }
             $sampleCount++
             $native = Get-NativeMetric $Handle
             if ($null -ne $native -and [long]$native.ts_unix_ms -gt $lastSampleMetricMs) {
@@ -262,6 +281,8 @@ function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zer
         native_metric_span_seconds = $metricSpan
         transfer_memory_peaks = $memoryPeaks
         native_metrics_file = $Handle.MetricsFile
+        unexpected_managed_processes = $unexpectedPeak
+        unexpected_managed_details = @($unexpectedDetails.Values)
     }
 }
 
@@ -290,6 +311,10 @@ function Start-IsolatedApp {
     foreach ($name in ($names | Select-Object -Unique)) {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
         [Environment]::SetEnvironmentVariable($name, $null, "Process")
+        # PowerShell 7 keeps a present-but-empty provider entry when only the
+        # .NET API clears it; remove the provider entry so children do not see
+        # an inherited key at all (5.1 is unaffected by the extra removal).
+        Remove-Item -LiteralPath ("Env:" + $name) -ErrorAction SilentlyContinue
     }
     try {
         $env:HOME = $tmp; $env:USERPROFILE = $tmp
@@ -299,9 +324,30 @@ function Start-IsolatedApp {
         $env:RUST_LOG = "warn"
         $spawnMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         $p = Start-Process -FilePath $AppExe -WorkingDirectory (Split-Path -Parent $AppExe) -PassThru
-        return @{ Proc = $p; TmpHome = $tmp; WebViewProfile = $wvProfile; MetricsFile = $metricsFile; StartTicks = $p.StartTime.ToUniversalTime().Ticks; SpawnMs = $spawnMs }
+        $startTicks = $null
+        try {
+            # A process that exits immediately no longer exposes StartTime. Keep
+            # the handle for diagnostics, but never attribute a guessed PID.
+            $p.Refresh()
+            if ($p.HasExited) {
+                $startTicks = $null
+            } else {
+                $startTicks = $p.StartTime.ToUniversalTime().Ticks
+            }
+        } catch { $startTicks = $null }
+        return @{ Proc = $p; TmpHome = $tmp; WebViewProfile = $wvProfile; MetricsFile = $metricsFile; StartTicks = $startTicks; SpawnMs = $spawnMs }
+    } catch {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        throw
     } finally {
-        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }
+        foreach ($name in $saved.Keys) {
+            if ($null -eq $saved[$name]) {
+                [Environment]::SetEnvironmentVariable($name, $null, "Process")
+                Remove-Item -LiteralPath ("Env:" + $name) -ErrorAction SilentlyContinue
+            } else {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process")
+            }
+        }
     }
 }
 
@@ -315,15 +361,42 @@ function Stop-IsolatedApp($Handle) {
             }
         } catch { }
     }
+    # Wait briefly for the OS to release handles before deciding that an
+    # attributed process survived. Only exact snapshot identities are queried.
+    $remaining = @()
+    $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 2000
+    while ($true) {
+        $remaining = @(Get-OwnedProcessIds (Get-ProcessSnapshot) $Handle)
+        if ($remaining.Count -eq 0 -or [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -ge $deadline) { break }
+        Start-Sleep -Milliseconds 100
+    }
     # If a verified process could not be stopped, preserve its private test
     # directory instead of removing live state. Raw metrics stay in OutDir.
-    $remaining = @(Get-OwnedProcessIds (Get-ProcessSnapshot) $Handle)
     if ($remaining.Count -eq 0) {
-        Remove-Item -LiteralPath $Handle.TmpHome -Recurse -Force -ErrorAction SilentlyContinue
+        for ($attempt = 0; $attempt -lt 5; $attempt++) {
+            Remove-Item -LiteralPath $Handle.TmpHome -Recurse -Force -ErrorAction SilentlyContinue
+            if (-not (Test-Path -LiteralPath $Handle.TmpHome)) { break }
+            Start-Sleep -Milliseconds 100
+        }
     } else {
         Write-Warning "Isolated processes remain; retaining this run's test profile"
     }
 }
+
+if ($MyInvocation.InvocationName -ne '.') {
+if (-not (Test-Path -LiteralPath $AppExe -PathType Leaf)) {
+    throw "App executable not found: $AppExe"
+}
+$AppExe = (Resolve-Path -LiteralPath $AppExe).Path
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $OutDir = Join-Path (Get-Location) "target/perf-results/windows-$stamp"
+}
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+# `powershell -File run.ps1 -Scenario P01,P02` passes the comma list as one
+# string under -File; split it so the documented command really runs each ID.
+$Scenario = @($Scenario | ForEach-Object { ([string]$_).Split(',') } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
 
 $results = New-Object System.Collections.ArrayList
 foreach ($id in $Scenario) {
@@ -331,12 +404,15 @@ foreach ($id in $Scenario) {
         $times = New-Object System.Collections.ArrayList
         $readyTimes = New-Object System.Collections.ArrayList
         for ($i = 0; $i -lt $ColdStartRepetitions; $i++) {
-            $t0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             $h = Start-IsolatedApp
             try {
                 $seenWv2 = $false
                 $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 30000
                 while ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $deadline) {
+                    if ($h.Proc.HasExited) {
+                        Write-Warning "P01 run $i exited before WebView2 readiness"
+                        break
+                    }
                     $snap = Get-ProcessSnapshot
                     $tree = @(Get-OwnedProcessIds $snap $h)
                     $foundWv = $false
@@ -344,7 +420,7 @@ foreach ($id in $Scenario) {
                         if ($snap.Table.ContainsKey($tid) -and $snap.Table[$tid].Name -eq "msedgewebview2") { $foundWv = $true }
                     }
                     if ($foundWv -and -not $seenWv2) {
-                        [void]$times.Add(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $t0))
+                        [void]$times.Add(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $h.SpawnMs))
                         $seenWv2 = $true
                     }
                     $native = Get-NativeMetric $h
@@ -449,3 +525,5 @@ $payload = [ordered]@{ schema_version = 1; generated_at_unix_ms = [DateTimeOffse
 $outFile = Join-Path $OutDir "results.json"
 $payload | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $outFile -Encoding UTF8
 Write-Host "Wrote $outFile"
+
+}
