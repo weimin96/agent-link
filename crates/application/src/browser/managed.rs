@@ -700,6 +700,32 @@ mod run_lifecycle_tests {
     }
 
     #[tokio::test]
+    async fn revoked_surface_cannot_reuse_the_route_or_launch_its_browser(
+    ) -> Result<(), DomainError> {
+        use crate::browser::{origin_proxy::OriginProxy, LiveBrowserSurface};
+        let mut fixture = make_fixture(false)?;
+        let run = fixture.run.take().ok_or_else(unavailable)?;
+        let request = BrowserNavigationRequest {
+            url: run.url.clone(),
+        };
+        let proxy = OriginProxy::bind_live(&request).await?;
+        let origin = reqwest::Url::parse(&request.url).map_err(|_| unavailable())?;
+        let (grant, active) = watch::channel(0);
+        let surface = live_surface::Surface::supervise(run, proxy, active, origin);
+        assert!(surface.available());
+        grant.send_replace(1);
+        assert!(!surface.available());
+        assert!(surface.inspect().await.is_err());
+        wait_removed(&fixture.root_path).await?;
+        surface.close().await?;
+        assert!(
+            !fixture.log_path.exists(),
+            "revocation must never launch a provider"
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
     async fn dropped_unlaunched_run_removes_profile_without_provider_close(
     ) -> Result<(), DomainError> {
         let mut fixture = make_fixture(false)?;

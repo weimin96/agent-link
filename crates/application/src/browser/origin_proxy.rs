@@ -4,6 +4,7 @@
 //! proven before mounting a ScopedBrowserNavigator. No TLS MITM or trust
 //! override. DNS resolution is fixed at construction to the owner-reviewed
 //! canonical HTTPS authority.
+use crate::resource_lifecycle::IdleLease;
 use agentlink_domain::{DomainError, ErrorCode};
 use agentlink_protocol::BrowserNavigationRequest;
 use std::{
@@ -13,12 +14,12 @@ use std::{
         atomic::{AtomicU64, Ordering},
         Arc,
     },
-    time::Duration,
+    time::{Duration, Instant},
 };
 use tokio::{
     io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt},
     net::{lookup_host, TcpListener, TcpStream},
-    sync::{oneshot, watch},
+    sync::watch,
     task::{JoinHandle, JoinSet},
 };
 
@@ -31,6 +32,7 @@ const DOWNLOAD_LIMIT: u64 = 16 * 1024 * 1024;
 const HANDSHAKE_LIMIT: Duration = Duration::from_secs(3);
 const CONNECT_LIMIT: Duration = Duration::from_secs(5);
 const LEASE: Duration = Duration::from_secs(30);
+const LIVE_IDLE: Duration = Duration::from_secs(300);
 
 #[derive(Clone)]
 struct HttpsOrigin {
@@ -104,12 +106,22 @@ impl Counters {
 pub struct OriginProxy {
     address: SocketAddr,
     host: String,
-    stop: Option<oneshot::Sender<()>>,
     worker: Option<JoinHandle<()>>,
     counters: Arc<Counters>,
     cleanup_confirmed: bool,
-    renew: Option<watch::Sender<()>>,
+    idle: watch::Sender<Option<IdleLease>>,
+    renewable: bool,
 }
+
+// The watchdog must also be notified if the worker is cancelled or panics,
+// not just when it exits normally (for example after its connection budget).
+struct RetireRouteOnExit(watch::Sender<Option<IdleLease>>);
+impl Drop for RetireRouteOnExit {
+    fn drop(&mut self) {
+        self.0.send_replace(None);
+    }
+}
+
 impl OriginProxy {
     pub async fn bind(request: &BrowserNavigationRequest) -> Result<Self, DomainError> {
         Self::bind_inner(request, false).await
@@ -158,7 +170,6 @@ impl OriginProxy {
             .await
             .map_err(|_| network_error())?;
         let address = listener.local_addr().map_err(|_| network_error())?;
-        let (stop, shutdown) = oneshot::channel();
         let host = origin.host;
         let pinned = Arc::new(Pinned {
             authority: origin.authority,
@@ -167,22 +178,23 @@ impl OriginProxy {
             live,
         });
         let counters = Arc::new(Counters::default());
-        let (renew, renew_rx) = watch::channel(());
-        let worker = tokio::spawn(serve(
-            listener,
-            pinned,
-            counters.clone(),
-            shutdown,
-            renew_rx,
-        ));
+        let idle = IdleLease::new(Instant::now(), if live { LIVE_IDLE } else { LEASE })
+            .ok_or_else(network_error)?;
+        let (idle, changes) = watch::channel(Some(idle));
+        let retirement = RetireRouteOnExit(idle.clone());
+        let worker_counters = counters.clone();
+        let worker = tokio::spawn(async move {
+            let _retirement = retirement;
+            serve(listener, pinned, worker_counters, changes).await;
+        });
         Ok(Self {
             address,
             host,
-            stop: Some(stop),
             worker: Some(worker),
             counters,
             cleanup_confirmed: false,
-            renew: live.then_some(renew),
+            idle,
+            renewable: live,
         })
     }
 
@@ -215,30 +227,39 @@ impl OriginProxy {
     /// Only the target-approved live browser operation may renew its idle
     /// route. No remote token can reopen an expired or exhausted gate.
     pub fn renew_live(&self) -> Result<(), DomainError> {
-        if self.worker.as_ref().is_none_or(JoinHandle::is_finished) {
-            return Err(network_error());
+        if self.renewable
+            && self.worker.as_ref().is_some_and(|task| !task.is_finished())
+            && self.idle.send_if_modified(|slot| {
+                slot.as_mut().is_some_and(|idle| idle.renew(Instant::now()))
+            })
+        {
+            return Ok(());
         }
-        self.renew
-            .as_ref()
-            .ok_or_else(network_error)?
-            .send(())
-            .map_err(|_| network_error())
+        Err(network_error())
+    }
+
+    #[cfg(any(
+        all(target_os = "macos", target_arch = "aarch64"),
+        all(windows, target_arch = "x86_64")
+    ))]
+    pub(super) fn observe_idle(&self) -> watch::Receiver<Option<IdleLease>> {
+        self.idle.subscribe()
     }
 
     pub async fn close(&mut self) -> Result<OriginProxyEvidence, DomainError> {
-        if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
-        }
-        if let Some(mut task) = self.worker.take() {
-            if !matches!(
-                tokio::time::timeout(Duration::from_secs(2), &mut task).await,
-                Ok(Ok(()))
-            ) {
-                task.abort();
-                let _ = task.await;
-                return Err(cleanup_unknown());
-            }
-            self.cleanup_confirmed = true;
+        self.idle.send_replace(None);
+        // Keep ownership while awaiting: a cancelled close may be retried.
+        if let Some(task) = self.worker.as_mut() {
+            self.cleanup_confirmed =
+                match tokio::time::timeout(Duration::from_secs(2), &mut *task).await {
+                    Ok(result) => result.is_ok(),
+                    Err(_) => {
+                        task.abort();
+                        let _ = task.await;
+                        false
+                    }
+                };
+            self.worker.take();
         }
         if !self.cleanup_confirmed {
             return Err(cleanup_unknown());
@@ -248,9 +269,7 @@ impl OriginProxy {
 }
 impl Drop for OriginProxy {
     fn drop(&mut self) {
-        if let Some(stop) = self.stop.take() {
-            let _ = stop.send(());
-        }
+        self.idle.send_replace(None);
         if let Some(task) = self.worker.take() {
             task.abort();
         }
@@ -263,30 +282,41 @@ struct Pinned {
     live: bool,
 }
 
+async fn idle_ended(mut changes: watch::Receiver<Option<IdleLease>>) {
+    loop {
+        let deadline = {
+            let current = changes.borrow_and_update();
+            let Some(live) = current.filter(|idle| idle.is_live(Instant::now())) else {
+                return;
+            };
+            live.deadline()
+        };
+        tokio::select! {
+            result = changes.changed() => if result.is_err() { return; },
+            // Re-read under the lock; an on-time renewal may already have won.
+            () = tokio::time::sleep_until(deadline.into()) => {}
+        }
+    }
+}
+
 async fn serve(
     listener: TcpListener,
     pinned: Arc<Pinned>,
     counters: Arc<Counters>,
-    mut stop: oneshot::Receiver<()>,
-    mut renew: watch::Receiver<()>,
+    changes: watch::Receiver<Option<IdleLease>>,
 ) {
     let mut tasks = JoinSet::new();
-    let deadline = tokio::time::sleep(if pinned.live {
-        Duration::from_secs(300)
-    } else {
-        LEASE
-    });
-    tokio::pin!(deadline);
+    let ended = idle_ended(changes.clone());
+    tokio::pin!(ended);
     let mut accepted = 0usize;
     loop {
         tokio::select! {biased;
-            _=&mut stop=>break,
-            _=&mut deadline=>break,
-            changed=renew.changed(),if pinned.live=>{if changed.is_err(){break;}deadline.as_mut().reset(tokio::time::Instant::now()+Duration::from_secs(300));},
+            _=&mut ended=>break,
             _=tasks.join_next(),if !tasks.is_empty()=>{},
             stream=listener.accept()=>{
                 let Ok((stream,addr))=stream else{break};
-                if !addr.ip().is_loopback(){break;}
+                // Timer scheduling must never admit a connection past the recorded lease.
+                if !addr.ip().is_loopback() || !changes.borrow().is_some_and(|idle| idle.is_live(Instant::now())) {break;}
                 accepted+=1;
                 if accepted>if pinned.live {512}else{TOTAL_CONNECTIONS}{break;}
                 if tasks.len()>=MAX_CONCURRENT{
@@ -580,6 +610,77 @@ mod tests {
         );
         Ok(())
     }
+
+    #[tokio::test]
+    async fn delayed_live_worker_cannot_renew_an_expired_route() -> TestResult {
+        let req = BrowserNavigationRequest {
+            url: "http://127.0.0.1:3333/fixture".into(),
+        };
+        let mut proxy = OriginProxy::bind_live(&req).await?;
+        let mut owned_client = TcpStream::connect(proxy.address()).await?;
+        let mut observer = proxy.idle.subscribe();
+        proxy.renew_live()?;
+        assert!(observer
+            .borrow_and_update()
+            .is_some_and(|lease| lease.is_live(Instant::now())));
+        // No yield between making the lease stale and attempting renewal.
+        let old = Instant::now() - LIVE_IDLE;
+        let expired = IdleLease::new(old, LIVE_IDLE).unwrap();
+        proxy.idle.send_replace(Some(expired));
+        assert!(!proxy.worker.as_ref().unwrap().is_finished());
+        assert!(proxy.renew_live().is_err());
+        assert_eq!(observer.borrow().unwrap().deadline(), expired.deadline());
+        drop(
+            tokio::time::timeout(Duration::from_secs(2), observer.wait_for(Option::is_none))
+                .await??,
+        );
+        assert_closed(&mut owned_client).await?;
+        proxy.close().await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn explicit_close_interrupts_the_lease_and_can_be_awaited_after_cancellation(
+    ) -> TestResult {
+        let req = BrowserNavigationRequest {
+            url: "https://127.0.0.1:3333/fixture".into(),
+        };
+        let mut proxy = OriginProxy::bind(&req).await?;
+        let mut owned_client = TcpStream::connect(proxy.address()).await?;
+        assert!(
+            proxy.renew_live().is_err(),
+            "fixed-duration routes cannot be extended"
+        );
+        let observer = proxy.idle.subscribe();
+        tokio::select! { biased;
+            result = proxy.close() => panic!("close finished before the worker was woken: {result:?}"),
+            () = std::future::ready(()) => {},
+        }
+        assert!(observer.borrow().is_none());
+        proxy.close().await?;
+        proxy.close().await?;
+        assert_closed(&mut owned_client).await?;
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn unconfirmed_worker_exit_is_not_a_successful_close_on_retry() -> TestResult {
+        let req = BrowserNavigationRequest {
+            url: "http://127.0.0.1:3333/fixture".into(),
+        };
+        let mut proxy = OriginProxy::bind_live(&req).await?;
+        let mut observer = proxy.idle.subscribe();
+        proxy.worker.as_ref().unwrap().abort();
+        drop(
+            tokio::time::timeout(Duration::from_secs(2), observer.wait_for(Option::is_none))
+                .await??,
+        );
+        assert!(proxy.close().await.is_err());
+        assert!(proxy.close().await.is_err());
+        assert!(proxy.renew_live().is_err());
+        Ok(())
+    }
+
     #[tokio::test]
     async fn approved_tls_tunnel_and_origin_denials_with_verified_teardown() -> TestResult {
         let approved = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).await?;

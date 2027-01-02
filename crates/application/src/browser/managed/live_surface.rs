@@ -4,6 +4,7 @@ use super::{unavailable, unknown, ClosePhase, ManagedFormDriver, Run};
 use crate::browser::{
     origin_proxy::OriginProxy, reader::clean_text, LiveBrowserSurface, LiveSnapshot,
 };
+use crate::resource_lifecycle::IdleLease;
 use agentlink_domain::{DomainError, ErrorCode, RequestId};
 use agentlink_protocol::{
     BrowserControl, BrowserControlRole, BrowserNavigationRequest, BrowserOperation,
@@ -42,7 +43,7 @@ pub(super) struct Surface {
     lease: watch::Receiver<u64>,
     state: Mutex<State>,
     closed: AtomicBool,
-    renewed: watch::Sender<Instant>,
+    idle: watch::Receiver<Option<IdleLease>>,
     origin: reqwest::Url,
 }
 fn denied() -> DomainError {
@@ -166,69 +167,83 @@ impl Surface {
         let proxy = OriginProxy::bind_live(request).await?;
         let (root, work, runtime) = driver.own_runtime().await?;
         let host = origin.host_str().ok_or_else(denied)?.to_owned();
-        let (renewed, mut renewal) = watch::channel(Instant::now());
+        let run = Run {
+            inner: Arc::new(super::RunInner {
+                bin: runtime,
+                chrome: driver.chrome.clone(),
+                _root: root,
+                work,
+                url: request.url.clone(),
+                challenge: String::new(),
+                proxy: format!("http://{}", proxy.address()),
+                server: std::sync::Mutex::new(None),
+                cleanup: Mutex::new(ClosePhase::Open),
+                allowed_host: host,
+                idle: "300000",
+                launched: AtomicBool::new(false),
+            }),
+        };
+        Ok(Self::supervise(run, proxy, driver.lease.clone(), origin))
+    }
+
+    pub(super) fn supervise(
+        run: Run,
+        proxy: OriginProxy,
+        mut lease: watch::Receiver<u64>,
+        origin: reqwest::Url,
+    ) -> Arc<Self> {
+        let mut retired = proxy.observe_idle();
         let surface = Arc::new(Self {
-            run: Run {
-                inner: Arc::new(super::RunInner {
-                    bin: runtime,
-                    chrome: driver.chrome.clone(),
-                    _root: root,
-                    work,
-                    url: request.url.clone(),
-                    challenge: String::new(),
-                    proxy: format!("http://{}", proxy.address()),
-                    server: std::sync::Mutex::new(None),
-                    cleanup: Mutex::new(ClosePhase::Open),
-                    allowed_host: host,
-                    idle: "300000",
-                    launched: std::sync::atomic::AtomicBool::new(false),
-                }),
-            },
+            run,
             proxy: Mutex::new(proxy),
-            lease: driver.lease.clone(),
+            lease: lease.clone(),
             state: Mutex::new(State {
                 launched: false,
                 view: None,
                 closed: false,
             }),
             closed: AtomicBool::new(false),
-            renewed,
+            idle: retired.clone(),
             origin,
         });
         let weak = Arc::downgrade(&surface);
-        let mut lease = driver.lease.clone();
         tokio::spawn(async move {
-            loop {
-                let outcome = tokio::select! {_=lease.changed()=>false,_=tokio::time::sleep(Duration::from_secs(300))=>false,v=renewal.changed()=>v.is_ok()};
-                if !outcome {
-                    break;
-                }
+            tokio::select! {
+                _ = lease.changed() => {},
+                _ = retired.wait_for(Option::is_none) => {},
             }
             if let Some(s) = weak.upgrade() {
                 let _ = s.close().await;
             }
         });
-        Ok(surface)
+        surface
     }
     async fn renew(&self) -> Result<(), DomainError> {
+        let proxy = self.proxy.lock().await;
         if !self.available() {
             return Err(unavailable());
         }
-        self.proxy.lock().await.renew_live()?;
-        self.renewed.send_replace(Instant::now());
-        Ok(())
+        proxy.renew_live()
     }
     async fn cmd(&self, args: &[&str]) -> Result<Value, DomainError> {
+        // Navigation also uses 'open'; only start(), not a subsequent visit,
+        // may launch the private browser when there is no owned PID file.
+        if !self.run.pid_file().exists() {
+            return Err(unknown());
+        }
+        self.invoke(args).await
+    }
+    async fn invoke(&self, args: &[&str]) -> Result<Value, DomainError> {
         if !self.available() {
             return Err(unavailable());
         }
-        // Never let a metadata query resurrect an idle or externally closed
-        // session. Only our first 'open' command may launch.
-        if args.first() != Some(&"open") && !self.run.pid_file().exists() {
-            return Err(unknown());
-        }
         let mut lease = self.lease.clone();
-        tokio::select! {biased;_=lease.changed()=>Err(unavailable()),v=self.run.cmd(args)=>v}
+        let mut idle = self.idle.clone();
+        tokio::select! {biased;
+            _=lease.changed()=>Err(unavailable()),
+            _=idle.wait_for(Option::is_none)=>Err(unknown()),
+            v=self.run.cmd(args)=>v
+        }
     }
     async fn page(&self) -> Result<(String, String), DomainError> {
         let v = self.cmd(&["get", "url"]).await?;
@@ -310,7 +325,7 @@ impl Surface {
             // Record intent before calling open so cancelled or partially
             // launched processes are also subject to ownership cleanup.
             state.launched = true;
-            let page = self.cmd(&["open", &self.run.url]).await?;
+            let page = self.invoke(&["open", &self.run.url]).await?;
             if page["url"] != self.run.url
                 || page["lifecycle"]["effectiveLaunch"]["browserLaunched"] != true
                 || page["lifecycle"]["reused"] != false
@@ -325,7 +340,10 @@ impl Surface {
 impl LiveBrowserSurface for Surface {
     fn available(&self) -> bool {
         !self.closed.load(Ordering::Acquire)
-            && self.renewed.borrow().elapsed() < Duration::from_secs(300)
+            && self
+                .idle
+                .borrow()
+                .is_some_and(|idle| idle.is_live(Instant::now()))
             && matches!(self.lease.has_changed(), Ok(false))
     }
     async fn inspect(&self) -> Result<LiveSnapshot, DomainError> {
@@ -487,8 +505,8 @@ impl LiveBrowserSurface for Surface {
         Ok(())
     }
     async fn close(&self) -> Result<(), DomainError> {
-        let mut s = self.state.lock().await;
         self.closed.store(true, Ordering::Release);
+        let mut s = self.state.lock().await;
         if s.closed {
             return Ok(());
         }
@@ -499,11 +517,9 @@ impl LiveBrowserSurface for Surface {
             eprintln!("AGENTLINK_BROWSER stage=ORIGIN_PROXY_CLOSE_UNCONFIRMED");
         });
         let run_result = self.run.close_owned(s.launched).await;
-        if run_result.is_ok() {
-            s.closed = true;
-        }
         proxy_result?;
         run_result?;
+        s.closed = true;
         Ok(())
     }
 }
