@@ -50,6 +50,8 @@ pub enum TransportPreference {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct CreatedInviteResponse {
+    #[serde(default)]
+    pub pairing_auth_v1: bool,
     pub mailbox_credential: crate::MailboxCredential,
     #[serde(default)]
     pub network_lane_credential: Option<crate::network_lane::NetworkLaneCredential>,
@@ -60,6 +62,8 @@ pub struct CreatedInviteResponse {
 
 #[derive(Debug, Clone, Deserialize)]
 pub struct ClaimedInviteResponse {
+    #[serde(default)]
+    pub pairing_auth_v1: bool,
     pub mailbox_credential: crate::MailboxCredential,
     #[serde(default)]
     pub network_lane_credential: Option<crate::network_lane::NetworkLaneCredential>,
@@ -674,9 +678,40 @@ impl RelayHttpClient {
         publisher: &str,
         ttl: Option<i64>,
     ) -> Result<CreatedInviteResponse, DomainError> {
+        self.arm_invite_mode(device, publisher, ttl, false).await
+    }
+
+    /// Public route only: the relay receives no assistance code or password verifier.
+    pub async fn arm_pake_invite(
+        &self,
+        device: DeviceId,
+        publisher: &str,
+        ttl: Option<i64>,
+    ) -> Result<CreatedInviteResponse, DomainError> {
+        let receipt = self.arm_invite_mode(device, publisher, ttl, true).await?;
+        if !receipt.pairing_auth_v1 {
+            // Old relay may have created a non-PAKE route; retire exact receipt.
+            let _ = self
+                .disarm_remembered_invite(device, publisher, receipt.route_id)
+                .await;
+            return Err(DomainError::new(
+                ErrorCode::ProtocolViolation,
+                "中继不支持端到端协助码认证，请升级中继",
+            ));
+        }
+        Ok(receipt)
+    }
+
+    async fn arm_invite_mode(
+        &self,
+        device: DeviceId,
+        publisher: &str,
+        ttl: Option<i64>,
+        pairing_auth_v1: bool,
+    ) -> Result<CreatedInviteResponse, DomainError> {
         self.ensure_remembered_transport()?;
         let response=self.http.post(format!("{}/v1/mailbox/remembered-invites",self.base_url)).header("x-devbridge-mailbox-version","1").header("x-devbridge-network-lane", "1").header("x-devbridge-pairing-metadata", if self.pairing_metadata {"1"} else {"0"})
-            .json(&serde_json::json!({"target_device_id":device,"publisher":publisher,"ttl_seconds":ttl}));
+            .json(&serde_json::json!({"target_device_id":device,"publisher":publisher,"ttl_seconds":ttl,"pairing_auth_v1":pairing_auth_v1}));
         let resp = response
             .send()
             .await
@@ -742,6 +777,29 @@ impl RelayHttpClient {
             .bind(self, receipt.route_id, target_device_id);
         if let Some(c) = &mut receipt.network_lane_credential {
             c.bind(self, receipt.route_id, target_device_id);
+        }
+        Ok(receipt)
+    }
+
+    /// Never transmit a low-entropy code or its hash, and never fall back.
+    pub async fn claim_pake_invite(
+        &self,
+        controller: DeviceId,
+        target: DeviceId,
+        tag: &str,
+    ) -> Result<ClaimedInviteResponse, DomainError> {
+        self.ensure_remembered_transport()?;
+        if !matches!(tag, "pake1-short" | "pake1-long") {
+            return Err(DomainError::invalid_argument(
+                "invalid public pairing alias",
+            ));
+        }
+        let receipt = self.claim_invite(controller, target, tag).await?;
+        if !receipt.pairing_auth_v1 {
+            return Err(DomainError::new(
+                ErrorCode::ProtocolViolation,
+                "中继不支持端到端协助码认证，请升级中继",
+            ));
         }
         Ok(receipt)
     }
