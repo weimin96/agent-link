@@ -63,7 +63,8 @@ class BuildIdentityTests(unittest.TestCase):
             repo = Path(temp)
             dist = repo / "frontend" / "dist"
             (dist / "assets").mkdir(parents=True)
-            (dist / "index.html").write_text('<script type="module" src="/assets/main.js"></script>')
+            (dist / "index.html").write_text('<script src="/theme-init.js"></script><script src="/assets/main.js" crossorigin type="module"></script>')
+            (dist / "theme-init.js").write_bytes(b"bootstrap")
             (dist / "assets" / "main.js").write_bytes(b"x" * 2500)
             result = common.frontend_dist_evidence(repo)
             self.assertEqual(result["entry_js_vite_kb"], 2.5)

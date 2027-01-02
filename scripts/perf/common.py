@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import gzip
 import hashlib
+from html.parser import HTMLParser
 import os
 import re
 import tomllib
@@ -192,10 +193,22 @@ def frontend_dist_evidence(repo: Path) -> dict[str, Any]:
     index = dist / "index.html"
     if not index.is_file():
         return {}
-    matches = re.findall(r'<script\b[^>]*\bsrc=["\']([^"\']+\.js)["\']', index.read_text(encoding="utf-8"))
-    if len(matches) != 1:
+    class ModuleEntries(HTMLParser):
+        def __init__(self):
+            super().__init__()
+            self.entries: list[str] = []
+
+        def handle_starttag(self, tag, attrs):
+            fields = dict(attrs)
+            src = fields.get("src")
+            if tag == "script" and fields.get("type") == "module" and src and src.endswith(".js"):
+                self.entries.append(src)
+
+    parser = ModuleEntries()
+    parser.feed(index.read_text(encoding="utf-8"))
+    if len(parser.entries) != 1:
         return {}
-    entry = (dist / matches[0].lstrip("/")).resolve()
+    entry = (dist / parser.entries[0].lstrip("/")).resolve()
     if not entry.is_relative_to(dist.resolve()) or not entry.is_file():
         return {}
     files = {str(path.relative_to(dist)): sha256_file(path) for path in sorted(dist.rglob("*")) if path.is_file()}
