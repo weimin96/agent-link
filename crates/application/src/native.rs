@@ -479,7 +479,9 @@ pub struct HostServices {
     pub pairing_auth: Option<Arc<PairingCredentials>>,
     /// Ephemeral relay-issued role credential, carried from this exact invitation.
     pub network_lane_credential: Option<agentlink_transport::network_lane::NetworkLaneCredential>,
-    /// Optional target-local signal only; an incoming handshake spends both invite aliases.
+    /// Relay route reserved during the handshake. Local code credentials have not been consumed.
+    pub invitation_claimed: Option<Arc<std::sync::atomic::AtomicBool>>,
+    /// Authenticated requester validated before target consent; temporary code is spent.
     pub invitation_used: Option<Arc<std::sync::atomic::AtomicBool>>,
     pub task_orchestrator: Option<Arc<TaskOrchestrator>>,
     pub task_approver: Option<Arc<dyn TaskApprover>>,

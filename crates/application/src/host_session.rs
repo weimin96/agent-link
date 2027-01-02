@@ -222,6 +222,12 @@ pub async fn serve_host_session_with_services(
         let _ = ingress.close().await;
         return Ok(());
     };
+    if let Some(claimed) = &services.invitation_claimed {
+        claimed.store(true, std::sync::atomic::Ordering::Release);
+        // Keep the pending status truthful before proof, without spending the
+        // local password or making a target approval visible.
+        prompt.invitation_consumed();
+    }
     // 同步通过 HTTP 确认移除 env1，避免切换连接前 WS 异步 ack 尚未落盘导致重投
     let _ = client
         .ack_envelope(route_id, target_identity.device_id, env1.message_id)
