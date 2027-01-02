@@ -21,10 +21,15 @@ $env:VITE_AGENTLINK_BUNDLED_TOOLS = '1'
 $config = @{ bundle = @{active=$true; createUpdaterArtifacts=$false}; plugins = @{updater=@{pubkey=$key; endpoints=@($env:AGENTLINK_UPDATE_ENDPOINT)}} }
 $configPath = Join-Path $env:RUNNER_TEMP 'desktop-candidate.json'
 $config | ConvertTo-Json -Depth 8 | Set-Content -Encoding utf8NoBOM $configPath
+$phase = [System.Diagnostics.Stopwatch]::StartNew()
 cargo build --release --locked -p agentlink-cli --bins
 python scripts/release/bundled-tools.py stage
+Write-Host ("AgentLink build timing: sidecar freshness + staging = {0:N1}s" -f $phase.Elapsed.TotalSeconds)
+$phase.Restart()
 Push-Location apps/desktop
 try { & $tauri build --bundles nsis --config tauri.bundle-tools.conf.json --config $configPath -- --locked } finally { Pop-Location }
+Write-Host ("AgentLink build timing: Tauri frontend + native compile + bundle = {0:N1}s" -f $phase.Elapsed.TotalSeconds)
+$phase.Restart()
 $installers = @(Get-ChildItem (Join-Path $target 'bundle/nsis') -Filter '*.exe' -File)
 if ($installers.Count -ne 1) { throw 'Expected exactly one installer' }
 $setup = Join-Path $out.FullName 'AgentLink-setup.exe'
@@ -60,3 +65,5 @@ try {
     Clear-AgentLinkShortcutFixture $shortcutFixture
   }
 }
+
+Write-Host ("AgentLink build timing: native installer install + update + uninstall verification = {0:N1}s" -f $phase.Elapsed.TotalSeconds)

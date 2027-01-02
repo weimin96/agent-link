@@ -111,7 +111,11 @@ jobs:
           $fingerprint = (python scripts/release/dependency-cache.py Cargo.lock).Trim()
           if ($fingerprint -notmatch '^[a-f0-9]{64}$') { throw 'Invalid dependency fingerprint' }
           "dependencies=$fingerprint" >> $env:GITHUB_OUTPUT
-          $key = "agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$fingerprint"
+          $profile = (python scripts/release/dependency-cache.py --profile Cargo.toml).Trim()
+          if ($profile -notmatch '^[a-f0-9]{64}$') { throw 'Invalid release profile fingerprint' }
+          $base = "agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$fingerprint"
+          $key = "$base-profile-$profile"
+          "compatible_prefix=$base" >> $env:GITHUB_OUTPUT
           "key=$key" >> $env:GITHUB_OUTPUT
           "checkpoint_key=$key-cli-checkpoint" >> $env:GITHUB_OUTPUT
           # Runner context is available only after a job starts. Preserve the
@@ -129,6 +133,7 @@ jobs:
           key: ${{ steps.cache_key.outputs.key }}
           restore-keys: |
             ${{ steps.cache_key.outputs.checkpoint_key }}
+            ${{ steps.cache_key.outputs.compatible_prefix }}
             agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Install pinned compiler cache
         id: compiler_cache
@@ -257,10 +262,13 @@ jobs:
           platform="$(printf '%s\n' "$sdk" "$xcode" | shasum -a 256 | cut -d' ' -f1)"
           [[ "$platform" =~ ^[0-9a-f]{64}$ ]]
           prefix="agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-$platform-"
-          key="$prefix$fingerprint"
+          profile="$(python3 scripts/release/dependency-cache.py --profile Cargo.toml)"
+          [[ "$profile" =~ ^[0-9a-f]{64}$ ]]
+          compatible_prefix="$prefix$fingerprint"
+          key="$compatible_prefix-profile-$profile"
           cache_dir="$RUNNER_TEMP/agentlink-rustc-objects"
           mkdir -p "$cache_dir"
-          printf 'prefix=%s\nkey=%s\ncheckpoint_key=%s\n' "$prefix" "$key" "$key-cli-checkpoint" >> "$GITHUB_OUTPUT"
+          printf 'prefix=%s\ncompatible_prefix=%s\nkey=%s\ncheckpoint_key=%s\n' "$prefix" "$compatible_prefix" "$key" "$key-cli-checkpoint" >> "$GITHUB_OUTPUT"
           printf 'SCCACHE_DIR=%s\n' "$cache_dir" >> "$GITHUB_ENV"
       - name: Restore bounded macOS compiler-object cache
         id: cache_restore
@@ -272,6 +280,7 @@ jobs:
           key: ${{ steps.cache_key.outputs.key }}
           restore-keys: |
             ${{ steps.cache_key.outputs.checkpoint_key }}
+            ${{ steps.cache_key.outputs.compatible_prefix }}
             ${{ steps.cache_key.outputs.prefix }}
       - name: Install pinned compiler cache
         id: compiler_cache
@@ -374,7 +383,10 @@ jobs:
           fingerprint="$(python3 scripts/release/dependency-cache.py Cargo.lock)"
           [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
           prefix="agentlink-musl-objects-v1-${{ matrix.runner }}-${{ matrix.target }}-${{ hashFiles('rust-toolchain.toml') }}-"
-          printf 'key=%s%s\nprefix=%s\n' "$prefix" "$fingerprint" "$prefix" >> "$GITHUB_OUTPUT"
+          profile="$(python3 scripts/release/dependency-cache.py --profile Cargo.toml)"
+          [[ "$profile" =~ ^[0-9a-f]{64}$ ]]
+          compatible_prefix="$prefix$fingerprint"
+          printf 'key=%s-profile-%s\ncompatible_prefix=%s\nprefix=%s\n' "$compatible_prefix" "$profile" "$compatible_prefix" "$prefix" >> "$GITHUB_OUTPUT"
           dir="$RUNNER_TEMP/agentlink-rustc-objects"
           mkdir -p "$dir"
           printf 'SCCACHE_DIR=%s\n' "$dir" >> "$GITHUB_ENV"
@@ -386,7 +398,9 @@ jobs:
         with:
           path: ${{ env.SCCACHE_DIR }}
           key: ${{ steps.cache_key.outputs.key }}
-          restore-keys: ${{ steps.cache_key.outputs.prefix }}
+          restore-keys: |
+            ${{ steps.cache_key.outputs.compatible_prefix }}
+            ${{ steps.cache_key.outputs.prefix }}
       - name: Install pinned Linux compiler cache
         id: compiler_cache
         if: steps.cache_key.outcome == 'success'

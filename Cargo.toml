@@ -82,3 +82,20 @@ lto = "thin"
 codegen-units = 1
 strip = "symbols"
 incremental = false
+
+# Keep third-party and core transport/file crates at the existing optimized
+# profile so their compiler-object cache stays warm. Parallelize the heavy
+# first-party orchestration and executable codegen; ThinLTO, opt-level 3,
+# unwind and symbol stripping remain unchanged. On 3/4-core hosted runners
+# four units bound LLVM parallelism without changing Cargo's memory budget.
+[profile.release.package.agentlink-application]
+codegen-units = 4
+
+[profile.release.package.agentlink-session-core]
+codegen-units = 4
+
+[profile.release.package.agentlink-cli]
+codegen-units = 4
+
+[profile.release.package.agentlink-desktop]
+codegen-units = 4

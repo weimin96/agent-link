@@ -315,8 +315,29 @@ esac
 
     def test_release_profile_is_optimized_stripped_and_keeps_unwind(self):
         profile=tomllib.loads((ROOT/"Cargo.toml").read_text(encoding="utf-8"))["profile"]["release"]
+        per_package=profile.pop("package")
         self.assertEqual(profile,{"opt-level":3,"lto":"thin","codegen-units":1,
                                   "strip":"symbols","incremental":False})
+        self.assertEqual(per_package, {name:{"codegen-units":4} for name in (
+            "agentlink-application","agentlink-session-core","agentlink-cli","agentlink-desktop")})
+
+    def test_profile_changes_refresh_cache_without_losing_locked_dependency_fallback(self):
+        spec=importlib.util.spec_from_file_location("dependency_cache",ROOT/"scripts/release/dependency-cache.py")
+        key=importlib.util.module_from_spec(spec);spec.loader.exec_module(key)
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest=Path(tmp)/"Cargo.toml"
+            def fingerprint(version,units):
+                manifest.write_text(f'[workspace.package]\nversion="{version}"\n[profile.release]\nopt-level=3\n[profile.release.package.agentlink-cli]\ncodegen-units={units}\n',encoding="utf-8")
+                return key.release_profile_fingerprint(manifest)
+            self.assertEqual(fingerprint("0.2.3",4),fingerprint("0.2.4",4))
+            self.assertNotEqual(fingerprint("0.2.3",1),fingerprint("0.2.3",4))
+        workflow=(ROOT/".github/workflows/release.yml").read_text(encoding="utf-8")
+        self.assertEqual(workflow.count("dependency-cache.py --profile Cargo.toml"),3)
+        self.assertEqual(workflow.count("${{ steps.cache_key.outputs.compatible_prefix }}"),3)
+        for script in ("windows.ps1", "macos-candidate.sh"):
+            contents=(ROOT/"scripts/release"/script).read_text(encoding="utf-8")
+            self.assertIn("AgentLink build timing: sidecar freshness + staging",contents)
+            self.assertIn("AgentLink build timing: Tauri frontend + native compile + bundle",contents)
 
 
 

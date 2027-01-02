@@ -26,12 +26,19 @@ target="$CARGO_TARGET_DIR/release"
 tauri="$root/frontend/node_modules/.bin/tauri"
 [[ -x "$tauri" ]]
 mkdir "$root/release-output"
+phase_start=$SECONDS
 cargo build --release --locked -p agentlink-cli --bins
 python3 scripts/release/bundled-tools.py stage
+printf 'AgentLink build timing: sidecar freshness + staging = %ss\n' "$((SECONDS-phase_start))"
+phase_start=$SECONDS
 export VITE_AGENTLINK_BUNDLED_TOOLS=1
 python3 scripts/verify-production-identity.py "$target/agentlink"
 python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
+printf 'AgentLink build timing: bundled tool verification = %ss\n' "$((SECONDS-phase_start))"
+phase_start=$SECONDS
 (cd apps/desktop && "$tauri" build --bundles app --config tauri.bundle-tools.conf.json --config "$config" -- --locked)
+printf 'AgentLink build timing: Tauri frontend + native compile + bundle = %ss\n' "$((SECONDS-phase_start))"
+phase_start=$SECONDS
 # New canonical bundle; existing installs are updated at their running bundle path.
 app="$target/bundle/macos/AgentLink.app"
 [[ -d "$app" ]]
@@ -56,3 +63,5 @@ PY
 python3 scripts/release/bundled-tools.py installed "$app/Contents/MacOS"
 COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$root/release-output/AgentLink.app.candidate.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"
 python3 scripts/release/bundled-tools.py archive "$root/release-output/AgentLink.app.candidate.tar.gz" "$app/Contents/MacOS"
+
+printf 'AgentLink build timing: candidate seal + archive + verification = %ss\n' "$((SECONDS-phase_start))"
