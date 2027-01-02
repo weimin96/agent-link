@@ -2,6 +2,10 @@ import {afterEach,describe,it,expect,vi} from 'vitest';
 import {SharedEventHub,useSharedRefresh} from './sharedEvents';
 import {act,renderHook} from '@testing-library/react';
 import type {SharedChangeBatch,SharedCliApi,SharedDaemonChange,SharedDaemonSnapshot} from '../../lib/types';
+import {refreshNativeWindowVisibility} from '../../lib/windowActivity';
+const native=vi.hoisted(()=>({sync:vi.fn(),focus:vi.fn(),resize:vi.fn()}));
+vi.mock('@tauri-apps/api/core',()=>({invoke:native.sync}));
+vi.mock('@tauri-apps/api/window',()=>({getCurrentWindow:()=>({onFocusChanged:native.focus,onResized:native.resize})}));
 
 afterEach(()=>{vi.useRealTimers();vi.restoreAllMocks();});
 
@@ -116,6 +120,31 @@ describe('shared event invalidation hub',()=>{
     unmount();
     await act(async()=>vi.advanceTimersByTimeAsync(2000));
     expect(refresh).toHaveBeenCalledTimes(2);
+  });
+
+  it('stops hub calibration when the OS hides the WebView but the DOM stays visible',async()=>{
+    vi.useFakeTimers();
+    vi.stubGlobal('__TAURI_INTERNALS__',{});
+    const dom=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+    native.focus.mockResolvedValue(()=>{});native.resize.mockResolvedValue(()=>{});
+    native.sync.mockResolvedValue(true);
+    const {api}=nativeApi({endpointPresent:false,watching:false});
+    const hub=new SharedEventHub(api);
+    const signal=vi.fn(),stop=hub.subscribe(signal);
+    try {
+      await refreshNativeWindowVisibility();
+      await vi.advanceTimersByTimeAsync(1);
+      native.sync.mockResolvedValue(false);
+      await refreshNativeWindowVisibility();
+      const hiddenCount=signal.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(120000);
+      expect(signal).toHaveBeenCalledTimes(hiddenCount);
+      native.sync.mockResolvedValue(true);
+      await refreshNativeWindowVisibility();
+      expect(signal.mock.calls.some(([value])=>value.calibration)).toBe(true);
+    }finally{
+      stop();dom.mockRestore();vi.unstubAllGlobals();vi.clearAllMocks();vi.useRealTimers();
+    }
   });
 
   it('native transport: daemon absent foreground <=4 renderer calls/min and zero watchChanges',async()=>{

@@ -2,9 +2,10 @@ import {expect,it,vi} from 'vitest';
 import {isWindowVisible,refreshNativeWindowVisibility,subscribeWindowActivity} from './windowActivity';
 
 const native=vi.hoisted(()=>({
-  isVisible:vi.fn(),isMinimized:vi.fn(),onFocusChanged:vi.fn(),onResized:vi.fn()
+  isVisible:vi.fn(),isMinimized:vi.fn(),onFocusChanged:vi.fn(),onResized:vi.fn(),syncVisibility:vi.fn()
 }));
 vi.mock('@tauri-apps/api/window',()=>({getCurrentWindow:()=>native}));
+vi.mock('@tauri-apps/api/core',()=>({invoke:native.syncVisibility}));
 
 it('distinguishes a visible blur from hiding, wakes after focus/restore and cleans all listeners',()=>{
   let visible=true;
@@ -36,6 +37,7 @@ it('uses native visibility when WebView2 never reports a hidden document and rel
   let focus=()=>{}, resize=()=>{};
   native.onFocusChanged.mockImplementation(async(fn:()=>void)=>{focus=fn;return offFocus;});
   native.onResized.mockImplementation(async(fn:()=>void)=>{resize=fn;return offResize;});
+  native.syncVisibility.mockRejectedValue(new Error('legacy native command absent'));
   native.isVisible.mockResolvedValue(true);
   native.isMinimized.mockResolvedValue(false);
   const listener=vi.fn(),stop=subscribeWindowActivity(listener);
@@ -62,5 +64,31 @@ it('uses native visibility when WebView2 never reports a hidden document and rel
     expect(offFocus).toHaveBeenCalledOnce();
     expect(offResize).toHaveBeenCalledOnce();
     expect(vi.getTimerCount()).toBe(0);
+  }finally{stop();dom.mockRestore();vi.unstubAllGlobals();vi.useRealTimers();vi.clearAllMocks();}
+});
+
+
+it('uses a single native surface reconciliation and wakes immediately on restoration',async()=>{
+  vi.useFakeTimers();
+  vi.stubGlobal('__TAURI_INTERNALS__',{});
+  const dom=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+  let focus=()=>{};
+  native.onFocusChanged.mockImplementation(async(fn:()=>void)=>{focus=fn;return ()=>{};});
+  native.onResized.mockResolvedValue(()=>{});
+  native.syncVisibility.mockResolvedValue(true);
+  native.isVisible.mockClear();native.isMinimized.mockClear();
+  const listener=vi.fn(),stop=subscribeWindowActivity(listener);
+  try{
+    expect(await refreshNativeWindowVisibility()).toBe(true);
+    expect(native.syncVisibility).toHaveBeenCalledWith('sync_window_surface_visibility');
+    native.syncVisibility.mockResolvedValue(false);
+    focus();await vi.advanceTimersByTimeAsync(50);
+    expect(isWindowVisible()).toBe(false);
+    native.syncVisibility.mockResolvedValue(true);
+    focus();await vi.advanceTimersByTimeAsync(50);
+    expect(isWindowVisible()).toBe(true);
+    expect(listener.mock.calls).toEqual([['hidden'],['foreground']]);
+    expect(native.isVisible).not.toHaveBeenCalled();
+    expect(native.isMinimized).not.toHaveBeenCalled();
   }finally{stop();dom.mockRestore();vi.unstubAllGlobals();vi.useRealTimers();vi.clearAllMocks();}
 });

@@ -15,6 +15,40 @@ static WEBVIEW_READY_AT_UNIX_MS: std::sync::atomic::AtomicI64 =
     std::sync::atomic::AtomicI64::new(0);
 static STATE_IPC_REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 static SHARED_IPC_REQUESTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+// Windows WebView2 owns a separate child HWND and controller. Hiding
+// the parent externally does not necessarily hide the controller. Reconcile
+// from the OS-owned parent, not from a renderer supplied boolean. The hidden
+// WebView remains alive (no suspension), so urgent authority events still run.
+#[cfg(windows)]
+static WEBVIEW_SURFACE_VISIBLE: AtomicBool = AtomicBool::new(true);
+
+fn sync_surface_visibility(window: &tauri::WebviewWindow) -> Result<bool, String> {
+    let visible = window.is_visible().map_err(|e| e.to_string())?
+        && !window.is_minimized().map_err(|e| e.to_string())?;
+    #[cfg(windows)]
+    {
+        let previous = WEBVIEW_SURFACE_VISIBLE.swap(visible, Ordering::AcqRel);
+        if previous != visible {
+            let surface: &tauri::Webview = window.as_ref();
+            let result = if visible {
+                surface.show()
+            } else {
+                surface.hide()
+            };
+            if let Err(error) = result {
+                WEBVIEW_SURFACE_VISIBLE.store(previous, Ordering::Release);
+                return Err(error.to_string());
+            }
+        }
+    }
+    Ok(visible)
+}
+
+#[tauri::command]
+fn sync_window_surface_visibility(window: tauri::WebviewWindow) -> Result<bool, String> {
+    sync_surface_visibility(&window)
+}
+
 pub(crate) fn record_shared_ipc() {
     SHARED_IPC_REQUESTS.fetch_add(1, Ordering::Relaxed);
 }
@@ -970,6 +1004,11 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                                     let minimized = window.is_minimized().ok()?;
                                     Some(visible && !minimized)
                                 });
+                            #[cfg(windows)]
+                            let webview_surface_visible =
+                                Some(WEBVIEW_SURFACE_VISIBLE.load(Ordering::Acquire));
+                            #[cfg(not(windows))]
+                            let webview_surface_visible = window_visible;
                             let shared_state = perf_app
                                 .try_state::<crate::shared_observer::SharedObserver>()
                                 .map(|observer| observer.current());
@@ -992,6 +1031,7 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
                                 "webview_ready": WEBVIEW_READY.load(Ordering::Relaxed),
                                 "webview_ready_unix_ms": ready_at,
                                 "window_visible": window_visible,
+                                "webview_surface_visible": webview_surface_visible,
                             })
                         },
                     ),
@@ -1020,6 +1060,7 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            sync_window_surface_visibility,
             crate::picker::pick_local_path,
             crate::picker::transfer_browser::default_transfer_folder,
             crate::picker::transfer_browser::choose_transfer_folder,
@@ -1101,6 +1142,14 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
             list_incoming_operations,
         ])
         .on_window_event(|window, event| {
+            // Restore the child controller immediately on native focus/resize
+            // even if Chromium has throttled the hidden renderer's fallback.
+            #[cfg(windows)]
+            if matches!(event, WindowEvent::Focused(_) | WindowEvent::Resized(_)) {
+                if let Some(webview) = window.app_handle().get_webview_window(window.label()) {
+                    let _ = sync_surface_visibility(&webview);
+                }
+            }
             let core = window.state::<SharedCore>().inner().clone();
             match event {
                 WindowEvent::CloseRequested { api, .. } => {

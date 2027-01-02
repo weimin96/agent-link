@@ -87,9 +87,10 @@ struct ObserverConfig {
 impl Default for ObserverConfig {
     fn default() -> Self {
         Self {
-            // <= 4 metadata checks/minute foreground, <= 1/minute background.
+            // Three periodic metadata checks/minute foreground leave a margin
+            // for sampling boundaries; background stays <= 1/minute.
             // Window focus also wakes discovery immediately.
-            discovery_foreground: Duration::from_secs(15),
+            discovery_foreground: Duration::from_secs(20),
             discovery_background: Duration::from_secs(60),
             watch_wait_ms: 5000,
             min_watch_interval: Duration::from_millis(150),

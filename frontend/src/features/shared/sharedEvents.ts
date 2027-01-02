@@ -55,7 +55,7 @@ export class SharedEventHub {
   }
 
   private hidden(){
-    return typeof document!=='undefined'&&document.visibilityState==='hidden';
+    return !isWindowVisible();
   }
 
   private startShared(){

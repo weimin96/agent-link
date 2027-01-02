@@ -1,4 +1,5 @@
 import {getCurrentWindow} from '@tauri-apps/api/window';
+import {invoke} from '@tauri-apps/api/core';
 
 // UI work only. A blurred but visible window is not a hidden one; neither
 // event changes remote permissions, connection state or an in-flight receipt.
@@ -40,11 +41,17 @@ export function refreshNativeWindowVisibility():Promise<boolean>{
   if(!nativeRuntime()||listeners.size===0)return Promise.resolve(isWindowVisible());
   if(pending)return pending;
   const generation=nativeGeneration;
-  const read=Promise.resolve().then(()=>{
-    const native=getCurrentWindow();
-    return Promise.all([native.isVisible(),native.isMinimized()]);
-  }).then(([visible,minimized])=>{
-    if(generation===nativeGeneration&&listeners.size>0)applyNativeVisibility(visible&&!minimized);
+  const read=Promise.resolve().then(async()=>{
+    // A single native command observes the owner window and reconciles
+    // the Windows child render surface. Older runtimes retain the safe probe.
+    try{return await invoke<boolean>('sync_window_surface_visibility');}
+    catch{
+      const native=getCurrentWindow();
+      const [visible,minimized]=await Promise.all([native.isVisible(),native.isMinimized()]);
+      return visible&&!minimized;
+    }
+  }).then(visible=>{
+    if(generation===nativeGeneration&&listeners.size>0)applyNativeVisibility(visible);
     return isWindowVisible();
   }).catch(()=>{
     // If the local window API becomes unavailable, preserve the browser
