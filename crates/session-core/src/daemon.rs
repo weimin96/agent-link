@@ -1553,7 +1553,7 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
     }
     match req {
         DaemonRequest::Ping => DaemonMessage::Ok {
-            data: serde_json::json!({ "status": "ok", "target_bound_connect":true,"connect_attempt_cancellation":true, "credential_binding":true, "shared_task_receipts":true, "shared_workspace":true,"device_book":true,"controller_history":true,"durable_stop_intents":true,"change_notifications":true,"custom_stun_endpoint":true,"custom_stun_hostname":true,"custom_turn_config":true }),
+            data: serde_json::json!({ "status": "ok", "target_bound_connect":true,"connect_attempt_cancellation":true, "credential_binding":true, "shared_task_receipts":true, "shared_workspace":true,"device_book":true,"controller_history":true,"durable_stop_intents":true,"change_notifications":true,"custom_stun_endpoint":true,"custom_stun_hostname":true,"custom_turn_config":true,"custom_turn_hostname":true }),
         },
         DaemonRequest::CancelConnect { request_id } => {
             let cancelled = state

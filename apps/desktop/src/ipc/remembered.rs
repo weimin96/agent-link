@@ -836,7 +836,7 @@ mod tests {
                 "synthetic-test-pass".into()
             )
             .await?,
-            "1.2.3.4:3478"
+            "turn:1.2.3.4:3478?transport=udp"
         );
         let cfg = core.current_config()?;
         assert!(
@@ -850,6 +850,27 @@ mod tests {
             .ok_or("missing saved credentials")?;
         assert_eq!(loaded.endpoint().to_string(), "1.2.3.4:3478");
         assert!(!format!("{loaded:?}").contains("synthetic-test-pass"));
+        // The full owner URI is accepted, stored without DNS resolution or credentials in preferences,
+        // and the original numeric account naming remains compatible.
+        assert_eq!(
+            core.update_turn_endpoint(
+                "owner",
+                "turn:example.com:3478?transport=udp".into(),
+                "test-user".into(),
+                "synthetic-test-pass".into()
+            )
+            .await?,
+            "turn:example.com:3478?transport=udp"
+        );
+        let named = core
+            .load_turn_config(&core.current_config()?)
+            .await?
+            .ok_or("missing domain credentials")?;
+        assert!(named.endpoint().is_hostname());
+        assert_eq!(
+            named.endpoint().uri(),
+            "turn:example.com:3478?transport=udp"
+        );
         assert!(!std::fs::read_to_string(dir.path().join(CONFIG_FILE_NAME))?
             .contains("synthetic-test-pass"));
         assert!(

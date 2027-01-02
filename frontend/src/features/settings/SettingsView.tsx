@@ -45,7 +45,13 @@ function validRelay(value:string){
   }catch{return false;}
 }
 function validEndpoint(value:string,kind:'stun'|'turn'){
-  const raw=value.trim().replace(new RegExp('^'+kind+':'),'');
+  const explicitTurn=kind==='turn'&&value.trim().startsWith('turn:');
+  let raw=value.trim().replace(new RegExp('^'+kind+':'),'');
+  if(kind==='turn'){
+    raw=raw.replace(/\?transport=udp$/,'');
+    if(raw.includes('?')||raw.includes('#')||!raw)return false;
+    if(explicitTurn&&(!raw.includes(':')||(raw.startsWith('[')&&raw.endsWith(']'))))raw+=':3478';
+  }
   const match=raw.match(/^(\[[0-9a-fA-F:.]+\]|[0-9]+(?:\.[0-9]+){3}):(\d{1,5})$/);
   if(match){
     if(Number(match[2])<1024||Number(match[2])>65535)return false;
@@ -55,7 +61,6 @@ function validEndpoint(value:string,kind:'stun'|'turn'){
     }
     return host.split('.').every(n=>String(Number(n))===n&&Number(n)>=0&&Number(n)<=255);
   }
-  if(kind!=='stun')return false; // TURN remains numeric.
   const domain=raw.match(/^([a-zA-Z0-9.-]+):(\d{1,5})$/);
   if(!domain||Number(domain[2])<1024||Number(domain[2])>65535)return false;
   const host=domain[1]!.replace(/\.$/,'').toLowerCase();
@@ -302,11 +307,11 @@ export function SettingsView({
         </form>}
         {onUpdateTurnEndpoint&&<form id="turn-settings-form" className="settings-row" onSubmit={e=>{e.preventDefault();void saveTurn();}} onBlur={e=>{if(leavesGroup(e)&&turnReady)void saveTurn();}}>
           <div className="settings-label-help"><label htmlFor="turn-endpoint-input">TURN 中继</label>
-            <HelpPopover label="了解 TURN 中继" title="TURN 中继说明"><p>P2P 直连不可用时，可经已配置的 TURN 中继转发数据，消耗中继服务器带宽。需填写公网 IP、UDP 端口及服务认证凭据。</p></HelpPopover>
+            <HelpPopover label="了解 TURN 中继" title="TURN 中继说明"><p>P2P 直连不可用时，可经已配置的 TURN 中继转发数据，消耗中继服务器带宽。可填写公网 IP 或域名及 UDP 端口，支持 turn:example.com:3478?transport=udp。需提供服务认证凭据。</p></HelpPopover>
           </div>
           <div className="network-field-group" onKeyDown={e=>{if(e.target instanceof HTMLInputElement)enterCompletes(e,()=>void saveTurn());}}>
             <Input className="filled-field" id="turn-endpoint-input" autoComplete="off" spellCheck={false}
-              placeholder="公网 IP:UDP 端口" value={turnValue} disabled={endpointLocked||networkBusy} aria-invalid={!!turnValidation}
+              placeholder="turn:example.com:3478?transport=udp" value={turnValue} disabled={endpointLocked||networkBusy} aria-invalid={!!turnValidation}
               aria-describedby={[endpointLockDescription,turnStatus?'turn-endpoint-note':null,turnValidation?'turn-endpoint-error':null].filter(Boolean).join(' ')||undefined}
               onChange={e=>{setTurnDraft(e.target.value);setTurnReceipt(null);setTurnError('');setTurnValidation('');}}/>
             <div className="network-credentials">

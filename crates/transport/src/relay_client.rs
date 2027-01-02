@@ -144,15 +144,21 @@ fn summary_error() -> DomainError {
     )
 }
 use crate::stun_endpoint::ConfiguredStun;
-pub use crate::stun_endpoint::{parse_stun_endpoint, parse_stun_literal_endpoint, StunEndpoint};
+pub use crate::stun_endpoint::{
+    parse_stun_endpoint, parse_stun_literal_endpoint, parse_turn_endpoint, StunEndpoint,
+    TurnEndpoint,
+};
 
 /// Local, owner-supplied TURN credentials. Serialized only over authenticated
 /// same-user IPC; never part of a peer message, preferences, diagnostic or log.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct TurnConfig {
-    endpoint: std::net::SocketAddr,
+    endpoint: TurnEndpoint,
     username: String,
     password: String,
+    #[cfg(feature = "rtc")]
+    #[serde(skip)]
+    pinned: std::sync::Arc<tokio::sync::OnceCell<Vec<std::net::SocketAddr>>>,
 }
 impl std::fmt::Debug for TurnConfig {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -164,27 +170,20 @@ impl std::fmt::Debug for TurnConfig {
 }
 impl TurnConfig {
     pub fn new(endpoint: &str, username: String, password: String) -> Result<Self, DomainError> {
-        let address = endpoint
-            .trim()
-            .strip_prefix("turn:")
-            .unwrap_or(endpoint.trim());
-        if address.starts_with("stun:") {
-            return Err(DomainError::invalid_argument("需要 TURN 公网 IP:UDP 端口"));
-        }
-        let endpoint = parse_stun_literal_endpoint(address)
-            .map_err(|_| DomainError::invalid_argument("TURN 地址须为公网 IP 和有效 UDP 端口"))?
-            .ok_or_else(|| DomainError::invalid_argument("需要 TURN 公网 IP:UDP 端口"))?;
+        let endpoint = parse_turn_endpoint(endpoint)?
+            .ok_or_else(|| DomainError::invalid_argument("请输入 TURN 地址"))?;
         let value = Self {
             endpoint,
             username,
             password,
+            #[cfg(feature = "rtc")]
+            pinned: Default::default(),
         };
         value.validate()?;
         Ok(value)
     }
     pub fn validate(&self) -> Result<(), DomainError> {
-        parse_stun_literal_endpoint(&self.endpoint.to_string())
-            .map_err(|_| DomainError::invalid_argument("TURN 地址须为公网 IP 和有效 UDP 端口"))?;
+        parse_turn_endpoint(&self.endpoint.to_string())?;
         if self.username.is_empty()
             || self.username.len() > 256
             || self.password.is_empty()
@@ -196,16 +195,27 @@ impl TurnConfig {
         }
         Ok(())
     }
-    pub fn endpoint(&self) -> std::net::SocketAddr {
-        self.endpoint
+    pub fn endpoint(&self) -> &TurnEndpoint {
+        &self.endpoint
     }
     #[cfg(feature = "rtc")]
-    pub(crate) fn ice_server(&self) -> webrtc::ice_transport::ice_server::RTCIceServer {
-        webrtc::ice_transport::ice_server::RTCIceServer {
-            urls: vec![format!("turn:{}?transport=udp", self.endpoint)],
+    pub(crate) async fn ice_server(
+        &self,
+    ) -> Result<webrtc::ice_transport::ice_server::RTCIceServer, DomainError> {
+        // Pin only bounded, entirely public DNS results. ICE receives numeric
+        // URIs, so a subsequent DNS answer cannot change the destination.
+        let addresses = self
+            .pinned
+            .get_or_try_init(|| self.endpoint.resolve_public())
+            .await?;
+        Ok(webrtc::ice_transport::ice_server::RTCIceServer {
+            urls: addresses
+                .iter()
+                .map(|addr| format!("turn:{addr}?transport=udp"))
+                .collect(),
             username: self.username.clone(),
             credential: self.password.clone(),
-        }
+        })
     }
 }
 /// 面向中继控制面（健康检查、设备注册、邀请创建与核销）的 HTTP 客户端。
@@ -1056,6 +1066,33 @@ mod custom_stun_tests {
         ] {
             assert!(parse_stun_literal_endpoint(invalid).is_err());
         }
+        Ok(())
+    }
+}
+
+#[cfg(all(test, feature = "rtc"))]
+mod turn_uri_tests {
+    use super::*;
+    #[tokio::test]
+    async fn rtc_receives_only_pinned_numeric_turn_urls() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let config = TurnConfig::new(
+            "turn:example.com:3478?transport=udp",
+            "synthetic-user".into(),
+            "synthetic-pass".into(),
+        )?;
+        let addr: std::net::SocketAddr = "8.8.8.8:3478".parse()?;
+        config
+            .pinned
+            .set(vec![addr])
+            .map_err(|_| "pin unavailable")?;
+        let ice = config.clone().ice_server().await?;
+        assert_eq!(ice.urls, vec!["turn:8.8.8.8:3478?transport=udp"]);
+        assert!(!format!("{config:?}").contains("synthetic-pass"));
+        let old = serde_json::from_str::<TurnConfig>(
+            r#"{"endpoint":"1.2.3.4:3478","username":"synthetic-user","password":"synthetic-pass"}"#,
+        )?;
+        assert_eq!(old.endpoint().uri(), "turn:1.2.3.4:3478?transport=udp");
         Ok(())
     }
 }

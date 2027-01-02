@@ -332,7 +332,7 @@ impl RtcPeer {
             .into_iter()
             .collect();
         if let Some(config) = turn {
-            ice_servers.push(config.ice_server());
+            ice_servers.push(config.ice_server().await?);
         }
         let pc = Arc::new(
             api.new_peer_connection(RTCConfiguration {

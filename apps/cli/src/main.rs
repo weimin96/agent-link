@@ -266,7 +266,7 @@ enum Commands {
         /// Optional public STUN IP or hostname:port; only used with p2p-direct.
         #[arg(long)]
         stun: Option<String>,
-        /// Optional public TURN UDP IP:port. Prompts privately for credentials.
+        /// Optional public TURN UDP URI or IP/domain:port. Prompts privately for credentials.
         #[arg(long)]
         turn: Option<String>,
         /// 本机展示别名
@@ -299,7 +299,7 @@ enum Commands {
         /// Optional public STUN IP or hostname:port; only used with p2p-direct.
         #[arg(long)]
         stun: Option<String>,
-        /// Optional public TURN UDP IP:port. Prompts privately for credentials.
+        /// Optional public TURN UDP URI or IP/domain:port. Prompts privately for credentials.
         #[arg(long)]
         turn: Option<String>,
         /// 主控端展示别名
@@ -3487,10 +3487,8 @@ async fn prompt_turn_config(
             "TURN 仅可用于 P2P 直连优先模式",
         ));
     }
-    agentlink_transport::relay_client::parse_stun_literal_endpoint(
-        endpoint.strip_prefix("turn:").unwrap_or(&endpoint),
-    )?
-    .ok_or_else(|| DomainError::invalid_argument("请输入 TURN 地址"))?;
+    agentlink_transport::relay_client::parse_turn_endpoint(&endpoint)?
+        .ok_or_else(|| DomainError::invalid_argument("请输入 TURN 地址"))?;
     if !io::stdin().is_terminal() {
         return Err(DomainError::invalid_argument(
             "请使用交互终端私密输入 TURN 凭据",
@@ -3608,9 +3606,9 @@ async fn run_connect(
     let stun_endpoint =
         agentlink_transport::relay_client::parse_stun_endpoint(stun.as_deref().unwrap_or(""))?;
     let turn_config = prompt_turn_config(turn, policy).await?;
-    if turn_config.is_some() {
+    if let Some(config) = &turn_config {
         agentlink_session_core::shared_daemon::SharedDaemonClient::at(socket_path.clone())
-            .require_custom_turn_support()
+            .require_custom_turn_support(config.endpoint().is_hostname())
             .await?;
     }
     if let Some(endpoint) = &stun_endpoint {

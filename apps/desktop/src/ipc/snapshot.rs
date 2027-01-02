@@ -31,7 +31,7 @@ struct SettingsProjection {
     network_policy: NetworkPolicy,
     relay_url: String,
     stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
-    turn_endpoint: Option<std::net::SocketAddr>,
+    turn_endpoint: Option<String>,
     resources: LocalHostResources,
 }
 
@@ -242,7 +242,7 @@ impl DesktopAppCore {
             network_policy: cfg.network_policy,
             relay_url: cfg.relay_url,
             stun_endpoint: cfg.stun_endpoint,
-            turn_endpoint: cfg.turn_endpoint,
+            turn_endpoint: cfg.turn_endpoint.map(|address| address.uri()),
             resources: cfg.resources,
         })
     }

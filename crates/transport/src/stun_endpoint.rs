@@ -123,7 +123,87 @@ pub fn parse_stun_endpoint(raw: &str) -> Result<Option<StunEndpoint>, DomainErro
     Ok(Some(StunEndpoint(Address::Host { host, port })))
 }
 
-/// Separate compatibility path for TURN. Its owner setting remains numeric.
+/// Owner-configured UDP TURN endpoint. Bare host:port serialization preserves
+/// existing credential account keys and numeric-only daemon interoperability.
+#[derive(Clone, PartialEq, Eq)]
+pub struct TurnEndpoint(StunEndpoint);
+impl fmt::Debug for TurnEndpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("TurnEndpoint([owner-configured])")
+    }
+}
+impl fmt::Display for TurnEndpoint {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+impl Serialize for TurnEndpoint {
+    fn serialize<S: Serializer>(&self, s: S) -> Result<S::Ok, S::Error> {
+        s.serialize_str(&self.to_string())
+    }
+}
+impl<'de> Deserialize<'de> for TurnEndpoint {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        let raw = String::deserialize(d)?;
+        parse_turn_endpoint(&raw)
+            .map_err(serde::de::Error::custom)?
+            .ok_or_else(|| serde::de::Error::custom("empty TURN endpoint"))
+    }
+}
+impl TurnEndpoint {
+    pub fn is_hostname(&self) -> bool {
+        self.0.is_hostname()
+    }
+    pub fn uri(&self) -> String {
+        format!("turn:{}?transport=udp", self)
+    }
+    #[cfg(feature = "rtc")]
+    pub(crate) async fn resolve_public(&self) -> Result<Vec<SocketAddr>, DomainError> {
+        self.0.resolve_with(system_dns).await.map_err(|_| {
+            DomainError::new(ErrorCode::NetworkFailure, "TURN 域名未解析出可用的公网地址")
+        })
+    }
+}
+/// RFC 7065 UDP subset. TCP/TLS, credentials in URI, other queries, local
+/// destinations and ambiguous host spellings are rejected, not downgraded.
+pub fn parse_turn_endpoint(raw: &str) -> Result<Option<TurnEndpoint>, DomainError> {
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return Ok(None);
+    }
+    let invalid = || {
+        DomainError::invalid_argument(
+            "请输入公网 TURN UDP 地址，如 turn:example.com:3478?transport=udp",
+        )
+    };
+    let explicit = raw.starts_with("turn:");
+    let raw = raw.strip_prefix("turn:").unwrap_or(raw);
+    let authority = raw.strip_suffix("?transport=udp").unwrap_or(raw);
+    if authority.is_empty()
+        || authority.contains(['?', '#', '@', '/', '\\'])
+        || authority.starts_with("stun:")
+        || authority.starts_with("turn:")
+        || authority.starts_with("turns:")
+    {
+        return Err(invalid());
+    }
+    let with_port;
+    let authority = if explicit
+        && (!authority.contains(':') || (authority.starts_with('[') && authority.ends_with(']')))
+    {
+        with_port = format!("{authority}:3478");
+        &with_port
+    } else {
+        authority
+    };
+    parse_stun_endpoint(authority)
+        .map_err(|_| invalid())?
+        .map(TurnEndpoint)
+        .map(Some)
+        .ok_or_else(invalid)
+}
+
+/// Separate strict literal-only compatibility parser.
 pub fn parse_stun_literal_endpoint(raw: &str) -> Result<Option<SocketAddr>, DomainError> {
     let raw = raw.trim();
     if raw.is_empty() {
@@ -239,6 +319,74 @@ impl ConfiguredStun {
 mod tests {
     use super::*;
 
+    #[test]
+    fn turn_udp_uri_roundtrip_and_rejects_other_transports(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        for (input, canonical) in [
+            (
+                "turn:Example.com:3478?transport=udp",
+                "turn:example.com:3478?transport=udp",
+            ),
+            ("turn:example.com", "turn:example.com:3478?transport=udp"),
+            ("1.2.3.4:3478", "turn:1.2.3.4:3478?transport=udp"),
+            (
+                "turn:[2600:abcd::1]:3478?transport=udp",
+                "turn:[2600:abcd::1]:3478?transport=udp",
+            ),
+        ] {
+            let endpoint = parse_turn_endpoint(input)?.ok_or("missing endpoint")?;
+            assert_eq!(endpoint.uri(), canonical);
+            assert_eq!(
+                serde_json::from_str::<TurnEndpoint>(&serde_json::to_string(&endpoint)?)?,
+                endpoint
+            );
+        }
+        let old: TurnEndpoint = serde_json::from_str("\"1.2.3.4:3478\"")?;
+        assert_eq!(old.to_string(), "1.2.3.4:3478");
+        for input in [
+            "turns:example.com:5349",
+            "turn:example.com:3478?transport=tcp",
+            "turn:example.com:3478?transport=udp&extra=x",
+            "turn:user:pw@example.com:3478",
+            "turn:localhost:3478",
+            "turn:127.0.0.1:3478?transport=udp",
+            "turn:10.0.0.1:3478",
+            "http://example.com:3478",
+            "stun:example.com:3478",
+            "turn:example.com:80",
+        ] {
+            assert!(
+                parse_turn_endpoint(input).is_err(),
+                "unexpected TURN input {input}"
+            );
+        }
+        Ok(())
+    }
+    #[tokio::test]
+    async fn turn_domain_uses_the_same_strict_public_dns_validation(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let endpoint = parse_turn_endpoint("turn:example.com:3478?transport=udp")?
+            .ok_or("missing endpoint")?;
+        let good: std::net::SocketAddr = "8.8.8.8:3478".parse()?;
+        let private: std::net::SocketAddr = "127.0.0.1:3478".parse()?;
+        let result = endpoint
+            .0
+            .resolve_with(|host, port| async move {
+                assert_eq!(host, "example.com");
+                assert_eq!(port, 3478);
+                Some(vec![good, private])
+            })
+            .await;
+        assert!(result.is_err());
+        assert_eq!(
+            endpoint
+                .0
+                .resolve_with(|_, _| async { Some(vec![good]) })
+                .await?,
+            vec![good]
+        );
+        Ok(())
+    }
     #[test]
     fn address_roundtrip_and_strict_public_input() -> Result<(), Box<dyn std::error::Error>> {
         for (raw, expected) in [

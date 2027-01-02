@@ -114,7 +114,7 @@ pub struct DesktopConfig {
     #[serde(default = "default_desktop_stun_endpoint")]
     pub stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
     #[serde(default)]
-    pub turn_endpoint: Option<std::net::SocketAddr>,
+    pub turn_endpoint: Option<agentlink_transport::relay_client::TurnEndpoint>,
     pub network_policy: NetworkPolicy,
     pub alias: String,
     pub profile: String,
@@ -258,7 +258,7 @@ pub struct AppStateDto {
     #[serde(default)]
     pub stun_endpoint: Option<agentlink_transport::relay_client::StunEndpoint>,
     #[serde(default)]
-    pub turn_endpoint: Option<std::net::SocketAddr>,
+    pub turn_endpoint: Option<String>,
     pub relay_status: String,
     pub active_session: Option<DesktopSessionDto>,
     #[serde(default)]
@@ -1410,7 +1410,7 @@ impl DesktopAppCore {
 
     /// Local owner explicitly chooses a public STUN endpoint, or clears the override.
     /// Only future P2P connections and owner diagnostics consult this setting.
-    fn turn_account(&self, endpoint: std::net::SocketAddr) -> String {
+    fn turn_account(&self, endpoint: &agentlink_transport::relay_client::TurnEndpoint) -> String {
         format!("turn-v1:{}:{endpoint}", self.identity.device_id)
     }
     pub(crate) async fn load_turn_config(
@@ -1419,6 +1419,7 @@ impl DesktopAppCore {
     ) -> Result<Option<agentlink_transport::relay_client::TurnConfig>, DomainError> {
         let Some(endpoint) = cfg
             .turn_endpoint
+            .as_ref()
             .filter(|_| cfg.network_policy.allows_p2p_direct())
         else {
             return Ok(None);
@@ -1457,8 +1458,8 @@ impl DesktopAppCore {
         } else {
             let value =
                 agentlink_transport::relay_client::TurnConfig::new(&endpoint, username, password)?;
-            let address = value.endpoint();
-            let account = self.turn_account(address);
+            let address = value.endpoint().clone();
+            let account = self.turn_account(&address);
             let raw = serde_json::to_string(&value)
                 .map_err(|_| DomainError::new(ErrorCode::InternalError, "无法保存 TURN 凭据"))?;
             self.vault(move |store| store.save_secret(&account, &raw))
@@ -1471,16 +1472,16 @@ impl DesktopAppCore {
                 .lock()
                 .map_err(|_| DomainError::new(ErrorCode::InternalError, "config lock poisoned"))?;
             let mut cfg = guard.clone();
-            cfg.turn_endpoint = next;
+            cfg.turn_endpoint = next.clone();
             save_config_atomic(&self.data_dir, &cfg)?;
             *guard = cfg;
         }
-        if let Some(old) = prior.filter(|v| Some(*v) != next) {
-            let account = self.turn_account(old);
+        if let Some(old) = prior.filter(|v| Some(v) != next.as_ref()) {
+            let account = self.turn_account(&old);
             self.vault(move |store| store.forget_secret(&account))
                 .await?;
         }
-        Ok(next.map(|a| a.to_string()).unwrap_or_default())
+        Ok(next.map(|a| a.uri()).unwrap_or_default())
     }
 
     pub fn update_stun_endpoint(

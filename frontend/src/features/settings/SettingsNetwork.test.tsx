@@ -65,7 +65,7 @@ it('saves a manually entered STUN endpoint, then clears the optional override',a
   expect(save).toHaveBeenLastCalledWith('');
 });
 
-it('saves normalized STUN DNS settings without allowing URL syntax or TURN hostnames',async()=>{
+it('saves STUN DNS and standard TURN UDP URIs without accepting TCP, TLS or web URLs',async()=>{
   const stun=vi.fn(async(v:string)=>v.toLowerCase().replace(/\.:/,':'));
   const turn=vi.fn(async(v:string)=>v);
   const props={...base,onUpdateRelayUrl:vi.fn(),onUpdateStunEndpoint:stun,onUpdateTurnEndpoint:turn};
@@ -82,12 +82,18 @@ it('saves normalized STUN DNS settings without allowing URL syntax or TURN hostn
   expect(stun).toHaveBeenCalledExactlyOnceWith('STUN.Example.COM.:3478');
   rerender(<SettingsView {...props} stunEndpoint="stun.example.com:3478"/>);
   expect(field).toHaveValue('stun.example.com:3478');
-  fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:'turn.example.com:3478'}});
+  const endpoint=screen.getByLabelText('TURN 中继');
   fireEvent.change(screen.getByLabelText('TURN 用户名'),{target:{value:'fixture-user'}});
   const password=screen.getByLabelText('TURN 密码');
   fireEvent.change(password,{target:{value:'fixture-password'}});
+  for(const invalid of ['turns:turn.example.com:5349','turn:turn.example.com:3478?transport=tcp','https://turn.example.com:3478','turn:host.local:3478?transport=udp']){
+    fireEvent.change(endpoint,{target:{value:invalid}});
+    await act(async()=>commit(password));
+    expect(turn).not.toHaveBeenCalled();
+  }
+  fireEvent.change(endpoint,{target:{value:'turn:turn.example.com:3478?transport=udp'}});
   await act(async()=>commit(password));
-  expect(turn).not.toHaveBeenCalled();
+  expect(turn).toHaveBeenCalledExactlyOnceWith('turn:turn.example.com:3478?transport=udp','fixture-user','fixture-password');
 });
 
 it('stores optional TURN credentials through the owner action and clears the input after save',async()=>{

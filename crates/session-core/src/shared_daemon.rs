@@ -618,9 +618,11 @@ impl SharedDaemonClient {
         }
         Ok(())
     }
-    pub async fn require_custom_turn_support(&self) -> Result<(), DomainError> {
+    pub async fn require_custom_turn_support(&self, hostname: bool) -> Result<(), DomainError> {
         let response = send_daemon_request(&self.endpoint, &DaemonRequest::Ping).await?;
-        if response["custom_turn_config"] != true {
+        if response["custom_turn_config"] != true
+            || (hostname && response["custom_turn_hostname"] != true)
+        {
             return Err(DomainError::new(
                 ErrorCode::CapabilityUnavailable,
                 "请重新打开新版 AgentLink 后再使用 TURN。",
@@ -634,8 +636,9 @@ impl SharedDaemonClient {
         verifier: &dyn FingerprintVerifier,
     ) -> Result<SessionSummary, DomainError> {
         self.require_connect_support().await?;
-        if options.turn_config.is_some() {
-            self.require_custom_turn_support().await?;
+        if let Some(config) = &options.turn_config {
+            self.require_custom_turn_support(config.endpoint().is_hostname())
+                .await?;
         }
         if let Some(endpoint) = &options.stun_endpoint {
             self.require_custom_stun_support(endpoint.is_hostname())
