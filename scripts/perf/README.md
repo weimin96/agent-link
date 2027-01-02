@@ -3,6 +3,9 @@
 外部脚本测量真实 Release 进程树与制品，不依赖常驻遥测服务，也不在界面增加性能面板。
 所有未测指标一律输出 `null`（JSON）或在 `status` 中标记 `not_executed` 并写明前置条件，绝不填入示例数值。
 
+
+**Windows 真机接力：** [Windows 验收计划](WINDOWS-VERIFICATION-PLAN.md) 给 Windows 上的 AI 开发助手直接执行，涵盖真实性复核、ConPTY、进程归属、制品证明、性能门禁及未测项。
+
 ## 目录
 
 - `macos/build_release.py`：按官方锁定流程构建 release `AgentLink.app`（sidecar 暂存、身份与 MCP stdio 校验、ad-hoc 签名及 `bundled-tools installed` 验证）。支持 `--target-dir` 与 `--cargo-env KEY=VALUE` 做 LTO/opt-level 对照实验。
