@@ -1,0 +1,109 @@
+name: Stage verified AgentLink npm packages
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Exact existing stable release tag (vX.Y.Z)
+        required: true
+        type: string
+      dry_run:
+        description: Validate and prepare packages without npm submission
+        required: true
+        default: true
+        type: boolean
+permissions:
+  contents: read
+concurrency:
+  group: npm-stage-${{ github.event.release.tag_name || inputs.tag }}
+  cancel-in-progress: false
+jobs:
+  prepare:
+    if: >-
+      github.repository == 'weimin96/agent-link' &&
+      github.actor == 'weimin96' && github.triggering_actor == 'weimin96' &&
+      ((github.event_name == 'release' && !github.event.release.prerelease) ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Verify npm package tests
+        run: python3 scripts/release/test-npm-distribution.py
+      - name: Download exact immutable public release and prepare six npm packages
+        id: prepare
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$TAG" =~ ^v(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})\.(0|[1-9][0-9]{0,8})$ ]]
+          VERSION="${TAG#v}"
+          SOURCE_SHA="$(gh api "repos/weimin96/agent-link/commits/$TAG" --jq .sha)"
+          [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
+          mkdir -p "$RUNNER_TEMP/release-license"
+          for file in LICENSE THIRD-PARTY-NOTICES; do
+            gh api -H 'Accept: application/vnd.github.raw+json' "repos/weimin96/agent-link/contents/$file?ref=$SOURCE_SHA" > "$RUNNER_TEMP/release-license/$file"
+            test -s "$RUNNER_TEMP/release-license/$file"
+          done
+          python3 scripts/release/npm-distribution.py --from-release --version "$VERSION" --head "$SOURCE_SHA" --output "$RUNNER_TEMP/agentlink-npm" --license "$RUNNER_TEMP/release-license/LICENSE" --notices "$RUNNER_TEMP/release-license/THIRD-PARTY-NOTICES"
+          python3 scripts/release/npm-distribution.py --verify-packages "$RUNNER_TEMP/agentlink-npm" --version "$VERSION"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: npm-agentlink-${{ steps.prepare.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agentlink-npm/
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+  stage:
+    name: Submit via OIDC; maintainer approves on npm
+    needs: prepare
+    if: >-
+      github.repository == 'weimin96/agent-link' &&
+      github.actor == 'weimin96' && github.triggering_actor == 'weimin96' &&
+      (github.event_name == 'release' || !inputs.dry_run)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ github.workflow_sha }}
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce
+        with:
+          node-version: '24'
+          registry-url: https://registry.npmjs.org
+          package-manager-cache: false
+      - name: Use npm release supporting stage-only OIDC
+        run: npm install --global npm@11.19.1 --ignore-scripts --no-audit --no-fund
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: npm-agentlink-${{ needs.prepare.outputs.version }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agentlink-npm
+      - name: Verify and submit platform packages, then entry package
+        env:
+          VERSION: ${{ needs.prepare.outputs.version }}
+          NODE_AUTH_TOKEN: ''
+        run: |
+          python3 scripts/release/npm-distribution.py --oidc-stage "$RUNNER_TEMP/agentlink-npm" --version "$VERSION"
