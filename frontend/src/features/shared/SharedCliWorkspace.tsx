@@ -3,8 +3,7 @@ import {Description,List} from '@weimin96/wiui';
 import {DeviceAvatar} from '../../components/DeviceAvatar';
 import {Disclosure} from '../../components/Disclosure';
 import {useDeadlineClock} from '../desktop/displayClock';
-import {eligibleDiagnosticSessions,MultiDeviceCompare} from './MultiDeviceCompare';
-import {mapSharedSession,operational,operationAllowed,type SessionOperation} from '../../lib/sessionReadiness';
+import {eligibleDiagnosticSessions,mapSharedSession,operational,operationAllowed,type SessionOperation} from '../../lib/sessionReadiness';
 import {feedbackRole} from '../../lib/desktopFeedback';
 import type {LocalBrowser} from '../../lib/localBrowser';
 import {authorizeLinkedTask,type ScopedTask,type TaskReference,type TaskLinks} from '../tasks/LinkedTask';
@@ -36,6 +35,7 @@ import type {SharedChangeBatch} from '../../lib/types';
 import {appendLogWindow} from '../tasks/logWindow';
 import {isWindowVisible,subscribeWindowActivity} from '../../lib/windowActivity';
 
+const LazyMultiDeviceCompare=createLazyPage(()=>import('./MultiDeviceCompare').then(m=>({default:m.MultiDeviceCompare})));
 const LazyActivityTimeline=createLazyPage(()=>import('./ActivityTimeline').then(m=>({default:m.ActivityTimeline})));
 const LazyTaskLogReader=createLazyPage(()=>import('../tasks/TaskLogReader').then(m=>({default:m.TaskLogReader})),<p role="status" className="empty-state">加载中…</p>);
 
@@ -463,6 +463,6 @@ export function SharedWorkspaceView({api,model,remoteAllowed=true,pickLocalPath,
         {active&&<List.Trailing>已选中</List.Trailing>}
       </List.Item>
     })}</List.Root>}
-    {current&&<SessionDetail key={current.session_id} overviewExtra={canCompare?<MultiDeviceCompare api={api} sessions={diagnosticSessions} referenceSessionId={current.session_id} deviceLabels={deviceLabels}/>:undefined} api={api} session={current} nowMs={nowMs} controls={controls} deviceFacts={deviceFacts[current.target_device_id]} localBrowser={localBrowser} audit={audit} pickLocalPath={pickLocalPath} available={available&&!stopPending&&!stopFences.includes(current.session_id)&&remoteAllowed}/>}
+    {current&&<SessionDetail key={current.session_id} overviewExtra={canCompare?<LazyMultiDeviceCompare api={api} sessions={diagnosticSessions} referenceSessionId={current.session_id} deviceLabels={deviceLabels}/>:undefined} api={api} session={current} nowMs={nowMs} controls={controls} deviceFacts={deviceFacts[current.target_device_id]} localBrowser={localBrowser} audit={audit} pickLocalPath={pickLocalPath} available={available&&!stopPending&&!stopFences.includes(current.session_id)&&remoteAllowed}/>}
   </section>
 }

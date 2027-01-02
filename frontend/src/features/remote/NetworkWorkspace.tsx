@@ -3,7 +3,7 @@ import {StatusIndicator,Card,DataTable,Dialog} from '@weimin96/wiui';
 import {useEffect,useId,useLayoutEffect,useMemo,useRef,useState,useSyncExternalStore} from 'react';
 import {NetworkSession,networkKey,useNetworkSession,type Credential} from './networkSession';
 import {readServices,represent,servicesFromRules} from './networkServices';
-export {readServices} from './networkServices';
+import {knownMode,modeLabel} from './NetworkApprovalDetails';
 import {Button,IconButton,Input,Select,Textarea} from '../../components/ui';
 import {BookmarkPlus,Layers,Plus,RefreshCw,X} from 'lucide-react';
 import {OperationNotice} from '../../components/OperationNotice';
@@ -13,9 +13,6 @@ import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 import type {NetworkMode,NetworkRequest,NetworkRule,NetworkStatus} from '../../lib/types';
 
 function pathLabel(path:string){return ({lan:'局域网直连',public_tcp:'公网直连',routed_private_tcp:'跨网段直连',p2p:'点对点直连',turn:'TURN 中继',relay:'实时中继'} as Record<string,string>)[path]??'未知路径';}
-function knownMode(value:unknown):value is NetworkMode{return value==='tcp'||value==='socks5'||value==='browser_socks5';}
-const modeNames:Record<NetworkMode,string>={socks5:'远端网络',tcp:'TCP',browser_socks5:'浏览器代理'};
-function modeLabel(mode:NetworkMode){return modeNames[mode];}
 function NetworkModeHelp(){
   return <HelpPopover label="了解转发模式" title="网络转发模式说明">
     <dl>
@@ -31,23 +28,6 @@ function sameTargets(a:NetworkRule[],b:NetworkRule[]){
 const browserRisk='本机免密码，任何本机进程均可访问获准服务。';
 function formatBytes(bytes:number){if(bytes<1024)return bytes+' B';if(bytes<1024*1024)return (bytes/1024).toFixed(1)+' KB';return (bytes/(1024*1024)).toFixed(1)+' MB';}
 function stateLabel(state:string){return state==='active'?'已开启':state==='stopped'?'已停止':state==='pending'?'待审批':state==='stopping'?'关闭中':state==='cleanup_unknown'?'清理待核实':'状态待核实';}
-interface Approval {peer:string;session:string;mode:NetworkMode;targets:NetworkRule[]}
-export function readNetworkApproval(details:unknown):Approval|null{
-  if(!details||typeof details!=='object')return null;
-  const d=details as Partial<Approval>;
-  if(![d.peer,d.session].every(id=>typeof id==='string'&&id.length>0&&id.length<=128&&!/[^a-zA-Z0-9-]/.test(id as string))
-    ||!knownMode(d.mode)||!Array.isArray(d.targets)||!d.targets.length||d.targets.length>(d.mode==='tcp'?1:8)
-    ||!servicesFromRules(d.targets,d.mode))return null;
-  return d as Approval;
-}
-export function NetworkApprovalDetails({approval}:{approval:Approval|null}){
-  if(!approval)return <p role="alert">服务或设备无法核实，请重新申请。</p>;
-  return <section aria-label="实际申请范围" className="space-y-2 text-sm"><p>申请设备：<code>{approval.peer}</code></p>
-    <p>方式：{modeLabel(approval.mode)}{approval.mode==='socks5'?' · SOCKS5 凭据认证':approval.mode==='browser_socks5'?' · SOCKS5 本机免密':''} · {approval.targets.length} 个服务 · 仅本次协助</p>
-    {approval.mode==='browser_socks5'&&<p className="font-medium">主控端免密，其任何本机进程均可访问获准服务。</p>}
-    {approval.mode==='tcp'&&<p>主控端程序可连接转发端口，服务登录验证仍有效。</p>}
-    <ul>{approval.targets.map((r,i)=><li key={i}><code>{represent(r)}</code></li>)}</ul></section>;
-}
 // Each bookmark contains only the selected device's service settings, never the
 // grant, listener state, session ID, traffic or credentials. Loading is passive.
 function readPresets(key:string|null):NetworkRequest[]{

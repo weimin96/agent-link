@@ -4,12 +4,8 @@ import {useLayoutEffect,useMemo,useRef,useState} from 'react';
 import {Button,Select} from '../../components/ui';
 import {describeDesktopError,desktopMessage} from '../../lib/desktopFeedback';
 import type {DeviceBaselineEvidence,EnvironmentBaselineSummary,EnvironmentRequest,MultiDeviceReport,MultiDeviceSelection,SharedCliApi,SharedCliSession} from '../../lib/types';
-import {mapSharedSession,operationAllowed} from '../../lib/sessionReadiness';
 import {ReadLifecycle} from './readLifecycle';
 
-export function eligibleDiagnosticSessions(sessions:SharedCliSession[],enabled:boolean){
- return sessions.filter(s=>operationAllowed(mapSharedSession(s,enabled),'session.info',enabled));
-}
 function sameRequest(a:EnvironmentRequest,b:EnvironmentRequest){
  return a.probe_tools===b.probe_tools&&a.include_project===b.include_project&&
    JSON.stringify(a.loopback_ports??null)===JSON.stringify(b.loopback_ports??null);

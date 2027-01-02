@@ -1,5 +1,7 @@
 import type {WorkspaceSection} from './RemoteWorkspace';
 
+export const loadNetworkWorkspace=()=>import('./NetworkWorkspace');
+export const loadEnvironmentCompare=()=>import('./EnvironmentCompare');
 export const loadDualPaneTransfer=()=>import('./DualPaneTransfer');
 export const loadWorkflowWorkspace=()=>import('./WorkflowWorkspace');
 export const loadTerminalWorkspace=()=>import('./TerminalWorkspace');
@@ -27,6 +29,8 @@ export function preloadTerminal():void{
 /** Warm only the section the operator is pointing at, never the whole workspace. */
 export function preloadWorkspaceSection(section:WorkspaceSection):void{
   switch(section){
+    case 'network':preloadOnce(loadNetworkWorkspace);break;
+    case 'environment':preloadOnce(loadEnvironmentCompare);break;
     case 'transfers':preloadOnce(loadDualPaneTransfer);break;
     case 'automation':preloadOnce(loadWorkflowWorkspace);break;
     case 'terminal':preloadTerminal();break;

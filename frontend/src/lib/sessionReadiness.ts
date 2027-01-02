@@ -55,3 +55,7 @@ export function parseReadiness(value:SessionReadiness|undefined):SessionReadines
    ['open','paused','unknown'].includes(value.target_admission)&&value.operations&&typeof value.operations==='object'&&!Array.isArray(value.operations);
  return ok?value:{state:'unavailable',target_admission:'unknown',operations:{}};
 }
+
+export function eligibleDiagnosticSessions(sessions:SharedCliSession[],enabled:boolean){
+ return sessions.filter(s=>operationAllowed(mapSharedSession(s,enabled),'session.info',enabled));
+}

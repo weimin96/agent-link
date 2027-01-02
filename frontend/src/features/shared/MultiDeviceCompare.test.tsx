@@ -2,7 +2,8 @@ import {act,render,screen,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import type {EnvironmentBaselineSummary,SharedCliApi,SharedCliSession,SharedWorkspaceOperation,MultiDeviceSelection} from '../../lib/types';
-import {eligibleDiagnosticSessions,MultiDeviceCompare} from './MultiDeviceCompare';
+import {MultiDeviceCompare} from './MultiDeviceCompare';
+import {eligibleDiagnosticSessions} from '../../lib/sessionReadiness';
 
 const session=(n:string):SharedCliSession=>({session_id:'session-'+n,target_device_id:'device-'+n,target_fingerprint:'fp-'+n,transport_mode:'wss',granted_capabilities:['diagnostics']});
 const baseline=(n:string):EnvironmentBaselineSummary=>({id:'baseline-'+n,session_id:'session-'+n,target_device_id:'device-'+n,target_fingerprint:'fp-'+n,project_scope_id:'scope-'+n,project_session_only:false,request:{probe_tools:true,include_project:true},collected_at:'2026-08-01T00:00:00Z',saved_at:'2026-08-01T00:00:01Z'});

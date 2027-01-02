@@ -82,7 +82,8 @@ it('lists only actual rows, hides one-time secret and stops exact ID',async()=>{
 });
 
 it('rejects unconstrained routes, duplicate names, truncated approval, or a bad port before submitting',async()=>{
- const {readNetworkApproval,readServices}=await import('./NetworkWorkspace');
+ const {readNetworkApproval}=await import('./NetworkApprovalDetails');
+ const {readServices}=await import('./networkServices');
  for(const text of ['*:443','fixture.invalid:0','fixture.invalid:65536','10.0.0.0/8:80','https://fixture.invalid:80','u@fixture.invalid:443','a:1\nA:1']){
    expect(readServices(text,'socks5')).toBeNull();
  }
@@ -130,7 +131,7 @@ it('saves only service configuration, never credentials or authority; reopening 
 });
 
 it('browser proxy is an explicit distinct exact-service grant and never acquires or displays credentials',async()=>{
- const {readNetworkApproval,NetworkApprovalDetails}=await import('./NetworkWorkspace');
+ const {readNetworkApproval,NetworkApprovalDetails}=await import('./NetworkApprovalDetails');
  const row={id:'browser-lane',mode:'browser_socks5',targets:[{host:'service.invalid',port:8443}],local_port:22345,path:'relay',state:'active',active_connections:0,bytes_sent:0,bytes_received:0};
  let active=false;const remoteNetworkStart=vi.fn(async()=>{active=true;return {...row,socks_username:'unexpected',socks_password:'not-for-browser'};});
  const b={remoteNetworkStart,remoteNetworkList:async()=>active?[row]:[],remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
@@ -147,7 +148,7 @@ it('browser proxy is an explicit distinct exact-service grant and never acquires
 });
 
 it('conforms to the same service contract as the Rust wire and target checks',async()=>{
- const {readServices}=await import('./NetworkWorkspace');
+ const {readServices}=await import('./networkServices');
  const {default:cases}=await import('../../../../crates/protocol/fixtures/v1/network-services.contract.json');
  for(const c of cases){
    const text=c.targets.map(r=>(r.host.includes(':')?'['+r.host+']':r.host)+':'+r.port).join('\n');
@@ -169,7 +170,7 @@ it('keeps each unopened credential across workspace navigation and discards only
  }),remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
  const props={bridge,session,onTask:vi.fn(),transfers:[]};
  const v=render(<RemoteWorkspace {...props} section="network"/>);
- const u=userEvent.setup();await u.selectOptions(screen.getByLabelText('模式'),'socks5');
+ const u=userEvent.setup();await u.selectOptions(await screen.findByLabelText('模式'),'socks5');
  await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');
  const start=screen.getByRole('button',{name:'开启转发'});await u.click(start);await u.click(start);
  expect(await screen.findAllByRole('button',{name:'显示本次代理凭据'})).toHaveLength(2);
@@ -200,7 +201,7 @@ it('accepts a scoped late approval after navigating away; switching device or lo
  };})} as unknown as RemoteWorkspaceBridge;
  const props={bridge,session,onTask:vi.fn(),transfers:[]};
  const v=render(<RemoteWorkspace {...props} section="network"/>);
- const u=userEvent.setup();await u.selectOptions(screen.getByLabelText('模式'),'socks5');await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');
+ const u=userEvent.setup();await u.selectOptions(await screen.findByLabelText('模式'),'socks5');await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');
  await u.click(screen.getByRole('button',{name:'开启转发'}));v.rerender(<RemoteWorkspace {...props} section="tasks"/>);
  await act(async()=>approve());v.rerender(<RemoteWorkspace {...props} section="network"/>);
  expect(await screen.findByRole('button',{name:'显示本次代理凭据'})).toBeVisible();
@@ -266,17 +267,18 @@ it('revocation during an unmounted view cannot disclose a stale secret before re
  const {act}=await import('@testing-library/react');
  const session={sessionId:'s',peerDeviceId:'d',peerAlias:'p',state:'active' as const,capabilities:['network_forward' as const],expiresAt:''};
  let held=false,added=false;
- let finish:(r:ReturnType<typeof rule>[])=>void=()=>{};
+ let finish:((r:ReturnType<typeof rule>[])=>void)|undefined;
  const r=rule('r',23456),bridge={remoteNetworkList:async()=>held?new Promise(resolve=>{finish=resolve;}):(added?[r]:[]),
    remoteNetworkStart:async()=>{added=true;return {...r,socks_username:'u',socks_password:'fixture-revoked'};}} as unknown as RemoteWorkspaceBridge;
  const props={bridge,session,onTask:vi.fn(),transfers:[]};
  const view=render(<RemoteWorkspace {...props} section="network"/>);const u=userEvent.setup();
- await u.selectOptions(screen.getByLabelText('模式'),'socks5');await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');await u.click(screen.getByRole('button',{name:'开启转发'}));
+ await u.selectOptions(await screen.findByLabelText('模式'),'socks5');await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');await u.click(screen.getByRole('button',{name:'开启转发'}));
  await screen.findByRole('button',{name:'显示本次代理凭据'});
  view.rerender(<RemoteWorkspace {...props} section="tasks"/>);held=true;
  view.rerender(<RemoteWorkspace {...props} section="network"/>);
+ await waitFor(()=>expect(finish).toBeTypeOf('function'));
  expect(screen.queryByRole('button',{name:'显示本次代理凭据'})).toBeNull();
- await act(async()=>finish([{...r,state:'stopped'}]));
+ await act(async()=>finish!([{...r,state:'stopped'}]));
  expect(screen.queryByRole('button',{name:'显示本次代理凭据'})).toBeNull();expect(screen.getByRole('button',{name:'重新申请'})).toBeEnabled();
  // Even a stale active-list record cannot recreate a destroyed one-time credential.
  held=false;await u.click(screen.getByRole('button',{name:'刷新'}));expect(await screen.findByText('127.0.0.1:23456')).toBeVisible();

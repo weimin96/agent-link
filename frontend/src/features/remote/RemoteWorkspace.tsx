@@ -4,11 +4,10 @@ import {Disclosure} from '../../components/Disclosure';
 import {Card,Radio,SettingsGroup,SettingsRow} from '@weimin96/wiui';
 import {operational,operationAllowed,type SessionOperation} from '../../lib/sessionReadiness';
 import type {TaskLinks} from '../tasks/LinkedTask';
-import {EnvironmentCompare} from './EnvironmentCompare';
 import { useEffect, useRef, useState } from 'react';
 import {ChangeReviewDetails} from './ChangeWorkflow';
 import {NetworkSessionContext,networkKey,useNetworkSession} from './networkSession';
-import {NetworkWorkspace, NetworkApprovalDetails, readNetworkApproval} from './NetworkWorkspace';
+import {NetworkApprovalDetails,readNetworkApproval} from './NetworkApprovalDetails';
 import {OperationFacts} from './OperationFacts';
 import {ComputerFrameView,computerVisualReview} from './ComputerFrameView';
 import { Button,Input,Select} from '../../components/ui';
@@ -18,7 +17,7 @@ import {displayPath} from '../../lib/displayPath';
 import { ApprovalDialog } from '../../components/ApprovalDialog';
 import type { DesktopBridge, RemoteWorkspaceBridge } from '../../lib/bridge';
 import {createLazyPage} from '../../components/LazyModule';
-import {loadDualPaneTransfer,loadPluginToolsWorkspace,loadTerminalWorkspace,loadWorkflowWorkspace} from './workspaceLoaders';
+import {loadEnvironmentCompare,loadNetworkWorkspace,loadDualPaneTransfer,loadPluginToolsWorkspace,loadTerminalWorkspace,loadWorkflowWorkspace} from './workspaceLoaders';
 import {useTransferObservations} from './useTransferObservations';
 import type {WatchQueueRestart} from './DualPaneTransfer';
 import {TransferList} from "../tasks/TransferList";
@@ -26,6 +25,8 @@ import type { ComputerFrame, ChangeStatus, ActiveSession, LocalResources, Operat
 
 const input = 'w-full filled-field';
 const toolSection = 'remote-environment-tools space-y-3';
+const LazyNetworkWorkspace=createLazyPage(()=>loadNetworkWorkspace().then(m=>({default:m.NetworkWorkspace})));
+const LazyEnvironmentCompare=createLazyPage(()=>loadEnvironmentCompare().then(m=>({default:m.EnvironmentCompare})));
 const LazyDualPaneTransfer=createLazyPage(()=>loadDualPaneTransfer().then(m=>({default:m.DualPaneTransfer})));
 const LazyWorkflowWorkspace=createLazyPage(()=>loadWorkflowWorkspace().then(m=>({default:m.WorkflowWorkspace})));
 const LazyBrowserToolsWorkspace=createLazyPage(()=>loadPluginToolsWorkspace().then(m=>({default:m.BrowserToolsWorkspace})));
@@ -211,7 +212,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
     {section==='network'&&(!networkAvailable||!networkSession)&&<p role="status" className="empty-state">{!available||can('network_forward')?'网络转发连接暂不可用。':session.readiness?'当前连接不支持网络转发申请，请检查两端版本及实时中继。':'本次会话未授权网络转发。'}</p>}
     {section==='terminal'&&!can('full_terminal')&&<p role="status" className="empty-state">本次会话未授权完整命令行。</p>}
     {transferView&&!can('file_read')&&!can('file_write')&&<p role="status" className="empty-state">本次会话未授权文件传输。</p>}
-    {visible('network')&&networkAvailable&&networkSession&&<NetworkSessionContext.Provider value={networkSession}><NetworkWorkspace key={session.sessionId} deviceId={session.peerDeviceId} sessionId={session.sessionId} bridge={bridge} disabled={!networkAvailable} paused={networkPaused} allowList={allowed('network.list')} allowStop={allowed('network.stop')} requestOnly={!can('network_forward')}/></NetworkSessionContext.Provider>}
+    {visible('network')&&networkAvailable&&networkSession&&<NetworkSessionContext.Provider value={networkSession}><LazyNetworkWorkspace key={session.sessionId} deviceId={session.peerDeviceId} sessionId={session.sessionId} bridge={bridge} disabled={!networkAvailable} paused={networkPaused} allowList={allowed('network.list')} allowStop={allowed('network.stop')} requestOnly={!can('network_forward')}/></NetworkSessionContext.Provider>}
     <section className={section==='tasks'?'remote-task-tools':toolSection} aria-label={section==='tasks'?'任务操作':undefined} hidden={!visible('environment')&&!visible('tasks')}>
       <h2 className="font-semibold">{visible('environment')?'设备环境':'任务操作'}</h2>
       <div className="flex gap-2 flex-wrap" hidden={!visible('environment')&&!visible('tasks')}>
@@ -225,7 +226,7 @@ export function RemoteWorkspace({bridge,session,onTask,transfers,showActions=tru
     {bridge.localBrowser?(mounted('transfers')&&<div hidden={!transferView}><LazyDualPaneTransfer watchQueueRestart={watchQueueRestart} key={session.sessionId} active={transferView} local={bridge.localBrowser} list={(p,c)=>bridge.remoteListFiles(p,c)} push={(l,r)=>afterTransfer(bridge.remotePushAuto!(l,r))} pull={(r,l)=>afterTransfer(bridge.remotePullAuto!(r,l))} read={allowed('file.list')} pullable={!!bridge.remotePullAuto&&allowed('file.pull')} pushable={!!bridge.remotePushAuto&&allowed('file.push')} pushDirectory={allowed('file.push_directory')&&bridge.remotePushDirectoryAuto?(folderId,localRelative,remote)=>afterTransfer(bridge.remotePushDirectoryAuto!(folderId,localRelative,remote)):undefined} pullDirectory={allowed('file.pull_directory')&&bridge.remotePullDirectoryAuto?(remote,folderId,localRelative)=>afterTransfer(bridge.remotePullDirectoryAuto!(remote,folderId,localRelative)):undefined} busy={working} acquire={()=>acquire('workspace')}/></div>):transferView&&<p role="status" className="empty-state">本机目录浏览不可用，请使用桌面客户端。</p>}
     {transferView&&(!bridge.remotePushAuto||!bridge.remotePullAuto)&&<p role="status">自动断点传输不可用，请更新客户端。</p>}
     {can('predefined_action')&&can('diagnostics')&&mounted('automation')&&<div hidden={!visible('automation')}><LazyWorkflowWorkspace targetDeviceId={session.peerDeviceId} taskLinks={taskLinks} sessionId={session.sessionId} key={session.sessionId} bridge={bridge} disabled={working||!allowed('task.submit')} observationDisabled={working||!available}/></div>}
-    {can('diagnostics')&&<div hidden={!visible('environment')}><EnvironmentCompare onOpenTasks={onNavigate?()=>onNavigate('tasks'):undefined} sessionId={session.sessionId} deviceId={session.peerDeviceId} taskLinks={taskLinks} changes={confirmedChanges} bridge={bridge} canProject={can('file_read')} disabled={working||!allowed('session.info')}/></div>}
+    {can('diagnostics')&&<div hidden={!visible('environment')}><LazyEnvironmentCompare onOpenTasks={onNavigate?()=>onNavigate('tasks'):undefined} sessionId={session.sessionId} deviceId={session.peerDeviceId} taskLinks={taskLinks} changes={confirmedChanges} bridge={bridge} canProject={can('file_read')} disabled={working||!allowed('session.info')}/></div>}
     {pendingKind&&pendingKind!=='workspace'&&!visible(pendingKind)&&<p role="status" className="rounded-md border border-[var(--border-default)] bg-[var(--bg-subtle)] p-3 text-sm">{pendingKind==='browser'?'浏览器':'电脑'}操作仍在等待目标端处理，切换工作区不会重新发送请求。</p>}
     {can('browser')&&mounted('browser')&&<div hidden={!visible('browser')}><LazyBrowserToolsWorkspace key={session.sessionId+':browser'} bridge={bridge} disabled={!browserAvailable||(working&&pendingKind!=='browser')} readDisabled={!allowed('browser.read')} operateDisabled={!allowed('browser.operate')} closeDisabled={!allowed('browser.close')} acquire={()=>acquire('browser')}/></div>}
     {can('computer')&&mounted('computer')&&<div hidden={!visible('computer')}><LazyComputerToolsWorkspace key={session.sessionId+':computer'} bridge={bridge} disabled={!computerAvailable||(working&&pendingKind!=='computer')} acquire={()=>acquire('computer')}/></div>}
