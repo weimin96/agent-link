@@ -96,7 +96,20 @@
 .ai-cli-command{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .ai-mcp-header{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
 .ai-access-grid .ai-client-tabs{min-width:0;grid-template-columns:minmax(0,1fr)}
-.ai-client-tabs .ai-client-tab-list{min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto}
+/* These six client choices should fit the workbench, not become a scroll area.
+   Keep WiUI's animated single-row selection; use per-cell selection on wraps. */
+.ai-client-tabs{container-type:inline-size}
+[data-wii] .ai-client-tabs .ai-client-tab-list[aria-orientation="horizontal"]{width:100%;min-width:0;max-width:100%;flex-wrap:nowrap;overflow:visible}
+[data-wii] .ai-client-tabs .ai-client-tab-list[aria-orientation="horizontal"] .wii-tabs-trigger{flex:1 1 auto;min-width:0;padding-inline:clamp(5px,1.1cqi,14px)}
+@container (max-width:520px){
+  [data-wii] .ai-client-tabs .ai-client-tab-list[aria-orientation="horizontal"]{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:var(--wii-radius-control)}
+  [data-wii] .ai-client-tabs .ai-client-tab-list[aria-orientation="horizontal"] .wii-tabs-trigger{white-space:normal;overflow-wrap:anywhere;border-radius:var(--wii-radius-control)}
+  [data-wii] .ai-client-tabs .ai-client-tab-list[aria-orientation="horizontal"] .wii-tabs-indicator{display:none}
+  [data-wii] .ai-client-tabs .ai-client-tab-list[aria-orientation="horizontal"] .wii-tabs-trigger[data-state="active"]{background:var(--wii-surface-raised);box-shadow:var(--wii-shadow-control)}
+}
+@container (max-width:300px){
+  [data-wii] .ai-client-tabs .ai-client-tab-list[aria-orientation="horizontal"]{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
 .ai-config-location{display:block;font-size:var(--wii-type-label);margin-bottom:8px;color:var(--text-secondary);overflow-wrap:anywhere}
 @media(max-width:680px){.ai-access-grid{grid-template-columns:minmax(0,1fr);gap:10px}}
 
