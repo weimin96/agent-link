@@ -293,6 +293,38 @@ fn run_unix_pty_reader(
     }
 }
 
+/// The existing owning-child fallback may itself reap an exited process.
+/// Confirm only a real wait receipt; a successful signal alone is not proof.
+#[cfg(unix)]
+fn reap_closed_child(child: &mut dyn portable_pty::Child, grace: Duration) -> Option<u32> {
+    let deadline = Instant::now().checked_add(grace)?;
+    loop {
+        // Always poll once at the deadline, even if scheduling overran the
+        // final sleep. Never extend the original reap grace or authorization.
+        match child.try_wait() {
+            Ok(Some(status)) => return Some(status.exit_code()),
+            Ok(None) => {
+                let remaining = deadline.saturating_duration_since(Instant::now());
+                if remaining.is_zero() {
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(10).min(remaining));
+            }
+            // In particular, a lost child identity (ECHILD) does not authorize
+            // another PID-based signal. The caller retains uncertain cleanup.
+            Err(_) => return None,
+        }
+    }
+    // portable-pty's existing Unix kill() fallback may wait/reap while sending
+    // SIGHUP and escalating. Preserve its actual receipt if available.
+    let _ = child.kill();
+    child
+        .try_wait()
+        .ok()
+        .flatten()
+        .map(|status| status.exit_code())
+}
+
 pub struct InteractivePty {
     input_phase: InputPhase,
     #[cfg(windows)]
@@ -902,21 +934,9 @@ impl InteractivePty {
             ring.first_offset = ring.produced_offset;
         }
         if let Some(mut child) = self.child.take() {
-            let deadline = Instant::now() + Duration::from_millis(500);
-            let mut reaped = false;
-            while Instant::now() < deadline {
-                match child.try_wait() {
-                    Ok(Some(status)) => {
-                        self.exit_code = Some(status.exit_code());
-                        reaped = true;
-                        break;
-                    }
-                    Ok(None) => std::thread::sleep(Duration::from_millis(10)),
-                    Err(_) => break,
-                }
-            }
-            if !reaped {
-                let _ = child.kill();
+            if let Some(exit_code) = reap_closed_child(&mut *child, Duration::from_millis(500)) {
+                self.exit_code = Some(exit_code);
+            } else {
                 // Reap asynchronously so the host RPC never waits indefinitely.
                 let _ = std::thread::Builder::new()
                     .name("agentlink-pty-reaper".into())
@@ -961,5 +981,82 @@ impl InteractivePty {
 impl Drop for InteractivePty {
     fn drop(&mut self) {
         let _ = self.close();
+    }
+}
+
+#[cfg(all(test, unix))]
+mod reap_tests {
+    use super::*;
+    use portable_pty::{Child, ChildKiller, ExitStatus};
+    use std::io;
+
+    #[derive(Debug, Clone)]
+    struct FixtureChild {
+        observed_exit: bool,
+        observation_error: bool,
+        exit_on_fallback: bool,
+        fallback_called: bool,
+    }
+
+    impl ChildKiller for FixtureChild {
+        fn kill(&mut self) -> io::Result<()> {
+            self.fallback_called = true;
+            self.observed_exit |= self.exit_on_fallback;
+            Ok(())
+        }
+        fn clone_killer(&self) -> Box<dyn ChildKiller + Send + Sync> {
+            Box::new(self.clone())
+        }
+    }
+    impl Child for FixtureChild {
+        fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+            if self.observation_error {
+                return Err(io::ErrorKind::NotFound.into());
+            }
+            Ok(self.observed_exit.then(|| ExitStatus::with_exit_code(1)))
+        }
+        fn wait(&mut self) -> io::Result<ExitStatus> {
+            unreachable!("bounded close must not wait indefinitely")
+        }
+        fn process_id(&self) -> Option<u32> {
+            None
+        }
+    }
+    fn fixture() -> FixtureChild {
+        FixtureChild {
+            observed_exit: false,
+            observation_error: false,
+            exit_on_fallback: false,
+            fallback_called: false,
+        }
+    }
+
+    #[test]
+    fn reap_requires_actual_exit_receipt_and_preserves_fallback_proof() {
+        let mut child = fixture();
+        assert_eq!(reap_closed_child(&mut child, Duration::ZERO), None);
+        assert!(child.fallback_called); // successful kill alone is not proof
+        let mut child = FixtureChild {
+            exit_on_fallback: true,
+            ..fixture()
+        };
+        assert_eq!(reap_closed_child(&mut child, Duration::ZERO), Some(1));
+        assert!(child.fallback_called);
+    }
+
+    #[test]
+    fn reap_observes_exit_at_deadline_and_does_not_signal_after_identity_error() {
+        let mut child = FixtureChild {
+            observed_exit: true,
+            ..fixture()
+        };
+        assert_eq!(reap_closed_child(&mut child, Duration::ZERO), Some(1));
+        assert!(!child.fallback_called);
+        let mut child = FixtureChild {
+            observation_error: true,
+            ..fixture()
+        };
+        assert_eq!(reap_closed_child(&mut child, Duration::ZERO), None);
+        assert!(!child.fallback_called);
     }
 }
