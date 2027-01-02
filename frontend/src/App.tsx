@@ -38,6 +38,8 @@ import {SettingsGroups,type SettingsGroup} from './features/settings/SettingsGro
 import {UpdateBadge} from './features/settings/UpdateBadge';
 import {useOnlineUpdate} from './features/settings/useOnlineUpdate';
 import { UpdatePanel } from './features/settings/UpdatePanel';
+import {ReleaseNotesAfterUpgrade} from './features/settings/ReleaseNotes';
+import {isTauri} from '@tauri-apps/api/core';
 import {useTaskNavigation} from './features/tasks/useTaskNavigation';
 import {TaskWorkbenchHeader} from './features/tasks/TaskWorkbenchHeader';
 import {WorkspaceOverview,WorkspaceDashboard,WorkspaceDuration,overviewTransferFacts,workspaceEvents,type OverviewFacts} from "./features/remote/WorkspaceOverview";
@@ -666,7 +668,7 @@ export function App({ bridge: providedBridge }: AppProps) {
             sharing: resources ? <ResourceSettings pickLocalPath={bridge.pickLocalPath} resources={resources} disabled={updateBlocked} onSave={async (next) => { await bridge.configureResources(next); retireSnapshot();const snap=await refreshSnapshot();return snap?.resources?.project_root; }} /> : null,
             updates: <UpdatePanel update={update} policy={networkPolicy} disabled={updateBlocked} unavailableReason={updateUnavailableReason}/>,
           }}/>}
-  </AppShell></NetworkSessionContext.Provider>;
+  </AppShell><ReleaseNotesAfterUpgrade enabled={!providedBridge&&isTauri()} canShow={runtimeConnected&&!updateBlocked&&!pendingApproval&&!pendingFingerprint&&!pendingPairing&&!pendingOperation}/></NetworkSessionContext.Provider>;
 }
 
 function WorkspaceHeaderSlot({store,session,section,actions,onNavigate}:{store:SnapshotStore;session:ActiveSession;section:WorkspaceSection;actions:React.ReactNode;onNavigate:(section:WorkspaceSection)=>void}){
