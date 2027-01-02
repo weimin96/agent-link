@@ -144,17 +144,17 @@ impl ProxyFrontend {
             }
         }
         let stop_guard = StopOnDrop(stop_tx);
-        loop {
+        let result = loop {
             tokio::select! {
                 biased;
-                _ = wait_stop(&mut owner_stop) => break,
+                _ = wait_stop(&mut owner_stop) => break Ok(()),
                 _ = tasks.join_next(), if !tasks.is_empty() => {},
                 accepted = async {
                     let permit = limit.clone().acquire_owned().await.map_err(io::Error::other)?;
                     let (socket, peer) = listener.accept().await?;
                     Ok::<_,io::Error>((socket,peer,permit))
                 } => {
-                    let (socket, peer, permit) = accepted?;
+                    let (socket, peer, permit) = match accepted {Ok(value) => value, Err(error) => break Err(error)};
                     if !peer.ip().is_loopback() {
                         continue;
                     }
@@ -163,11 +163,18 @@ impl ProxyFrontend {
                     tasks.spawn(async move { connection(socket, context, stop, Arc::new(permit)).await; });
                 }
             }
-        }
+        };
+        drop(listener);
         drop(stop_guard);
         tasks.abort_all();
         while tasks.join_next().await.is_some() {}
-        Ok(())
+        // An upgraded socket or HTTPS response driver may outlive its Hyper
+        // request task. Each still owns the same connection permit until exit.
+        let _closed = limit
+            .acquire_many(MAX_CONNECTIONS as u32)
+            .await
+            .map_err(io::Error::other)?;
+        result
     }
 }
 

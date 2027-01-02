@@ -27,7 +27,7 @@ use std::{
 };
 use tokio::{net::TcpListener, time::timeout};
 
-const MAX_RULES: usize = 8;
+pub(super) const MAX_RULES: usize = 8;
 const SETUP_TIMEOUT: Duration = Duration::from_secs(30);
 async fn wait_invalid(live: &(dyn Fn() -> bool + Send + Sync)) {
     let mut interval = tokio::time::interval(Duration::from_millis(100));
@@ -87,6 +87,42 @@ async fn lane(
     )
     .await?;
     Ok(connection::relay_io(lane))
+}
+
+impl NetworkRegistry {
+    async fn check_capacity(&self) -> Result<(), DomainError> {
+        let mut registry = self.0.lock().await;
+        if registry.values().any(|r| r.cleanup_unknown()) {
+            return Err(cleanup_unconfirmed());
+        }
+        registry.retain(|_, r| !(r.worker.is_finished() && r.metrics.ended.get().is_some()));
+        if registry.len() >= MAX_RULES {
+            return Err(DomainError::new(
+                ErrorCode::RateLimited,
+                "too many active network rules",
+            ));
+        }
+        Ok(())
+    }
+    async fn stop(
+        &self,
+        id: RequestId,
+        budget: Duration,
+    ) -> Result<NetworkStopReason, DomainError> {
+        let running = self
+            .0
+            .lock()
+            .await
+            .get(&id)
+            .cloned()
+            .ok_or_else(|| invalid("unknown local forwarding rule"))?;
+        let reason = running.stop_and_join(budget).await?;
+        let mut registry = self.0.lock().await;
+        if registry.get(&id).is_some_and(|r| Arc::ptr_eq(r, &running)) {
+            registry.remove(&id);
+        }
+        Ok(reason)
+    }
 }
 
 impl ControllerSession {
@@ -175,6 +211,7 @@ impl ControllerSession {
         // Older peers use the original synchronous approved-open exchange.
         // New peers hold the ordered RPC only for bounded review interactions
         // and final activation/path negotiation (no concurrent cipher reads).
+        self.network_registry.check_capacity().await?;
         let mut review = if context.async_review {
             Some(self.request_network_review(&request).await?)
         } else {
@@ -200,16 +237,7 @@ impl ControllerSession {
             None
         };
         let _rpc = self.begin_rpc().await?;
-        {
-            let mut registry = self.network_registry.0.lock().await;
-            registry.retain(|_, r| !r.worker.is_finished());
-            if registry.len() >= MAX_RULES {
-                return Err(DomainError::new(
-                    ErrorCode::RateLimited,
-                    "too many active network rules",
-                ));
-            }
-        }
+        self.network_registry.check_capacity().await?;
         let id = RequestId::new();
         let msg = InnerMessage {
             session_id: self.session_id,
@@ -246,6 +274,15 @@ impl ControllerSession {
         };
         // Do not release the ordered control RPC until every path negotiation
         // frame has been reconciled. Any missing receipt closes the session.
+        if self
+            .network_registry
+            .0
+            .lock()
+            .await
+            .contains_key(&opened.grant_id)
+        {
+            return Err(invalid("network approval reused a registered grant"));
+        }
         let close_signal = self.closing.subscribe();
         let deadline_signal = self.live_until.subscribe();
         let loss_signal = self.transport_loss.clone();
@@ -377,38 +414,18 @@ impl ControllerSession {
         stored.socks_username = None;
         self.network_registry.0.lock().await.insert(
             status.id,
-            Running {
-                status: stored,
-                metrics,
-                stop,
-                worker,
-            },
+            Arc::new(Running::new(stored, metrics, stop, worker)),
         );
         Ok((status, prepared))
     }
     pub async fn network_list(&self) -> Vec<NetworkStatus> {
         let registry = self.network_registry.0.lock().await;
-        let mut statuses: Vec<_> = registry.values().map(Running::snapshot).collect();
+        let mut statuses: Vec<_> = registry.values().map(|r| r.snapshot()).collect();
         statuses.sort_by_key(|s| s.id.to_string());
         statuses
     }
     pub async fn network_stop(&self, id: RequestId) -> Result<NetworkStopReason, DomainError> {
-        let Some(mut running) = self.network_registry.0.lock().await.remove(&id) else {
-            return Err(invalid("unknown local forwarding rule"));
-        };
-        // A stop revokes an existing local grant, not a new ordered peer RPC.
-        // Never queue it behind an owner's pending approval (or hold the registry
-        // mutex while awaiting teardown of the independent listener/data lane).
-        running.stop.send_replace(true);
-        let fallback = match timeout(Duration::from_secs(2), &mut running.worker).await {
-            Ok(_) => NetworkStopReason::Unknown,
-            Err(_) => {
-                running.worker.abort();
-                let _ = (&mut running.worker).await;
-                NetworkStopReason::LocalStop
-            }
-        };
-        Ok(running.metrics.ended.get().copied().unwrap_or(fallback))
+        self.network_registry.stop(id, NETWORK_SETTLE_BUDGET).await
     }
     async fn controller_direct(
         &self,
@@ -489,24 +506,6 @@ impl ControllerSession {
         Ok(stream)
     }
 }
-#[derive(Default)]
-pub(crate) struct HostNetworkJobs(Vec<tokio::task::JoinHandle<()>>);
-impl HostNetworkJobs {
-    pub(crate) fn available(&mut self) -> bool {
-        self.0.retain(|j| !j.is_finished());
-        self.0.len() < MAX_RULES
-    }
-    pub(crate) fn stop_all(&mut self) {
-        for worker in self.0.drain(..) {
-            worker.abort();
-        }
-    }
-}
-impl Drop for HostNetworkJobs {
-    fn drop(&mut self) {
-        self.stop_all();
-    }
-}
 pub(crate) struct HostNetwork<'a> {
     pub context: NetworkContext,
     pub transport: &'a dyn Transport,
@@ -548,6 +547,21 @@ pub(crate) async fn approve_scope(
     }
     scope.pin().await.map_err(|_| unauthorized())
 }
+// Negotiation may have already created a direct data lane before the final
+// admission check. Rejecting the worker must close that lane, not just drop
+// an RTC handle whose destructor can finish asynchronously.
+async fn reject_prepared_lane(
+    prepared: Option<Arc<dyn direct_file_lane::FrameIo>>,
+    error: DomainError,
+) -> Result<(), DomainError> {
+    if let Some(io) = prepared {
+        timeout(NETWORK_SETTLE_BUDGET, io.close())
+            .await
+            .map_err(|_| cleanup_unconfirmed())?;
+    }
+    Err(error)
+}
+
 impl HostNetwork<'_> {
     pub(crate) async fn start(
         self,
@@ -557,15 +571,19 @@ impl HostNetwork<'_> {
         jobs: &mut HostNetworkJobs,
     ) -> Result<(), DomainError> {
         let grant = RequestId::new();
+        let binding = connection::binding(self.session, self.route, grant, &request)?;
         let gate = self.gate.clone();
         let stop = self.stop.clone();
+        let stopping = jobs.shutdown_signal();
+        let job_stop = stopping.subscribe();
         let authority = self.authority.clone();
         let session = self.session;
         let peer = self.peer;
         let peer_key = self.noise.remote_public_key();
         let loss = self.transport.loss_signal();
         let live: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(move || {
-            !*stop.borrow()
+            !*job_stop.borrow()
+                && !*stop.borrow()
                 && stop.has_changed().is_ok()
                 && !loss
                     .as_ref()
@@ -575,7 +593,7 @@ impl HostNetwork<'_> {
                     .verify_live_peer_for_network_review(session, peer, peer_key)
                     .is_ok()
         });
-        if !live() || !jobs.available() {
+        if !live() || !jobs.admits(session, peer) {
             return Err(unauthorized());
         }
         if self.context.async_review {
@@ -717,10 +735,10 @@ impl HostNetwork<'_> {
                 }=>result?,
             };
         }
+        let prepared = direct.map(connection::direct_io);
         if !live() {
-            return Err(unauthorized());
+            return reject_prepared_lane(prepared, unauthorized()).await;
         }
-        let binding = connection::binding(self.session, self.route, grant, &request)?;
         let peer_key = self.noise.remote_public_key();
         let route = self.route;
         let session = self.session;
@@ -728,16 +746,26 @@ impl HostNetwork<'_> {
         let mut stop = self.stop;
         let context = self.context;
         let audit = self.audit.clone();
-        jobs.0.push(tokio::spawn(async move {
+        let mut acquired = prepared.clone();
+        let started = jobs.spawn(ProxyBinding { session, grant }, peer, async move {
+            let mut job_stop = stopping.subscribe();
+            // Keep ownership outside the cancellable setup future: if authentication
+            // is interrupted, explicitly close the acquired lane before reporting done.
             let setup = async {
-                let io = lane(&context, route, session, peer, grant, direct).await?;
+                let io = match &mut acquired {
+                    Some(io) => io,
+                    slot @ None => {
+                        slot.insert(lane(&context, route, session, peer, grant, None).await?)
+                    }
+                };
                 let noise =
-                    connection::authenticate(&*io, &context.identity, peer_key, &binding, false)
+                    connection::authenticate(&**io, &context.identity, peer_key, &binding, false)
                         .await?;
-                Ok::<_, DomainError>((io, noise))
+                Ok::<_, DomainError>((io.clone(), noise))
             };
             let pair = tokio::select! {
                 biased;
+                _=wait_for_revoke(&mut job_stop)=>None,
                 _=wait_for_revoke(&mut stop)=>None,
                 _=wait_invalid(&*live)=>None,
                 r=timeout(SETUP_TIMEOUT,setup)=>r.ok().and_then(Result::ok),
@@ -748,7 +776,19 @@ impl HostNetwork<'_> {
                         history.finish(agentlink_identity::IncomingOutcome::Confirmed);
                     }
                     let metrics = Arc::new(Metrics::default());
-                    let result = mux::target(io, noise, approved, stop, live, metrics).await;
+                    drop(acquired.take()); // The mux now owns explicit lane closure.
+                    let work = mux::target(io, noise, approved, job_stop, live, metrics);
+                    tokio::pin!(work);
+                    let result = tokio::select! {
+                        biased;
+                        _ = wait_for_revoke(&mut stop) => {
+                            // Session revoke wakes all grants immediately; still join
+                            // this grant's mux rather than dropping its cleanup future.
+                            stopping.send_replace(true);
+                            work.await
+                        },
+                        result = &mut work => result,
+                    };
                     if result.is_ok() {
                         "closed"
                     } else {
@@ -766,6 +806,9 @@ impl HostNetwork<'_> {
                 }
                 "setup_cancelled_or_unavailable"
             };
+            if let Some(io) = acquired {
+                io.close().await;
+            }
             let _ = audit.record(AuditEvent {
                 event_id: MessageId::new().as_uuid(),
                 actor: "local-owner".into(),
@@ -774,7 +817,99 @@ impl HostNetwork<'_> {
                 result: format!("session={session} grant={grant}"),
                 at: Utc::now(),
             });
-        }));
+        });
+        match started {
+            Ok(()) => Ok(()),
+            Err(error) => reject_prepared_lane(prepared, error).await,
+        }
+    }
+}
+
+#[cfg(test)]
+mod local_stop_tests {
+    use super::*;
+    use tokio::sync::oneshot;
+    fn status(id: RequestId) -> NetworkStatus {
+        NetworkStatus {
+            id,
+            mode: NetworkMode::Socks5,
+            targets: vec![],
+            local_port: 0,
+            path: "local-fixture".into(),
+            active_connections: 0,
+            bytes_sent: 0,
+            bytes_received: 0,
+            state: "active".into(),
+            stop_reason: None,
+            socks_username: None,
+            socks_password: None,
+        }
+    }
+    #[tokio::test]
+    async fn cancelled_stop_waiter_preserves_listener_owner_and_confirmed_retry(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let registry = Arc::new(NetworkRegistry::default());
+        let id = RequestId::new();
+        let (stop, mut stop_rx) = watch::channel(false);
+        let metrics = Arc::new(Metrics::default());
+        let ended = metrics.clone();
+        let (seen, stop_seen) = oneshot::channel();
+        let (release, released) = oneshot::channel();
+        let worker = tokio::spawn(async move {
+            wait_for_revoke(&mut stop_rx).await;
+            let _ = seen.send(());
+            let _ = released.await;
+            let _ = ended.ended.set(NetworkStopReason::LocalStop);
+        });
+        registry.0.lock().await.insert(
+            id,
+            Arc::new(Running::new(status(id), metrics, stop, worker)),
+        );
+        let reg = registry.clone();
+        let waiter = tokio::spawn(async move { reg.stop(id, NETWORK_SETTLE_BUDGET).await });
+        stop_seen.await?;
+        waiter.abort();
+        assert!(waiter.await.unwrap_err().is_cancelled());
+        assert_eq!(registry.0.lock().await[&id].snapshot().state, "stopping");
+        let _ = release.send(());
+        assert_eq!(
+            registry.stop(id, NETWORK_SETTLE_BUDGET).await?,
+            NetworkStopReason::LocalStop
+        );
+        assert!(!registry.0.lock().await.contains_key(&id));
         Ok(())
+    }
+    #[tokio::test]
+    async fn unconfirmed_stop_retains_exact_rule_and_blocks_new_grants() {
+        let registry = NetworkRegistry::default();
+        let id = RequestId::new();
+        let worker = tokio::spawn(std::future::pending());
+        let rule = Running::new(
+            status(id),
+            Arc::new(Metrics::default()),
+            watch::channel(false).0,
+            worker,
+        );
+        registry.0.lock().await.insert(id, Arc::new(rule));
+        let error = registry
+            .stop(id, Duration::from_millis(20))
+            .await
+            .unwrap_err();
+        assert_eq!(error.code(), ErrorCode::StateUnknown);
+        let s = registry.0.lock().await[&id].snapshot();
+        assert_eq!(s.state, "cleanup_unknown");
+        assert_eq!(s.stop_reason, Some(NetworkStopReason::Unknown));
+        assert_eq!(
+            registry.check_capacity().await.unwrap_err().code(),
+            ErrorCode::StateUnknown
+        );
+        assert_eq!(
+            registry
+                .stop(id, NETWORK_SETTLE_BUDGET)
+                .await
+                .unwrap_err()
+                .code(),
+            ErrorCode::StateUnknown
+        );
     }
 }

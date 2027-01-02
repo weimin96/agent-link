@@ -505,7 +505,8 @@ async fn run(
     let send_noise = noise.clone();
     let send_live = live.clone();
     let send_metrics = metrics.clone();
-    let writer = tokio::spawn(async move {
+    let mut frame_tasks = JoinSet::new();
+    frame_tasks.spawn(async move {
         let mut opens = 0;
         let result = async {
             while let Some(frame) = outgoing.recv().await {
@@ -533,20 +534,12 @@ async fn run(
         .await;
         let _ = failed_tx.try_send(result.err().unwrap_or_else(disconnected));
     });
-    // Cancellation must abort the writer even when the parent worker is dropped.
-    struct AbortOnDrop(tokio::task::JoinHandle<()>);
-    impl Drop for AbortOnDrop {
-        fn drop(&mut self) {
-            self.0.abort();
-        }
-    }
-    let _writer = AbortOnDrop(writer);
     // Frame readers are not cancellation safe (a socket frame header may have
     // been partially read). A dedicated reader hands complete frames to the actor.
     let (incoming_tx, mut incoming_rx) = mpsc::channel(WIRE_QUEUE);
     let read_io = io.clone();
     let read_noise = noise.clone();
-    let reader = tokio::spawn(async move {
+    frame_tasks.spawn(async move {
         loop {
             let decoded = match read_io.recv_frame().await {
                 Ok(bytes) => read_noise.decrypt(&bytes).and_then(|b| Frame::decode(&b)),
@@ -558,7 +551,6 @@ async fn run(
             }
         }
     });
-    let _reader = AbortOnDrop(reader);
     let mut tasks = JoinSet::<(u32, io::Result<()>)>::new();
     let mut entries = HashMap::<u32, Entry>::new();
     let ctx = StreamContext {
@@ -661,10 +653,10 @@ async fn run(
     }.await;
     drop(role);
     tasks.abort_all();
+    frame_tasks.abort_all();
     while tasks.join_next().await.is_some() {}
+    while frame_tasks.join_next().await.is_some() {}
     metrics.active.store(0, Ordering::Release);
-    drop(_writer);
-    drop(_reader);
     io.close().await;
     result
 }
@@ -712,11 +704,13 @@ pub(super) async fn controller(
             let proxy_check = proxy_live.clone();
             let mux_live = Arc::new(move || proxy_check.load(Ordering::Acquire) && live());
             let local_rules = local_rules.ok_or_else(unauthorized)?;
+            let (proxy_stop, proxy_rx) = watch::channel(*stop.borrow());
+            let mut session_stop = stop.clone();
             let proxy = frontend.serve(
                 proxy_binding,
                 local_rules,
                 Arc::new(MuxProxyConnector(send)),
-                stop.clone(),
+                proxy_rx,
             );
             let lane = run(
                 io,
@@ -734,14 +728,23 @@ pub(super) async fn controller(
             tokio::pin!(proxy, lane);
             tokio::select! {
                 biased;
-                result=&mut lane => result,
+                _ = crate::wait_for_revoke(&mut session_stop) => {
+                    proxy_stop.send_replace(true);
+                    let (lane_result, proxy_result) = tokio::join!(&mut lane, &mut proxy);
+                    proxy_result.map_err(|_| disconnected())?;
+                    lane_result
+                },
+                result=&mut lane => {
+                    proxy_stop.send_replace(true);
+                    proxy.await.map_err(|_| disconnected())?;
+                    result
+                },
                 result=&mut proxy => {
-                    // Frontend loss immediately closes every mux stream; never
-                    // leave a separate native listener/grant to be reused.
+                    // Never drop the sibling's cleanup future and report stopped.
                     proxy_live.store(false,Ordering::Release);
-                    let lane_result=timeout(Duration::from_secs(2),&mut lane).await;
+                    let lane_result=lane.await;
                     if result.is_err() || !*stop.borrow(){Err(disconnected())}
-                    else{lane_result.map_err(|_|disconnected())?}
+                    else{lane_result}
                 }
             }
         }
@@ -830,8 +833,20 @@ mod tests {
     #[tokio::test]
     async fn http_compatibility_frontend_uses_real_noise_mux_and_target_scope(
     ) -> Result<(), Box<dyn std::error::Error>> {
+        exercise_target_grant(false).await
+    }
+
+    #[tokio::test]
+    async fn absolute_expiry_closes_the_existing_loopback_stream(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        exercise_target_grant(true).await
+    }
+
+    async fn exercise_target_grant(expire: bool) -> Result<(), Box<dyn std::error::Error>> {
         use super::super::local_rules::{LocalProxyRule, LocalRouteAction};
-        use agentlink_identity::DeviceIdentity;
+        use agentlink_identity::{
+            DeviceIdentity, FakeClock, InMemoryAuditSink, LocalSessionAuthority,
+        };
         let target_listener = TcpListener::bind("127.0.0.1:0").await?;
         let target_addr = target_listener.local_addr()?;
         let out_of_scope = TcpListener::bind("127.0.0.1:0").await?;
@@ -891,7 +906,26 @@ mod tests {
             super::super::connection::authenticate(&*target_io, &b, a.public_key, &binding, false),
         )?;
         let (controller_stop, controller_rx) = watch::channel(false);
-        let (target_stop, target_rx) = watch::channel(false);
+        let mut target_jobs = HostNetworkJobs::default();
+        let target_rx = target_jobs.shutdown_signal().subscribe();
+        let clock = Arc::new(FakeClock::new(chrono::Utc::now()));
+        let authority =
+            LocalSessionAuthority::new(clock.clone(), Arc::new(InMemoryAuditSink::new()));
+        let peer = a.device_id;
+        let public_key = a.public_key;
+        let session = proxy_binding.session;
+        let _grant = authority.approve_session(
+            session,
+            peer,
+            public_key,
+            [agentlink_domain::Capability::NetworkForward].into(),
+            Some(60),
+        )?;
+        let live = Arc::new(move || {
+            authority
+                .verify_live_peer_for_network_review(session, peer, public_key)
+                .is_ok()
+        });
         // Explicit DIRECT takes precedence even though this destination is
         // genuinely approved on the target. The retained PAC/generic HTTP
         // listener must not allow a caller to bypass the local rule.
@@ -922,14 +956,19 @@ mod tests {
             Arc::new(|| true),
             Arc::new(Metrics::default()),
         ));
-        let target_task = tokio::spawn(target(
-            target_io,
-            server_noise,
-            target_scope,
-            target_rx,
-            Arc::new(|| true),
-            Arc::new(Metrics::default()),
-        ));
+        let (outcome, target_outcome) = oneshot::channel();
+        target_jobs.spawn(proxy_binding, peer, async move {
+            let result = target(
+                target_io,
+                server_noise,
+                target_scope,
+                target_rx,
+                live,
+                Arc::new(Metrics::default()),
+            )
+            .await;
+            let _ = outcome.send(result);
+        })?;
         // Local proxy can never route the extra address: target rejects before
         // its synthetic listener accepts a socket.
         let mut forbidden = TcpStream::connect(proxy_addr).await?;
@@ -1002,8 +1041,16 @@ mod tests {
         assert_eq!(echoed, payload);
         // Revoking the host grant tears down the entire local proxy, not just a
         // status row or PAC string. An already opened opaque stream loses access.
-        target_stop.send_replace(true);
-        timeout(Duration::from_secs(3), target_task).await???;
+        if expire {
+            // Advance the real session authority past its original absolute grant.
+            // No stop message is sent: bytes, heartbeat and an open client cannot renew it.
+            clock.advance(chrono::Duration::seconds(61));
+        } else {
+            target_jobs.stop_all();
+        }
+        timeout(Duration::from_secs(3), target_outcome).await???;
+        target_jobs.settle().await?;
+        assert!(!target_jobs.available());
         let _ = timeout(Duration::from_secs(3), controller_task).await??;
         let mut one = [0];
         let end = timeout(Duration::from_secs(2), client.read(&mut one)).await?;
