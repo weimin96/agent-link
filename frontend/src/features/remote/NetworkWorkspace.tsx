@@ -30,7 +30,7 @@ function sameTargets(a:NetworkRule[],b:NetworkRule[]){
 }
 const browserRisk='本机免密码，任何本机进程均可访问获准服务。';
 function formatBytes(bytes:number){if(bytes<1024)return bytes+' B';if(bytes<1024*1024)return (bytes/1024).toFixed(1)+' KB';return (bytes/(1024*1024)).toFixed(1)+' MB';}
-function stateLabel(state:string){return state==='active'?'已开启':state==='stopped'?'已停止':state==='pending'?'待审批':'状态待核实';}
+function stateLabel(state:string){return state==='active'?'已开启':state==='stopped'?'已停止':state==='pending'?'待审批':state==='stopping'?'关闭中':state==='cleanup_unknown'?'清理待核实':'状态待核实';}
 interface Approval {peer:string;session:string;mode:NetworkMode;targets:NetworkRule[]}
 export function readNetworkApproval(details:unknown):Approval|null{
   if(!details||typeof details!=='object')return null;
@@ -99,7 +99,8 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
     const value=session.take(id);if(value)setShown(prior=>new Map(prior).set(id,value));
   }
   function dismiss(id:string){setShown(prior=>{const next=new Map(prior);next.delete(id);return next;});}
-  const startDisabled=disabled||paused||pending||session.credentialsFull||session.key===null||!bridge.remoteNetworkStart;
+  const cleanupFenced=rows.some(row=>row.state==='cleanup_unknown');
+  const startDisabled=disabled||paused||pending||cleanupFenced||session.credentialsFull||session.key===null||!bridge.remoteNetworkStart;
   // Stable persisted per-device presets; do not discard saved configurations.
   const peerKey=deviceId&&/^[a-zA-Z0-9-]{1,128}$/.test(deviceId)?'devbridge.network-presets.v1.'+deviceId:null;
   const [presets,setPresets]=useState<NetworkRequest[]>(()=>readPresets(peerKey)),[notice,setNotice]=useState('');
@@ -143,7 +144,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   const paths=[...new Set(activeRows.map(r=>pathLabel(r.path)))];
   const actions=(row:NetworkStatus)=><div className="network-row-actions">
     {row.state==='stopped'?confirmed&&<Button size="sm" variant="primary" className="network-rule-action" disabled={startDisabled} onClick={()=>reapply(row)}>{row.mode==='browser_socks5'?'重新申请免密代理':'重新申请'}</Button>:
-     row.state!=='pending'&&<Button size="sm" variant="danger" className="network-rule-action" loading={stopping.has(row.id)} aria-label="关闭转发" disabled={disabled||stopping.has(row.id)||!bridge.remoteNetworkStop} onClick={()=>void session.stop(row.id)}>{stopping.has(row.id)?'关闭中…':'关闭转发'}</Button>}
+     row.state!=='pending'&&<Button size="sm" variant="danger" className="network-rule-action" loading={stopping.has(row.id)||row.state==='stopping'} aria-label="关闭转发" disabled={disabled||stopping.has(row.id)||row.state==='stopping'||row.state==='cleanup_unknown'||!bridge.remoteNetworkStop} onClick={()=>void session.stop(row.id)}>{stopping.has(row.id)||row.state==='stopping'?'关闭中…':'关闭转发'}</Button>}
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&session.hasCredential(row.id)&&<Button size="sm" variant="secondary" className="network-rule-credential-action" onClick={()=>reveal(row.id)}>显示本次代理凭据</Button>}
     {confirmed&&row.state==='active'&&row.mode==='socks5'&&!stopping.has(row.id)&&shown.has(row.id)&&<div className="network-credential">用户名：<code>{shown.get(row.id)?.user}</code> 密码：<code>{shown.get(row.id)?.password}</code> <Button size="xs" variant="ghost" onClick={()=>dismiss(row.id)}>清除显示</Button></div>}
   </div>;
@@ -202,7 +203,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         {id:'mapping',header:'映射通道',minWidth:240,cell:row=><div className="network-rule-mapping"><code>{'127.0.0.1:'+row.local_port}</code><span aria-hidden="true">→</span><code>{row.targets.map(represent).join('、')}</code>{confirmed&&row.state==='active'&&row.mode==='browser_socks5'&&<small>在独立浏览器配置 SOCKS5，地址栏继续输入服务原网址。不更改系统代理。</small>}</div>},
         {id:'mode',header:'转发模式',minWidth:116,cell:row=><div className="network-rule-mode"><span>{modeLabel(row.mode)}</span><small>{pathLabel(row.path)}</small></div>},
         {id:'traffic',header:'连接 / 流量',minWidth:130,cell:row=><div className="network-rule-traffic"><span>{row.active_connections} 个连接</span><small>发送 {formatBytes(row.bytes_sent)} · 接收 {formatBytes(row.bytes_received)}</small></div>},
-        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><StatusIndicator loading={confirmed&&row.state==='pending'} motion={confirmed&&row.state==='active'&&row.active_connections>0?'pulse':'none'} tone={confirmed&&row.state==='active'?'success':confirmed&&row.state==='pending'?'warning':'neutral'} label={confirmed?stateLabel(row.state):'状态待核实'}/>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
+        {id:'status',header:'状态',minWidth:100,cell:row=><div className="network-rule-status"><StatusIndicator loading={confirmed&&(row.state==='pending'||row.state==='stopping')} motion={confirmed&&row.state==='active'&&row.active_connections>0?'pulse':'none'} tone={confirmed&&row.state==='active'?'success':confirmed&&(row.state==='pending'||row.state==='cleanup_unknown')?'warning':'neutral'} label={confirmed?stateLabel(row.state):'状态待核实'} description={confirmed&&row.state==='cleanup_unknown'?'关闭结果未确认，本次协助不再创建新的转发。请核实或断开协助。':undefined}/>{confirmed&&row.state==='stopped'&&row.stop_reason&&<small>{reasonLabels[row.stop_reason]??'原因待核实'}</small>}</div>},
         {id:'actions',header:'操作',align:'center',minWidth:176,width:176,cell:actions},
       ]}/>
     </Card.Root>

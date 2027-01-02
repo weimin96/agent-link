@@ -229,6 +229,23 @@ it('allows stopping A and refreshing while B is waiting for approval, including 
  await u.click(screen.getByRole('button',{name:'关闭转发'}));expect(stop).toHaveBeenCalledWith('C');
 });
 
+it('shows fenced cleanup and stopping distinctly without allowing new or re-used grants',async()=>{
+ const {within}=await import('@testing-library/react');
+ const rows=[rule('A',23001,'cleanup_unknown'),rule('B',23002,'stopping'),rule('C',23003,'stopped')];
+ const start=vi.fn(),stop=vi.fn();
+ render(<NetworkWorkspace bridge={{remoteNetworkList:async()=>rows,remoteNetworkStart:start,remoteNetworkStop:stop} as unknown as RemoteWorkspaceBridge} disabled={false}/>);
+ const unknown=within((await screen.findByText('127.0.0.1:23001')).closest('tr')!);
+ expect(unknown.getByText('清理待核实')).toBeVisible();
+ expect(unknown.getByRole('button',{name:'关闭转发'})).toBeDisabled();
+ expect(unknown.queryByRole('button',{name:'显示本次代理凭据'})).toBeNull();
+ const stopping=within(screen.getByText('127.0.0.1:23002').closest('tr')!);
+ expect(stopping.getByText('关闭中',{exact:true})).toBeVisible();
+ expect(stopping.getByRole('button',{name:'关闭转发'})).toBeDisabled();
+ expect(screen.getByRole('button',{name:'开启转发'})).toBeDisabled();
+ expect(within(screen.getByText('127.0.0.1:23003').closest('tr')!).getByRole('button',{name:'重新申请'})).toBeDisabled();
+ expect(start).not.toHaveBeenCalled();expect(stop).not.toHaveBeenCalled();
+});
+
 it('shows only valid actions for stopped, pending or unknown state; reapplication sends a new scoped request',async()=>{
  const {within}=await import('@testing-library/react');
  const rows=[{...rule('A',23001,'stopped'),stop_reason:'stream_limit'},rule('B',23002,'pending'),rule('C',23003,'unknown')];
