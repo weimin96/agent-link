@@ -3,7 +3,7 @@ use super::*;
 mod info;
 mod output_grant;
 mod wire;
-use crate::host_files::SessionTransfers;
+use crate::host_files::{SessionTransfers, TransferRetention};
 use crate::host_rpc::HostRpcContext;
 use session_confirmation::OWNER_APPROVAL_SECONDS;
 use wire::pump_wire_during;
@@ -20,9 +20,6 @@ impl Drop for PairingDisplay<'_> {
     }
 }
 
-fn network_interruption(error: &DomainError) -> bool {
-    matches!(error.code(), ErrorCode::NetworkFailure | ErrorCode::Timeout)
-}
 
 /// 第一步：在本地生成一次性邀请码并仅向中继注册哈希。
 pub async fn prepare_host_invite(
@@ -1368,16 +1365,18 @@ pub async fn serve_host_session_with_services(
     for tx in active_task_cancels.values() {
         let _ = tx.send(true);
     }
-    let retain = service_result
-        .as_ref()
-        .err()
-        .is_some_and(network_interruption)
-        && !*local_revoke_rx.borrow()
-        && local_revoke_rx.has_changed().is_ok()
-        // An authenticated transport interruption can retain only staged bytes.
-        // The disconnected session is revoked below; a new grant and approval
-        // are still mandatory for adoption. Explicit stop/expiry never retains.
-        && if until_disconnect { watcher.as_ref().is_some_and(|watch| watch.before_deadline()) } else { Utc::now() < initial_expires_at };
+    // Transport loss is not an authorization to keep live processes or
+    // listeners; only exact staged transfer checkpoints may survive and must
+    // undergo a fresh local grant on resume. Owner stop/expiry never retain.
+    let retention = TransferRetention::after_session(
+        service_result.as_ref().err().map(DomainError::code),
+        !*local_revoke_rx.borrow() && local_revoke_rx.has_changed().is_ok(),
+        if until_disconnect {
+            watcher.as_ref().is_some_and(|watch| watch.before_deadline())
+        } else {
+            Utc::now() < initial_expires_at
+        },
+    );
     if until_disconnect && service_result.is_err() && !*local_revoke_rx.borrow() {
         let _ = authority.revoke_session(req_msg.session_id, "connection_grant_ended");
     }
@@ -1391,7 +1390,7 @@ pub async fn serve_host_session_with_services(
     let terminal_cleanup = session_terminal.stop().await;
     // Cleanup can wait on an in-flight fsync. Never block the control executor
     // and never reject mandatory cleanup because the normal disk budget is full.
-    let transfer_cleanup = tokio::task::spawn_blocking(move || session_transfers.finish(retain))
+    let transfer_cleanup = tokio::task::spawn_blocking(move || session_transfers.finish(retention))
         .await
         .unwrap_or_else(|_| {
             Err(DomainError::new(

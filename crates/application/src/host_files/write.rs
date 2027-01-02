@@ -674,7 +674,7 @@ pub(super) async fn dispatch(
                     .authorize(msg.session_id, controller_device_id, Capability::FileWrite)
                     .is_err()
             {
-                let _ = session_transfers.stop_one(offer.transfer_id, false);
+                let _ = session_transfers.stop_one(offer.transfer_id, TransferRetention::Discard);
                 let err = DomainError::new(
                     ErrorCode::PermissionDenied,
                     "resumable approval no longer active",
@@ -792,7 +792,7 @@ pub(super) async fn dispatch(
                     .get(&suspend.transfer_id)
                     .is_some_and(|g| g.expires_at_epoch > Utc::now().timestamp())
             {
-                let _ = session_transfers.stop_one(suspend.transfer_id, false);
+                let _ = session_transfers.stop_one(suspend.transfer_id, TransferRetention::Discard);
                 let err = DomainError::new(
                     ErrorCode::SessionExpired,
                     "transfer retention or authorization expired",
@@ -1154,7 +1154,7 @@ pub(super) async fn dispatch(
                 .is_ok()
                 && session_transfers.ids.contains_key(&abort.transfer_id)
             {
-                let _ = session_transfers.stop_one(abort.transfer_id, false);
+                let _ = session_transfers.stop_one(abort.transfer_id, TransferRetention::Discard);
             }
         }
         _ => {
