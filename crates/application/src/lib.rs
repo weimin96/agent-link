@@ -1,6 +1,8 @@
 //! Portable business use cases. The default native composition is retained
 //! for existing clients; disable default features for a domain-and-ports build.
 mod host_admission;
+#[cfg(any(feature = "native-adapters", test))]
+pub(crate) mod resource_lifecycle;
 pub mod verification;
 pub mod workflow;
 pub use host_admission::{HostOperationGate, PendingAdmission};
