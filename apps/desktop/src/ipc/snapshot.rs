@@ -269,7 +269,8 @@ impl DesktopAppCore {
         let mut failed = false;
         while still_open() {
             let result = self.lock_state_journal().and_then(|mut journal| {
-                let mask = self.refresh_state(&mut journal, self.owner_user())?;
+                self.refresh_state(&mut journal, self.owner_user())?;
+                let mask = journal.changed_sections_since(last_cursor);
                 let observed = journal.observed.unwrap_or_default();
                 let repair = journal
                     .next_recovery

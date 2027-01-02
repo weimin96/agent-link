@@ -55,6 +55,45 @@ impl Section {
     }
 }
 
+/// Queue gauges inform the visible UI, not permission or session validity.
+/// Compare the full session projection except the explicitly enumerated
+/// observation-only queue fields. Unknown/new fields and queue presence
+/// transitions remain conservatively classified as Connection.
+fn queue_observation_only(previous: &Value, current: &Value) -> bool {
+    let (Some(old), Some(new)) = (previous.as_object(), current.as_object()) else {
+        return false;
+    };
+    if old.len() != new.len()
+        || !old
+            .iter()
+            .all(|(key, value)| key == "rpc_queue" || new.get(key) == Some(value))
+    {
+        return false;
+    }
+    let (Some(old_queue), Some(new_queue)) = (
+        old.get("rpc_queue").and_then(Value::as_object),
+        new.get("rpc_queue").and_then(Value::as_object),
+    ) else {
+        return false;
+    };
+    old_queue.len() == new_queue.len()
+        && old_queue.iter().all(|(key, value)| {
+            new_queue.contains_key(key)
+                && (matches!(
+                    key.as_str(),
+                    "waiting"
+                        | "active"
+                        | "acquired"
+                        | "cancelled_waiters"
+                        | "max_waiting"
+                        | "last_wait_us"
+                        | "max_wait_us"
+                        | "control_waiting"
+                        | "bulk_active"
+                ) || new_queue.get(key) == Some(value))
+        })
+}
+
 #[derive(Clone, Copy, Default, PartialEq, Eq, Debug)]
 pub(crate) struct StateVersions([u64; SECTION_COUNT]);
 impl StateVersions {
@@ -190,6 +229,7 @@ pub(crate) struct StateJournal {
     epoch: Uuid,
     revision: u64,
     sections: BTreeMap<String, (u64, Value)>,
+    section_revisions: [u64; SECTION_COUNT],
     pub(crate) audit_cursor: Option<Uuid>,
     pub(crate) observed: Option<StateVersions>,
     pub(crate) next_recovery: Instant,
@@ -205,6 +245,7 @@ impl Default for StateJournal {
             epoch: Uuid::new_v4(),
             revision: 0,
             sections: BTreeMap::new(),
+            section_revisions: [0; SECTION_COUNT],
             audit_cursor: None,
             observed: None,
             next_recovery: Instant::now(),
@@ -234,13 +275,44 @@ impl StateJournal {
                 DomainError::new(ErrorCode::StateUnknown, "desktop state revision exhausted")
             })?;
             for (key, value) in changed {
-                if let Some(section) = Section::for_field(&key) {
+                let section = if key == "active_session"
+                    && self
+                        .sections
+                        .get(&key)
+                        .is_some_and(|(_, previous)| queue_observation_only(previous, &value))
+                {
+                    Some(Section::ControllerMetrics)
+                } else {
+                    Section::for_field(&key)
+                };
+                if let Some(section) = section {
                     mask |= section.bit();
+                    self.section_revisions[section as usize] = self.revision;
                 }
                 self.sections.insert(key, (self.revision, value));
             }
         }
         Ok(mask)
+    }
+    /// Cumulative notification mask, not merely the last materialization.
+    /// An explicit delta read may have committed newer data before the
+    /// publisher runs; retain all section revisions until the next cursor.
+    pub(crate) fn changed_sections_since(&self, cursor: Option<(Uuid, u64)>) -> u32 {
+        let Some((_, revision)) =
+            cursor.filter(|(epoch, revision)| *epoch == self.epoch && *revision <= self.revision)
+        else {
+            return StateVersions::ALL_MASK;
+        };
+        self.section_revisions
+            .iter()
+            .enumerate()
+            .fold(0, |mask, (section, changed_at)| {
+                if *changed_at > revision {
+                    mask | (1u32 << section)
+                } else {
+                    mask
+                }
+            })
     }
     pub(crate) fn cursor(&self) -> (Uuid, u64) {
         (self.epoch, self.revision)
@@ -347,6 +419,70 @@ mod tests {
             StateVersions::URGENT_MASK & Section::Connection.bit(),
             Section::Connection.bit()
         );
+        Ok(())
+    }
+
+    #[test]
+    fn metrics_only_and_cumulative_cursor_never_mask_authority_changes(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let mut journal = StateJournal::default();
+        let session = |state: &str, waiting: u64, time: u64, future: bool| {
+            serde_json::json!({
+                "session_id": "s", "readiness": {"state": state}, "expires_at": "fixture",
+                "rpc_queue": {"waiting": waiting, "last_wait_us": time, "future": future}
+            })
+        };
+        let active = |v| Map::from_iter([("active_session".into(), v)]);
+        assert_eq!(
+            journal.commit(active(session("active", 0, 0, false)))?,
+            Section::Connection.bit()
+        );
+        let start = journal.cursor();
+        assert_eq!(
+            journal.commit(active(session("active", 0, 5, false)))?,
+            Section::ControllerMetrics.bit()
+        );
+        assert_eq!(
+            journal.commit(active(session("active", 3, 7, false)))?,
+            Section::ControllerMetrics.bit()
+        );
+        assert_eq!(
+            journal.changed_sections_since(Some(start)),
+            Section::ControllerMetrics.bit()
+        );
+        assert_eq!(
+            journal.changed_sections_since(Some(start)) & StateVersions::URGENT_MASK,
+            0
+        );
+        let before_revoke = journal.cursor();
+        // A different IPC reader may materialize approval/revocation before
+        // the publisher's next pass. A later metrics update must not erase it.
+        assert_eq!(
+            journal.commit(active(session("revoked", 3, 7, false)))?,
+            Section::Connection.bit()
+        );
+        assert_eq!(
+            journal.commit(active(session("revoked", 0, 8, false)))?,
+            Section::ControllerMetrics.bit()
+        );
+        assert_eq!(
+            journal.changed_sections_since(Some(before_revoke)),
+            Section::Connection.bit() | Section::ControllerMetrics.bit()
+        );
+        let before_unknown = journal.cursor();
+        assert_eq!(
+            journal.commit(active(session("revoked", 0, 8, true)))?,
+            Section::Connection.bit()
+        );
+        assert_eq!(
+            journal.changed_sections_since(Some(before_unknown)),
+            Section::Connection.bit()
+        );
+        assert_eq!(
+            journal.changed_sections_since(Some((Uuid::new_v4(), 0))),
+            StateVersions::ALL_MASK
+        );
+        assert_eq!(journal.changed_sections_since(Some(journal.cursor())), 0);
         Ok(())
     }
 }
