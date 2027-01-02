@@ -68,10 +68,13 @@ fn observe_invite(
     long_registered: bool,
 ) -> InviteObservation {
     let available = view.is_some_and(|view| view.available(now));
+    // A public route claim is not code consumption. Preserve code display
+    // during bounded authentication/re-arm, but disallow editing that route.
+    let valid = view.is_some_and(|view| view.credential_valid(now));
     InviteObservation {
         available,
-        short: view.map(|view| available && view.short.load(Ordering::Acquire)),
-        long: view.map(|_| available && long_registered),
+        short: view.map(|view| valid && view.short.load(Ordering::Acquire)),
+        long: view.map(|_| valid && long_registered),
         expires_at: view.map(|view| view.expires_at),
     }
 }
@@ -569,6 +572,7 @@ mod invite_projection_tests {
             expires_at: now + chrono::Duration::seconds(20),
             short: AtomicBool::new(false),
             used: Arc::new(AtomicBool::new(false)),
+            claimed: Default::default(),
             stop: receiver,
         };
         let no_route = observe_invite(None, now, true);
@@ -585,6 +589,17 @@ mod invite_projection_tests {
         assert_eq!(listening.expires_at, Some(view.expires_at));
         view.short.store(true, Ordering::Release);
         assert_eq!(observe_invite(Some(&view), now, false).short, Some(true));
+        view.claimed.store(true, Ordering::Release);
+        let authenticating = observe_invite(Some(&view), now, true);
+        assert_eq!(
+            (
+                authenticating.available,
+                authenticating.short,
+                authenticating.long
+            ),
+            (false, Some(true), Some(true))
+        );
+        view.claimed.store(false, Ordering::Release);
         view.used.store(true, Ordering::Release);
         let spent = observe_invite(Some(&view), now, true);
         assert_eq!(

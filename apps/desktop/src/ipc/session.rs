@@ -210,6 +210,8 @@ impl DesktopAppCore {
                 round_services.pairing_auth = Some(pairing_auth.clone());
                 round_services.network_lane_credential = network_lane_credential.take();
                 round_services.invitation_used = live_slot.observe().map(|view| view.used.clone());
+                round_services.invitation_claimed =
+                    live_slot.observe().map(|view| view.claimed.clone());
                 let outcome = serve_host_session_with_services(
                     &host_cfg,
                     &identity,
@@ -234,7 +236,9 @@ impl DesktopAppCore {
                     *slot = None;
                 }
                 let mut slot = live_slot.lock().await;
-                let previous = live_slot.replace(&mut slot, None);
+                // Keep the claimed view visible while replacing an unauthenticated
+                // mailbox. Publication of the next route swaps the projection once.
+                let previous = slot.take();
                 let Some(live) = previous else { break outcome };
                 let desired = live.long.clone();
                 let authenticated = live.view.used.load(Ordering::Acquire);
@@ -306,6 +310,10 @@ impl DesktopAppCore {
                 }
             };
             let _ = pairing_auth.revoke();
+            {
+                let mut slot = live_slot.lock().await;
+                live_slot.replace(&mut slot, None);
+            }
             listening.store(false, Ordering::Release);
             live_slot.changed();
             if let Err(err) = result {

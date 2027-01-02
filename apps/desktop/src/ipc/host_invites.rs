@@ -26,11 +26,15 @@ pub(super) struct InviteView {
     pub expires_at: DateTime<Utc>,
     pub short: AtomicBool,
     pub used: Arc<AtomicBool>,
+    pub claimed: Arc<AtomicBool>,
     pub stop: watch::Receiver<bool>,
 }
 impl InviteView {
-    pub fn available(&self, now: DateTime<Utc>) -> bool {
+    pub fn credential_valid(&self, now: DateTime<Utc>) -> bool {
         !*self.stop.borrow() && !self.used.load(Ordering::Acquire) && now < self.expires_at
+    }
+    pub fn available(&self, now: DateTime<Utc>) -> bool {
+        self.credential_valid(now) && !self.claimed.load(Ordering::Acquire)
     }
 }
 /// Desktop polling must not contend with alias writes or relay cleanup.
@@ -95,6 +99,7 @@ impl LiveInvite {
                 expires_at: receipt.expires_at,
                 short: AtomicBool::new(false),
                 used: Default::default(),
+                claimed: Default::default(),
                 stop,
             }),
             publisher: secret,
@@ -124,7 +129,7 @@ impl LiveInvite {
                 "本次等待已停止",
             ));
         }
-        if self.view.used.load(Ordering::Acquire) || Utc::now() >= self.view.expires_at {
+        if !self.view.available(Utc::now()) {
             return Err(DomainError::new(
                 ErrorCode::SessionExpired,
                 "协助邀请已失效",
@@ -234,6 +239,7 @@ impl LiveInvite {
             expires_at: expiry.min(receipt.expires_at),
             short: AtomicBool::new(self.short_code.is_some()),
             used: Default::default(),
+            claimed: Default::default(),
             stop: self.view.stop.clone(),
         });
         let result: Result<(), DomainError> = async {
