@@ -579,6 +579,37 @@ mod tests {
             .map_err(io::Error::other)??;
         String::from_utf8(bytes).map_err(io::Error::other)
     }
+    async fn assert_old_pac_is_unavailable(addr: SocketAddr, url: &str) -> io::Result<()> {
+        // Once the owner joins, a parallel fixture is free to rebind this
+        // ephemeral port. A TCP handshake alone is not evidence of a live
+        // grant. Probe only the exact random capability path of the old
+        // loopback listener; an accidentally reused port cannot serve it.
+        assert!(addr.ip().is_loopback());
+        let path = url
+            .strip_prefix(&format!("http://{addr}"))
+            .ok_or_else(|| io::Error::from(io::ErrorKind::InvalidInput))?;
+        let mut bytes = Vec::new();
+        let _ = timeout(Duration::from_millis(400), async {
+            let mut stream = TcpStream::connect(addr).await?;
+            stream
+                .write_all(
+                    format!("GET {path} HTTP/1.1\r\nHost: {addr}\r\nConnection: close\r\n\r\n")
+                        .as_bytes(),
+                )
+                .await?;
+            // Keep any partial response even if a reused listener stalls.
+            let _ = stream.take(32 * 1024).read_to_end(&mut bytes).await?;
+            Ok::<(), io::Error>(())
+        })
+        .await;
+        assert!(
+            !String::from_utf8_lossy(&bytes)
+                .to_ascii_lowercase()
+                .contains("application/x-ns-proxy-autoconfig"),
+            "old owner still serves its PAC"
+        );
+        Ok(())
+    }
     async fn header(stream: &mut TcpStream) -> io::Result<String> {
         let mut h = Vec::new();
         let mut byte = [0u8; 1];
@@ -654,7 +685,7 @@ mod tests {
     #[tokio::test]
     async fn connect_bytes_are_opaque_and_owner_stop_closes_live_socket(
     ) -> Result<(), Box<dyn std::error::Error>> {
-        let (addr, _url, fixture, stop, task) = setup().await?;
+        let (addr, url, fixture, stop, task) = setup().await?;
         let mut client = TcpStream::connect(addr).await?;
         client.write_all(b"CONNECT secure.fixture.invalid:443 HTTP/1.1\r\nHost: secure.fixture.invalid:443\r\n\r\n").await?;
         let reply = header(&mut client).await?;
@@ -677,7 +708,7 @@ mod tests {
                 .as_slice(),
             [Destination::new("secure.fixture.invalid", 443)?]
         );
-        assert!(TcpStream::connect(addr).await.is_err());
+        assert_old_pac_is_unavailable(addr, &url).await?;
         Ok(())
     }
     #[tokio::test]
@@ -711,7 +742,7 @@ mod tests {
             .is_empty());
         drop(stop);
         task.await??;
-        assert!(TcpStream::connect(addr).await.is_err());
+        assert_old_pac_is_unavailable(addr, &url).await?;
         Ok(())
     }
     #[test]
