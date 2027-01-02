@@ -339,6 +339,7 @@ mod tests {
             target_device_id: DeviceId::new(),
             target_fingerprint: "fixture".into(),
             target_alias: None,
+            target_public_address: None,
             inspection_tools_by_grant: vec![],
             transport_mode: "wss".into(),
             lan_file_lane: false,

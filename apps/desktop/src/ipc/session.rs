@@ -836,10 +836,11 @@ impl DesktopAppCore {
                         peer_device_id: session.target_device_id,
                         // The typed address was resolved to this exact target before the
                         // identity-authenticated connection succeeded. UUID entries remain unknown.
-                        peer_public_address:
+                        peer_public_address: session.target_public_address.or_else(|| {
                             agentlink_transport::relay_client::numeric_device_address(
                                 &target_address,
-                            ),
+                            )
+                        }),
                         peer_alias: session.target_alias.clone().unwrap_or_else(|| {
                             format!(
                                 "远程设备 ({})",

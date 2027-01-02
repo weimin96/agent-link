@@ -43,3 +43,9 @@ it('requires affirmative directory transfer negotiation as well as the same file
    expect(operationAllowed(mapSharedSession({...both,readiness:available},false),op)).toBe(false);
  }
 });
+
+it('preserves the public address from daemon session summaries without replacing identity',()=>{
+ const mapped=mapSharedSession({...row,target_public_address:123456789},true);
+ expect(mapped.peerPublicAddress).toBe(123456789);
+ expect(mapped.peerDeviceId).toBe(row.target_device_id);
+});

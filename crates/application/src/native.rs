@@ -610,6 +610,8 @@ pub struct ControllerConnection {
     pub target_device_id: DeviceId,
     pub target_fingerprint: String,
     pub target_alias: Option<String>,
+    /// Relay-resolved public device address, display only; UUID remains the identity.
+    pub target_public_address: Option<u32>,
     pub connected_at: chrono::DateTime<Utc>,
     pub transport_mode: TransportMode,
     pub fallback_reason: Option<String>,

@@ -1,7 +1,7 @@
 import {render,screen,within} from '@testing-library/react';
 import {expect,it,vi} from 'vitest';
 import type {ActiveSession,AuditEntry,TransferItem} from '../../lib/types';
-import {overviewTransferFacts,WorkspaceDashboard,workspaceEvents} from './WorkspaceOverview';
+import {overviewTransferFacts,WorkspaceDashboard,WorkspaceOverview,workspaceEvents} from './WorkspaceOverview';
 
 const session:ActiveSession={role:'controller',sessionId:'current',peerDeviceId:'peer',peerAlias:'合成设备',state:'active',capabilities:['file_read'],expiresAt:new Date(Date.now()+60000).toISOString()};
 const transfer:TransferItem={id:'local',sessionId:'current',direction:'pull',status:'streaming',targetPath:'visible.txt',totalBytes:2048,transferredBytes:1024,error:null};
@@ -19,4 +19,15 @@ it('uses only observed current-session transfer paths and actual scoped audit re
   expect(screen.queryByText('hidden.txt')).toBeNull();
   expect(screen.getByText('准备文件传输')).toBeVisible();
   expect(screen.queryByText('局域网直连')).toBeNull();
+});
+
+it('shows the same nine-digit public address in both overview locations, never the internal UUID',()=>{
+ const peer={...session,peerDeviceId:'cea823f5-3f9c-41df-a602-9ba2aae836b7',peerPublicAddress:123456789};
+ const {rerender}=render(<><WorkspaceOverview session={peer}/><WorkspaceDashboard session={peer} transfers={[]} tasks={[]} events={[]} onNavigate={vi.fn()}/></>);
+ expect(screen.getAllByText('123 456 789')).toHaveLength(2);
+ expect(screen.queryByText(peer.peerDeviceId)).toBeNull();
+ const unknown={...peer,peerPublicAddress:undefined};
+ rerender(<><WorkspaceOverview session={unknown}/><WorkspaceDashboard session={unknown} transfers={[]} tasks={[]} events={[]} onNavigate={vi.fn()}/></>);
+ expect(screen.getByText('未获取')).toBeVisible();
+ expect(screen.queryByText(peer.peerDeviceId)).toBeNull();
 });

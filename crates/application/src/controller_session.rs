@@ -757,6 +757,7 @@ impl ControllerSession {
                     session_id,
                     route_id: claimed.route_id,
                     target_device_id: claimed.target_device_id,
+                    target_public_address: metadata.public_address,
                     target_fingerprint,
                     target_alias: target_alias
                         .as_deref()
@@ -1451,6 +1452,7 @@ mod termination_tests {
                 route_id: RouteId::new(),
                 target_device_id: target.device_id,
                 target_alias: None,
+                target_public_address: None,
                 target_fingerprint: target.fingerprint(),
                 connected_at: Utc::now(),
                 transport_mode: TransportMode::InMemory,

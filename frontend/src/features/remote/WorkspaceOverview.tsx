@@ -27,7 +27,7 @@ export function workspaceEvents(sessionId:string,records:SharedHistoryRecord[]=[
 }
 const taskState:Record<TaskState,string>={awaiting_approval:'待授权',running:'进行中',cancelling:'正在取消',succeeded:'已完成',failed:'失败',cancelled:'已取消',unknown:'待核实'};
 const byteLabel=(n:number)=>n<1024?n+' B':n<1024**2?(n/1024).toFixed(1)+' KB':n<1024**3?(n/1024**2).toFixed(1)+' MB':(n/1024**3).toFixed(1)+' GB';
-const shortId=(s:ActiveSession)=>displayDeviceId(String(s.peerPublicAddress??s.peerDeviceId));
+const shortId=(s:ActiveSession)=>Number.isInteger(s.peerPublicAddress)&&s.peerPublicAddress!>=100000000&&s.peerPublicAddress!<=999999999?displayDeviceId(String(s.peerPublicAddress)):null;
 function eventTone(state:string){return ['已完成','成功','已确认','已批准','已应用','已就绪','confirmed','accepted','succeeded','completed'].includes(state)?'success':['失败','已拒绝','failed','rejected','cancelled'].includes(state)?'danger':['进行中','已发送','running','streaming','待授权','awaiting_approval'].includes(state)?'primary':'neutral';}
 function statusText(value:string){return taskState[value as TaskState]??({confirmed:'已确认',accepted:'已接收',rejected:'已拒绝',dispatched:'已发送',failed:'失败',cancelled:'已取消',pending:'待确认',success:'成功',unknown:'待核实'} as Record<string,string>)[value]??value;}
 function timeLabel(value?:string){if(!value)return '';const date=new Date(value);return Number.isNaN(date.getTime())?'':date.toLocaleTimeString('zh-CN',{hour12:false});}
@@ -39,7 +39,7 @@ export function WorkspaceOverview({session,nowMs,label='工程协助概览',acti
   const meta=[facts?.route||facts?.transport,facts?.routeDetail,facts?.directory?'授权目录：'+facts.directory:null].filter(Boolean).join(' · ')||(!host&&hasTabs?(session.untilDisconnect?'直到断开或撤销':'授权有效期内')+' · '+session.capabilities.length+' 项权限':'');
   return <Card.Root variant="plain" role="region" aria-label={label} className="host-connection-summary workspace-peer-header">
     <DeviceAvatar platform={facts?.platformId} sizePx={44}/>
-    <dl className="workspace-peer-main"><div><dt className="sr-only">对方设备</dt><dd className="workspace-peer-line"><strong><bdi>{session.peerAlias}</bdi></strong>{(!host||session.peerPublicAddress)&&<AppTooltip content={session.peerDeviceId}><code>{shortId(session)}</code></AppTooltip>}<StatusIndicator motion={state==='active'?'pulse':'none'} tone={state==='active'?'success':state==='paused'?'warning':'neutral'} label={state==='active'?'协助中':state==='paused'?'已暂停':'状态待确认'}/></dd></div>{!host&&meta&&<div className="workspace-peer-meta"><dt className="sr-only">会话实际连接信息</dt><dd>{meta}</dd></div>}</dl>
+    <dl className="workspace-peer-main"><div><dt className="sr-only">对方设备</dt><dd className="workspace-peer-line"><strong><bdi>{session.peerAlias}</bdi></strong>{shortId(session)&&<code>{shortId(session)}</code>}<StatusIndicator motion={state==='active'?'pulse':'none'} tone={state==='active'?'success':state==='paused'?'warning':'neutral'} label={state==='active'?'协助中':state==='paused'?'已暂停':'状态待确认'}/></dd></div>{!host&&meta&&<div className="workspace-peer-meta"><dt className="sr-only">会话实际连接信息</dt><dd>{meta}</dd></div>}</dl>
     {!hasTabs&&<dl className="workspace-peer-time"><div><dt>连接时长</dt><dd className="font-mono" aria-label="连接时长">{connectionDuration(session.connectedAt,nowMs??now)}</dd></div></dl>}
     {actions&&<div className="workspace-peer-actions">{actions}</div>}
   </Card.Root>;
@@ -66,7 +66,7 @@ export function WorkspaceDashboard({session,facts={},transfers,tasks,events,onNa
     {label:'系统环境',value:facts.platform||'未读取'},
     {label:'授权目录',value:facts.directory||'由对端授权',mono:!!facts.directory},
     {label:'会话时长',value:session.untilDisconnect?'直到断开或撤销':'授权有效期内'},
-    {label:'对方设备 ID',value:shortId(session),mono:true},
+    {label:'对方设备 ID',value:shortId(session)??'未获取',mono:!!shortId(session)},
   ];
   const eventRows=events.slice(0,20);
   return <div className="workspace-dashboard">

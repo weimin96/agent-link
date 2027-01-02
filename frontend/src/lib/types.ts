@@ -303,6 +303,7 @@ export interface SharedCliSession {
   target_device_id:string;
   target_fingerprint:string;
   target_alias?:string|null;
+  target_public_address?:number|null;
   transport_mode:string;
   direct_file_kind?:'lan'|'public_tcp'|'routed_private_tcp'|'p2p'|'turn_relay'|null;
   direct_file_lane_available?:boolean|null;
