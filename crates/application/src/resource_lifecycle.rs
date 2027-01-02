@@ -297,3 +297,7 @@ mod tests {
         Ok(())
     }
 }
+
+#[cfg(test)]
+#[path = "resource_lifecycle_properties.rs"]
+mod properties;

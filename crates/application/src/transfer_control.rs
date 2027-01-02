@@ -2,10 +2,7 @@
 //! with an outstanding protocol receipt: the worker drains the current window,
 //! proves its checkpoint, and retires this operation only at a safe boundary.
 use agentlink_domain::{DomainError, ErrorCode};
-use std::sync::{
-    atomic::{AtomicBool, AtomicU8, Ordering},
-    Arc,
-};
+use std::sync::Arc;
 
 const PAUSE: u8 = 1;
 const CANCEL: u8 = 2;
@@ -33,79 +30,22 @@ pub enum TransferControlReceipt {
     TooLate,
 }
 
-/// One single-use operation, owned by the same-user local task registry. A
-/// request is intent, not a remote pause/cancel receipt. Only an acknowledged
-/// worker outcome may change the displayed transfer state to terminal.
-#[derive(Clone, Default)]
-pub struct TransferControl {
-    state: Arc<AtomicU8>,
-    started: Arc<AtomicBool>,
+// Keep standard synchronization for all production and ordinary unit tests.
+// Loom exercises the exact same implementation via a dedicated private module,
+// avoiding global cfg flags, optional runtime dependencies and mock state logic.
+mod atomic {
+    pub(super) use std::sync::{
+        atomic::{AtomicBool, AtomicU8, Ordering},
+        Arc,
+    };
 }
-impl TransferControl {
-    pub fn request_pause(&self) -> TransferControlReceipt {
-        self.request(PAUSE)
-    }
-    pub fn request_cancel(&self) -> TransferControlReceipt {
-        self.request(CANCEL)
-    }
-    fn request(&self, requested: u8) -> TransferControlReceipt {
-        loop {
-            let prior = self.state.load(Ordering::Acquire);
-            if prior == requested || (prior == CANCEL && requested == PAUSE) {
-                return TransferControlReceipt::AlreadyRequested;
-            }
-            if prior >= SEALED {
-                return TransferControlReceipt::TooLate;
-            }
-            if self
-                .state
-                .compare_exchange(prior, requested, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-            {
-                return TransferControlReceipt::Requested;
-            }
-        }
-    }
-    pub fn pending(&self) -> Option<TransferStopIntent> {
-        TransferStopIntent::decode(self.state.load(Ordering::Acquire))
-    }
-    pub(crate) fn begin(&self) -> Result<TransferRunGuard, DomainError> {
-        if self.started.swap(true, Ordering::AcqRel) {
-            return Err(DomainError::new(
-                ErrorCode::RequestConflict,
-                "transfer control already used",
-            ));
-        }
-        Ok(TransferRunGuard(self.clone()))
-    }
-    /// Claim a stop at a durable, no-in-flight boundary or leave the operation
-    /// running. A subsequent click cannot change an already issued stop's
-    /// semantics while its receipt is pending.
-    pub(crate) fn take_pending(&self) -> Option<TransferStopIntent> {
-        loop {
-            let prior = self.state.load(Ordering::Acquire);
-            let stop = TransferStopIntent::decode(prior)?;
-            if self
-                .state
-                .compare_exchange(prior, SEALED, Ordering::AcqRel, Ordering::Acquire)
-                .is_ok()
-            {
-                return Some(stop);
-            }
-        }
-    }
-    /// Serialize the final stop-versus-commit race. An accepted stop prevents
-    /// committing the file; once commit has begun, a late request is TooLate.
-    pub(crate) fn seal_before_commit(&self) -> Option<TransferStopIntent> {
-        TransferStopIntent::decode(self.state.swap(SEALED, Ordering::AcqRel))
-    }
-}
-pub(crate) struct TransferRunGuard(TransferControl);
-impl Drop for TransferRunGuard {
-    fn drop(&mut self) {
-        self.0.state.store(FINISHED, Ordering::Release);
-    }
-}
+#[path = "transfer_control/state.rs"]
+mod state;
+pub use state::TransferControl;
+
+#[cfg(test)]
+#[path = "transfer_control/model.rs"]
+mod model;
 
 #[cfg(test)]
 mod tests {

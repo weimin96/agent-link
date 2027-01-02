@@ -59,6 +59,8 @@ hyper-util = { version = "0.1", features = ["tokio"], optional = true }
 http-body-util = { version = "0.1", optional = true }
 
 [dev-dependencies]
+proptest = { version = "1.11", default-features = false, features = ["std"] }
+loom = "0.7.2"
 tokio = { workspace = true, features = ["test-util"] }
 agentlink-transport = { workspace = true, features = ["rtc-local-fixtures"] }
 axum.workspace = true
