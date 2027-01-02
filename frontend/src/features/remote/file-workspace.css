@@ -1,35 +1,21 @@
 .diff-review,.transfer-workspace{min-width:0;container-type:inline-size}
 .diff-pane{border:1px solid var(--border-default);border-radius:8px;overflow:hidden;background:var(--bg-surface)}
-.diff-actions,.diff-paging{display:flex;align-items:center;gap:6px}
+.diff-actions{display:flex;align-items:center;gap:6px}
 .transfer-path{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .transfer-bytes{font-variant-numeric:tabular-nums;color:var(--text-secondary);font-size:var(--wii-type-label)}
 .transfer-head h2{display:flex;align-items:center;gap:8px;font-weight:var(--wii-weight-strong)}
 .diff-title,.transfer-detail,.transfer-message{overflow-wrap:anywhere}
-.diff-actions,.diff-paging{flex-wrap:wrap}
+.diff-actions{flex-wrap:wrap}
 .diff-layout{display:grid;grid-template-columns:minmax(142px,.8fr) minmax(0,3.2fr);align-items:start;gap:8px}
 .diff-files{min-width:0;max-block-size:60dvh;overflow:auto;border:1px solid var(--border-default);border-radius:8px}
-.diff-title,.diff-actions,.diff-paging,.diff-originals,.diff-note{padding:8px 10px;font-size:var(--wii-type-label)}
+.diff-title,.diff-actions,.diff-originals,.diff-note{padding:8px 10px;font-size:var(--wii-type-label)}
 .diff-title{display:flex;align-items:baseline;justify-content:space-between;gap:8px;background:var(--bg-subtle);font-size:var(--wii-type-body)}
 .diff-title span{white-space:nowrap;font-variant-numeric:tabular-nums}
-.diff-actions,.diff-paging,.diff-originals{border-block-start:1px solid var(--border-default)}
+.diff-actions,.diff-originals{border-block-start:1px solid var(--border-default)}
 .diff-actions label{display:inline-flex;align-items:center;gap:5px}
 .diff-hint{padding:4px 10px}
-.diff-code{max-block-size:max(220px,56dvh);overflow:auto;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;border-top:1px solid var(--border-default);scrollbar-gutter:stable}
-.diff-columns,.diff-half,.diff-unified{display:grid;align-items:stretch;min-width:0}
-.diff-columns{grid-template-columns:repeat(2,minmax(0,1fr))}
-.diff-columns> :first-child{border-inline-end:1px solid var(--border-default)}
-.diff-head{position:sticky;top:0;background:var(--bg-subtle);z-index:1;font-family:inherit;font-size:var(--wii-type-caption);font-weight:var(--wii-weight-strong)}
-.diff-head span{padding:4px 8px}
-.diff-half{grid-template-columns:3.6ch 1.8ch minmax(0,1fr)}
-.diff-unified{grid-template-columns:3.6ch 3.6ch 1.8ch minmax(0,1fr)}
-.diff-code [data-kind=add]{background:color-mix(in srgb,var(--success-bg) 80%,var(--bg-surface))}
-.diff-code [data-kind=remove]{background:color-mix(in srgb,var(--danger) 10%,var(--bg-surface))}
-.diff-num,.diff-sign{user-select:none;color:var(--text-secondary);font-variant-numeric:tabular-nums;text-align:right}
-.diff-num{padding-right:3px;border-inline-end:1px solid var(--border-default)}
-.diff-sign{text-align:center;font-weight:var(--wii-weight-strong)}.diff-code [data-kind=add] .diff-sign{color:var(--success-text)}
-.diff-code code,.diff-originals pre,.diff-note pre{white-space:pre-wrap;overflow-wrap:anywhere}
-.diff-paging{justify-content:flex-start;gap:4px}
-.diff-paging span{margin-inline-start:auto}
+.diff-review-viewer[data-wii-diff-viewer]{border:0;border-radius:0;--wii-diff-max-body-height:max(220px,56dvh)}
+.diff-originals pre,.diff-note pre{white-space:pre-wrap;overflow-wrap:anywhere}
 .diff-original-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:6px}
 .diff-originals pre,.diff-note pre{max-height:40dvh;overflow:auto;font-size:var(--wii-type-label)}
 @container(max-width:650px){

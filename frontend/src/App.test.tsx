@@ -623,10 +623,11 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     const confirm=vi.fn(async()=>{});
     render(<OperationDialog operation={{kind:'change_review',id:'pending',details:{operation:'restore',peer:'peer',review_sha256:'review-sha',workspace_path:'/private/worktree',review:{change_id:'change-id',base_commit:'base',validation_actions:[],files:[{path:'source.txt',before_utf8:'original text',after_utf8:'applied text',before_sha256:'old-hash',after_sha256:'new-hash'}]}}}} onDecision={confirm}/>);
     expect(screen.getByText(/拟恢复原件/)).toBeInTheDocument();
-    const diff=screen.getByRole('table',{name:'文件逐行差异'});
-    const rows=within(diff).getAllByRole('row');
-    expect(rows[0]).toHaveTextContent('applied text');expect(within(rows[0]!).getByLabelText('删除')).toBeInTheDocument();
-    expect(rows[1]).toHaveTextContent('original text');expect(within(rows[1]!).getByLabelText('新增')).toBeInTheDocument();
+    const diff=screen.getByRole('region',{name:'文件逐行差异'});
+    const removed=within(diff).getByRole('group',{name:/删除行/});
+    const added=within(diff).getByRole('group',{name:/新增行/});
+    expect(removed).toHaveTextContent('applied text');
+    expect(added).toHaveTextContent('original text');
     expect(confirm).not.toHaveBeenCalled();
     await userEvent.setup().click(screen.getByRole('button',{name:'拒绝'}));
     expect(confirm).toHaveBeenCalledWith(false);

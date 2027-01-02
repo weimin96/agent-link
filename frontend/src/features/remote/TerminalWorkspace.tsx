@@ -1,5 +1,6 @@
-import {Popover} from '@weimin96/wiui';
+import {Popover,StatusIndicator,Toolbar} from '@weimin96/wiui';
 import '@weimin96/wiui/styles/popover.css';
+import '@weimin96/wiui/styles/toolbar.css';
 import {lazy,Suspense,useCallback,useEffect,useLayoutEffect,useRef,useState} from 'react';
 import {Eraser,Power,RefreshCw,Settings2,Terminal as TerminalIcon} from 'lucide-react';
 import {Button,IconButton} from '../../components/ui';
@@ -340,12 +341,12 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
   useEffect(()=>{if(visible&&ready&&id&&state==='running'&&connected&&!disabled&&!inputDisabled&&!failed.current)emulator.current?.focus();},[id,state,visible,ready,connected,disabled,inputDisabled]);
   const canOpen=ready&&measured&&visible&&connected&&!disabled&&!openDisabled&&!busy;
   const status=viewportFailure?'加载失败':busy==='open'?'连接中':busy==='close'?'关闭中':state==='cleanup_unknown'?'状态待确认':!connected?'连接不可用':state==='running'?(inputDisabled||failed.current?'已暂停':'已连接'):state==='exited'?'已退出':!attempted.current?(canOpen?(autoOpenAllowed?'连接中':'待核实'):'暂不可用'):'未连接';
-  const tone=state==='cleanup_unknown'||failed.current?'warning':state==='running'&&connected&&!inputDisabled?'online':busy==='open'?'waiting':'offline';
+  const tone=state==='cleanup_unknown'||failed.current?'warning':state==='running'&&connected&&!inputDisabled?'success':busy==='open'?'primary':'neutral';
   return <section aria-label="命令行" className="remote-console">
     <div className="remote-console-surface">
       <header className="remote-console-toolbar">
-        <div className="remote-console-state" role="status" data-tone={tone}><TerminalIcon aria-hidden="true" size={15}/><i aria-hidden="true"/><span>{id?'远程终端':'命令行'}</span><span className="remote-console-status-label">{status}</span></div>
-        <div className="remote-console-controls">
+        <div className="remote-console-state" role="status"><TerminalIcon aria-hidden="true" size={15}/><span>{id?'远程终端':'命令行'}</span><StatusIndicator tone={tone} label={status} loading={status==='连接中'||status==='关闭中'}/></div>
+        <Toolbar.Root variant="plain" size="sm" aria-label="终端操作" className="remote-console-controls">
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0003')}>Ctrl+C</Button>
           <Button size="sm" variant="ghost" disabled={!canInput} onClick={()=>queueInput('\u0004')}>Ctrl+D</Button>
           <IconButton size="sm" aria-label="清屏显示" tooltip="清屏显示" disabled={!ready} onClick={()=>void emulator.current?.clear().then(()=>{if(visible)emulator.current?.focus();}).catch(()=>setNotice('清屏未完成。'))}><Eraser size={15}/></IconButton>
@@ -359,7 +360,7 @@ function TerminalSessionWorkspace({bridge,disabled,visible=true,sessionKey,autoO
             </Popover.Content>
           </Popover.Root>
           {id?<>{(state==='exited'||state==='closed')&&<IconButton size="sm" tooltip="重新连接终端" aria-label="重新连接终端" disabled={!canOpen||closeDisabled} onClick={()=>void close().then(confirmed=>{if(confirmed)void open();})}><RefreshCw size={16}/></IconButton>}<IconButton size="sm" tooltip={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} aria-label={state==='cleanup_unknown'?'核实关闭终端':'关闭远程终端'} className="remote-console-stop" disabled={!!busy||closeDisabled} onClick={()=>void close()}><Power size={16}/></IconButton></>:viewportFailure?<IconButton size="sm" tooltip="重新加载终端" aria-label="重新加载终端" disabled={!visible} onClick={()=>{setReady(false);setMeasured(false);setViewportFailure(false);setNotice('');setViewportEpoch(epoch=>epoch+1);}}><RefreshCw size={16}/></IconButton>:(attempted.current||!autoOpenAllowed)&&<IconButton size="sm" tooltip={attempted.current?'重新连接终端':'连接终端'} aria-label={attempted.current?'重新连接终端':'连接终端'} disabled={!canOpen} onClick={()=>void open()}><RefreshCw size={16}/></IconButton>}
-        </div>
+        </Toolbar.Root>
       </header>
       <div className="remote-console-output" aria-label="真实终端输出" onFocus={()=>wakeRead.current()}>
         {mounted&&<Suspense fallback={<div role="status" className="remote-console-loading">正在加载终端…</div>}>

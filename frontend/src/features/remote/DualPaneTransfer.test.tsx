@@ -123,7 +123,8 @@ it('uses shared filename metadata icons without changing folder navigation or se
   render(<DualPaneTransfer {...p}/>);
   await openLocal();
   const local=screen.getByRole('region',{name:'本机目录'});
-  const row=within(local).getByLabelText('选择 send.txt').closest('li')!;
+  const row=within(local).getByLabelText('选择 send.txt').closest('tr')!;
+  expect(within(local).getByRole('table',{name:'本机 文件列表'})).toContainElement(row);
   expect(row.querySelector('[data-file-kind="text"]')).not.toBeNull();
   expect(within(local).getByLabelText('选择 send.txt')).not.toBeChecked();
   fireEvent.click(within(local).getByLabelText('选择 send.txt'));

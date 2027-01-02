@@ -1,6 +1,8 @@
 import {AppTooltip} from '../../components/AppTooltip';
 import {Button,IconButton} from '../../components/ui';
-import {Checkbox,Card} from '@weimin96/wiui';
+import {Card,FileList,Toolbar} from '@weimin96/wiui';
+import '@weimin96/wiui/styles/file-list.css';
+import '@weimin96/wiui/styles/toolbar.css';
 import {useEffect,useRef,useState} from 'react';
 import {ArrowLeft,ArrowRight,ArrowUp,FolderOpen,RefreshCw,Monitor,HardDriveDownload} from 'lucide-react';
 import type {LocalBrowser,FolderGrant,LocalEntry} from '../../lib/localBrowser';
@@ -63,6 +65,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
   },[local]);
   function reset(side:Side){setSelected(old=>({...old,[side]:[]}));}
   const sameEntry=(a:SelectedEntry,b:SelectedEntry)=>a.name===b.name&&a.is_dir===b.is_dir;
+  const entryKey=(entry:SelectedEntry)=>`${entry.is_dir?'directory':'file'}:${entry.name}`;
   function forget(side:Side,entry:SelectedEntry){if(alive.current)setSelected(v=>({...v,[side]:v[side].filter(n=>!sameEntry(n,entry))}));}
   const directoryOperation=(side:Side)=>side==='local'?pushDirectory:pullDirectory;
   const canSelect=(side:Side,entry:SelectedEntry)=>(side==='local'?pushable:pullable)&&(!entry.is_dir||!!directoryOperation(side));
@@ -202,29 +205,23 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
       <Card.Header appearance="subtle" density="compact" divider className="db-pane-heading">
         <Card.Heading leading={isLocal?<Monitor size={20}/>:<HardDriveDownload size={20}/>}><Card.Title as="h2">{isLocal?'本地':'远程'}</Card.Title><AppTooltip content={label}><Card.Description truncate className="db-pane-path" dir="auto">{label}</Card.Description></AppTooltip></Card.Heading>
         <Card.Actions className="db-pane-actions">
-          <div className="db-file-nav">
+          <Toolbar.Root variant="plain" size="sm" aria-label={caption+'目录操作'} className="db-file-nav">
             {isLocal&&<IconButton size="sm" type="button" disabled={!enabled} aria-label="选择本机目录" tooltip="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
             <IconButton size="sm" type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} tooltip="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></IconButton>
             <IconButton size="sm" type="button" disabled={!enabled||(isLocal&&!grant)} loading={loading[side]} feedback="rotate" aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>
-          </div>
+          </Toolbar.Root>
           {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='local'} aria-label="发送到远端" disabled={blocked||!canTransfer} onClick={()=>void transfer('local')}><ArrowRight size={15}/>推送到远程{rows.length>0?` · ${rows.length}`:''}</Button>:<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='remote'} aria-label="下载到本机" disabled={blocked||!canTransfer} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/>拉取到本机{rows.length>0?` · ${rows.length}`:''}</Button>}
         </Card.Actions>
       </Card.Header>
-      <div className="db-file-scroll"><ul className="db-file-list" aria-label={caption+' 文件列表'}>
-        {p.entries.map(e=>{
-          const checked=rows.some(row=>sameEntry(row,e));
-          const selectionDisabled=!enabled||!checked&&(!canSelect(side,e)||rows.length>=LIMIT);
-          const selectionProps={size:'sm' as const,'aria-label':'选择 '+e.name,checked,disabled:selectionDisabled,onChange:()=>toggle(side,e)};
-          return <li key={e.name} className="db-file-row">
-            <div className="db-file-name">{e.is_dir?<div className="db-directory-name">
-              <Checkbox {...selectionProps} className="db-directory-select"/>
-              <Button variant="ghost" size="xs" align="start" fullWidth className="db-open-folder" tooltip={e.name} disabled={!enabled} onClick={()=>void browse(side,join(p.dir,e.name))}><span className="db-file-entry-label"><TransferFileIcon name={e.name} isDirectory/><bdi>{e.name}</bdi></span></Button>
-            </div>:<Checkbox {...selectionProps} block className="db-file-select" label={<span className="db-file-entry-label"><TransferFileIcon name={e.name}/><bdi>{e.name}</bdi></span>}/>}</div>
-            <span className="db-file-size">{e.is_dir?'文件夹':size(e.size_bytes)}</span>
-            <span className="db-file-modified">{e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString()}</span>
-          </li>;
-        })}
-      </ul></div>
+      <div className="db-file-scroll">{p.entries.length>0&&<FileList density="compact" aria-label={caption+' 文件列表'}
+        rows={p.entries.map(e=>({key:entryKey(e),name:e.name,kind:e.is_dir?'folder' as const:'file' as const,entry:e,
+          icon:<TransferFileIcon name={e.name} isDirectory={e.is_dir}/>,size:e.is_dir?'文件夹':size(e.size_bytes),
+          modified:e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString(),
+          selectionDisabled:!enabled||!rows.some(row=>sameEntry(row,e))&&(!canSelect(side,e)||rows.length>=LIMIT),openDisabled:!enabled}))}
+        selectedKeys={rows.map(entryKey)} getSelectionLabel={row=>'选择 '+row.name}
+        onSelectionChange={keys=>{if(!enabled)return;const next=new Set(keys);const changed=p.entries.filter(e=>next.has(entryKey(e))!==rows.some(row=>sameEntry(row,e)));const entry=changed[0];if(changed.length===1&&entry)toggle(side,entry);}}
+        onOpen={row=>{if(enabled&&row.entry.is_dir)void browse(side,join(p.dir,row.entry.name));}}
+        columns={[{key:'size',label:'大小',width:'22%',align:'end',render:row=>row.size},{key:'modified',label:'修改时间',width:'25%',align:'end',render:row=>row.modified}]}/>}</div>
       {directoryUnavailable&&<p role="status">当前连接暂不支持文件夹传输</p>}
       {failure&&<TransferFeedback {...failure}/>}
       {loading[side]?<p>正在读取…</p>:!p.hasPage?<p>{isLocal?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'',undefined,'picker')} disabled={!enabled}>选择文件夹</Button>:read?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'')} disabled={!enabled}>读取已授权目录</Button>:'本次会话未授权浏览'}</p>:!p.entries.length&&<p>没有可显示的文件</p>}

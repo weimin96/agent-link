@@ -5,21 +5,9 @@
 .db-pane-heading{--wii-card-section-surface:var(--surface-raised);--wii-border:var(--border-subtle)}
 .db-pane-footer{--wii-border:var(--border-subtle)}
 .db-pane-path{font-family:var(--wii-font-mono)}
-.db-pane-actions,.db-file-nav{display:flex;align-items:center;gap:3px;min-width:0}
+.db-pane-actions{display:flex;align-items:center;gap:3px;min-width:0}
+.db-file-nav[data-wii-toolbar]{flex:none;gap:3px;min-width:0}
 .db-file-scroll{flex:1;min-height:100px;max-height:clamp(12rem,40vh,31rem);overflow:auto;scrollbar-gutter:stable}
-.db-file-list{margin:0;padding:0;list-style:none}
-.db-file-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(58px,auto) minmax(66px,auto);gap:12px;align-items:center;min-height:39px;padding:6px 16px;border-bottom:1px solid var(--border-subtle);min-width:0}
-.db-file-row:last-child{border-bottom:0}
-.db-file-row:hover{background:var(--surface-hover)}
-/* Both names start after the same small Checkbox glyph slot and its 8px gap.
-   The ordinary WiUI Button retains its one-pixel border inside that gap. */
-.db-open-folder{min-width:0;max-width:100%;--wii-button-padding-inline:calc(var(--file-icon-gap) - 1px)}
-.db-file-name{min-width:0;--file-check-slot:0.875rem;--file-icon-gap:8px}
-.db-file-select{--wii-checkbox-content-gap:var(--file-icon-gap)}
-.db-file-entry-label{display:flex;align-items:center;gap:var(--file-icon-gap);min-width:0;line-height:var(--wii-leading-normal)}
-.db-file-select bdi,.db-open-folder bdi{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;font-size:var(--wii-type-body);font-weight:var(--wii-weight-body)}
-.db-directory-name{display:grid;grid-template-columns:var(--file-check-slot) minmax(0,1fr);align-items:center;min-width:0}
-.db-directory-select{min-width:0;width:var(--file-check-slot)}
 .db-file-type{--wii-icon:16px;width:16px;height:16px;flex:0 0 16px;color:var(--text-secondary)}
 .db-file-type[data-file-kind=folder],.db-file-type[data-file-kind=archive]{color:#a87829}
 .db-file-type[data-file-kind=folder]{fill:color-mix(in srgb,currentColor 12%,transparent)}
@@ -29,8 +17,7 @@
 .db-file-type:is([data-file-kind=video],[data-file-kind=audio],[data-file-kind=slides]){color:#8061bd}
 :root.dark .db-file-type:is([data-file-kind=folder],[data-file-kind=archive]){color:#d8ad62}
 :root.dark .db-file-type:is([data-file-kind=video],[data-file-kind=audio],[data-file-kind=slides]){color:#ad96ed}
-.db-file-size,.db-file-modified{font-size:var(--wii-type-caption);color:var(--text-secondary);text-align:end;white-space:nowrap;font-variant-numeric:tabular-nums}
 .db-file-pane>p,.db-transfer>p{padding:10px 16px;font-size:var(--wii-type-label);overflow-wrap:anywhere;color:var(--text-secondary)}
 .db-file-pane .db-pane-footer{justify-content:flex-end;gap:8px;font-size:var(--wii-type-caption)}
-@container (max-width:980px){.db-pane-heading[data-wii-card-header]{--wii-card-section-pad-block:9px;--wii-card-section-pad-inline:10px;flex-wrap:wrap}.db-pane-actions{margin-inline-start:auto}.db-file-row{padding-inline:12px;gap:7px}}
+@container (max-width:980px){.db-pane-heading[data-wii-card-header]{--wii-card-section-pad-block:9px;--wii-card-section-pad-inline:10px;flex-wrap:wrap}.db-pane-actions{margin-inline-start:auto}}
 @container (max-width:680px){.db-file-panes{grid-template-columns:1fr}.db-file-pane[data-wii-card]{min-height:225px}.db-file-scroll{max-height:250px}}

@@ -12,9 +12,6 @@
 .remote-console-toolbar{display:flex;flex:none;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 8px;min-height:42px;padding:6px 16px;background:var(--surface-raised);border-bottom:1px solid var(--border-subtle)}
 .remote-console-state,.remote-console-controls{display:flex;align-items:center;gap:4px;min-width:0}
 .remote-console-state{font-size:var(--wii-type-label);white-space:nowrap;gap:6px}
-.remote-console-status-label{font-size:var(--wii-type-caption);color:var(--text-secondary)}
-.remote-console-state i{width:7px;height:7px;border-radius:50%;background:#707986;flex:none}
-.remote-console-state[data-tone=online] i{background:#59d39c}.remote-console-state[data-tone=warning] i{background:#f3ba65}.remote-console-state[data-tone=waiting] i{background:#93b9ed}
 .remote-console-controls{flex-wrap:wrap;justify-content:flex-end;margin-left:auto;color:var(--text-secondary)}
 .remote-console-controls .remote-console-stop:enabled{color:var(--danger-ink)}
 .remote-console-settings-content[data-wii-popover]{width:min(224px,calc(100vw - 16px));padding:12px;display:grid;gap:10px;font-size:var(--wii-type-label);line-height:var(--wii-leading-label)}

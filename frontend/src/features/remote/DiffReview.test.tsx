@@ -12,9 +12,9 @@ it('preserves all line numbers in paired rows and distinguishes CRLF and missing
   render(<DiffReview files={[{path:'a.ts',before,after}]}/>);
   const user=userEvent.setup();
   await user.click(screen.getByRole('radio',{name:'并排对照'}));
-  expect(screen.getByRole('columnheader',{name:'原版本'})).toBeInTheDocument();
-  expect(screen.getByRole('columnheader',{name:'修改后'})).toBeInTheDocument();
-  const table=screen.getByRole('table',{name:'文件逐行差异'});
+  expect(screen.getByText('原版本')).toBeInTheDocument();
+  expect(screen.getByText('修改后')).toBeInTheDocument();
+  const table=screen.getByRole('region',{name:'文件逐行差异'});
   expect(within(table).getByText(/CRLF/)).toBeInTheDocument();
   expect(within(table).getByText(/无行尾换行/)).toBeInTheDocument();
 });
@@ -28,7 +28,7 @@ it('jumps to a later changed page, preserves path selection and omits only uncha
   expect(screen.getByText('new-450')).toBeInTheDocument();
   await user.click(screen.getByRole('checkbox',{name:'只看变更及上下文'}));
   expect(screen.getByText('new-450')).toBeInTheDocument();
-  const table=screen.getByRole('table',{name:'文件逐行差异'});
+  const table=screen.getByRole('region',{name:'文件逐行差异'});
   expect(within(table).queryByText('line-0')).not.toBeInTheDocument();
   await user.click(screen.getByRole('button',{name:/修改.*a\.ts/}));
   rerender(<DiffReview files={[files[1]!,files[0]!]}/>);
@@ -42,8 +42,8 @@ it('remembers the inspected page per file and includes visible split change sign
   render(<DiffReview files={[{path:'one',before,after},{path:'two',before:null,after:'another'}]}/>);
   await user.click(screen.getByRole('radio',{name:'并排对照'}));
   await user.click(screen.getByRole('button',{name:'首处变更'}));
-  const table=screen.getByRole('table',{name:'文件逐行差异'});
-  expect(within(table).getByText('−')).toBeVisible();
+  const table=screen.getByRole('region',{name:'文件逐行差异'});
+  expect(within(table).getByText('-')).toBeVisible();
   expect(within(table).getByText('+')).toBeVisible();
   await user.click(screen.getByRole('button',{name:/新增.*two/}));
   await user.click(screen.getByRole('button',{name:/修改.*one/}));
@@ -59,5 +59,5 @@ it('changes diff layout by keyboard without losing the selected file',async()=>{
   await user.keyboard('{ArrowRight}');
   expect(screen.getByRole('radio',{name:'并排对照'})).toBeChecked();
   expect(screen.getByRole('radio',{name:'并排对照'})).toHaveFocus();
-  expect(within(screen.getByRole('table',{name:'文件逐行差异'})).getByText(/second/)).toBeVisible();
+  expect(within(screen.getByRole('region',{name:'文件逐行差异'})).getByText(/second/)).toBeVisible();
 });

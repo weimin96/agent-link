@@ -1,4 +1,4 @@
-import {Card,Collapsible,SettingsGroup,SettingsRow} from '@weimin96/wiui';
+import {Card,Collapsible,SettingsGroup,SettingsRow,StatusIndicator} from '@weimin96/wiui';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { Activity, Lock } from 'lucide-react';
 import { Button,Input,Select} from '../../components/ui';
@@ -283,7 +283,7 @@ export function SettingsView({
             }}>放弃修改</Button>
           </div>}
           <div className="network-status-line">
-            {resultText&&<span role="status" aria-label="已保存地址的连通性" className="network-test-result" data-tone={resultTone}>{resultText}</span>}
+            {resultText&&<span role="status" aria-label="已保存地址的连通性"><StatusIndicator tone={resultTone} label={resultText} loading={checking}/></span>}
             <Button className="network-test-action" variant="secondary" disabled={!runtimeConnected||networkBusy||dirty||networkPolicy==='offline'} onClick={()=>void check()}>
               <Activity size={15} aria-hidden="true"/>{checking?'检测中…':'测试中继连通性'}
             </Button>
