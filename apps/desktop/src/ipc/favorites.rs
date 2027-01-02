@@ -283,6 +283,47 @@ impl DesktopAppCore {
         .await
     }
 
+    /// Explicit, local desktop-only reveal of one exact bookmark. The list,
+    /// shared daemon and remote APIs never carry the saved credential.
+    pub async fn reveal_favorite_code(
+        &self,
+        caller: &str,
+        id: String,
+        address: String,
+        device_id: Option<DeviceId>,
+    ) -> Result<String, DomainError> {
+        self.guard.verify_caller(caller)?;
+        let _change = self.remembered_change.lock().await;
+        let relay = self.current_config()?.relay_url;
+        let local = self.identity.device_id;
+        let (devices, _) = self.current_favorite_directory().await;
+        let index = account(local, &relay);
+        let scope = relay.clone();
+        let code = self
+            .vault(move |store| {
+                let rows = read(store, &index)?;
+                let record = if let Some(record) = rows.into_iter().find(|r| r.id == id) {
+                    Some(record)
+                } else if let Some(row) = devices.iter().find(|r| legacy_id(r.device_id) == id) {
+                    legacy_record(store, local, &scope, row)?
+                } else {
+                    None
+                };
+                let record = record.ok_or_else(unavailable)?;
+                if record.address != address || record.device_id != device_id {
+                    return Err(identity_changed());
+                }
+                record
+                    .code
+                    .ok_or_else(|| DomainError::new(ErrorCode::RequestConflict, "未保存协助码"))
+            })
+            .await?;
+        if self.current_config()?.relay_url != relay {
+            return Err(unavailable());
+        }
+        Ok(code)
+    }
+
     pub async fn save_favorite(
         &self,
         caller: &str,
@@ -819,6 +860,21 @@ mod tests {
         assert_eq!(rows[0].id, row.id);
         assert_eq!(rows[0].label.as_deref(), Some("离线待核验"));
         assert!(rows[0].device_id.is_none() && rows[0].has_code);
+        assert!(
+            reopened
+                .reveal_favorite_code("owner", row.id.clone(), row.address.clone(), row.device_id)
+                .await?
+                == raw
+        );
+        assert!(reopened
+            .reveal_favorite_code("other", row.id.clone(), row.address.clone(), row.device_id)
+            .await
+            .is_err());
+        assert!(reopened
+            .reveal_favorite_code("owner", row.id.clone(), "987654321".into(), row.device_id)
+            .await
+            .is_err());
+        assert!(!serde_json::to_string(&rows[0])?.contains(raw));
         // Native contract behind the new dialog: omission retains the saved
         // credential; an explicit empty value clears it; a replacement persists.
         let update = |label: &str, code: Option<&str>| FavoriteInput {

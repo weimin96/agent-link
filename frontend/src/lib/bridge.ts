@@ -483,6 +483,7 @@ export function createTauriBridge(): DesktopBridge {
       wakeDaemonDiscovery:async()=>{await invoke('shared_daemon_wake');},
       devices:()=>invoke('shared_devices'),
       favoriteList:()=>invoke('list_favorites'),
+      favoriteRevealCode:(id,address,deviceId)=>invoke('reveal_favorite_code',{id,address,deviceId}),
       favoriteSave:input=>invoke('save_favorite',{input}),
       favoriteRemove:id=>invoke('remove_favorite',{id}),
       favoriteConnect:(id,code,requestFullTerminal,requestedTools)=>invoke('connect_favorite',{id,code:code??null,requestFullTerminal,requestedTools}),

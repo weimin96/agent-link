@@ -4,7 +4,7 @@ import {PageHeader} from '../../components/layout/PageHeader';
 import {DataTable,Dialog,AlertDialog,SegmentedControl,SearchInput} from '@weimin96/wiui';
 import {useCallback,useEffect,useLayoutEffect,useMemo,useRef,useState} from 'react';
 import type {ClipboardEvent,MouseEvent} from 'react';
-import {Plus,Star,TriangleAlert,Undo2,X} from 'lucide-react';
+import {Eye,EyeOff,Plus,Star,TriangleAlert,Undo2,X} from 'lucide-react';
 import {Button,Field,IconButton,InlineAlert,Input} from '../../components/ui';
 import {describeDesktopError} from '../../lib/desktopFeedback';
 import {Notification} from '../../components/NotificationProvider';
@@ -38,6 +38,10 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
   const [address,setAddress]=useState('');
   const [label,setLabel]=useState('');
   const [code,setCode]=useState('');
+  const [revealedCode,setRevealedCode]=useState('');
+  const [showCode,setShowCode]=useState(false);
+  const [revealing,setRevealing]=useState(false);
+  const revealGeneration=useRef(0);
   const [clearSavedCode,setClearSavedCode]=useState(false);
   const [busy,setBusy]=useState(false);
   const [failure,setFailure]=useState<Feedback|null>(null);
@@ -47,9 +51,12 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
   const locked=useRef(false),blocked=useRef(connectionDisabled),codeRef=useRef<HTMLInputElement>(null),addButtonRef=useRef<HTMLButtonElement>(null);
   blocked.current=connectionDisabled;
   const supported=!!api.favoriteList&&!!api.favoriteSave&&!!api.favoriteConnect&&!!api.favoriteRemove;
+  const hideCode=useCallback(()=>{++revealGeneration.current;setRevealedCode('');setShowCode(false);setRevealing(false);},[]);
+  useEffect(()=>{const lifetime=revealGeneration;window.addEventListener('blur',hideCode);return()=>{window.removeEventListener('blur',hideCode);++lifetime.current;};},[hideCode]);
   const reset=useCallback(()=>{
+    hideCode();
     setPanel(null);setAddress('');setLabel('');setCode('');setClearSavedCode(false);setFailure(null);setFieldError('');
-  },[]);
+  },[hideCode]);
   useLayoutEffect(()=>{
     reset();setRows(null);setDirectory(new Map());setBusy(false);setReadFailure(null);
     return()=>{owner.reads.invalidate();++owner.generation;locked.current=false;};
@@ -78,7 +85,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
   const paste=(event:ClipboardEvent<HTMLInputElement>)=>{
     const text=event.clipboardData.getData('text/plain'),pair=parseDeviceInvite(text);
     if(!pair)return;
-    event.preventDefault();
+    event.preventDefault();hideCode();
     if(panel?.kind==='add'){setAddress(pair.deviceId);setCode(pair.inviteCode);setClearSavedCode(false);setFieldError('');return;}
     if(panel&&'row' in panel){
       if(normalizeDeviceId(pair.deviceId).toLowerCase()!==normalizeDeviceId(panel.row.address).toLowerCase()&&pair.deviceId.toLowerCase()!==panel.row.device_id?.toLowerCase()){
@@ -93,7 +100,7 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     if(action==='save'&&!row&&!validDeviceId(address))return;
     if(action==='connect'&&row&&!row.has_code&&!code.trim())return;
     const value=code.trim(),savedName=label.trim(),savedAddress=normalizeDeviceId(address);
-    locked.current=true;setBusy(true);setFailure(null);setFieldError('');if(action!=='connect')setCode('');
+    hideCode();locked.current=true;setBusy(true);setFailure(null);setFieldError('');if(action!=='connect')setCode('');
     owner.reads.invalidate('favorites');const generation=++owner.generation;
     const active=()=>generation===owner.generation;
     try{
@@ -132,22 +139,37 @@ export function FavoritesDevicePage({api,onInspect,onConnecting,connectionDisabl
     }catch(cause){if(active())setFailure(describeDesktopError(cause,action==='connect'?'connection':'settings'));}
     finally{if(active()){locked.current=false;setBusy(false);}}
   };
+  const toggleCode=async(row?:FavoriteDevice)=>{
+    if(showCode||revealing){hideCode();return;}
+    if(code){setShowCode(true);return;}
+    if(!row?.has_code||clearSavedCode||!api.favoriteRevealCode)return;
+    const generation=++revealGeneration.current;
+    setRevealing(true);setFieldError('');
+    try{
+      const value=await api.favoriteRevealCode(row.id,row.address,row.device_id);
+      if(generation!==revealGeneration.current)return;
+      if(!value||!isLongTermReaderCode(value))throw Error('StateUnknown');
+      setRevealedCode(value);setShowCode(true);
+    }catch{if(generation===revealGeneration.current)setFieldError('无法读取已保存的协助码，请重试。');}
+    finally{if(generation===revealGeneration.current)setRevealing(false);}
+  };
   const codeField=(longOnly:boolean,row?:FavoriteDevice)=>{
     const saved=longOnly&&!!row?.has_code;
-    // The previous credential is not loaded into this form. The inline
-    // button acts on the new draft first; only an empty saved field may
-    // explicitly schedule clearing, and saving is still required.
     const actionLabel=code?'清空新输入':clearSavedCode?'保留已保存协助码':'清空已保存协助码';
+    const eyeLabel=showCode?'隐藏协助码':'显示协助码';
     return <Field label={longOnly?'长期协助码（可选）':'协助码'} htmlFor="favorite-code">
-      <Input className="filled-field" ref={codeRef} id="favorite-code" type="password" autoComplete="off"
+      <Input className="filled-field" ref={codeRef} id="favorite-code" type={showCode?'text':'password'} autoComplete="off" spellCheck={false}
         placeholder={saved?(clearSavedCode?'保存后清空':'已保存 · 留空保留'):longOnly?'下次连接时也可填写':'输入临时或长期协助码'}
-        value={code} disabled={busy}
-        onChange={event=>{setCode(event.target.value);setClearSavedCode(false);setFieldError('');}} onPaste={paste}
-        suffix={saved?<IconButton type="button" aria-label={actionLabel} tooltip={actionLabel} disabled={busy} onClick={()=>{
-          if(code){setCode('');setClearSavedCode(false);}
-          else setClearSavedCode(previous=>!previous);
-          setFieldError('');codeRef.current?.focus();
-        }}>{clearSavedCode&&!code?<Undo2 size={15} aria-hidden="true"/>:<X size={15} aria-hidden="true"/>}</IconButton>:undefined}/>
+        value={code||revealedCode} disabled={busy}
+        onChange={event=>{++revealGeneration.current;setRevealing(false);setRevealedCode('');setCode(event.target.value);setClearSavedCode(false);setFieldError('');}} onPaste={paste}
+        suffix={<>
+          <IconButton type="button" size="xs" aria-label={eyeLabel} tooltip={eyeLabel} disabled={busy||(!code&&(!saved||clearSavedCode||!api.favoriteRevealCode))} loading={revealing} onClick={()=>void toggleCode(row)}>{showCode?<EyeOff size={16} aria-hidden="true"/>:<Eye size={16} aria-hidden="true"/>}</IconButton>
+          {saved&&<IconButton type="button" size="xs" aria-label={actionLabel} tooltip={actionLabel} disabled={busy} onClick={()=>{
+            hideCode();if(code){setCode('');setClearSavedCode(false);}
+            else setClearSavedCode(previous=>!previous);
+            setFieldError('');codeRef.current?.focus();
+          }}>{clearSavedCode&&!code?<Undo2 size={15} aria-hidden="true"/>:<X size={15} aria-hidden="true"/>}</IconButton>}
+        </>}/>
     </Field>;
   };
   const modalError=failure?<InlineAlert tone={failure.tone==='error'?'danger':'warning'}>{failure.title}。{failure.description}</InlineAlert>:null;

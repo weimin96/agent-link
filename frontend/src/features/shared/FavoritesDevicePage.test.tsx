@@ -10,6 +10,7 @@ const row:FavoriteDevice={id:'local-1',address:'123456789',device_id:id,label:'�
 function fixture(initial:FavoriteDevice[]=[]){
   let rows=initial;
   const favoriteList=vi.fn(async()=>rows);
+  const favoriteRevealCode=vi.fn(async(_id:string,_address:string,_deviceId:string|null)=>code);
   const favoriteSave=vi.fn(async(input:FavoriteInput)=>{
     const old=rows.find(r=>r.id===input.id);
     const result:FavoriteDevice=old?{...old,label:input.label||null,has_code:input.code===undefined?old.has_code:!!input.code}:{
@@ -20,8 +21,8 @@ function fixture(initial:FavoriteDevice[]=[]){
   const favoriteConnect=vi.fn(async()=>{});
   const favoriteRemove=vi.fn(async(id:string)=>{rows=rows.filter(r=>r.id!==id);});
   const devices=vi.fn(async()=>({manager_running:true,devices:[{device_id:id,bound:true,label:'非收藏设备'}],trusted_controllers:[{device_id:id,label:'非收藏协助方'}]}));
-  const api={favoriteList,favoriteSave,favoriteConnect,favoriteRemove,devices,sessions:vi.fn(async()=>({sessions:[]}))} as unknown as SharedCliApi;
-  return {api,favoriteList,favoriteSave,favoriteConnect,favoriteRemove,devices,replace:(value:FavoriteDevice[])=>{rows=value;}};
+  const api={favoriteList,favoriteRevealCode,favoriteSave,favoriteConnect,favoriteRemove,devices,sessions:vi.fn(async()=>({sessions:[]}))} as unknown as SharedCliApi;
+  return {api,favoriteList,favoriteRevealCode,favoriteSave,favoriteConnect,favoriteRemove,devices,replace:(value:FavoriteDevice[])=>{rows=value;}};
 }
 function page(initial:FavoriteDevice[]=[],connectionDisabled=false){
   const f=fixture(initial),onInspect=vi.fn(),onConnecting=vi.fn();
@@ -112,6 +113,32 @@ describe('direct local bookmarks',()=>{
     await f.u.click(dialog.getByRole('button',{name:'保存收藏'}));
     expect(f.favoriteSave).toHaveBeenCalledWith({id:row.id,label:'仅改名'});
     expect(await screen.findByText('仅改名')).toBeVisible();
+  });
+  it('reveals only the exact saved code on demand, hides it, and does not re-save it',async()=>{
+    const f=page([row]);
+    await f.u.click(await screen.findByRole('button',{name:'示例电脑 编辑收藏'}));
+    const field=screen.getByLabelText('长期协助码（可选）');
+    expect(f.favoriteRevealCode).not.toHaveBeenCalled();
+    await f.u.click(screen.getByRole('button',{name:'显示协助码'}));
+    expect(f.favoriteRevealCode).toHaveBeenCalledWith(row.id,row.address,row.device_id);
+    await waitFor(()=>expect(field).toHaveValue(code));
+    expect(field).toHaveAttribute('type','text');
+    await f.u.click(screen.getByRole('button',{name:'隐藏协助码'}));
+    expect(field).toHaveValue('');expect(field).toHaveAttribute('type','password');
+    await f.u.click(screen.getByRole('button',{name:'显示协助码'}));
+    await waitFor(()=>expect(field).toHaveValue(code));
+    await f.u.click(screen.getByRole('button',{name:'保存收藏'}));
+    expect(f.favoriteSave).toHaveBeenCalledWith({id:row.id,label:row.label});
+  });
+  it('discards a delayed reveal after the editor is closed and reopened',async()=>{
+    const f=page([row]);let resolve!:(value:string)=>void;
+    f.favoriteRevealCode.mockImplementationOnce(()=>new Promise(r=>{resolve=r;}));
+    const trigger=await screen.findByRole('button',{name:'示例电脑 编辑收藏'});
+    await f.u.click(trigger);await f.u.click(screen.getByRole('button',{name:'显示协助码'}));
+    await f.u.keyboard('{Escape}');await f.u.click(trigger);resolve(code);
+    const field=screen.getByLabelText('长期协助码（可选）');
+    await waitFor(()=>expect(field).toHaveAttribute('type','password'));
+    expect(field).toHaveValue('');
   });
   it('cancels pending clearing, clears a replacement draft without touching the saved credential, and saves only an explicit change',async()=>{
     const f=page([row]);

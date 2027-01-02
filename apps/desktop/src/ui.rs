@@ -559,6 +559,17 @@ async fn list_favorites(
         .map_err(|e| e.to_string())
 }
 #[tauri::command]
+async fn reveal_favorite_code(
+    core: State<'_, SharedCore>,
+    id: String,
+    address: String,
+    device_id: Option<agentlink_domain::DeviceId>,
+) -> Result<String, String> {
+    core.reveal_favorite_code(core.owner_user(), id, address, device_id)
+        .await
+        .map_err(|e| e.to_string())
+}
+#[tauri::command]
 async fn save_favorite(
     core: State<'_, SharedCore>,
     input: crate::ipc::FavoriteInput,
@@ -1045,6 +1056,7 @@ pub fn run_desktop(core: Arc<DesktopAppCore>) -> tauri::Result<()> {
             remembered_host,
             remembered_contact,
             list_favorites,
+            reveal_favorite_code,
             save_favorite,
             remove_favorite,
             connect_favorite,
