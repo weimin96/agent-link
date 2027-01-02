@@ -88,6 +88,7 @@ fn profile_lock_path() -> Result<PathBuf, DomainError> {
 /// cannot each partially initialize a different layout. Never unlink this
 /// inode as a surviving process may already have the file open. No keys,
 /// identifiers, or other data are written to it.
+#[cfg(not(windows))]
 fn profile_lock(path: &Path, create: bool) -> Result<Option<File>, DomainError> {
     let file = if metadata(path)?.is_some() {
         open_private(path, false)?
@@ -109,6 +110,46 @@ fn profile_lock(path: &Path, create: bool) -> Result<Option<File>, DomainError> 
     loop {
         match file.try_lock() {
             Ok(()) => return Ok(Some(file)),
+            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            Err(std::fs::TryLockError::WouldBlock) => {
+                return Err(conflict("本机数据正在初始化，请稍后重试"));
+            }
+            Err(_) => return Err(unknown()),
+        }
+    }
+}
+
+#[cfg(windows)]
+fn profile_lock(path: &Path, create: bool) -> Result<Option<File>, DomainError> {
+    let open_existing = crate::windows_acl::open_existing_profile_lock;
+    let mut file = if metadata(path)?.is_some() {
+        open_existing(path)?
+    } else if create {
+        match open_private(path, true) {
+            Ok(file) => file,
+            Err(_) if metadata(path)?.is_some() => open_existing(path)?,
+            Err(e) => return Err(e),
+        }
+    } else {
+        return Ok(None);
+    };
+    if file.metadata().map_err(|_| unknown())?.len() != 0 {
+        return Err(unknown());
+    }
+    let deadline = Instant::now() + Duration::from_secs(60);
+    loop {
+        match file.try_lock() {
+            Ok(()) => {
+                // On Windows the empty coordination file from early releases
+                // may have inherited LocalAppData permissions. Re-check the
+                // same pinned handle under its exclusive lock. Read-only
+                // discovery does not change ACLs; explicit prepare repairs
+                // only this owner-owned, empty, inherited-ACL lock.
+                crate::windows_acl::validate_profile_lock(&mut file, create)?;
+                return Ok(Some(file));
+            }
             Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
                 std::thread::sleep(Duration::from_millis(20));
             }

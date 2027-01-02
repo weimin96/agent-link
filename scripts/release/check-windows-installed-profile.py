@@ -54,7 +54,15 @@ with _owner.fixture_owner() as owner_sid, tempfile.TemporaryDirectory(prefix="ag
             raise RuntimeError(f"isolated native fixture failed (exit {run.returncode}): {error.get('code','unknown')} {error.get('message','')}")
         return result["data"]
 
+    # An older release can leave a zero-byte coordination file with inherited
+    # LocalAppData RX ACEs before creating any identity. Exercise it using the
+    # same native ACL model as real Windows, then require successful first
+    # launch and persistence across reinstall. No private file is adopted.
+    old_lock = local / ".agentlink-profile-init-v1.lock"
+    old_lock.touch()
+    assert old_lock.stat().st_size == 0
     original = query("identity", "init", "--profile", "installed-profile-check")
+    assert old_lock.stat().st_size == 0
     assert original["device_id"] and original["fingerprint"]
     assert query("identity", "show", "--profile", "installed-profile-check") == original
     runtime = local / "AgentLink-data"
