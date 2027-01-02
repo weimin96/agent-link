@@ -190,6 +190,36 @@ describe('shared event invalidation hub',()=>{
     view.unmount();
   });
 
+  it('flushes known hidden changes immediately on a quick foreground return without duplicate reads',async()=>{
+    vi.useFakeTimers();
+    const visibility=vi.spyOn(document,'visibilityState','get').mockReturnValue('visible');
+    const {api,spies,emit}=nativeApi({endpointPresent:true,watching:true});
+    const refresh=vi.fn<(batch?:SharedChangeBatch)=>Promise<void>>(async()=>{});
+    const view=renderHook(()=>useSharedRefresh(api,refresh,batch=>batch.scopes.some(scope=>scope.kind==='sessions'),3000,true));
+    await act(async()=>vi.advanceTimersByTimeAsync(1));
+    await act(async()=>{emit(true,true,{cursor:{epoch:'e',revision:1},reset:true,scopes:[]});await vi.advanceTimersByTimeAsync(300);});
+    const before=refresh.mock.calls.length;
+    await act(async()=>{
+      visibility.mockReturnValue('hidden');document.dispatchEvent(new Event('visibilitychange'));
+      await vi.advanceTimersByTimeAsync(1000);
+      emit(true,true,{cursor:{epoch:'e',revision:2},reset:false,scopes:[{kind:'sessions',session_id:null}]});
+      await vi.advanceTimersByTimeAsync(1000);
+    });
+    expect(refresh).toHaveBeenCalledTimes(before);
+    await act(async()=>{
+      visibility.mockReturnValue('visible');
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('focus'));
+      window.dispatchEvent(new Event('pageshow'));
+    });
+    expect(refresh).toHaveBeenCalledTimes(before+1);
+    expect(refresh).toHaveBeenLastCalledWith(expect.objectContaining({cursor:{epoch:'e',revision:2}}));
+    expect(spies.wakeDaemonDiscovery).toHaveBeenCalledTimes(1);
+    await act(async()=>vi.advanceTimersByTimeAsync(300));
+    expect(refresh).toHaveBeenCalledTimes(before+1);
+    view.unmount();
+  });
+
   it('closes native snapshot/listen gaps by cursor and ignores stale sequence replays',async()=>{
     vi.useFakeTimers();
     const changes:((change:SharedDaemonChange)=>void)[]=[];

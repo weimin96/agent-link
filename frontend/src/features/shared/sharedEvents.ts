@@ -36,6 +36,7 @@ export class SharedEventHub {
   private legacyWake:(()=>void)|null=null;
   private timer:number|undefined;
   private lastCalibrationAt=0;
+  private lastDiscoveryWake=-Infinity;
   private unsubActivity:(()=>void)|undefined;
 
   constructor(private api:SharedCliApi){
@@ -60,11 +61,16 @@ export class SharedEventHub {
   private startShared(){
     this.unsubActivity=subscribeWindowActivity(activity=>{
       if(activity==='hidden'){this.scheduleTimer();return;}
-      // User returning to the window is an immediate discovery opportunity
-      // and flushes any invalidations deferred while hidden.
-      void Promise.resolve(this.api.wakeDaemonDiscovery?.()).catch(()=>{});
-      this.legacyWake?.();
-      if(Date.now()-this.lastCalibrationAt>=FOREGROUND_MIN_GAP_MS)this.emitCalibration();
+      if(activity!=='foreground')return;
+      // This is a probe, not consumption of a known state change. Visibility,
+      // focus and pageshow can fire together; only discovery is throttled.
+      const now=Date.now();
+      if(now-this.lastDiscoveryWake>=FOREGROUND_MIN_GAP_MS){
+        this.lastDiscoveryWake=now;
+        void Promise.resolve(this.api.wakeDaemonDiscovery?.()).catch(()=>{});
+        this.legacyWake?.();
+      }
+      if(now-this.lastCalibrationAt>=FOREGROUND_MIN_GAP_MS)this.emitCalibration();
       else this.scheduleTimer();
     });
     if(this.api.subscribeDaemonChanges&&this.api.daemonSnapshot){
@@ -263,6 +269,13 @@ export function useSharedRefresh(
         lastCalibrationRun=now;invalidate(undefined);
       }
     });
-    return()=>{alive=false;unsubscribe();window.clearTimeout(queued);};
+    const stopActivity=subscribeWindowActivity(activity=>{
+      if(activity!=='foreground'||!dirty)return;
+      // Known dirty state must not wait behind the hub's probe/calibration
+      // throttle. Coalesced duplicate foreground events remain single-flight.
+      window.clearTimeout(queued);queued=undefined;
+      void drain();
+    });
+    return()=>{alive=false;unsubscribe();stopActivity();window.clearTimeout(queued);};
   },[api,refresh,fallbackMs,enabled]);
 }
