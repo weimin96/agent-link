@@ -19,6 +19,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(ROOT / "scripts" / "perf"))
+import common  # noqa: E402
 
 
 def run(argv: list[str], cwd: Path = ROOT, env: dict[str, str] | None = None) -> None:
@@ -49,6 +51,8 @@ def main() -> int:
         key, value = item.split("=", 1)
         env[key] = value
 
+    before = common.git_info(ROOT)
+    profile = common.build_profile(ROOT, env)
     run(["cargo", "build", "--release", "--locked", "-p", "agentlink-cli", "--bins"], env=env)
     if args.bins_only:
         if args.desktop_only:
@@ -86,6 +90,8 @@ def main() -> int:
          "--timestamp=none", str(app)], env=env)
     run(["codesign", "--verify", "--deep", "--strict", str(app)], env=env)
     run([sys.executable, str(ROOT / "scripts/release/bundled-tools.py"), "installed", str(app / "Contents" / "MacOS")], env=env)
+    receipt = common.write_build_receipt(ROOT, app, before, profile)
+    print(f"Build receipt: {common.build_receipt_path(app)} (clean exact source={receipt['exact_clean_source']})")
     print(f"AgentLink.app built at {app}")
     return 0
 

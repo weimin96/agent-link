@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 from typing import Any, Optional
@@ -21,7 +22,7 @@ import common  # noqa: E402
 
 def load_payload(path: Path) -> dict[str, Any]:
     target = path / "results.json" if path.is_dir() else path
-    data = json.loads(target.read_text(encoding="utf-8"))
+    data = json.loads(target.read_text(encoding="utf-8-sig"))
     if not isinstance(data, dict) or "results" not in data:
         raise ValueError(f"not a perf results file: {target}")
     return data
@@ -32,59 +33,129 @@ def load_manifest(path: Optional[Path] = None) -> dict[str, Any]:
     return json.loads(manifest_path.read_text(encoding="utf-8"))
 
 
-def _check(scope: str, metric: str, value: Optional[float], limit: Optional[float], ideal: Optional[float], note: str = "") -> dict[str, Any]:
-    passed = (value <= limit) if (value is not None and limit is not None) else None
-    ideal_met = (value <= ideal) if (value is not None and ideal is not None) else None
+def _number(value: Any) -> Optional[float]:
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0 else None
+
+
+def _check(scope: str, metric: str, value: Optional[float], limit: Optional[float], ideal: Optional[float],
+           note: str = "", *, evidence: str = "measured") -> dict[str, Any]:
+    value = _number(value)
+    if evidence == "not_executed":
+        status = "NOT_EXECUTED"
+    elif evidence != "measured" or value is None:
+        status = "INCONCLUSIVE"
+    elif limit is not None and value > limit:
+        status = "FAIL"
+    else:
+        status = "PASS"
+    # Preserve numeric threshold semantics for existing comparative summaries.
+    passed = (status == "PASS") if (status in ("PASS", "FAIL") and limit is not None) else None
+    ideal_met = (value <= ideal) if (value is not None and ideal is not None and evidence == "measured") else None
     return {
-        "scope": scope,
-        "metric": metric,
-        "value": common.round_or_none(value, 4) if value is not None else None,
-        "stage1_limit": limit,
-        "passed": passed,
-        "ideal_value": ideal,
-        "ideal_met": ideal_met,
-        "note": note,
+        "scope": scope, "metric": metric, "value": common.round_or_none(value, 4),
+        "stage1_limit": limit, "passed": passed, "ideal_value": ideal, "ideal_met": ideal_met,
+        "status": status, "note": note,
     }
 
 
 def evaluate_gates(payload: dict[str, Any], manifest: dict[str, Any]) -> list[dict[str, Any]]:
     targets = manifest["targets"]
     checks: list[dict[str, Any]] = []
-    artifacts = (payload.get("metadata") or {}).get("artifacts") or {}
-    checks.append(_check("artifacts", "app_file_total_mib", artifacts.get("app_file_total_mib"), targets["macos_app_mib_max_stage1"], targets["macos_app_mib_ideal"]))
-    checks.append(_check("artifacts", "app_official_format_targz_mib", artifacts.get("app_official_format_targz_mib"), targets["macos_update_package_mib_max_stage1"], targets["macos_update_package_mib_ideal"], "official updater tar command on unsigned local app payload"))
-    checks.append(_check("artifacts", "entry_js_vite_kb", artifacts.get("entry_js_vite_kb"), targets["entry_js_kb_max_stage1"], targets["entry_js_kb_ideal"], "Vite production build printed entry JS size"))
+    metadata = payload.get("metadata") or {}
+    artifacts = metadata.get("artifacts") or {}
+    if metadata.get("platform") == "Darwin":
+        evidence = "measured" if (metadata.get("build_identity") or {}).get("status") == "verified" else "partial"
+        checks.append(_check("artifacts", "app_file_total_mib", artifacts.get("app_file_total_mib"), targets["macos_app_mib_max_stage1"], targets["macos_app_mib_ideal"], evidence=evidence))
+        checks.append(_check("artifacts", "app_official_format_targz_mib", artifacts.get("app_official_format_targz_mib"), targets["macos_update_package_mib_max_stage1"], targets["macos_update_package_mib_ideal"], "unsigned local payload in official tar format", evidence=evidence))
+        checks.append(_check("artifacts", "entry_js_vite_kb", artifacts.get("entry_js_vite_kb"), targets["entry_js_kb_max_stage1"], targets["entry_js_kb_ideal"], "bundled Vite production entry", evidence=evidence))
 
     for result in payload.get("results", []):
         sid = result.get("scenario")
-        status = result.get("status")
-        if status not in ("measured", "partial"):
+        if sid == "artifacts":
             continue
+        status = result.get("status")
+        if status == "not_executed":
+            checks.append(_check(sid, "scenario_evidence", None, None, None, result.get("reason") or "scenario not executed", evidence=status))
+            continue
+        def add(metric, value, limit=None, ideal=None, note="", *, evidence=status):
+            checks.append(_check(sid, metric, value, limit, ideal, note, evidence=evidence))
+        obs = result.get("observations") or {}
         if sid == "P01":
-            value = (result.get("observations") or {}).get("cold_start_ms_mean")
-            checks.append(_check(sid, "webview_first_state_ipc_ms", value, None, None, "report specifies measurement, no numeric stage-1 ceiling"))
+            add("webview_first_state_ipc_ms", obs.get("cold_start_ms_mean"), note="measurement, not a numeric interactive-readiness ceiling")
         elif sid == "P02":
-            checks.append(_check(sid, "core_cpu_average", result.get("core_cpu_average"), targets["core_idle_cpu_pct_max_stage1"], targets["core_idle_cpu_pct_ideal"]))
-            checks.append(_check(sid, "unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0))
-        elif sid == "P03":
-            verified = status == "measured" and (result.get("window_hidden_fraction") or 0) >= 0.8
-            note = "" if verified else "hidden window not verified (window_hidden_fraction < 0.8 or partial)"
-            checks.append(_check(sid, "core_cpu_average", result.get("core_cpu_average"), targets["core_idle_cpu_pct_max_stage1"] if verified else None, targets["core_idle_cpu_pct_ideal"] if verified else None, note))
-            checks.append(_check(sid, "client_cpu_average", result.get("cpu_average"), targets["client_background_idle_cpu_pct_max_stage1"] if verified else None, targets["client_background_idle_cpu_pct_ideal"] if verified else None, note))
-            ipc_rate = (result.get("observations") or {}).get("state_ipc_per_min", ((result.get("observations") or {}).get("background") or {}).get("state_ipc_per_min"))
-            item = _check(sid, "background_state_ipc_per_min", ipc_rate, None, targets["background_display_updates_ideal"], note + " stage-1 text target is qualitative ('极少')")
-            checks.append(item)
+            add("core_cpu_average", result.get("core_cpu_average"), targets["core_idle_cpu_pct_max_stage1"], targets["core_idle_cpu_pct_ideal"])
+            add("unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0)
+        elif sid in ("P03", "P04"):
+            fraction = _number(result.get("window_hidden_fraction"))
+            verified = status == "measured" and fraction is not None and fraction >= 0.8
+            if metadata.get("platform") == "Windows":
+                total = _number(result.get("sampled_intervals")) or 0
+                native = _number(result.get("native_visibility_samples")) or 0
+                verified = verified and obs.get("hide_request_posted") is True and total > 0 and native / total >= 0.8
+            elif metadata.get("platform") == "Darwin":
+                verified = verified and (obs.get("hide") or {}).get("native_hidden_confirmed") is True
+            note = "" if verified else "hidden window not verified (window_hidden_fraction < 0.8 or incomplete evidence)"
+            evidence = "measured" if verified else "partial"
+            add("core_cpu_average", result.get("core_cpu_average"), targets["core_idle_cpu_pct_max_stage1"], targets["core_idle_cpu_pct_ideal"], note, evidence=evidence)
+            add("client_cpu_average", result.get("cpu_average"), targets["client_background_idle_cpu_pct_max_stage1"], targets["client_background_idle_cpu_pct_ideal"], note, evidence=evidence)
+            ipc_rate = obs.get("state_ipc_per_min", (obs.get("background") or {}).get("state_ipc_per_min"))
+            add("background_state_ipc_per_min", ipc_rate, None, targets["background_display_updates_ideal"], note + " stage-1 target is qualitative", evidence=evidence)
         elif sid == "P05":
-            obs = result.get("observations") or {}
-            rates = [r for r in (result.get("daemon_absent_probes_per_min"), obs.get("background_discovery_probes_per_min"), obs.get("foreground_shared_tauri_ipc_per_min")) if r is not None]
-            max_rate = max(rates) if rates else None
-            checks.append(_check(sid, "max_daemon_absent_probe_or_ipc_rate_per_min", max_rate, targets["daemon_absent_probes_per_min_max_stage1"], 0, "max of foreground/background native discovery and foreground shared Tauri IPC per minute"))
-            checks.append(_check(sid, "unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0))
+            rates = [_number(r) for r in (result.get("daemon_absent_probes_per_min"), obs.get("background_discovery_probes_per_min"), obs.get("foreground_shared_tauri_ipc_per_min"))]
+            max_rate = max(rates) if all(r is not None for r in rates) else None
+            bg_fraction = _number((obs.get("background") or {}).get("window_hidden_fraction")) or 0
+            verified = status == "measured" and bg_fraction >= 0.8
+            if metadata.get("platform") == "Windows":
+                verified = verified and obs.get("daemon_absence_verified") is True
+            elif metadata.get("platform") == "Darwin":
+                verified = verified and (obs.get("hide") or {}).get("native_hidden_confirmed") is True
+            evidence = "measured" if verified else "partial"
+            add("max_daemon_absent_probe_or_ipc_rate_per_min", max_rate, targets["daemon_absent_probes_per_min_max_stage1"], 0, "all three counters and verified hidden phase required", evidence=evidence)
+            add("unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0, evidence=evidence)
         elif sid == "P06":
-            checks.append(_check(sid, "unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0))
-            ipc_rate = (result.get("observations") or {}).get("background", {}).get("state_ipc_per_min")
-            checks.append(_check(sid, "background_state_ipc_per_min", ipc_rate, None, targets["background_display_updates_ideal"], "ideal-only target"))
+            phase = obs.get("background") or {}
+            evidence = "measured" if status == "measured" and (_number(phase.get("window_hidden_fraction")) or 0) >= 0.8 else "partial"
+            add("unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0, evidence=evidence)
+            add("background_state_ipc_per_min", phase.get("state_ipc_per_min"), None, targets["background_display_updates_ideal"], "ideal-only target", evidence=evidence)
+        elif sid == "P07":
+            add("terminal_idle_reads_per_sec", obs.get("terminal_idle_reads_per_sec"), targets["terminal_idle_reads_per_sec_max_stage1"])
+        else:
+            # Until a scenario has an explicit evidence contract, a bare
+            # "measured" label must not satisfy a required release gate.
+            add("scenario_evidence", None, note="no validated metric contract for this scenario")
     return checks
+
+
+def strict_evidence(payload: dict[str, Any], manifest: dict[str, Any], required: Optional[list[str]] = None) -> dict[str, Any]:
+    metadata = payload.get("metadata") or {}
+    platform = metadata.get("platform")
+    if required is None:
+        required = ([s["id"] for s in manifest["scenarios"] if s["auto_macos"]] if platform == "Darwin"
+                    else ["P01", "P02", "P03", "P05"] if platform == "Windows" else [])
+    known = {s["id"] for s in manifest["scenarios"]}
+    if set(required) - known:
+        raise ValueError("unknown required scenarios: " + ", ".join(sorted(set(required) - known)))
+    by_scope: dict[str, list[dict[str, Any]]] = {}
+    for check in evaluate_gates(payload, manifest):
+        by_scope.setdefault(check["scope"], []).append(check)
+    rows = []
+    identity = metadata.get("build_identity") or {}
+    hashes = identity.get("binary_sha256") or {}
+    expected_names = {"devbridge-desktop", "agentlink", "agentlink-mcp"} if platform == "Darwin" else {"devbridge-desktop.exe", "agentlink.exe", "agentlink-mcp.exe"}
+    exact = identity.get("status") == "verified" and set(hashes) == expected_names and all(isinstance(h, str) and len(h) == 64 and all(c in "0123456789abcdef" for c in h) for h in hashes.values())
+    if platform == "Darwin":
+        exact = exact and metadata.get("codesign_valid") is True
+    rows.append({"scope": "build_identity", "status": "PASS" if exact else "INCONCLUSIVE"})
+    for scope in (["artifacts"] if platform == "Darwin" else []) + required:
+        checks = by_scope.get(scope, [])
+        statuses = {c["status"] for c in checks}
+        status = ("FAIL" if "FAIL" in statuses else "NOT_EXECUTED" if not checks or "NOT_EXECUTED" in statuses
+                  else "INCONCLUSIVE" if "INCONCLUSIVE" in statuses else "PASS")
+        rows.append({"scope": scope, "status": status})
+    # No required platform scope is itself an incomplete release evaluation.
+    overall = ("FAIL" if any(r["status"] == "FAIL" for r in rows) else
+               "INCONCLUSIVE" if not required or any(r["status"] != "PASS" for r in rows) else "PASS")
+    return {"status": overall, "required_scenarios": required, "scopes": rows}
 
 
 COMPARE_FIELDS = (
@@ -176,7 +247,7 @@ def print_comparison(report: dict[str, Any]) -> None:
         for key, item in report["artifact_deltas"].items():
             print(f"  {key}: {item['before']} -> {item['after']} (delta {item['delta']:+}, {item['pct']}%)")
     for item in report.get("candidate_gates", []):
-        state = {True: "PASS", False: "FAIL", None: "INFO/UNGRADED"}[item["passed"]]
+        state = item["status"]
         ideal = "" if item["ideal_met"] is None else f" ideal={'yes' if item['ideal_met'] else 'no'}"
         print(f"  [{state}] {item['scope']}.{item['metric']} = {item['value']} (limit {item['stage1_limit']}){ideal}" + (f" -- {item['note']}" if item.get("note") else ""))
     for item in report.get("scenario_deltas", []):
@@ -195,13 +266,16 @@ def main() -> int:
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--fail-on-regression", action="store_true")
     parser.add_argument("--fail-on-target-miss", action="store_true")
+    parser.add_argument("--require-scenarios", help="comma-separated scenario IDs required for a strict gate (default platform's baseline set)")
     args = parser.parse_args()
     if len(args.paths) > 2:
         parser.error("expected 1 or 2 result paths")
 
     manifest = load_manifest(args.manifest)
     first = load_payload(args.paths[0])
+    required = [s.strip() for s in args.require_scenarios.split(",") if s.strip()] if args.require_scenarios else None
     if len(args.paths) == 1:
+        strict = strict_evidence(first, manifest, required)
         gates = evaluate_gates(first, manifest)
         summary = {
             "passed": sum(1 for g in gates if g["passed"] is True),
@@ -209,14 +283,17 @@ def main() -> int:
             "ungraded": sum(1 for g in gates if g["passed"] is None),
             "ideal_met": sum(1 for g in gates if g["ideal_met"] is True),
         }
-        report = {"platform": (first.get("metadata") or {}).get("platform"), "summary": summary, "gates": gates}
+        report = {"platform": (first.get("metadata") or {}).get("platform"), "summary": summary, "gates": gates, "strict_evidence": strict}
         print(json.dumps(report, ensure_ascii=False, indent=2))
         failed = summary["failed"]
         out = args.json_out
     else:
         second = load_payload(args.paths[1])
+        strict = strict_evidence(second, manifest, required)
         report = compare_payloads(first, second, manifest)
+        report["strict_evidence"] = strict
         print_comparison(report)
+        print("Strict evidence:", json.dumps(strict, ensure_ascii=False))
         failed = report["summary"]["candidate_failed"]
         regressions = len(report["summary"]["regressions"])
         out = args.json_out
@@ -227,7 +304,7 @@ def main() -> int:
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(report, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
         print(f"wrote {out}")
-    if args.fail_on_target_miss and failed:
+    if args.fail_on_target_miss and (failed or strict["status"] != "PASS"):
         return 1
     return 0
 

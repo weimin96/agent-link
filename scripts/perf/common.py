@@ -6,6 +6,10 @@ never substitutes synthetic/example values for missing measurements.
 from __future__ import annotations
 
 import gzip
+import hashlib
+import os
+import re
+import tomllib
 import json
 import math
 import platform
@@ -118,13 +122,110 @@ def counter_delta(
     return delta, delta * 60.0 / span_s
 
 
+def sha256_file(path: Path) -> Optional[str]:
+    if not path.is_file() or path.is_symlink():
+        return None
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
 def git_info(repo: Path) -> dict[str, Any]:
-    proc = subprocess.run(["git", "rev-parse", "HEAD"], cwd=repo, capture_output=True, text=True, check=False)
-    status = subprocess.run(["git", "status", "--porcelain"], cwd=repo, capture_output=True, text=True, check=False)
+    def git(*args: str) -> Optional[bytes]:
+        proc = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False)
+        return proc.stdout if proc.returncode == 0 else None
+    head = git("rev-parse", "HEAD")
+    tree = git("rev-parse", "HEAD^{tree}")
+    status = git("status", "--porcelain=v1", "-z", "--untracked-files=all")
+    diff = git("diff", "--binary", "HEAD", "--")
     return {
-        "head": proc.stdout.strip() if proc.returncode == 0 else None,
-        "dirty_files": len([line for line in status.stdout.splitlines() if line.strip()]),
+        "head": head.decode().strip() if head else None,
+        "tree": tree.decode().strip() if tree else None,
+        "dirty_files": len([entry for entry in status.split(b"\0") if entry]) if status is not None else None,
+        "status_sha256": hashlib.sha256(status).hexdigest() if status is not None else None,
+        "tracked_diff_sha256": hashlib.sha256(diff).hexdigest() if diff is not None else None,
+        "locks_sha256": {name: sha256_file(repo / name) for name in ("Cargo.lock", "frontend/pnpm-lock.yaml", "Cargo.toml")},
     }
+
+
+def build_profile(repo: Path, env: dict[str, str]) -> dict[str, Any]:
+    profile = tomllib.loads((repo / "Cargo.toml").read_text(encoding="utf-8")).get("profile", {}).get("release", {})
+    keys = ("OPT_LEVEL", "LTO", "CODEGEN_UNITS", "STRIP", "DEBUG", "INCREMENTAL", "PANIC")
+    overrides = {key: env[f"CARGO_PROFILE_RELEASE_{key}"] for key in keys if f"CARGO_PROFILE_RELEASE_{key}" in env}
+    return {
+        "cargo_profile_release": profile,
+        "profile_overrides": overrides,
+        # Never include raw arbitrary command-line flags or environment secrets.
+        "rustflags_sha256": hashlib.sha256(env.get("RUSTFLAGS", "").encode()).hexdigest(),
+        "encoded_rustflags_sha256": hashlib.sha256(env.get("CARGO_ENCODED_RUSTFLAGS", "").encode()).hexdigest(),
+        "rustc": run_capture(["rustc", "--version"], env=env).stdout.strip(),
+        "cargo": run_capture(["cargo", "--version"], env=env).stdout.strip(),
+    }
+
+
+def app_binary_identity(app: Path) -> dict[str, Optional[str]]:
+    return {name: sha256_file(app / "Contents" / "MacOS" / name)
+            for name in ("devbridge-desktop", "agentlink", "agentlink-mcp")}
+
+
+def frontend_dist_evidence(repo: Path) -> dict[str, Any]:
+    dist = repo / "frontend" / "dist"
+    index = dist / "index.html"
+    if not index.is_file():
+        return {}
+    matches = re.findall(r'<script\b[^>]*\bsrc=["\']([^"\']+\.js)["\']', index.read_text(encoding="utf-8"))
+    if len(matches) != 1:
+        return {}
+    entry = (dist / matches[0].lstrip("/")).resolve()
+    if not entry.is_relative_to(dist.resolve()) or not entry.is_file():
+        return {}
+    files = {str(path.relative_to(dist)): sha256_file(path) for path in sorted(dist.rglob("*")) if path.is_file()}
+    digest = hashlib.sha256(json.dumps(files, sort_keys=True).encode()).hexdigest()
+    return {"entry_js_vite_kb": round(entry.stat().st_size / 1000, 3),
+            "entry_js_sha256": sha256_file(entry), "dist_sha256": digest}
+
+
+def build_receipt_path(app: Path) -> Path:
+    # Outside the signed bundle: writing the receipt must not alter its signature.
+    return app.with_name(app.name + ".perf-build.json")
+
+
+def write_build_receipt(repo: Path, app: Path, before: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
+    after = git_info(repo)
+    binaries = app_binary_identity(app)
+    exact = bool(before.get("head") and before.get("tree") and before == after and before.get("dirty_files") == 0
+                 and all(before.get("locks_sha256", {}).values()) and all(binaries.values()))
+    result = {"schema_version": 1, "source": before, "source_after": after, "exact_clean_source": exact,
+              "profile": profile, "app_path": str(app.resolve()), "binary_sha256": binaries,
+              "frontend": frontend_dist_evidence(repo)}
+    file = build_receipt_path(app)
+    temp = file.with_suffix(file.suffix + ".tmp")
+    temp.write_text(json.dumps(result, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    temp.replace(file)
+    return result
+
+
+def verify_build_receipt(repo: Path, app: Path) -> dict[str, Any]:
+    actual = app_binary_identity(app)
+    observed = git_info(repo)
+    result: dict[str, Any] = {"status": "unverified", "app_path": str(app.resolve()), "binary_sha256": actual,
+                              "checkout": observed}
+    try:
+        receipt = json.loads(build_receipt_path(app).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        result["reason"] = "no readable build receipt"
+        return result
+    if not isinstance(receipt, dict):
+        result["reason"] = "invalid build receipt"
+        return result
+    result["receipt"] = receipt
+    source = receipt.get("source")
+    if (receipt.get("schema_version") == 1 and receipt.get("exact_clean_source") is True
+        and source == receipt.get("source_after") == observed and observed.get("dirty_files") == 0
+        and all(actual.values()) and actual == receipt.get("binary_sha256")):
+        result["status"] = "verified"
+    else:
+        result["reason"] = "dirty or mismatched source, lockfiles, or executed binaries"
+    return result
 
 
 def host_info() -> dict[str, Any]:

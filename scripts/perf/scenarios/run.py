@@ -60,6 +60,26 @@ def isolated_env(home: Path, metrics_file: Optional[Path]) -> dict[str, str]:
     return env
 
 
+def stop_owned_process(proc: Optional[subprocess.Popen[bytes]]) -> None:
+    if proc is None:
+        return
+    # Every fixture starts a new session; signal only its exact live process
+    # group. Never scan and terminate other processes just because they run
+    # the same app binary. Launchd-owned WebKit services are left to the OS.
+    for sig, timeout in ((signal.SIGTERM, 5), (signal.SIGKILL, 3)):
+        if proc.poll() is not None:
+            return
+        try:
+            os.killpg(proc.pid, sig)
+        except (ProcessLookupError, PermissionError):
+            pass
+        try:
+            proc.wait(timeout=timeout)
+            return
+        except subprocess.TimeoutExpired:
+            continue
+
+
 class AppProcess:
     def __init__(self, exe: Path, work_dir: Path, bundle_id: str, home: Optional[Path] = None,
                  extra_args: Optional[list[str]] = None, metrics_name: Optional[str] = None):
@@ -130,50 +150,17 @@ class AppProcess:
         return False
 
     def cleanup(self) -> None:
-        root_pids: set[int] = set()
-        if self.proc is not None:
-            if self.proc.poll() is None:
-                try:
-                    os.killpg(self.proc.pid, signal.SIGTERM)
-                except (ProcessLookupError, PermissionError):
-                    pass
-                try:
-                    self.proc.terminate()
-                except (ProcessLookupError, PermissionError):
-                    pass
-            root_pids.add(self.proc.pid)
-        # Also target exact executable path (covers detached --shared-core-daemon children).
-        all_table = sampler.ps_snapshot()
-        candidates = {pid for pid, info in all_table.items() if str(self.exe) in info["comm"]}
-        sampler.signal_processes(candidates | root_pids, signal.SIGTERM, [str(self.exe)])
-
-        deadline = time.monotonic() + 6.0
-        while time.monotonic() < deadline:
-            table = sampler.ps_snapshot()
-            remaining_exe = {pid for pid, info in table.items() if str(self.exe) in info["comm"]}
-            remaining_wk = sampler.webkit_pids_for_bundle(table, self.coalition_name, self.preexisting_xpcs, self.bundle_cache)
-            if self.proc is not None and self.proc.poll() is None and not remaining_exe and not remaining_wk:
-                time.sleep(0.2)
-                break
-            if not remaining_exe and not remaining_wk and (self.proc is None or self.proc.poll() is not None):
-                break
-            time.sleep(0.25)
-        table = sampler.ps_snapshot()
-        leftover = ({pid for pid, info in table.items() if str(self.exe) in info["comm"]}
-                    | sampler.webkit_pids_for_bundle(table, self.coalition_name, self.preexisting_xpcs, self.bundle_cache))
-        sampler.signal_processes(leftover, signal.SIGKILL, [str(self.exe), "com.apple.WebKit."])
-        if self.proc is not None and self.proc.poll() is None:
-            try:
-                self.proc.kill()
-            except (ProcessLookupError, PermissionError):
-                pass
-        try:
-            self.proc.wait(timeout=5) if self.proc is not None else None
-        except subprocess.TimeoutExpired:
-            pass
+        stop_owned_process(self.proc)
         self.log_handle.close()
         if self.owns_home:
             shutil.rmtree(self.home, ignore_errors=True)
+
+def fixture_managed_process_count(app: AppProcess) -> Optional[int]:
+    if app.proc is None or app.proc.poll() is not None:
+        return None
+    table = sampler.ps_snapshot()
+    owned = sampler.descendants({app.proc.pid}, table)
+    return sum(item["pid"] in owned for item in sampler.managed_runtime_processes())
 
 
 def take_snapshot(app: AppProcess, extra_root_pids: Optional[set[int]] = None, watch_pids: Optional[set[int]] = None) -> dict[str, Any]:
@@ -223,6 +210,9 @@ def phase_summary(app: AppProcess, duration_s: float, visibility: Optional[str],
             continue
         mid_ms = (a["t_ms"] + b["t_ms"]) / 2.0
         mrow = common.nearest_row(rows, mid_ms)
+        # A stopped metrics writer cannot prove its last visibility forever.
+        if mrow is not None and abs(mrow["ts_unix_ms"] - mid_ms) > 1500:
+            mrow = None
         win_vis = (mrow.get("desktop") or {}).get("window_visible") if mrow else None
         total_wall += wall
         if win_vis is False:
@@ -267,6 +257,14 @@ def phase_summary(app: AppProcess, duration_s: float, visibility: Optional[str],
 
     span_s = (end_ms - start_ms) / 1000.0 if end_ms > start_ms else duration_s
     native_probe_rate = common.probe_rate_from_interval_sums(rows, start_ms, end_ms)
+    reasons = set()
+    for row in rows:
+        reasons.update(((row.get("desktop") or {}).get("shared_probe_reasons") or {}).keys())
+    probe_reason_deltas = {
+        key: common.counter_delta(rows, start_ms, end_ms,
+            lambda row, k=key: ((row.get("desktop") or {}).get("shared_probe_reasons") or {}).get(k))[0]
+        for key in sorted(reasons)
+    }
     return {
         "requested_duration_s": round(duration_s, 3),
         "measured_span_s": round(span_s, 3),
@@ -283,6 +281,7 @@ def phase_summary(app: AppProcess, duration_s: float, visibility: Optional[str],
         "state_materializations_per_min": common.round_or_none(mat_ols, 3),
         "ipc_requests": ipc_delta,
         "state_ipc_per_min": common.round_or_none(ipc_ols, 3),
+        "shared_probe_reason_deltas": probe_reason_deltas,
         "shared_discovery_probes_delta": common.round_or_none(probe_ols * span_s / 60.0, 3) if probe_ols is not None else None,
         "daemon_absent_probes_per_min": common.round_or_none(native_probe_rate, 3) if native_probe_rate is not None else common.round_or_none(probe_ols, 3),
         "daemon_absent_probes_rate_method": "native_inter_probe_interval_sums" if native_probe_rate is not None else "fallback_counter",
@@ -324,13 +323,16 @@ def run_p01(app_exe: Path, bundle_id: str, work_dir: Path, repetitions: int) -> 
             ready_ms = (ready_row.get("desktop") or {}).get("webview_ready_unix_ms")
             first_ts = rows_first_ts(app.rows())
             cold_ms = (ready_ms - app.spawn_ms) if ready_ms else None
-            if cold_ms is not None:
+            if cold_ms is not None and cold_ms >= 0:
                 times_ms.append(cold_ms)
             if ready_ms and first_ts:
                 setup_to_ready_ms.append(ready_ms - first_ts)
             per_run.append({"run": idx, "cold_start_ms": cold_ms, "setup_to_ready_ms": round(ready_ms - first_ts, 1) if ready_ms and first_ts else None})
         finally:
             app.cleanup()
+    if len(times_ms) != repetitions:
+        result["status"] = "partial"
+        result["reason"] = "first-state IPC timestamp not verified for every repetition"
     result["observations"] = {
         "cold_start_ms_values": times_ms,
         "cold_start_ms_mean": common.mean(times_ms),
@@ -386,7 +388,7 @@ def run_idle_pair(app_exe: Path, bundle_id: str, work_dir: Path, scenario_id: st
             result["status"] = "measured"
             apply_phase_to_result(result, foreground_phase)
 
-        leftovers = len(sampler.managed_runtime_processes())
+        leftovers = fixture_managed_process_count(app)
         result["unexpected_managed_processes"] = leftovers
         result["observations"] = {
             "foreground": foreground_phase,
@@ -431,7 +433,7 @@ def run_daemon_absent(app_exe: Path, bundle_id: str, work_dir: Path, duration_s:
             "socket_files_observed": [str(p) for p in sockets_after_start],
             "hide": {"osascript_ok": ok, "native_hidden_confirmed": hidden_ok, "detail": detail},
         }
-        result["unexpected_managed_processes"] = len(sampler.managed_runtime_processes())
+        result["unexpected_managed_processes"] = fixture_managed_process_count(app)
         return result
     finally:
         app.cleanup()
@@ -502,28 +504,11 @@ def run_daemon_running(app_exe: Path, bundle_id: str, work_dir: Path, duration_s
             "shared_tauri_ipc_per_min_note": "WebView->native shared Tauri IPC rate (native long-poll runs in Rust and is counted separately in shared_watch_calls_per_min)",
         }
         result["shared_tauri_ipc_per_min"] = bg["shared_tauri_ipc_per_min"]
-        result["unexpected_managed_processes"] = len(sampler.managed_runtime_processes())
+        result["unexpected_managed_processes"] = fixture_managed_process_count(app)
         return result
     finally:
         app.cleanup()
-        if daemon_proc is not None:
-            if daemon_proc.poll() is None:
-                try:
-                    daemon_proc.terminate()
-                except (ProcessLookupError, PermissionError):
-                    pass
-            table = sampler.ps_snapshot()
-            candidates = {pid for pid, info in table.items() if str(app_exe) in info["comm"] and pid != (app.proc.pid if app.proc else None)}
-            sampler.signal_processes(candidates, signal.SIGTERM, [str(app_exe)])
-            time.sleep(1.0)
-            table = sampler.ps_snapshot()
-            leftovers = {pid for pid, info in table.items() if str(app_exe) in info["comm"]}
-            sampler.signal_processes(leftovers, signal.SIGKILL, [str(app_exe)])
-            if daemon_proc.poll() is None:
-                try:
-                    daemon_proc.kill()
-                except (ProcessLookupError, PermissionError):
-                    pass
+        stop_owned_process(daemon_proc)
         daemon_log.close()
         shutil.rmtree(home, ignore_errors=True)
 
@@ -558,6 +543,10 @@ def main() -> int:
     if not exe.is_file():
         print(f"Release executable missing: {exe} (pass --app /path/AgentLink.app after building release)", file=sys.stderr)
         return 2
+
+    build_identity = common.verify_build_receipt(REPO, app)
+    if build_identity["status"] != "verified":
+        print(f"WARNING: unverified build identity: {build_identity.get('reason')}. Results are diagnostic only.", file=sys.stderr)
 
     requested = [s["id"] for s in manifest["scenarios"]] if args.scenario == "all" else [part.strip() for part in args.scenario.split(",") if part.strip()]
     unknown = [s for s in requested if s not in scenario_defs]
@@ -615,9 +604,19 @@ def main() -> int:
         print(f"    status={result['status']} reason={result.get('reason')}", flush=True)
 
     # Build frontend for exact Vite entry JS measurement and measure release .app bytes.
-    fe_info = common.build_frontend_and_parse(REPO, skip=args.skip_frontend_build)
+    # A verified receipt records the exact frontend output that was bundled.
+    # Do not rebuild another frontend and attribute its bytes to that app.
+    if build_identity["status"] == "verified":
+        fe_info = build_identity["receipt"].get("frontend", {})
+    else:
+        fe_info = common.build_frontend_and_parse(REPO, skip=args.skip_frontend_build)
     artifacts = common.measure_artifacts(REPO, app)
     artifacts.update(fe_info)
+    final_identity = common.verify_build_receipt(REPO, app)
+    if final_identity["status"] != "verified" or final_identity["binary_sha256"] != build_identity["binary_sha256"]:
+        build_identity = final_identity
+        build_identity["status"] = "unverified"
+        build_identity["reason"] = "source or executable identity was not verified throughout sampling"
 
     # Add an explicit artifact result entry so status counts are uniform.
     results.append({
@@ -631,6 +630,7 @@ def main() -> int:
         "platform": platform.system(),
         "host": common.host_info(),
         "git": common.git_info(REPO),
+        "build_identity": build_identity,
         "app_path": str(app),
         "codesign_valid": codesign.returncode == 0,
         "duration_scale": scale,
@@ -654,7 +654,7 @@ def main() -> int:
     }
     print("Gate summary:", json.dumps(summary))
     for gate in gates:
-        state = {True: "PASS", False: "FAIL", None: "INFO"}[gate["passed"]]
+        state = gate["status"]
         print(f"  [{state}] {gate['scope']}.{gate['metric']} = {gate['value']} (stage1 limit {gate['stage1_limit']})")
 
     if args.compare_with:
@@ -665,7 +665,10 @@ def main() -> int:
         print(f"wrote {cmp_path}")
         print("comparison gate summary:", json.dumps(comparison["summary"]))
 
-    return 1 if (args.fail_on_target_miss and summary["failed"]) else 0
+    strict = compare.strict_evidence(payload, manifest, requested)
+    print("Strict evidence:", json.dumps(strict, ensure_ascii=False))
+    (out_dir / "strict-evidence.json").write_text(json.dumps(strict, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return 1 if (args.fail_on_target_miss and (summary["failed"] or strict["status"] != "PASS")) else 0
 
 
 if __name__ == "__main__":
