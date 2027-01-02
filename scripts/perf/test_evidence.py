@@ -42,6 +42,22 @@ class BuildIdentityTests(unittest.TestCase):
             self.assertEqual(common.verify_build_receipt(repo, app)["status"], "unverified")
             self.assertFalse(common.write_build_receipt(repo, app, before, {})["exact_clean_source"])
 
+    def test_linked_wiui_generated_bytes_are_measured_even_when_git_is_clean(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp); repo = root / "client"; package = root / "ui"
+            link = repo / "frontend/node_modules/@weimin96/wiui"
+            link.parent.mkdir(parents=True)
+            (package / "dist").mkdir(parents=True)
+            (package / "styles").mkdir()
+            (package / "package.json").write_text("{}")
+            (package / "styles.css").write_text("/*fixture*/")
+            (package / "dist/index.js").write_text("export const v = 1")
+            link.symlink_to(package, target_is_directory=True)
+            before = common.wiui_build_input(repo)
+            self.assertTrue(before["files_complete"])
+            (package / "dist/index.js").write_text("export const v = 2")
+            self.assertNotEqual(before["package_files_sha256"], common.wiui_build_input(repo)["package_files_sha256"])
+
     def test_frontend_evidence_uses_the_actual_entry_bytes(self):
         with tempfile.TemporaryDirectory() as temp:
             repo = Path(temp)

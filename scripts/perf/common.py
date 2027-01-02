@@ -129,6 +129,25 @@ def sha256_file(path: Path) -> Optional[str]:
         return hashlib.file_digest(handle, "sha256").hexdigest()
 
 
+def wiui_build_input(repo: Path) -> Optional[dict[str, Any]]:
+    # The desktop development checkout can link the sibling WiUI package;
+    # neither that Git HEAD nor its generated dist is represented by pnpm.lock.
+    package = repo / "frontend/node_modules/@weimin96/wiui"
+    if not package.is_dir():
+        return None
+    root = package.resolve()
+    manifest = subprocess.run(["git", "-C", str(root), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+    dirty = subprocess.run(["git", "-C", str(root), "status", "--porcelain"], capture_output=True, check=False)
+    paths = [root / "package.json", root / "styles.css"]
+    for directory in (root / "dist", root / "styles"):
+        paths.extend(p for p in directory.rglob("*") if p.is_file())
+    inputs = {str(path.relative_to(root)): sha256_file(path) for path in sorted(set(paths))}
+    return {"git_head": manifest.stdout.strip() if manifest.returncode == 0 else None,
+            "git_dirty": bool(dirty.stdout) if dirty.returncode == 0 else None,
+            "package_files_sha256": hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest(),
+            "files_complete": bool(inputs) and all(inputs.values()) and (root / "dist/index.js").is_file()}
+
+
 def git_info(repo: Path) -> dict[str, Any]:
     def git(*args: str) -> Optional[bytes]:
         proc = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False)
@@ -144,6 +163,7 @@ def git_info(repo: Path) -> dict[str, Any]:
         "status_sha256": hashlib.sha256(status).hexdigest() if status is not None else None,
         "tracked_diff_sha256": hashlib.sha256(diff).hexdigest() if diff is not None else None,
         "locks_sha256": {name: sha256_file(repo / name) for name in ("Cargo.lock", "frontend/pnpm-lock.yaml", "Cargo.toml")},
+        "wiui_build_input": wiui_build_input(repo),
     }
 
 
@@ -192,8 +212,10 @@ def build_receipt_path(app: Path) -> Path:
 def write_build_receipt(repo: Path, app: Path, before: dict[str, Any], profile: dict[str, Any]) -> dict[str, Any]:
     after = git_info(repo)
     binaries = app_binary_identity(app)
+    wiui = before.get("wiui_build_input")
+    linked_clean = wiui is None or (wiui.get("files_complete") is True and wiui.get("git_dirty") is not True)
     exact = bool(before.get("head") and before.get("tree") and before == after and before.get("dirty_files") == 0
-                 and all(before.get("locks_sha256", {}).values()) and all(binaries.values()))
+                 and all(before.get("locks_sha256", {}).values()) and all(binaries.values()) and linked_clean)
     result = {"schema_version": 1, "source": before, "source_after": after, "exact_clean_source": exact,
               "profile": profile, "app_path": str(app.resolve()), "binary_sha256": binaries,
               "frontend": frontend_dist_evidence(repo)}
