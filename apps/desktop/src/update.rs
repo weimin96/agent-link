@@ -12,7 +12,7 @@ use tauri::{AppHandle, Emitter, State};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use tokio::{io::AsyncWriteExt, sync::Mutex};
 use update_http::{
-    header::{HeaderValue, ACCEPT},
+    header::{HeaderValue, ACCEPT, ACCEPT_ENCODING, CONTENT_RANGE, RANGE},
     redirect::Policy,
     Url,
 };
@@ -61,6 +61,9 @@ const DOWNLOAD_MIRRORS: &[&str] = &[
     "https://api.gitproxy.dev/",
     "https://fastgit.cc/",
     "https://gh-proxy.com/",
+    "https://gh-proxy.org/",
+    "https://ghproxy.net/",
+    "https://hk.gh-proxy.org/",
 ];
 const GITHUB_ASSET_HOSTS: &[&str] = &[
     "github.com",
@@ -112,6 +115,107 @@ fn download_sources(canonical: &Url) -> Vec<Url> {
                 .filter_map(|prefix| Url::parse(&format!("{prefix}{canonical}")).ok()),
         )
         .collect()
+}
+
+const PROBE_BYTES: usize = 256 * 1024;
+const PROBE_BUDGET: Duration = Duration::from_secs(10);
+const DOWNLOAD_BUDGET: Duration = Duration::from_secs(600);
+const MIN_PARTIAL_PROBE_BYTES: usize = 4096;
+
+// Range responses are only a transport speed hint, never update metadata.
+fn probe_range_len(raw: &str) -> Option<usize> {
+    let (range, total) = raw.strip_prefix("bytes ")?.split_once('/')?;
+    let (start, end) = range.split_once('-')?;
+    let total = total.parse::<usize>().ok()?;
+    if start != "0" || total == 0 || total > MAX_UPDATE_BYTES {
+        return None;
+    }
+    let expected = total.min(PROBE_BYTES);
+    (end.parse::<usize>().ok()? == expected - 1).then_some(expected)
+}
+
+async fn probe_download_source(
+    client: update_http::Client,
+    source: Url,
+    budget: Duration,
+) -> Option<u64> {
+    let start = tokio::time::Instant::now();
+    let deadline = start + budget;
+    let mut response = tokio::time::timeout_at(
+        deadline,
+        client
+            .get(source)
+            .header(ACCEPT, HeaderValue::from_static("application/octet-stream"))
+            .header(ACCEPT_ENCODING, HeaderValue::from_static("identity"))
+            .header(RANGE, format!("bytes=0-{}", PROBE_BYTES - 1))
+            .send(),
+    )
+    .await
+    .ok()?
+    .ok()?;
+    if response.status() != update_http::StatusCode::PARTIAL_CONTENT {
+        return None;
+    }
+    let expected = probe_range_len(response.headers().get(CONTENT_RANGE)?.to_str().ok()?)?;
+    if response
+        .content_length()
+        .is_some_and(|n| n != expected as u64)
+    {
+        return None;
+    }
+    let mut received = 0usize;
+    loop {
+        match tokio::time::timeout_at(deadline, response.chunk()).await {
+            Ok(Ok(Some(chunk))) => {
+                received = received
+                    .checked_add(chunk.len())
+                    .filter(|n| *n <= expected)?;
+                if received == expected {
+                    break;
+                }
+            }
+            // Only bytes of a well-formed range count on timeout. A broken
+            // transfer or empty response is never ranked ahead of valid probes.
+            Err(_) if received >= MIN_PARTIAL_PROBE_BYTES => break,
+            _ => return None,
+        }
+    }
+    Some((received as f64 / start.elapsed().as_secs_f64().max(0.001)) as u64)
+}
+
+fn order_download_sources(sources: Vec<Url>, scores: Vec<Option<u64>>) -> Vec<Url> {
+    let mut indexed: Vec<_> = sources.into_iter().enumerate().collect();
+    indexed.sort_by(|(a, _), (b, _)| {
+        scores
+            .get(*b)
+            .copied()
+            .flatten()
+            .cmp(&scores.get(*a).copied().flatten())
+            .then_with(|| a.cmp(b))
+    });
+    indexed.into_iter().map(|(_, source)| source).collect()
+}
+
+async fn rank_download_sources(client: &update_http::Client, sources: Vec<Url>) -> Vec<Url> {
+    // Fixed allowlisted candidate count, small bounded probes, concurrent
+    // deadline. Dropping a cancelled JoinSet aborts its remaining requests.
+    let mut probes = tokio::task::JoinSet::new();
+    let mut scores = vec![None; sources.len()];
+    for (index, source) in sources.iter().cloned().enumerate() {
+        let client = client.clone();
+        probes.spawn(async move {
+            (
+                index,
+                probe_download_source(client, source, PROBE_BUDGET).await,
+            )
+        });
+    }
+    while let Some(result) = probes.join_next().await {
+        if let Ok((index, score)) = result {
+            scores[index] = score;
+        }
+    }
+    order_download_sources(sources, scores)
 }
 
 fn approved_redirect(url: &Url) -> bool {
@@ -252,8 +356,9 @@ fn update_client() -> update_http::ClientBuilder {
         .timeout(Duration::from_secs(120))
 }
 
-/// Preserve the Tauri updater's header, proxy and timeout semantics while
-/// downloading directly into an owner-private file instead of its Vec API.
+/// Preserve the Tauri updater's proxy policy while downloading directly into
+/// an owner-private file instead of its Vec API. The artifact has its own
+/// bounded download budget, separate from the short metadata check.
 async fn stage_download(
     update: &Update,
     key: &str,
@@ -270,7 +375,7 @@ async fn stage_download(
     let mut client = update_client()
         .redirect(github_redirect_policy())
         .read_timeout(Duration::from_secs(20))
-        .timeout(update.timeout.unwrap_or(Duration::from_secs(120)));
+        .timeout(DOWNLOAD_BUDGET);
     if update.no_proxy {
         client = client.no_proxy();
     } else if let Some(proxy) = &update.proxy {
@@ -278,7 +383,9 @@ async fn stage_download(
             client.proxy(update_http::Proxy::all(proxy.as_str()).map_err(|_| "升级代理配置无效")?);
     }
     let client = client.build().map_err(|_| "升级服务配置无效")?;
-    for source in download_sources(&canonical) {
+    report(0, None); // probes do not count as update progress
+    let sources = rank_download_sources(&client, download_sources(&canonical)).await;
+    for source in sources {
         report(0, None);
         let Ok(response) = client
             .get(source)
@@ -539,10 +646,133 @@ mod tests {
         Ok(())
     }
     #[test]
+    fn probes_require_a_bounded_exact_partial_range() {
+        assert_eq!(
+            probe_range_len("bytes 0-262143/34321494"),
+            Some(PROBE_BYTES)
+        );
+        assert_eq!(probe_range_len("bytes 0-15/16"), Some(16));
+        for raw in [
+            "bytes 1-262144/34321494",
+            "bytes 0-262142/34321494",
+            "bytes 0-262144/34321494",
+            "bytes 0-262143/*",
+            "bytes 0-262143/999999999",
+            "bytes 0-0/0",
+            "bytes 0-262143/1",
+            "garbage",
+        ] {
+            assert!(probe_range_len(raw).is_none(), "{raw}");
+        }
+    }
+
+    #[test]
+    fn fastest_valid_probes_first_unmeasured_sources_remain_stable() {
+        let sources = download_sources(&release_url("0.2.2", "macos", "aarch64").unwrap());
+        let sorted = order_download_sources(
+            sources.clone(),
+            vec![Some(10), None, Some(100), Some(100), None, Some(25), None],
+        );
+        let expected = [2, 3, 5, 0, 1, 4, 6].map(|i| sources[i].clone());
+        assert_eq!(sorted, expected);
+        assert_eq!(
+            order_download_sources(sources.clone(), vec![None; 7]),
+            sources
+        );
+    }
+
+    #[tokio::test]
+    async fn concurrent_range_probes_rank_actual_responses_without_full_download(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        async fn fixture(delay: Duration, status: &str, range: &str) -> Url {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let response = format!("{status}\r\nContent-Range: {range}\r\nContent-Length: 8\r\nConnection: close\r\n\r\nsample!!");
+            tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = [0u8; 2048];
+                let mut n = 0;
+                while n < request.len() && !request[..n].windows(4).any(|w| w == b"\r\n\r\n") {
+                    let got = socket.read(&mut request[n..]).await.unwrap();
+                    if got == 0 {
+                        break;
+                    }
+                    n += got;
+                }
+                assert!(String::from_utf8_lossy(&request[..n])
+                    .to_lowercase()
+                    .contains("range: bytes=0-262143"));
+                tokio::time::sleep(delay).await;
+                let _ = socket.write_all(response.as_bytes()).await;
+            });
+            Url::parse(&format!("http://{addr}/synthetic")).unwrap()
+        }
+        let slow = fixture(
+            Duration::from_millis(250),
+            "HTTP/1.1 206 Partial Content",
+            "bytes 0-7/8",
+        )
+        .await;
+        let bad = fixture(Duration::ZERO, "HTTP/1.1 200 OK", "bytes 0-7/8").await;
+        let fast = fixture(
+            Duration::from_millis(10),
+            "HTTP/1.1 206 Partial Content",
+            "bytes 0-7/8",
+        )
+        .await;
+        let invalid = fixture(
+            Duration::ZERO,
+            "HTTP/1.1 206 Partial Content",
+            "bytes 1-8/8",
+        )
+        .await;
+        let client = update_client().no_proxy().build()?;
+        let sources = vec![slow.clone(), bad.clone(), fast.clone(), invalid.clone()];
+        assert_eq!(
+            rank_download_sources(&client, sources).await,
+            vec![fast, slow, bad, invalid]
+        );
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn timed_out_partial_range_is_useful_but_truncated_response_is_not(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        async fn fixture(pause: bool) -> Url {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = [0u8; 2048];
+                let _ = socket.read(&mut request).await;
+                let _ = socket.write_all(b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 0-262143/34321494\r\nContent-Length: 262144\r\nConnection: close\r\n\r\n").await;
+                let _ = socket.write_all(&[0u8; 8192]).await;
+                if pause {
+                    tokio::time::sleep(Duration::from_secs(2)).await;
+                }
+            });
+            Url::parse(&format!("http://{addr}/synthetic")).unwrap()
+        }
+        let client = update_client().no_proxy().build()?;
+        let budget = Duration::from_millis(250);
+        let partial = fixture(true).await;
+        let truncated = fixture(false).await;
+        let (partial_score, broken_score) = tokio::join!(
+            probe_download_source(client.clone(), partial, budget),
+            probe_download_source(client, truncated, budget)
+        );
+        assert!(partial_score.is_some());
+        assert_eq!(broken_score, None);
+        Ok(())
+    }
+
+    #[test]
     fn official_release_uses_exact_repository_version_and_platform() {
         let github = "https://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-macos-arm64.app.tar.gz";
         let canonical = trusted_release(github, "0.2.2", "macos", "aarch64").unwrap();
-        assert_eq!(download_sources(&canonical).len(), 4);
+        assert_eq!(download_sources(&canonical).len(), 7);
         assert_eq!(download_sources(&canonical)[0].as_str(), github);
         assert!(trusted_release("https://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-windows-x64-setup.exe","0.2.2","windows","x86_64").is_ok());
         for url in [
@@ -570,6 +800,9 @@ mod tests {
             "https://release-assets.githubusercontent.com/object?token=x",
             "https://api.gitproxy.dev/file",
             "https://fastgit.cc/file",
+            "https://gh-proxy.org/file",
+            "https://ghproxy.net/file",
+            "https://hk.gh-proxy.org/file",
         ] {
             assert!(approved_redirect(&Url::parse(good).unwrap()));
         }
