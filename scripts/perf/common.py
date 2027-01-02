@@ -325,6 +325,19 @@ def _windows_msvc_evidence() -> dict[str, Any]:
     return info
 
 
+def _windows_pnpm_version(env: dict[str, str]) -> Optional[str]:
+    import shutil
+    executable = shutil.which("pnpm", path=env.get("PATH"))
+    if not executable:
+        return None
+    argv = [executable, "--version"]
+    if os.name == "nt" and Path(executable).suffix.lower() in (".cmd", ".bat"):
+        # CreateProcess cannot start a batch shim directly; run it through the
+        # command interpreter with the resolved absolute script path.
+        argv = [env.get("COMSPEC", "cmd.exe"), "/D", "/S", "/C", executable, "--version"]
+    return run_capture(argv, env=env).stdout.strip() or None
+
+
 def windows_build_profile(repo: Path, env: dict[str, str]) -> dict[str, Any]:
     """Rust/Node/pnpm/MSVC/SDK and Release profile provenance for Windows."""
     profile = build_profile(repo, env)
@@ -336,7 +349,7 @@ def windows_build_profile(repo: Path, env: dict[str, str]) -> dict[str, Any]:
         "rust_release": fields.get("release"),
         "rust_commit_hash": fields.get("commit-hash"),
         "node": run_capture(["node", "--version"], env=env).stdout.strip() or None,
-        "pnpm": run_capture(["pnpm", "--version"], env=env).stdout.strip() or None,
+        "pnpm": _windows_pnpm_version(env),
         "msvc": _windows_msvc_evidence(),
         # Never record arbitrary environment values or credentials.
         "build_env": {key: env[key] for key in (
