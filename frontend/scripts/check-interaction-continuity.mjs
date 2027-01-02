@@ -57,7 +57,7 @@ try{
     assert.equal(await p.locator('#scrollport').evaluate(e=>e.scrollTop),scrollBefore,'closing dialog scrolled the workspace');
     await trigger.click();await p.getByRole('button',{name:'确认删除'}).click();
     await p.waitForFunction(()=>!document.querySelector('[aria-label="删除记录 file-10"]'));
-    await p.waitForFunction(()=>document.activeElement?.closest('.transfer-row')?.querySelector('.transfer-path')?.textContent.startsWith('file-9 ')&&document.activeElement?.textContent.includes('传输详情'));
+    await p.waitForFunction(()=>document.activeElement?.matches('.transfer-row')&&document.activeElement?.querySelector('.transfer-path')?.textContent.startsWith('file-9 '));
    });
    await check('deleting the final row keeps keyboard focus within the queue',async p=>{
     await p.getByRole('button',{name:'删除记录 file-0',exact:true}).click();await p.getByRole('button',{name:'确认删除'}).click();

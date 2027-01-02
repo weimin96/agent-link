@@ -1,6 +1,6 @@
 allowBuilds:
   esbuild: true
 minimumReleaseAgeExclude:
-  - '@weimin96/wiui-interaction@0.2.0-beta.1'
-  - '@weimin96/wiui-tokens@0.2.0-beta.1'
-  - '@weimin96/wiui@0.2.0-beta.1'
+  - '@weimin96/wiui-interaction@0.2.0-beta.4'
+  - '@weimin96/wiui-tokens@0.2.0-beta.4'
+  - '@weimin96/wiui@0.2.0-beta.4'

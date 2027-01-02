@@ -12,8 +12,8 @@ importers:
         specifier: ^2.5.0
         version: 2.13.0
       '@weimin96/wiui':
-        specifier: 0.2.0-beta.1
-        version: 0.2.0-beta.1(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+        specifier: 0.2.0-beta.4
+        version: 0.2.0-beta.4(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -939,6 +939,7 @@ packages:
   '@testing-library/jest-dom@6.10.0':
     resolution: {integrity: sha512-HQwu0KaB2zyT0iLzBL+8CLyZDL3KlZlZJ+2iyc9uCUnlJVskJU/UlPuVCyIPhtukjPQdT2QNoR5nCP5FqTmmDQ==}
     engines: {node: '>=22', npm: '>=6', yarn: '>=1'}
+    deprecated: Incorrect minor release with breaking changes (Node >=22 and required @testing-library/dom peer). Use 6.9.1 for the 6.x line, or upgrade to 7.0.0.
     peerDependencies:
       '@testing-library/dom': '>=10 <11'
 
@@ -1117,14 +1118,14 @@ packages:
   '@vitest/utils@3.2.7':
     resolution: {integrity: sha512-x6BDOd7dyo3PFLY3I9/HJ25X/6OurhGXk2/B9gOZNPF7XDVjeBK4k01lQE5uvDpbuheErh91qYuE1E2OEjK3Rw==}
 
-  '@weimin96/wiui-interaction@0.2.0-beta.1':
-    resolution: {integrity: sha512-JYlixx1eGDUHojiSC49MHg3iZwVpjYMtBhNEhHqy5YtF591mWYqPcBPDCCDrtaMdNJRWpuW8vzq+qhZBNelhQg==}
+  '@weimin96/wiui-interaction@0.2.0-beta.4':
+    resolution: {integrity: sha512-IICeIb+2N2U2+lwKwavkI+8rHCu4diiZinQNPxPU1cX/nGyMWh5zOyV93yUdhy14NHnWvcAsbxDf+wFTvkdz8Q==}
 
-  '@weimin96/wiui-tokens@0.2.0-beta.1':
-    resolution: {integrity: sha512-Aisx1NrpQhwUEUBpQDczwxnTa918ulboFa7dhftvBR9d1D+XzIXfGK+5fn6Ejf3Dp8uJR5/k4SR0j0NNT6Cprw==}
+  '@weimin96/wiui-tokens@0.2.0-beta.4':
+    resolution: {integrity: sha512-dozJxc0qCIxk6CVGtHKqm6RfVgnfFlgTm9UmJDnwV2otDHBMGIt8OG55az3nrz3fYfwSaVezmyNZLQNAowWJ1g==}
 
-  '@weimin96/wiui@0.2.0-beta.1':
-    resolution: {integrity: sha512-HuM78C75lVkhkzf5hitonl2dq4R4KmGyK9MhYrc9BYid+X6jUl3mtbCN2WIq+Kzu74PXW+lJ9DU5nI5YN4AS1w==}
+  '@weimin96/wiui@0.2.0-beta.4':
+    resolution: {integrity: sha512-In8TC/ZFIIWzagyBcDv8AP+MS9tTDGeO8m+ELmatdKovTBO2kZXZlE2Jmt3ekVuZ6jHHDD/GjrguX+7/QuIeQg==}
     peerDependencies:
       '@xterm/addon-fit': 0.11.0
       '@xterm/xterm': 6.0.0
@@ -1163,10 +1164,6 @@ packages:
   ajv@6.15.0:
     resolution: {integrity: sha512-fgFx7Hfoq60ytK2c7DhnF8jIvzYgOMxfugjLOSMHjLIPgenqa7S7oaagATUq99mV6IYvN2tRmC0wnTYX6iPbMw==}
 
-  ansi-regex@5.0.0:
-    resolution: {integrity: sha512-bY6fj56OUQ0hU1KjFNDQuJFezqKdrAyFdIevADiqrWHwSlbmBNMHp5ak2f40Pm8JTFyM2mqxkG6ngkHO11f/lg==}
-    engines: {node: '>=8'}
-
   ansi-regex@5.0.1:
     resolution: {integrity: sha512-quJQXlTSUGL2LH9SUXo8VwsY4soanhgo6LNSm84E1LBcE8s3O0wpdiRzyR9z/ZZJMlMWv37qOOb9pdJlMUEKFQ==}
     engines: {node: '>=8'}
@@ -1174,10 +1171,6 @@ packages:
   ansi-regex@6.6.0:
     resolution: {integrity: sha512-XZ5apbzreCbXSKwPjJstu8R0zOi247w3XYwWxtwBXgpZrCyc1Ka7p9/xY0A9/diMewmHbEKz+FIraWaEWjlN5g==}
     engines: {node: '>=12'}
-
-  ansi-styles@4.0.0:
-    resolution: {integrity: sha512-8zjUtFJ3db/QoPXuuEMloS2AUf79/yeyttJ7Abr3hteopJu9HK8vsgGviGUMq+zyA6cZZO6gAyZoMTF6TgaEjA==}
-    engines: {node: '>=8'}
 
   ansi-styles@4.1.0:
     resolution: {integrity: sha512-Qts4KCLKG+waHc9C4m07weIY8qyeixoS0h6RnbsNVD6Fw+pEZGW3vTyObL3WXpE09Mq4Oi7/lBEyLmOiLtlYWQ==}
@@ -3054,14 +3047,14 @@ snapshots:
       loupe: 3.2.1
       tinyrainbow: 2.0.0
 
-  '@weimin96/wiui-interaction@0.2.0-beta.1': {}
+  '@weimin96/wiui-interaction@0.2.0-beta.4': {}
 
-  '@weimin96/wiui-tokens@0.2.0-beta.1': {}
+  '@weimin96/wiui-tokens@0.2.0-beta.4': {}
 
-  '@weimin96/wiui@0.2.0-beta.1(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+  '@weimin96/wiui@0.2.0-beta.4(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
     dependencies:
-      '@weimin96/wiui-interaction': 0.2.0-beta.1
-      '@weimin96/wiui-tokens': 0.2.0-beta.1
+      '@weimin96/wiui-interaction': 0.2.0-beta.4
+      '@weimin96/wiui-tokens': 0.2.0-beta.4
       react: 19.3.1
       react-dom: 19.3.1(react@19.3.1)
     optionalDependencies:
@@ -3097,15 +3090,9 @@ snapshots:
       json-schema-traverse: 0.4.1
       uri-js: 4.4.1
 
-  ansi-regex@5.0.0: {}
-
   ansi-regex@5.0.1: {}
 
   ansi-regex@6.6.0: {}
-
-  ansi-styles@4.0.0:
-    dependencies:
-      color-convert: 2.0.1
 
   ansi-styles@4.1.0:
     dependencies:
@@ -3721,7 +3708,7 @@ snapshots:
   pretty-format@27.0.2:
     dependencies:
       '@jest/types': 27.0.2
-      ansi-regex: 5.0.0
+      ansi-regex: 5.0.1
       ansi-styles: 5.0.0
       react-is: 17.0.1
 
@@ -4038,7 +4025,7 @@ snapshots:
 
   wrap-ansi@7.0.0:
     dependencies:
-      ansi-styles: 4.0.0
+      ansi-styles: 4.1.0
       string-width: 4.2.0
       strip-ansi: 6.0.1
 

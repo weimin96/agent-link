@@ -66,11 +66,12 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
     const entry={action,status:row.status};
     updatePending({...pendingRef.current,[row.id]:entry});setError('');
     if(action==='cancel'||action==='delete'){
-      // The action becomes disabled or disappears. Return to non-destructive
-      // details in reading order (or the active filter if the last row goes).
+      // The action becomes disabled or disappears. Return focus to the
+      // non-destructive neighboring receipt (or active filter if last).
+      // Transfer details are no longer a separate focusable button.
       const source=returnFocus.current?.closest('.transfer-row');
       const neighbor=action==='cancel'?source:source?.nextElementSibling??source?.previousElementSibling;
-      returnFocus.current=neighbor?.querySelector<HTMLElement>('.transfer-detail button')??
+      returnFocus.current=neighbor instanceof HTMLElement?neighbor:
         queueRef.current?.querySelector<HTMLElement>('.transfer-direction-filter [aria-checked="true"]')??null;
     }
     setConfirmation(null);
@@ -151,7 +152,7 @@ export function TransferList({transfers,title='文件传输',control,onRefresh,c
         const guidance=row.status==='suspended'?`${send?'目标端已持久确认部分内容，重新选择同一':'本机已保留下载断点，重新选择同一'}${directory?'文件夹':'文件'}和目录可核对${send?'断点':'继续'}。`:row.status==='unknown'?`连接中断后不能确认是否已提交；请核实${send?'目标':'本机'}${directory?'目录':'文件'}，勿盲目重试覆盖。`:'';
         const reason=[row.error?desktopMessage(describeDesktopError(row.error,'file')):'',guidance].filter(Boolean).join(' ')||undefined;
         const percentage=row.status==='completed'?100:row.totalBytes===null||row.totalBytes===0?null:Math.min(99,Math.floor(row.transferredBytes/row.totalBytes*100));
-        return <li key={row.id} className="transfer-row">
+        return <li key={row.id} className="transfer-row" tabIndex={-1}>
           <span className="transfer-direction"><Direction size={18} aria-hidden="true"/></span>
           <div className="transfer-main"><strong className="transfer-path">{row.targetPath} <span>（{directory?'文件夹 · ':''}{send?'推送到远端':'下载到本机'}）</span></strong>
             <span className="transfer-bytes">{send?'目标端已确认':'本机已接收'}{directory?'传输流':''} {row.transferredBytes.toLocaleString()}{row.totalBytes===null?'':' / '+row.totalBytes.toLocaleString()} B{row.dataPath&&<> · <span>{row.dataPath==="lan_direct"?"局域网直连":row.dataPath==="p2p_direct"?"P2P 直连":row.dataPath==="turn_relay"?"TURN 中继":row.dataPath==="public_tcp_direct"?"公网 TCP 直连":row.dataPath==="routed_private_tcp_direct"?"跨网段直连":row.dataPath==="mixed"?"直连 / 中继":"中继"}</span></>}</span>

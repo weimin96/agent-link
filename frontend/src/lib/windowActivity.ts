@@ -1,5 +1,5 @@
 import {getCurrentWindow} from '@tauri-apps/api/window';
-import {invoke} from '@tauri-apps/api/core';
+import {invoke} from './desktopFeedbackInvoke';
 
 // UI work only. A blurred but visible window is not a hidden one; neither
 // event changes remote permissions, connection state or an in-flight receipt.

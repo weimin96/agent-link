@@ -27,6 +27,7 @@
 .transfer-head>svg{color:var(--accent-primary)}
 .transfer-row{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:6px 12px;padding:10px 14px;font-size:var(--wii-type-label);min-width:0}
 .transfer-row+.transfer-row{border-top:1px solid var(--border-subtle)}
+.transfer-row:focus-visible{outline:2px solid var(--wii-focus-outline);outline-offset:-2px}
 .transfer-direction,.transfer-state{display:flex;align-items:center}
 .transfer-direction{color:var(--text-secondary)}
 .transfer-path{font-size:var(--wii-type-body);font-weight:var(--wii-weight-medium)}

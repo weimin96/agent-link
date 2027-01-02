@@ -1,7 +1,7 @@
 {
   "name": "agentlink-frontend",
   "private": true,
-  "version": "0.2.3",
+  "version": "0.2.4",
   "type": "module",
   "packageManager": "pnpm@11.22.0",
   "scripts": {
@@ -14,7 +14,7 @@
   },
   "dependencies": {
     "@tauri-apps/api": "^2.5.0",
-    "@weimin96/wiui": "0.2.0-beta.1",
+    "@weimin96/wiui": "0.2.0-beta.4",
     "@xterm/addon-fit": "0.11.0",
     "@xterm/xterm": "6.0.0",
     "lucide-react": "^0.511.0",

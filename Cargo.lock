@@ -67,7 +67,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-application"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "agentlink-files",
@@ -99,7 +99,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-cli"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-application",
  "agentlink-domain",
@@ -129,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-desktop"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "accessibility",
  "agentlink-application",
@@ -177,7 +177,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-domain"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "chrono",
  "hex",
@@ -190,7 +190,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-files"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "cap-fs-ext",
@@ -214,7 +214,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-identity"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "agentlink-protocol",
@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-local-ipc"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "agentlink-identity",
@@ -257,7 +257,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-protocol"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "base64 0.22.1",
@@ -271,7 +271,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-runtime"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "agentlink-storage",
@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-session-core"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-application",
  "agentlink-domain",
@@ -312,7 +312,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-storage"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "agentlink-identity",
@@ -332,7 +332,7 @@ dependencies = [
 
 [[package]]
 name = "agentlink-transport"
-version = "0.2.3"
+version = "0.2.4"
 dependencies = [
  "agentlink-domain",
  "agentlink-identity",
