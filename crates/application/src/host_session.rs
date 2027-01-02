@@ -20,7 +20,6 @@ impl Drop for PairingDisplay<'_> {
     }
 }
 
-
 /// Every owner independently supplies its cleanup receipt. A session is not
 /// successfully stopped while any resource has an unconfirmed outcome. Keep
 /// the original single-resource error; when several fail, identify each owner
@@ -28,15 +27,21 @@ impl Drop for PairingDisplay<'_> {
 fn resource_cleanup_result<const N: usize>(
     results: [(&'static str, Result<(), DomainError>); N],
 ) -> Result<(), DomainError> {
-    let mut failures = results.into_iter().filter_map(|(resource, result)| {
-        result.err().map(|error| (resource, error))
-    });
-    let Some((first, first_error)) = failures.next() else { return Ok(()) };
-    let Some((second, _)) = failures.next() else { return Err(first_error) };
+    let mut failures = results
+        .into_iter()
+        .filter_map(|(resource, result)| result.err().map(|error| (resource, error)));
+    let Some((first, first_error)) = failures.next() else {
+        return Ok(());
+    };
+    let Some((second, _)) = failures.next() else {
+        return Err(first_error);
+    };
     let mut owners = vec![first, second];
     owners.extend(failures.map(|(resource, _)| resource));
-    Err(DomainError::new(ErrorCode::StateUnknown,
-        format!("resource cleanup unconfirmed: {}", owners.join(", "))))
+    Err(DomainError::new(
+        ErrorCode::StateUnknown,
+        format!("resource cleanup unconfirmed: {}", owners.join(", ")),
+    ))
 }
 
 #[cfg(test)]
@@ -45,19 +50,39 @@ mod lifecycle_cleanup_tests {
     #[test]
     fn cleanup_only_confirms_when_every_owner_has_confirmed() {
         assert!(resource_cleanup_result([("terminal", Ok(())), ("network", Ok(()))]).is_ok());
-        let err = resource_cleanup_result([("terminal", Ok(())), ("network", Err(DomainError::new(ErrorCode::StateUnknown,"worker cleanup unconfirmed")))]).expect_err("unknown owner cannot confirm overall stop");
+        let err = resource_cleanup_result([
+            ("terminal", Ok(())),
+            (
+                "network",
+                Err(DomainError::new(
+                    ErrorCode::StateUnknown,
+                    "worker cleanup unconfirmed",
+                )),
+            ),
+        ])
+        .expect_err("unknown owner cannot confirm overall stop");
         assert_eq!(err.code(), ErrorCode::StateUnknown);
         assert_eq!(err.message(), "worker cleanup unconfirmed");
     }
     #[test]
     fn multiple_unknown_owners_are_reported_without_claiming_success() {
         let err = resource_cleanup_result([
-            ("terminal", Err(DomainError::new(ErrorCode::StateUnknown,"first"))),
+            (
+                "terminal",
+                Err(DomainError::new(ErrorCode::StateUnknown, "first")),
+            ),
             ("transfer", Ok(())),
-            ("browser", Err(DomainError::new(ErrorCode::StateUnknown,"second"))),
-        ]).expect_err("multiple unconfirmed owners");
+            (
+                "browser",
+                Err(DomainError::new(ErrorCode::StateUnknown, "second")),
+            ),
+        ])
+        .expect_err("multiple unconfirmed owners");
         assert_eq!(err.code(), ErrorCode::StateUnknown);
-        assert_eq!(err.message(), "resource cleanup unconfirmed: terminal, browser");
+        assert_eq!(
+            err.message(),
+            "resource cleanup unconfirmed: terminal, browser"
+        );
     }
 }
 
@@ -1412,7 +1437,9 @@ pub async fn serve_host_session_with_services(
         service_result.as_ref().err().map(DomainError::code),
         !*local_revoke_rx.borrow() && local_revoke_rx.has_changed().is_ok(),
         if until_disconnect {
-            watcher.as_ref().is_some_and(|watch| watch.before_deadline())
+            watcher
+                .as_ref()
+                .is_some_and(|watch| watch.before_deadline())
         } else {
             Utc::now() < initial_expires_at
         },
@@ -1425,18 +1452,31 @@ pub async fn serve_host_session_with_services(
     // terminal close or network worker settlement. The stop signals above
     // already fence new work. Keep the mandatory disk cleanup off the runtime.
     let output_cleanup = async {
-        if let Some(grant) = output_grant { grant.close().await } else { Ok(()) }
+        if let Some(grant) = output_grant {
+            grant.close().await
+        } else {
+            Ok(())
+        }
     };
     let transfer_owner_stop = local_revoke_rx.clone();
     let transfer_cleanup = async {
         tokio::task::spawn_blocking(move || {
             // A local stop may arrive while the disk worker is queued.
-            let retention = if *transfer_owner_stop.borrow() || transfer_owner_stop.has_changed().is_err() {
-                TransferRetention::Discard
-            } else { retention };
+            let retention =
+                if *transfer_owner_stop.borrow() || transfer_owner_stop.has_changed().is_err() {
+                    TransferRetention::Discard
+                } else {
+                    retention
+                };
             session_transfers.finish(retention)
-        }).await.unwrap_or_else(|_| Err(DomainError::new(ErrorCode::StateUnknown,
-            "transfer cleanup outcome unconfirmed")))
+        })
+        .await
+        .unwrap_or_else(|_| {
+            Err(DomainError::new(
+                ErrorCode::StateUnknown,
+                "transfer cleanup outcome unconfirmed",
+            ))
+        })
     };
     let task_cleanup = async {
         // One shared bound, not a fresh timeout for each task. A failed audit
@@ -1444,7 +1484,10 @@ pub async fn serve_host_session_with_services(
         let settle_by = tokio::time::Instant::now() + std::time::Duration::from_secs(15);
         let mut unsettled = false;
         for (id, mut worker) in task_workers {
-            if !matches!(tokio::time::timeout_at(settle_by, &mut worker).await, Ok(Ok(()))) {
+            if !matches!(
+                tokio::time::timeout_at(settle_by, &mut worker).await,
+                Ok(Ok(()))
+            ) {
                 worker.abort();
                 if let Some(orch) = &services.task_orchestrator {
                     let _ = orch.note_unconfirmed(id);
@@ -1452,17 +1495,30 @@ pub async fn serve_host_session_with_services(
                 unsettled = true;
             }
         }
-        if unsettled { Err(DomainError::new(ErrorCode::StateUnknown,
-            "task cancellation did not settle; verify target process")) } else { Ok(()) }
+        if unsettled {
+            Err(DomainError::new(
+                ErrorCode::StateUnknown,
+                "task cancellation did not settle; verify target process",
+            ))
+        } else {
+            Ok(())
+        }
     };
     let resources_and_transport = async {
-        let receipts = tokio::join!(output_cleanup, browser.shutdown(), computer.stop(),
-            session_terminal.stop(), network_jobs.settle(), transfer_cleanup);
+        let receipts = tokio::join!(
+            output_cleanup,
+            browser.shutdown(),
+            computer.stop(),
+            session_terminal.stop(),
+            network_jobs.settle(),
+            transfer_cleanup
+        );
         // An expired grant must not leave the peer waiting until its absolute
         // deadline. Only a reason is sent, never a grant or a pending operation.
         if let Err(error) = &service_result {
             if error.code() == ErrorCode::SessionExpired {
-                let _ = authority.revoke_session(req_msg.session_id, "target_authorization_expired");
+                let _ =
+                    authority.revoke_session(req_msg.session_id, "target_authorization_expired");
                 let message = InnerMessage {
                     session_id: req_msg.session_id,
                     request_id: RequestId::new(),
@@ -1484,12 +1540,24 @@ pub async fn serve_host_session_with_services(
     };
     // Closing the control route must not wait for a process-group worker's
     // entire settlement budget. Both teardown paths run independently.
-    let ((output_cleanup, browser_cleanup, computer_cleanup, terminal_cleanup, network_cleanup, transfer_cleanup), task_cleanup) =
-        tokio::join!(resources_and_transport, task_cleanup);
+    let (
+        (
+            output_cleanup,
+            browser_cleanup,
+            computer_cleanup,
+            terminal_cleanup,
+            network_cleanup,
+            transfer_cleanup,
+        ),
+        task_cleanup,
+    ) = tokio::join!(resources_and_transport, task_cleanup);
     resource_cleanup_result([
-        ("task-output", output_cleanup), ("browser", browser_cleanup),
-        ("selected-window", computer_cleanup), ("terminal", terminal_cleanup),
-        ("network-forward", network_cleanup), ("transfer", transfer_cleanup),
+        ("task-output", output_cleanup),
+        ("browser", browser_cleanup),
+        ("selected-window", computer_cleanup),
+        ("terminal", terminal_cleanup),
+        ("network-forward", network_cleanup),
+        ("transfer", transfer_cleanup),
         ("task", task_cleanup),
     ])?;
     service_result

@@ -1,7 +1,7 @@
 //! User-authorized real WSS terminal adapter. No raw terminal bytes in audit.
 mod actor;
-mod launch;
 pub(crate) mod host;
+mod launch;
 use crate::{ControllerSession, PendingReceipt};
 use agentlink_domain::{DeviceId, DomainError, ErrorCode, RequestId, SessionId, TerminalState};
 use agentlink_protocol::{
