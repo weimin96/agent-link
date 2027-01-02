@@ -298,6 +298,21 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(bridge.revokeActiveSession).toHaveBeenCalledTimes(2);
   });
 
+  it('waits for target authorization without an initiating identity popup', async()=>{
+    const bridge=createMockBridge(), base=await bridge.getAppState();
+    let snapshot:AppStateSnapshot={...base,busy:false,pendingFingerprint:null};
+    vi.mocked(bridge.getAppState).mockImplementation(async()=>snapshot);
+    vi.mocked(bridge.startConnect).mockImplementation(async()=>{snapshot={...snapshot,busy:true};});
+    render(<App bridge={bridge}/>);
+    const user=userEvent.setup();
+    await user.type(await screen.findByLabelText('对方设备 ID'),'123456789');
+    await user.type(screen.getByLabelText('对方协助码'),'123456');
+    await user.click(screen.getByRole('button',{name:'连接设备'}));
+    await waitFor(()=>expect(screen.getByText('等待对方确认',{exact:true})).toBeVisible());
+    expect(screen.queryByRole('dialog',{name:'连接确认'})).not.toBeInTheDocument();
+    expect(bridge.confirmPeerFingerprint).not.toHaveBeenCalled();
+  });
+
   it('verifies an unknown peer inline without a modal', async () => {
     const bridge = createMockBridge();
     const user = userEvent.setup();

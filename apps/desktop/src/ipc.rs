@@ -27,11 +27,11 @@ pub use transfers::DesktopTransferDto;
 
 use crate::state_delta::{PromptWait, Section, StateCell, StateChanges};
 use agentlink_application::{
-    ensure_network_allowed, load_local_host_resources, prepare_host_invite,
-    serve_host_session_with_services, ActionRegistry, ApprovalPrompt, ControllerRegistry,
-    ControllerSession, FingerprintVerifier, HostSessionConfig, LocalHostResources,
-    OverwritePreview, OwnerDecision, PairingPeerMetadata, PendingApproval, PendingPairing,
-    PendingResumableRead, PendingResumableWrite, PendingTaskHistory, TaskApprover,
+    ensure_network_allowed, load_local_host_resources, serve_host_session_with_services,
+    ActionRegistry, ApprovalPrompt, ControllerRegistry, ControllerSession, FingerprintVerifier,
+    HostSessionConfig, LocalHostResources, OverwritePreview, OwnerDecision, PairingPeerMetadata,
+    PendingApproval, PendingPairing, PendingResumableRead, PendingResumableWrite,
+    PendingTaskHistory, TaskApprover,
 };
 use agentlink_domain::{
     Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId, SessionState, TaskId,
@@ -43,7 +43,7 @@ use agentlink_identity::{
 };
 use agentlink_transport::{run_doctor, NetworkPolicy, TransportPreference};
 use async_trait::async_trait;
-use chrono::{DateTime, Duration, Utc};
+use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use std::fs::OpenOptions;
@@ -1575,7 +1575,7 @@ mod online_update_gate_tests {
                 local_fingerprint: "local-fixture".into(),
                 already_pinned: false,
                 verification_code: Some("1ABC-DEFG-HJKMN".into()),
-                verification_expires_at: Some(Utc::now() - Duration::milliseconds(1)),
+                verification_expires_at: Some(Utc::now() - chrono::Duration::milliseconds(1)),
                 remember_supported: true,
                 peer_alias: None,
                 peer_name: None,
