@@ -37,6 +37,8 @@ irm https://dev.wiblog.cn/install.ps1 | iex
 
 ### 连接 AI 客户端
 
+安装后在新终端运行 `agentlink --version`。macOS 请先将应用放入「应用程序」并打开一次；Windows 安装器只修改当前用户的 PATH。已有 npm 命令不会被覆盖。找不到命令时，可在 **AI 接入 → 内置 CLI 工具 → 完整路径** 复制备用命令。
+
 在桌面版 **AI 接入 → MCP 接入** 选择客户端，复制生成的配置。桌面安装包仅附带 `agentlink` 和 `agentlink-mcp`；配置会使用它们的本机完整路径，无需另行下载。
 
 采用 JSON 配置的客户端，结构如下（将路径替换为应用显示的实际路径）：

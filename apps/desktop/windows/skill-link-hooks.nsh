@@ -27,10 +27,23 @@ UninstallCaption "AgentLink Uninstall"
   StrCpy $WixUninstallKey ""
 !macroend
 
+!macro AgentLinkUserCliPath ACTION
+  Push $9
+  ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --${ACTION}-agentlink-cli-path' $9
+  ${If} $9 == 0
+    SendMessage 0xffff 0x001A 0 "STR:Environment" /TIMEOUT=1000
+  ${Else}
+    DetailPrint "User CLI PATH unchanged or unavailable"
+  ${EndIf}
+  Pop $9
+  ClearErrors
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   StrCpy $NoShortcutMode $AgentLinkSavedNoShortcut
   StrCpy $WixUninstallKey $AgentLinkSavedWixKey
   !if "${INSTALLMODE}" == "currentUser"
+    !insertmacro AgentLinkUserCliPath register
     WriteRegStr SHCTX "${UNINSTKEY}" "DisplayName" "AgentLink"
   !endif
   !insertmacro MUI_STARTMENU_WRITE_BEGIN Application
@@ -52,6 +65,9 @@ UninstallCaption "AgentLink Uninstall"
 ; including old installer-driven uninstall paths that are ambiguous.
 !macro NSIS_HOOK_PREUNINSTALL
   ${If} $UpdateMode <> 1
+    !if "${INSTALLMODE}" == "currentUser"
+      !insertmacro AgentLinkUserCliPath unregister
+    !endif
     Call un.AgentLinkReadShortcutReceipts
   ${EndIf}
   !if "${INSTALLMODE}" == "currentUser"

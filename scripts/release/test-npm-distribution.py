@@ -1,5 +1,5 @@
 """Functional npm fixtures: exact bytes, platform selection, no publish/install side effects."""
-import hashlib, importlib.util, io, json, os, pathlib, subprocess, sys, tarfile, tempfile, unittest
+import hashlib, importlib.util, io, json, os, pathlib, shutil, subprocess, sys, tarfile, tempfile, unittest
 from unittest import mock
 ROOT=pathlib.Path(__file__).resolve().parent
 sys.path.insert(0,str(ROOT))
@@ -57,6 +57,30 @@ class Distribution(unittest.TestCase):
                     env={**e,"HOME":str(root/"home")};(root/"home").mkdir()
                     self.assertEqual(subprocess.check_output(["node",str(module)],text=True,env=env).strip(),"cli-fixture")
                     self.assertEqual(subprocess.check_output(["node","-e","require(process.argv[1]).run('mcp',[])",str(module)],text=True,env=env).strip(),"mcp-fixture")
+                if sys.platform=="darwin":
+                    # Exercise both installed npm shims against harmless native tools.
+                    # Only the fixture home is used; never launch the user's app.
+                    home=root/"Owner With Spaces"
+                    tools=home/"Applications/AgentLink.app/Contents/MacOS";tools.mkdir(parents=True)
+                    stub=root/"fixture.c"
+                    stub.write_text('#include <stdio.h>\n#include <string.h>\nint main(int n,char**v){if(strstr(v[0],"agentlink-mcp")){if(n>1)return 17;int c;while((c=getchar())!=EOF)putchar(c);return 0;}for(int i=1;i<n;i++)printf("%s%s",i==1?"":" ",v[i]);puts("");return 0;}\n')
+                    subprocess.run(["cc",str(stub),"-o",str(tools/"agentlink")],check=True,capture_output=True,timeout=30)
+                    for name in ["agentlink-mcp","agentlink-desktop"]:
+                        shutil.copyfile(tools/"agentlink",tools/name);(tools/name).chmod(0o755)
+                    guard=root/"fixture-guard.cjs"
+                    guard.write_text("const f=require('node:fs'), old=f.lstatSync; f.lstatSync=(p,...args)=>{if(String(p).startsWith('/Applications/AgentLink.app/'))throw Error('fixture only');return old(p,...args);};")
+                    env={**e,"HOME":str(home),"NODE_OPTIONS":'--require="'+str(guard)+'"'}
+                    native=subprocess.run(["node",str(meta),"--version","two words"],env=env,text=True,capture_output=True,timeout=10)
+                    self.assertEqual((native.returncode,native.stdout),(0,"--version two words\n"))
+                    mcp=meta.with_name("agentlink-mcp.cjs")
+                    clean=subprocess.run(["node",str(mcp)],env=env,input="stdio probe\n",text=True,capture_output=True,timeout=10)
+                    self.assertEqual((clean.returncode,clean.stdout,clean.stderr),(0,"stdio probe\n",""))
+                    fail=subprocess.run(["node",str(mcp),"install"],env=env,cwd=home,capture_output=True,timeout=10)
+                    self.assertEqual(fail.returncode,17)  # 'install' is an MCP argument, not a launcher action
+                    (tools/"agentlink").unlink(); (tools/"agentlink").symlink_to(meta)
+                    script="try{require(process.argv[1]).findInstalled('cli','darwin',[process.argv[2]])}catch(e){process.exit(7)}"
+                    blocked=subprocess.run(["node","-e",script,str(module),str(tools)],env=env)
+                    self.assertEqual(blocked.returncode,7,"must reject recursive npm shims")
     def test_reject_asset_change_and_staged_package_mutation(self):
         with tempfile.TemporaryDirectory() as d:
             root=pathlib.Path(d);assets,license,notices=fixture(root)

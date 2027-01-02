@@ -35,6 +35,20 @@ if ($installers.Count -ne 1) { throw 'Expected exactly one installer' }
 $setup = Join-Path $out.FullName 'AgentLink-setup.exe'
 Copy-Item -LiteralPath $installers[0].FullName $setup
 $probe = Join-Path $env:RUNNER_TEMP ('agentlink-install-' + [guid]::NewGuid().ToString('N'))
+function Get-AgentLinkFixtureUserPath {
+  $key = [Microsoft.Win32.Registry]::CurrentUser.OpenSubKey('Environment')
+  if (-not $key) { return @{Exists=$false; Raw=$null; Kind=$null} }
+  try {
+    if ($key.GetValueNames() -notcontains 'Path') { return @{Exists=$false; Raw=$null; Kind=$null} }
+    return @{Exists=$true; Raw=$key.GetValue('Path', $null, [Microsoft.Win32.RegistryValueOptions]::DoNotExpandEnvironmentNames); Kind=$key.GetValueKind('Path')}
+  } finally { $key.Dispose() }
+}
+$beforePath = Get-AgentLinkFixtureUserPath
+function Assert-AgentLinkFixtureUserPath {
+  $current = Get-AgentLinkFixtureUserPath
+  $expected = if ([string]::IsNullOrEmpty($beforePath.Raw)) { $probe } else { $beforePath.Raw + ';' + $probe }
+  if ($current.Raw -cne $expected -or ($beforePath.Exists -and $current.Kind -ne $beforePath.Kind)) { throw 'Current-user PATH install/update was not append-only or idempotent' }
+}
 . (Join-Path $PSScriptRoot "windows-shortcut-fixture.ps1")
 $shortcutFixture = New-AgentLinkShortcutFixture $probe
 try {
@@ -42,11 +56,13 @@ try {
   if ($p.ExitCode -ne 0) { throw 'Silent installer failed' }
   python scripts/release/bundled-tools.py installed $probe
   Assert-AgentLinkShortcutFixture $shortcutFixture
+  Assert-AgentLinkFixtureUserPath
   # Exercise the real in-place update (no second compilation).
   $p = Start-Process -FilePath $setup -ArgumentList ('/S /UPDATE /D=' + $probe) -Wait -PassThru
   if ($p.ExitCode -ne 0) { throw 'Silent in-place update failed' }
   python scripts/release/bundled-tools.py installed $probe
   Assert-AgentLinkShortcutFixture $shortcutFixture
+  Assert-AgentLinkFixtureUserPath
   foreach ($sub in @('host','connect')) {
     $helpText = & (Join-Path $probe 'agentlink.exe') $sub --help | Out-String
     if ($LASTEXITCODE -ne 0 -or $helpText.Contains('--ephemeral-test-identity')) { throw 'Production CLI identity smoke failed' }
@@ -60,6 +76,8 @@ try {
       $p = Start-Process -FilePath $uninstaller -ArgumentList ('/S _?=' + $probe) -Wait -PassThru
       if ($p.ExitCode -ne 0) { throw 'Fixture uninstall failed' }
       Assert-AgentLinkShortcutUninstalled $shortcutFixture
+      $afterPath = Get-AgentLinkFixtureUserPath
+      if ($beforePath.Exists -ne $afterPath.Exists -or $beforePath.Raw -cne $afterPath.Raw -or $beforePath.Kind -ne $afterPath.Kind) { throw 'Uninstaller changed unrelated user PATH data' }
     }
   } finally {
     Clear-AgentLinkShortcutFixture $shortcutFixture

@@ -1,4 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+#[cfg(any(test, windows, target_os = "macos"))]
+mod cli_entry;
 use agentlink_desktop::{
     ipc::{DesktopAppCore, SameUserIpcGuard},
     ui::run_desktop,
@@ -24,6 +26,18 @@ fn startup_core() -> Result<Option<DesktopAppCore>, DomainError> {
 }
 
 fn main() -> ExitCode {
+    #[cfg(windows)]
+    if std::env::args_os().len() == 2 {
+        let flag = std::env::args_os().nth(1).unwrap_or_default();
+        if flag == "--register-agentlink-cli-path" || flag == "--unregister-agentlink-cli-path" {
+            return if cli_entry::windows::configure(flag == "--register-agentlink-cli-path").is_ok()
+            {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            };
+        }
+    }
     if std::env::args_os().len() == 2
         && std::env::args_os()
             .nth(1)
@@ -99,6 +113,8 @@ fn main() -> ExitCode {
             return ExitCode::from(err.exit_code());
         }
     };
+    #[cfg(target_os = "macos")]
+    let _ = cli_entry::macos::register_installed();
     if let Err(err) = run_desktop(core) {
         eprintln!("AgentLink desktop runtime error: {err}");
         show_startup_error("桌面窗口启动失败。请重新打开 AgentLink 并查看本机诊断。");
