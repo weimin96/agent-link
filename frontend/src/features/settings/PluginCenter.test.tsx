@@ -82,7 +82,17 @@ describe('target-local plugin center',()=>{
     expect(await screen.findByRole('alert')).toHaveTextContent('插件操作未完成');
     expect(screen.queryByText(/主进程无响应/)).not.toBeInTheDocument();
     expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow','1200');
+    expect(screen.getByText('1.2 KiB / 2.3 KiB')).toBeVisible();
+    expect(screen.getByText(/国内镜像|GitHub/)).toBeVisible();
     expect(screen.queryByText('已安装')).not.toBeInTheDocument();
+  });
+  it('displays indeterminate progress rather than a fake percentage for unknown byte totals',async()=>{
+    const api=fixture({...initial,progress:{phase:'downloading',source:'mirror',received:1024,total:null}});
+    render(<PluginCenter api={api} networkAllowed/>);
+    const bar=await screen.findByRole('progressbar',{name:'Agent Browser 下载进度'});
+    expect(bar).not.toHaveAttribute('aria-valuenow');
+    expect(screen.getByText('1.0 KiB')).toBeVisible();
+    expect(screen.getByText(/国内镜像/)).toBeVisible();
   });
   it('uses automatic update source or explicit local rollback without silently enabling or advancing versions on error',async()=>{
     const api=fixture({...initial,current_version:'0.44.0',previous_version:'0.43.0',sources:{github:true,mirror:false}});
