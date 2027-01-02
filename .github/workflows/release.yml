@@ -14,8 +14,8 @@ on:
         description: Native platform(s) to build
         required: true
         type: choice
-        default: both
-        options: [both, macos, windows]
+        default: all
+        options: [all, both, macos, windows, linux]
 permissions:
   contents: read
 concurrency:
@@ -48,11 +48,11 @@ jobs:
           set -euo pipefail
           [[ "$SOURCE" =~ ^[0-9a-f]{40}$ && "$SOURCE" == "$GITHUB_SHA" && "$SOURCE" == "$(git rev-parse HEAD)" ]]
           [[ -n "$PUBLIC_KEY" ]] || { echo "Missing public updater verification key"; exit 1; }
-          if [[ "$PLATFORMS" != windows ]]; then [[ "$MAC_CERT_PIN" =~ ^[0-9A-F]{40}$ ]]; fi
+          if [[ "$PLATFORMS" == all || "$PLATFORMS" == both || "$PLATFORMS" == macos ]]; then [[ "$MAC_CERT_PIN" =~ ^[0-9A-F]{40}$ ]]; fi
           python3 scripts/release/version.py "$VERSION"
   windows:
     name: Package Windows candidate
-    if: inputs.platforms != 'macos'
+    if: inputs.platforms == 'all' || inputs.platforms == 'both' || inputs.platforms == 'windows'
     needs: guard
     runs-on: windows-2025
     timeout-minutes: 60
@@ -197,7 +197,7 @@ jobs:
 
   macos:
     name: Package macOS candidate
-    if: inputs.platforms != 'windows'
+    if: inputs.platforms == 'all' || inputs.platforms == 'both' || inputs.platforms == 'macos'
     needs: guard
     runs-on: macos-15
     timeout-minutes: 45
@@ -322,3 +322,57 @@ jobs:
         with:
           path: ${{ env.SCCACHE_DIR }}
           key: ${{ steps.cache_key.outputs.key }}
+
+
+  linux:
+    name: Package Linux headless ${{ matrix.arch }}
+    if: inputs.platforms == 'all' || inputs.platforms == 'linux'
+    needs: guard
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: ubuntu-22.04
+            arch: x86_64
+            target: x86_64-unknown-linux-musl
+          - runner: ubuntu-22.04-arm
+            arch: aarch64
+            target: aarch64-unknown-linux-musl
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    env:
+      CARGO_BUILD_JOBS: '4'
+      AGENTLINK_UPDATE_PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ${{ inputs.source_commit }}
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@d915a31d3cb64096b97269d1c7dd6373c82e7d31
+        with:
+          toolchain: 1.98.0
+          targets: ${{ matrix.target }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.12'
+      - name: Native musl build with no desktop dependencies
+        shell: bash
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends musl-tools
+          arch="${{ matrix.arch }}"
+          [[ "$(uname -m)" == "$arch" ]]
+          env "CARGO_TARGET_${arch^^}_UNKNOWN_LINUX_MUSL_LINKER=musl-gcc" "CC_${arch}_unknown_linux_musl=musl-gcc" cargo build --release --locked --target "${{ matrix.target }}" -p agentlink-cli --bins
+      - name: Verify extracted native CLI and MCP, then stage exact archive
+        shell: bash
+        run: |
+          python3 scripts/release/test-linux-headless.py
+          python3 scripts/release/linux-headless.py --version "${{ inputs.version }}" --arch "${{ matrix.arch }}" --source "${{ inputs.source_commit }}" --output "$RUNNER_TEMP/agentlink-headless"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: unreleased-linux-${{ matrix.arch }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/agentlink-headless/
+          if-no-files-found: error
+          retention-days: 3
+          compression-level: 0

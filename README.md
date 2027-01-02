@@ -2,7 +2,7 @@
   <img src="apps/desktop/icons/128x128.png" width="80" height="80" alt="AgentLink">
   <h1>AgentLink</h1>
   <p>让你或你的 AI 助手，在对方授权后操作另一台电脑上的项目。</p>
-  <p><a href="https://dev.wiblog.cn/">官网</a> · <a href="https://github.com/weimin96/agent-link/releases">桌面客户端下载</a> · <a href="./LICENSE">MIT</a></p>
+  <p><a href="https://dev.wiblog.cn/">官网</a> · <a href="https://github.com/weimin96/agent-link/releases">发行下载</a> · <a href="./LICENSE">MIT</a></p>
 </div>
 
 ## 能做什么
@@ -15,9 +15,25 @@
 
 ## 开始使用
 
-1. 在两台电脑上安装桌面版（macOS Apple Silicon 或 Windows x64）。
+1. 在电脑上安装桌面版（macOS Apple Silicon 或 Windows x64），Linux 使用命令行版（x64 或 ARM64，无桌面环境）。
 2. 在发起端填写对方的 **9 位设备 ID** 和协助码。请通过可信渠道交换协助码，不要把它发给模型。
 3. 对方确认设备、工作目录和本次权限后，即可传输文件或使用已授权的工具。结束后，任一方都可以断开连接。
+
+### 命令安装
+
+macOS Apple Silicon / Linux x64 或 ARM64：
+
+```sh
+curl -fsSL https://dev.wiblog.cn/install.sh | bash
+```
+
+Windows x64（PowerShell）：
+
+```powershell
+irm https://dev.wiblog.cn/install.ps1 | iex
+```
+
+所有安装与更新制品均来自 [GitHub Releases](https://github.com/weimin96/agent-link/releases)，直连失败时安装脚本尝试备用镜像，并强制检查官网发布的 SHA-256。Linux 包包含 `agentlink`、`agentlink-mcp` 和 Skill，不需要桌面环境。Linux 更新同样运行安装命令；使用 `agentlink --help` 查看可用操作。
 
 ### 连接 AI 客户端
 

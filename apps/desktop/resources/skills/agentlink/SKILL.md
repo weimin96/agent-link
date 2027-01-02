@@ -5,9 +5,9 @@ description: Safely use the locally installed AgentLink CLI and MCP to assist an
 
 # AgentLink
 
-AgentLink provides authorized technical assistance. The desktop installation includes the canonical AgentLink CLI and MCP tools shown below.
+AgentLink provides authorized technical assistance. The desktop installation and the Linux headless distribution include the canonical AgentLink CLI and MCP tools shown below.
 
-AgentLink is a local tool bridge, not an agent runtime or access grant. Use the CLI/MCP distributed with the same installed desktop app. The desktop's AI 接入 page displays the actual executable paths. Call the exact bundled executable instead of discovering a different version on PATH. CLI examples below use `agentlink` as shorthand for that path (quote paths containing spaces; in PowerShell use the call operator `&`). Use `--help` for the installed version and the real MCP `tools/list` schemas; hosts may normalize tool names by adding a server prefix. Do not invent tool names, arguments or permissions.
+AgentLink is a local tool bridge, not an agent runtime or access grant. Use the CLI/MCP distributed together in the same installed release. The desktop's AI 接入 page displays the actual executable paths; on Linux use the verified package's installed paths, normally under `~/.local/bin/`. Use the same version of both executables. CLI examples below use `agentlink` as shorthand for that path (quote paths containing spaces; in PowerShell use the call operator `&`). Use `--help` for the installed version and the real MCP `tools/list` schemas; hosts may normalize tool names by adding a server prefix. Do not invent tool names, arguments or permissions.
 
 The user-requested link lives at `~/.agent/skills/agentlink/SKILL.md`. Agent products have their own discovery locations; if your agent does not discover this link, the user can explicitly reference the file or use the product's documented skill setup. Do not modify other agents' configuration or claim discovery without checking.
 

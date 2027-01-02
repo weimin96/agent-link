@@ -54,19 +54,96 @@ fn https_url(raw: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn same_origin(a: &Url, b: &Url) -> bool {
-    a.scheme() == b.scheme()
-        && a.host_str() == b.host_str()
-        && a.port_or_known_default() == b.port_or_known_default()
+// Only the owner-reviewed public repository publishes official updates. A
+// mirror is a transport fallback, never a trusted source of metadata/signatures.
+const GITHUB_REPOSITORY: &str = "https://github.com/weimin96/agent-link";
+const DOWNLOAD_MIRRORS: &[&str] = &[
+    "https://api.gitproxy.dev/",
+    "https://fastgit.cc/",
+    "https://gh-proxy.com/",
+];
+const GITHUB_ASSET_HOSTS: &[&str] = &[
+    "github.com",
+    "release-assets.githubusercontent.com",
+    "objects.githubusercontent.com",
+    "github-releases.githubusercontent.com",
+];
+
+fn release_version(raw: &str) -> Result<semver::Version, String> {
+    let v = semver::Version::parse(raw).map_err(|_| "升级版本无效".to_owned())?;
+    if !v.pre.is_empty()
+        || !v.build.is_empty()
+        || v.to_string() != raw
+        || [v.major, v.minor, v.patch]
+            .into_iter()
+            .any(|n| n > 999_999_999)
+    {
+        return Err("升级版本无效".into());
+    }
+    Ok(v)
 }
 
-fn trusted_release(endpoint: &str, download: &str) -> Result<(), String> {
-    let feed = https_url(endpoint)?;
-    let artifact = https_url(download)?;
-    if !same_origin(&feed, &artifact) {
-        return Err("升级制品不属于预设发布服务".into());
+fn release_url(version: &str, os: &str, arch: &str) -> Result<Url, String> {
+    release_version(version)?;
+    let suffix = match (os, arch) {
+        ("macos", "aarch64") => "macos-arm64.app.tar.gz",
+        ("windows", "x86_64") => "windows-x64-setup.exe",
+        _ => return Err("此平台不支持桌面自动升级".into()),
+    };
+    https_url(&format!(
+        "{GITHUB_REPOSITORY}/releases/download/v{version}/AgentLink-{version}-{suffix}"
+    ))
+}
+
+fn trusted_release(download: &str, version: &str, os: &str, arch: &str) -> Result<Url, String> {
+    let expected = release_url(version, os, arch)?;
+    let actual = https_url(download)?;
+    if actual != expected || download != expected.as_str() {
+        return Err("升级制品不属于预设 GitHub 发行版本".into());
     }
-    Ok(())
+    Ok(expected)
+}
+
+fn download_sources(canonical: &Url) -> Vec<Url> {
+    std::iter::once(canonical.clone())
+        .chain(
+            DOWNLOAD_MIRRORS
+                .iter()
+                .filter_map(|prefix| Url::parse(&format!("{prefix}{canonical}")).ok()),
+        )
+        .collect()
+}
+
+fn approved_redirect(url: &Url) -> bool {
+    if url.scheme() != "https"
+        || url.port_or_known_default() != Some(443)
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || url.fragment().is_some()
+    {
+        return false;
+    }
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    GITHUB_ASSET_HOSTS.contains(&host)
+        || DOWNLOAD_MIRRORS.iter().any(|mirror| {
+            Url::parse(mirror)
+                .ok()
+                .and_then(|u| u.host_str().map(str::to_owned))
+                .as_deref()
+                == Some(host)
+        })
+}
+
+fn github_redirect_policy() -> Policy {
+    Policy::custom(|attempt| {
+        if attempt.previous().len() < 5 && approved_redirect(attempt.url()) {
+            attempt.follow()
+        } else {
+            attempt.stop()
+        }
+    })
 }
 
 #[tauri::command]
@@ -123,7 +200,12 @@ pub async fn check_update(
         .map_err(|_| "无法检查升级，请确认网络或发布服务配置")?;
     core.update_network_allowed().map_err(|e| e.to_string())?;
     if let Some(update) = update {
-        trusted_release(endpoint, update.download_url.as_str())?;
+        trusted_release(
+            update.download_url.as_str(),
+            &update.version,
+            std::env::consts::OS,
+            std::env::consts::ARCH,
+        )?;
         agentlink_transport::update::validate_channel(
             update.raw_json["channel"].as_str().unwrap_or_default(),
         )
@@ -174,28 +256,53 @@ fn update_client() -> update_http::ClientBuilder {
 /// downloading directly into an owner-private file instead of its Vec API.
 async fn stage_download(
     update: &Update,
-    report: impl FnMut(usize, Option<u64>),
+    key: &str,
+    mut report: impl FnMut(usize, Option<u64>),
 ) -> Result<File, String> {
-    let mut headers = update.headers.clone();
-    if !headers.contains_key(ACCEPT) {
-        headers.insert(ACCEPT, HeaderValue::from_static("application/octet-stream"));
-    }
-    let mut client = update_client().timeout(update.timeout.unwrap_or(Duration::from_secs(120)));
+    let canonical = trusted_release(
+        update.download_url.as_str(),
+        &update.version,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    )?;
+    // Never forward credentials, cookies or arbitrary feed headers to a proxy.
+    // The official feed remains non-redirecting and supplies the exact signature.
+    let mut client = update_client()
+        .redirect(github_redirect_policy())
+        .read_timeout(Duration::from_secs(20))
+        .timeout(update.timeout.unwrap_or(Duration::from_secs(120)));
     if update.no_proxy {
         client = client.no_proxy();
     } else if let Some(proxy) = &update.proxy {
         client =
             client.proxy(update_http::Proxy::all(proxy.as_str()).map_err(|_| "升级代理配置无效")?);
     }
-    let response = client
-        .build()
-        .map_err(|_| "升级服务配置无效")?
-        .get(update.download_url.clone())
-        .headers(headers)
-        .send()
-        .await
-        .map_err(|_| "下载安装包失败")?;
-    stage_response(response, MAX_UPDATE_BYTES, report).await
+    let client = client.build().map_err(|_| "升级服务配置无效")?;
+    for source in download_sources(&canonical) {
+        report(0, None);
+        let Ok(response) = client
+            .get(source)
+            .header(ACCEPT, HeaderValue::from_static("application/octet-stream"))
+            .send()
+            .await
+        else {
+            continue;
+        };
+        let Ok(file) = stage_response(response, MAX_UPDATE_BYTES, &mut report).await else {
+            continue;
+        };
+        let key = key.to_owned();
+        let signature = update.signature.clone();
+        let version = update.version.clone();
+        match tokio::task::spawn_blocking(move || stage_verified(file, &key, &signature, &version))
+            .await
+        {
+            Ok(Ok(file)) => return Ok(file),
+            Ok(Err(_)) => continue, // corrupt mirror content is never stored or executed
+            Err(_) => return Err("无法验证升级包".into()),
+        }
+    }
+    Err("所有 GitHub 下载源不可用或签名校验失败".into())
 }
 
 async fn stage_response(
@@ -279,15 +386,20 @@ pub async fn download_update(
         .as_mut()
         .filter(|checked| checked.token == token)
         .ok_or("升级信息已失效，请重新检查")?;
-    let endpoint = ENDPOINT.ok_or("升级服务未配置")?;
-    trusted_release(endpoint, checked.update.download_url.as_str())?;
+    let key = PUBLIC_KEY.ok_or("升级签名公钥未配置")?;
+    trusted_release(
+        checked.update.download_url.as_str(),
+        &checked.update.version,
+        std::env::consts::OS,
+        std::env::consts::ARCH,
+    )?;
     core.update_network_allowed().map_err(|e| e.to_string())?;
     if checked.staged.is_some() {
         return Ok(());
     }
     let progress_app = app.clone();
     let mut last_emit = None::<Instant>;
-    let download = stage_download(&checked.update, move |received, total| {
+    let download = stage_download(&checked.update, key, move |received, total| {
         let now = Instant::now();
         if last_emit.is_some_and(|last| now.duration_since(last) < Duration::from_millis(100))
             && total != Some(received as u64)
@@ -310,12 +422,6 @@ pub async fn download_update(
             _ = tokio::time::sleep(Duration::from_millis(300)) => core.update_network_allowed().map_err(|e| e.to_string())?,
         }
     };
-    let key = PUBLIC_KEY.ok_or("升级签名公钥未配置")?;
-    let signature = checked.update.signature.clone();
-    let version = checked.update.version.clone();
-    let file = tokio::task::spawn_blocking(move || stage_verified(file, key, &signature, &version))
-        .await
-        .map_err(|_| "无法暂存升级包")??;
     core.update_network_allowed().map_err(|e| e.to_string())?;
     checked.staged = Some(file);
     Ok(())
@@ -433,17 +539,49 @@ mod tests {
         Ok(())
     }
     #[test]
-    fn release_url_must_keep_https_and_exact_origin() {
-        let feed = "https://updates.example.com/latest.json";
-        assert!(trusted_release(feed, "https://updates.example.com/v2/app.tar.gz").is_ok());
+    fn official_release_uses_exact_repository_version_and_platform() {
+        let github = "https://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-macos-arm64.app.tar.gz";
+        let canonical = trusted_release(github, "0.2.2", "macos", "aarch64").unwrap();
+        assert_eq!(download_sources(&canonical).len(), 4);
+        assert_eq!(download_sources(&canonical)[0].as_str(), github);
+        assert!(trusted_release("https://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-windows-x64-setup.exe","0.2.2","windows","x86_64").is_ok());
         for url in [
-            "http://updates.example.com/app",
+            "http://github.com/weimin96/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-macos-arm64.app.tar.gz",
             "https://evil.example.com/app",
-            "https://updates.example.com:8443/app",
-            "https://user@updates.example.com/app",
-            "https://updates.example.com/app#x",
+            "https://dev.wiblog.cn/updates/app.tar.gz",
+            "https://github.com/another/agent-link/releases/download/v0.2.2/AgentLink-0.2.2-macos-arm64.app.tar.gz",
+            "https://github.com/weimin96/agent-link/releases/download/v0.2.1/AgentLink-0.2.1-macos-arm64.app.tar.gz",
         ] {
-            assert!(trusted_release(feed, url).is_err());
+            assert!(trusted_release(url,"0.2.2","macos","aarch64").is_err());
+        }
+        assert!(trusted_release(
+            &format!("{github}?redirect=evil"),
+            "0.2.2",
+            "macos",
+            "aarch64"
+        )
+        .is_err());
+        assert!(trusted_release(github, "0.2.2", "windows", "x86_64").is_err());
+        assert!(release_url("0.2.2-alpha", "macos", "aarch64").is_err());
+    }
+    #[test]
+    fn redirects_are_bounded_to_https_release_and_mirror_hosts() {
+        for good in [
+            "https://release-assets.githubusercontent.com/object?token=x",
+            "https://api.gitproxy.dev/file",
+            "https://fastgit.cc/file",
+        ] {
+            assert!(approved_redirect(&Url::parse(good).unwrap()));
+        }
+        for bad in [
+            "http://release-assets.githubusercontent.com/file",
+            "https://github.com.evil.test/file",
+            "https://127.0.0.1/file",
+            "https://github.com:8443/file",
+            "https://secret@github.com/file",
+            "https://github.com/file#fragment",
+        ] {
+            assert!(!approved_redirect(&Url::parse(bad).unwrap()));
         }
     }
 }
