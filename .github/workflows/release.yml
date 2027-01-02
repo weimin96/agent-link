@@ -86,6 +86,8 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+      - name: Preflight native Windows permission fixture before compilation
+        run: python scripts/release/windows-fixture-owner.py
       - name: Install locked frontend and native Tauri CLI (one build only)
         run: pnpm --dir frontend install --frozen-lockfile
       - name: Size Windows Rust parallelism to this runner

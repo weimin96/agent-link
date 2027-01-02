@@ -32,7 +32,7 @@ with _owner.fixture_owner() as owner_sid, tempfile.TemporaryDirectory(prefix="ag
     roaming = home / "AppData" / "Roaming"
     local.mkdir(parents=True)
     roaming.mkdir()
-    _owner.model_localappdata_inheritance(root, local)
+    _owner.model_localappdata_inheritance(root, local, owner_sid)
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                LOCALAPPDATA=str(local), APPDATA=str(roaming))
     env.pop("AGENTLINK_TEST_IDENTITY", None)
