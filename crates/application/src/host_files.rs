@@ -34,6 +34,127 @@ impl TransferRetention {
     }
 }
 
+/// One live resource owner in the current authenticated host session. A
+/// non-resumable stream still has a full immutable staging identity, but no
+/// durable grant that a later session could adopt.
+enum OwnedTransfer {
+    SessionOnly {
+        offer: TransferOffer,
+        existing_sha256: Option<String>,
+        root_sha256: String,
+    },
+    Durable(TransferGrant),
+}
+impl OwnedTransfer {
+    fn expected_sha256(&self) -> &str {
+        match self {
+            Self::SessionOnly { offer, .. } => &offer.expected_sha256,
+            Self::Durable(grant) => &grant.expected_sha256,
+        }
+    }
+    fn grant(&self) -> Option<&TransferGrant> {
+        match self {
+            Self::Durable(grant) => Some(grant),
+            Self::SessionOnly { .. } => None,
+        }
+    }
+    fn binding(&self) -> (TransferOffer, Option<&str>, &str) {
+        match self {
+            Self::SessionOnly {
+                offer,
+                existing_sha256,
+                root_sha256,
+            } => (offer.clone(), existing_sha256.as_deref(), root_sha256),
+            Self::Durable(grant) => (
+                TransferOffer {
+                    transfer_id: grant.transfer_id,
+                    relative_path: grant.relative_path.clone(),
+                    expected_size: grant.expected_size,
+                    expected_sha256: grant.expected_sha256.clone(),
+                },
+                grant.existing_sha256.as_deref(),
+                &grant.root_sha256,
+            ),
+        }
+    }
+}
+
+/// Once removed from the session, the exact owner snapshot travels to a
+/// blocking cleanup worker. There is no borrowed mutable session state to
+/// resurrect if the RPC or awaiting future is cancelled.
+struct RetiredTransfer {
+    owner: OwnedTransfer,
+    manager: Option<Arc<TransferManager>>,
+    journal: Option<Arc<agentlink_storage::TargetStore>>,
+}
+impl RetiredTransfer {
+    fn transition(&self, state: TransferGrantState) -> Result<(), DomainError> {
+        if let Some(grant) = self.owner.grant() {
+            let store = self.journal.as_ref().ok_or_else(|| {
+                DomainError::new(
+                    ErrorCode::StateUnknown,
+                    "private transfer journal unavailable",
+                )
+            })?;
+            store.transition_transfer_grant(grant, state)?;
+        } else if state == TransferGrantState::Suspended {
+            return Err(DomainError::new(
+                ErrorCode::RequestConflict,
+                "session-only transfer cannot be suspended",
+            ));
+        }
+        Ok(())
+    }
+    fn discard(self, state: TransferGrantState) -> Result<(), DomainError> {
+        // No deletion if durable CAS fails (another freshly approved owner may
+        // have adopted the same immutable transfer). Session-only data cannot
+        // be adopted by another grant; it still uses exact staging handles.
+        self.transition(state).map_err(|_| {
+            DomainError::new(
+                ErrorCode::StateUnknown,
+                "transfer cleanup binding unconfirmed; staging preserved for local inspection",
+            )
+        })?;
+        let manager = self.manager.as_ref().ok_or_else(|| {
+            DomainError::new(
+                ErrorCode::StateUnknown,
+                "transfer staging manager unavailable",
+            )
+        })?;
+        let (offer, existing, root) = self.owner.binding();
+        if root_digest(manager.scope()) != root {
+            return Err(DomainError::new(
+                ErrorCode::StateUnknown,
+                "transfer cleanup root changed; staging preserved for local inspection",
+            ));
+        }
+        manager.abort_bound(&offer, existing).map_err(|_| {
+            DomainError::new(
+                ErrorCode::StateUnknown,
+                "resume eligibility revoked; staging cleanup unconfirmed",
+            )
+        })
+    }
+    fn stop(self, retention: TransferRetention) -> Result<(), DomainError> {
+        // Only durable bound checkpoints may be warm. Integrity is rechecked
+        // at resume; do not rehash large files at each teardown.
+        if retention == TransferRetention::CheckpointOnly
+            && self.owner.grant().is_some_and(|grant| {
+                grant.expires_at_epoch > Utc::now().timestamp()
+                    && self.manager.as_ref().is_some_and(|manager| {
+                        root_digest(manager.scope()) == grant.root_sha256
+                            && manager
+                                .confirmed_offset(grant.transfer_id)
+                                .is_ok_and(|offset| offset <= grant.expected_size)
+                    })
+            })
+        {
+            return self.transition(TransferGrantState::Suspended);
+        }
+        self.discard(TransferGrantState::Aborted)
+    }
+}
+
 pub(super) struct SessionTransfers {
     manager: Option<Arc<TransferManager>>,
     journal: Option<Arc<agentlink_storage::TargetStore>>,
@@ -43,8 +164,7 @@ pub(super) struct SessionTransfers {
     read_consent: bool,
     directory_transfers: bool,
     audit: Arc<dyn AuditSink>,
-    ids: HashMap<RequestId, String>,
-    grants: HashMap<RequestId, TransferGrant>,
+    resources: HashMap<RequestId, OwnedTransfer>,
     // Negotiated cap and last locally persisted offset; never advanced on send.
     upload_windows: HashMap<RequestId, (u8, u64)>,
     listings: listing::Snapshots,
@@ -65,8 +185,7 @@ impl SessionTransfers {
             read_consent,
             directory_transfers: false,
             audit,
-            ids: HashMap::new(),
-            grants: HashMap::new(),
+            resources: HashMap::new(),
             upload_windows: HashMap::new(),
             listings: Default::default(),
             pending_upload: None,
@@ -203,7 +322,7 @@ impl SessionTransfers {
         }
         Ok(())
     }
-    fn finish_one(&mut self, id: RequestId, state: TransferGrantState) -> Result<(), DomainError> {
+    fn retire(&mut self, id: RequestId) -> Result<RetiredTransfer, DomainError> {
         self.upload_windows.remove(&id);
         if self
             .pending_upload
@@ -212,70 +331,52 @@ impl SessionTransfers {
         {
             self.pending_upload = None;
         }
-        // Retire local admission before any disk operation. A journal error
-        // can never leave this session authorized to use the old resource.
-        self.ids.remove(&id);
-        if let Some(grant) = self.grants.remove(&id) {
-            let store = self.journal.as_ref().ok_or_else(|| {
-                DomainError::new(
-                    ErrorCode::StateUnknown,
-                    "private transfer journal unavailable",
-                )
-            })?;
-            store.transition_transfer_grant(&grant, state)?;
-        }
-        Ok(())
-    }
-    fn stop_one(&mut self, id: RequestId, retention: TransferRetention) -> Result<(), DomainError> {
-        let Some(grant) = self.grants.get(&id).cloned() else {
-            self.finish_one(id, TransferGrantState::Aborted)?;
-            return Err(DomainError::new(
+        let owner = self.resources.remove(&id).ok_or_else(|| {
+            DomainError::new(
                 ErrorCode::StateUnknown,
                 "transfer owner binding unavailable; staging preserved for local inspection",
-            ));
-        };
-        // A warm checkpoint is only durable data. Check the cheap staging
-        // handle/offset evidence now; the full prefix and destination are
-        // still verified at fresh resume admission, not on every stop.
-        if retention == TransferRetention::CheckpointOnly
-            && grant.expires_at_epoch > Utc::now().timestamp()
-            && self.manager.as_ref().is_some_and(|manager| {
-                root_digest(manager.scope()) == grant.root_sha256
-                    && manager.confirmed_offset(id).is_ok_and(|offset| offset <= grant.expected_size)
-            })
-        {
-            return self.finish_one(id, TransferGrantState::Suspended);
-        }
-        // Durable CAS first: if a later grant has adopted this transfer or
-        // the journal is unavailable, stale cleanup must not remove its bytes.
-        // Never report a completed cleanup just because a request was made.
-        self.finish_one(id, TransferGrantState::Aborted).map_err(|_| {
-            DomainError::new(ErrorCode::StateUnknown,
-                "transfer cleanup binding unconfirmed; staging preserved for local inspection")
+            )
         })?;
-        let manager = self.manager.as_ref().ok_or_else(|| DomainError::new(
-            ErrorCode::StateUnknown, "transfer staging manager unavailable"))?;
-        if root_digest(manager.scope()) != grant.root_sha256 {
-            return Err(DomainError::new(ErrorCode::StateUnknown,
-                "transfer cleanup root changed; staging preserved for local inspection"));
-        }
-        let offer = TransferOffer {
-            transfer_id: id,
-            relative_path: grant.relative_path,
-            expected_size: grant.expected_size,
-            expected_sha256: grant.expected_sha256,
-        };
-        manager.abort_bound(&offer, grant.existing_sha256.as_deref()).map_err(|_| {
-            DomainError::new(ErrorCode::StateUnknown,
-                "resume eligibility revoked; staging cleanup unconfirmed")
+        Ok(RetiredTransfer {
+            owner,
+            manager: self.manager.clone(),
+            journal: self.journal.clone(),
         })
+    }
+    async fn finish_one(
+        &mut self,
+        id: RequestId,
+        state: TransferGrantState,
+    ) -> Result<(), DomainError> {
+        let resource = self.retire(id)?;
+        crate::file_io::cleanup(move || resource.transition(state)).await
+    }
+    async fn abort_one(
+        &mut self,
+        id: RequestId,
+        state: TransferGrantState,
+    ) -> Result<(), DomainError> {
+        let resource = self.retire(id)?;
+        crate::file_io::cleanup(move || resource.discard(state)).await
+    }
+    async fn stop_one(
+        &mut self,
+        id: RequestId,
+        retention: TransferRetention,
+    ) -> Result<(), DomainError> {
+        let resource = self.retire(id)?;
+        crate::file_io::cleanup(move || resource.stop(retention)).await
     }
     pub(super) fn finish(&mut self, retention: TransferRetention) -> Result<(), DomainError> {
         self.pending_upload = None;
-        let ids = self.ids.keys().copied().collect::<Vec<_>>();
+        let ids = self.resources.keys().copied().collect::<Vec<_>>();
         let mut failed = false;
         for id in ids {
-            if self.stop_one(id, retention).is_err() {
+            if self
+                .retire(id)
+                .and_then(|resource| resource.stop(retention))
+                .is_err()
+            {
                 failed = true;
             }
         }
@@ -291,7 +392,21 @@ impl SessionTransfers {
 }
 impl Drop for SessionTransfers {
     fn drop(&mut self) {
-        let _ = self.finish(TransferRetention::Discard);
+        if self.resources.is_empty() {
+            return;
+        }
+        // An abandoned session still owns only these exact resources. Never
+        // synchronously wait on SQLite or files on an async control executor.
+        let ids = self.resources.keys().copied().collect::<Vec<_>>();
+        let owners = ids
+            .into_iter()
+            .filter_map(|id| self.retire(id).ok())
+            .collect::<Vec<_>>();
+        crate::file_io::defer_cleanup(move || {
+            for owner in owners {
+                let _ = owner.stop(TransferRetention::Discard);
+            }
+        });
     }
 }
 
@@ -425,36 +540,68 @@ mod lifecycle_tests {
             false,
             Arc::new(agentlink_identity::InMemoryAuditSink::new()),
         );
-        session.ids.insert(grant.transfer_id, grant.expected_sha256.clone());
-        session.grants.insert(grant.transfer_id, grant.clone());
-        Ok(CheckpointFixture { _directory: directory, manager, store, grant, session })
+        session
+            .resources
+            .insert(grant.transfer_id, OwnedTransfer::Durable(grant.clone()));
+        Ok(CheckpointFixture {
+            _directory: directory,
+            manager,
+            store,
+            grant,
+            session,
+        })
     }
 
     #[test]
     fn only_network_interruption_with_live_authority_can_retain_checkpoint() {
         use TransferRetention::*;
         for code in [ErrorCode::NetworkFailure, ErrorCode::Timeout] {
-            assert_eq!(TransferRetention::after_session(Some(code), true, true), CheckpointOnly);
-            assert_eq!(TransferRetention::after_session(Some(code), false, true), Discard);
-            assert_eq!(TransferRetention::after_session(Some(code), true, false), Discard);
+            assert_eq!(
+                TransferRetention::after_session(Some(code), true, true),
+                CheckpointOnly
+            );
+            assert_eq!(
+                TransferRetention::after_session(Some(code), false, true),
+                Discard
+            );
+            assert_eq!(
+                TransferRetention::after_session(Some(code), true, false),
+                Discard
+            );
         }
-        for code in [ErrorCode::SessionRevoked, ErrorCode::SessionExpired, ErrorCode::PermissionDenied, ErrorCode::ProtocolViolation, ErrorCode::StateUnknown] {
-            assert_eq!(TransferRetention::after_session(Some(code), true, true), Discard);
+        for code in [
+            ErrorCode::SessionRevoked,
+            ErrorCode::SessionExpired,
+            ErrorCode::PermissionDenied,
+            ErrorCode::ProtocolViolation,
+            ErrorCode::StateUnknown,
+        ] {
+            assert_eq!(
+                TransferRetention::after_session(Some(code), true, true),
+                Discard
+            );
         }
         assert_eq!(TransferRetention::after_session(None, true, true), Discard);
     }
 
     #[test]
-    fn confirmed_checkpoint_retained_without_inheriting_old_session_admission() -> Result<(), Box<dyn std::error::Error>> {
+    fn confirmed_checkpoint_retained_without_inheriting_old_session_admission(
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let mut f = fixture()?;
         let id = f.grant.transfer_id;
         f.session.finish(TransferRetention::CheckpointOnly)?;
-        assert!(f.session.ids.is_empty() && f.session.grants.is_empty());
-        let retained = f.store.local_transfer_grant(id, &f.grant.root_sha256)?.ok_or("retained grant missing")?;
+        assert!(f.session.resources.is_empty());
+        let retained = f
+            .store
+            .local_transfer_grant(id, &f.grant.root_sha256)?
+            .ok_or("retained grant missing")?;
         assert_eq!(retained.state, TransferGrantState::Suspended);
         assert_eq!(retained.revision, 2);
         assert_eq!(f.manager.verified_checkpoint(id)?.confirmed_offset, 3);
-        assert!(f.store.lookup_resume_grant(id, DeviceId::new(), &f.grant.binding, &f.grant.root_sha256)?.is_none());
+        assert!(f
+            .store
+            .lookup_resume_grant(id, DeviceId::new(), &f.grant.binding, &f.grant.root_sha256)?
+            .is_none());
         // A suspended grant is merely a historical receipt; no live in-memory
         // admission remains even if the session object closes again.
         drop(f.session);
@@ -463,30 +610,55 @@ mod lifecycle_tests {
     }
 
     #[test]
-    fn explicit_stop_durably_revokes_eligibility_before_bound_cleanup() -> Result<(), Box<dyn std::error::Error>> {
+    fn explicit_stop_durably_revokes_eligibility_before_bound_cleanup(
+    ) -> Result<(), Box<dyn std::error::Error>> {
         let mut f = fixture()?;
         let id = f.grant.transfer_id;
         f.session.finish(TransferRetention::Discard)?;
-        assert!(f.session.ids.is_empty() && f.session.grants.is_empty());
+        assert!(f.session.resources.is_empty());
         assert!(f.manager.confirmed_offset(id).is_err());
-        let fresh = agentlink_storage::TaskBinding { grant_epoch: SessionId::new(), ..f.grant.binding.clone() };
-        assert!(f.store.lookup_resume_grant(id, f.grant.peer_id, &fresh, &f.grant.root_sha256)?.is_none());
-        assert!(!f.manager.scope().canonical_root().join("resource.bin").exists());
+        let fresh = agentlink_storage::TaskBinding {
+            grant_epoch: SessionId::new(),
+            ..f.grant.binding.clone()
+        };
+        assert!(f
+            .store
+            .lookup_resume_grant(id, f.grant.peer_id, &fresh, &f.grant.root_sha256)?
+            .is_none());
+        assert!(!f
+            .manager
+            .scope()
+            .canonical_root()
+            .join("resource.bin")
+            .exists());
         Ok(())
     }
 
     #[test]
-    fn stale_session_cannot_discard_or_suspend_already_adopted_same_id_checkpoint() -> Result<(), Box<dyn std::error::Error>> {
-        for retention in [TransferRetention::Discard, TransferRetention::CheckpointOnly] {
+    fn stale_session_cannot_discard_or_suspend_already_adopted_same_id_checkpoint(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        for retention in [
+            TransferRetention::Discard,
+            TransferRetention::CheckpointOnly,
+        ] {
             let mut f = fixture()?;
             let id = f.grant.transfer_id;
-            let fresh = agentlink_storage::TaskBinding { grant_epoch: SessionId::new(), ..f.grant.binding.clone() };
+            let fresh = agentlink_storage::TaskBinding {
+                grant_epoch: SessionId::new(),
+                ..f.grant.binding.clone()
+            };
             let adopted = f.store.adopt_transfer_grant(&f.grant, &fresh)?;
-            let err = f.session.finish(retention).expect_err("stale cleanup must remain unconfirmed");
+            let err = f
+                .session
+                .finish(retention)
+                .expect_err("stale cleanup must remain unconfirmed");
             assert_eq!(err.code(), ErrorCode::StateUnknown);
-            assert!(f.session.ids.is_empty() && f.session.grants.is_empty());
+            assert!(f.session.resources.is_empty());
             assert_eq!(f.manager.verified_checkpoint(id)?.confirmed_offset, 3);
-            assert_eq!(f.store.local_transfer_grant(id, &f.grant.root_sha256)?, Some(adopted));
+            assert_eq!(
+                f.store.local_transfer_grant(id, &f.grant.root_sha256)?,
+                Some(adopted)
+            );
             // Drop must not retry deletion with the stale epoch or revision.
             drop(f.session);
             assert_eq!(f.manager.confirmed_offset(id)?, 3);
@@ -494,17 +666,67 @@ mod lifecycle_tests {
         Ok(())
     }
 
-    #[test]
-    fn unavailable_checkpoint_is_not_parked_as_resumable() -> Result<(), Box<dyn std::error::Error>> {
-        let mut f = fixture()?;
-        let id = f.grant.transfer_id;
-        f.manager.abort(id)?;
-        let err = f.session.finish(TransferRetention::CheckpointOnly).expect_err("no staging handle for confirmed cleanup");
-        assert_eq!(err.code(), ErrorCode::StateUnknown);
-        assert!(f.session.ids.is_empty() && f.session.grants.is_empty());
-        let fresh = agentlink_storage::TaskBinding { grant_epoch: SessionId::new(), ..f.grant.binding.clone() };
-        assert!(f.store.lookup_resume_grant(id, f.grant.peer_id, &fresh, &f.grant.root_sha256)?.is_none());
+    #[tokio::test(flavor = "current_thread")]
+    async fn session_only_transfer_never_remains_warm() -> Result<(), Box<dyn std::error::Error>> {
+        for retention in [
+            TransferRetention::Discard,
+            TransferRetention::CheckpointOnly,
+        ] {
+            let dir = tempfile::tempdir()?;
+            let scope = FileScope::new("PROJECT", dir.path(), None)?;
+            let manager = Arc::new(TransferManager::new(scope.clone(), 1024 * 1024));
+            let offer = TransferOffer {
+                transfer_id: RequestId::new(),
+                relative_path: "session.bin".into(),
+                expected_size: 6,
+                expected_sha256: hex::encode(Sha256::digest(b"abcdef")),
+            };
+            let id = offer.transfer_id;
+            let preview = manager.offer(offer.clone())?;
+            manager.write_chunk(id, 0, b"abc")?;
+            let mut session = SessionTransfers::new(
+                Some(manager.clone()),
+                None,
+                FileWriteConsent::PerOperation,
+                false,
+                Arc::new(agentlink_identity::InMemoryAuditSink::new()),
+            );
+            session.resources.insert(
+                id,
+                OwnedTransfer::SessionOnly {
+                    offer,
+                    existing_sha256: preview.existing_sha256,
+                    root_sha256: root_digest(&scope),
+                },
+            );
+            session.stop_one(id, retention).await?;
+            assert!(session.resources.is_empty());
+            assert!(manager.confirmed_offset(id).is_err());
+            assert!(!dir.path().join("session.bin").exists());
+        }
         Ok(())
     }
 
+    #[test]
+    fn unavailable_checkpoint_is_not_parked_as_resumable() -> Result<(), Box<dyn std::error::Error>>
+    {
+        let mut f = fixture()?;
+        let id = f.grant.transfer_id;
+        f.manager.abort(id)?;
+        let err = f
+            .session
+            .finish(TransferRetention::CheckpointOnly)
+            .expect_err("no staging handle for confirmed cleanup");
+        assert_eq!(err.code(), ErrorCode::StateUnknown);
+        assert!(f.session.resources.is_empty());
+        let fresh = agentlink_storage::TaskBinding {
+            grant_epoch: SessionId::new(),
+            ..f.grant.binding.clone()
+        };
+        assert!(f
+            .store
+            .lookup_resume_grant(id, f.grant.peer_id, &fresh, &f.grant.root_sha256)?
+            .is_none());
+        Ok(())
+    }
 }

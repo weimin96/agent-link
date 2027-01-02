@@ -24,6 +24,28 @@ pub(super) async fn run<T: Send + 'static>(
     .map_err(|_| DomainError::new(ErrorCode::StateUnknown, "file worker outcome unconfirmed"))?
 }
 
+/// Mandatory cleanup must run off the control executor even if ordinary disk
+/// admission is exhausted. Do not claim success until the worker's result is
+/// received; cancelling the awaiting task does not abandon its owned cleanup.
+pub(super) async fn cleanup<T: Send + 'static>(
+    job: impl FnOnce() -> Result<T, DomainError> + Send + 'static,
+) -> Result<T, DomainError> {
+    tokio::task::spawn_blocking(job).await.map_err(|_| {
+        DomainError::new(ErrorCode::StateUnknown, "file cleanup outcome unconfirmed")
+    })?
+}
+
+/// Drop is an emergency ownership fallback, not a cleanup receipt. If an
+/// async runtime exists, do not run synchronous filesystem work in its Drop
+/// path. Outside a runtime (e.g. owner CLI), perform the same exact cleanup.
+pub(super) fn defer_cleanup(job: impl FnOnce() + Send + 'static) {
+    if let Ok(handle) = tokio::runtime::Handle::try_current() {
+        handle.spawn_blocking(job);
+    } else {
+        job();
+    }
+}
+
 /// Until the session records its admission, a late or dropped worker result
 /// owns cleanup of exactly the staging it created, not another transfer.
 pub(super) struct PreparedOffer {
@@ -77,13 +99,23 @@ impl PreparedOffer {
     pub(super) fn adopt(mut self) {
         self.adopted = true;
     }
+    pub(super) async fn discard(mut self) -> Result<(), DomainError> {
+        self.adopted = true;
+        let manager = self.manager.clone();
+        let offer = self.offer.clone();
+        let existing = self.preview.existing_sha256.clone();
+        cleanup(move || manager.abort_bound(&offer, existing.as_deref())).await
+    }
 }
 impl Drop for PreparedOffer {
     fn drop(&mut self) {
         if !self.adopted {
-            let _ = self
-                .manager
-                .abort_bound(&self.offer, self.preview.existing_sha256.as_deref());
+            let manager = self.manager.clone();
+            let offer = self.offer.clone();
+            let existing = self.preview.existing_sha256.clone();
+            defer_cleanup(move || {
+                let _ = manager.abort_bound(&offer, existing.as_deref());
+            });
         }
     }
 }
@@ -107,6 +139,38 @@ mod tests {
         // while the worker is inside a synchronous syscall.
         resume.send(())?;
         disk.await??;
+        Ok(())
+    }
+    #[tokio::test(flavor = "current_thread")]
+    async fn mandatory_cleanup_does_not_block_control_executor(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let (resume, waiting) = std::sync::mpsc::sync_channel(1);
+        let disk = tokio::spawn(cleanup(move || {
+            let _ = started.send(());
+            waiting
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .map_err(|_| DomainError::new(ErrorCode::Timeout, "control could not run"))
+        }));
+        ready.await?;
+        resume.send(())?;
+        disk.await??;
+        Ok(())
+    }
+
+    #[tokio::test(flavor = "current_thread")]
+    async fn deferred_cleanup_does_not_block_control_executor(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let (started, ready) = tokio::sync::oneshot::channel();
+        let (resume, waiting) = std::sync::mpsc::sync_channel(1);
+        let (finished, receipt) = tokio::sync::oneshot::channel();
+        defer_cleanup(move || {
+            let _ = started.send(());
+            let _ = finished.send(waiting.recv_timeout(std::time::Duration::from_secs(5)));
+        });
+        ready.await?;
+        resume.send(())?;
+        receipt.await??;
         Ok(())
     }
 }

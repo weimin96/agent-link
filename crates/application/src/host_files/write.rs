@@ -160,9 +160,19 @@ pub(super) async fn dispatch(
                             Capability::FileWrite,
                         )?;
                         current.adopt();
-                        session_transfers
-                            .ids
-                            .insert(offer.transfer_id, preview.incoming_sha256.clone());
+                        session_transfers.resources.insert(
+                            offer.transfer_id,
+                            OwnedTransfer::SessionOnly {
+                                offer: TransferOffer {
+                                    transfer_id: offer.transfer_id,
+                                    relative_path: preview.relative_path.clone(),
+                                    expected_size: preview.incoming_size,
+                                    expected_sha256: preview.incoming_sha256.clone(),
+                                },
+                                existing_sha256: preview.existing_sha256.clone(),
+                                root_sha256: root_digest(mgr.scope()),
+                            },
+                        );
                         if let Some(cap) =
                             accepted_window(offer.upload_window_chunks, transport.file_window_cap())
                         {
@@ -171,11 +181,13 @@ pub(super) async fn dispatch(
                                 .insert(offer.transfer_id, (cap, 0));
                         }
                     }
-                    Ok(_) => {
-                        let err = DomainError::new(
-                            ErrorCode::RequestConflict,
-                            "file changed after owner approval",
-                        );
+                    Ok(current) => {
+                        let err = current.discard().await.err().unwrap_or_else(|| {
+                            DomainError::new(
+                                ErrorCode::RequestConflict,
+                                "file changed after owner approval",
+                            )
+                        });
                         send_error(
                             transport,
                             noise,
@@ -334,12 +346,15 @@ pub(super) async fn dispatch(
             // Resolve private owner binding before reading any shared metadata or
             // showing any destination details. Exact prior request only.
             let prior = if resuming {
-                match journal.lookup_resume_grant(
-                    offer.transfer_id,
-                    controller_device_id,
-                    task_binding,
-                    &root_hash,
-                ) {
+                let store = journal.clone();
+                let id = offer.transfer_id;
+                let binding = task_binding.clone();
+                let root = root_hash.clone();
+                match crate::file_io::run(move || {
+                    store.lookup_resume_grant(id, controller_device_id, &binding, &root)
+                })
+                .await
+                {
                     Ok(Some(g))
                         if g.root_id == offer.root_id
                             && g.relative_path == offer.relative_path
@@ -378,7 +393,7 @@ pub(super) async fn dispatch(
             } else {
                 None
             };
-            if session_transfers.ids.contains_key(&offer.transfer_id) {
+            if session_transfers.resources.contains_key(&offer.transfer_id) {
                 send_error(
                     transport,
                     noise,
@@ -562,7 +577,7 @@ pub(super) async fn dispatch(
                     }
                 }
             } else {
-                match crate::file_io::PreparedOffer::new_kind(
+                let prepared = match crate::file_io::PreparedOffer::new_kind(
                     mgr.clone(),
                     proposal,
                     local_revoke_rx.clone(),
@@ -570,14 +585,14 @@ pub(super) async fn dispatch(
                 )
                 .await
                 {
-                    Ok(current) if current.preview == preview => {
-                        current.adopt();
-                    }
-                    Ok(_) => {
-                        let err = DomainError::new(
-                            ErrorCode::RequestConflict,
-                            "destination changed after resumable write approval",
-                        );
+                    Ok(current) if current.preview == preview => current,
+                    Ok(current) => {
+                        let err = current.discard().await.err().unwrap_or_else(|| {
+                            DomainError::new(
+                                ErrorCode::RequestConflict,
+                                "destination changed after resumable write approval",
+                            )
+                        });
                         send_error(
                             transport,
                             noise,
@@ -603,18 +618,19 @@ pub(super) async fn dispatch(
                         .await;
                         return Ok(());
                     }
-                }
+                };
                 if *local_revoke_rx.borrow()
                     || !still_admitted()
                     || authority
                         .authorize(msg.session_id, controller_device_id, Capability::FileWrite)
                         .is_err()
                 {
-                    let _ = mgr.abort(offer.transfer_id);
-                    let err = DomainError::new(
-                        ErrorCode::PermissionDenied,
-                        "resumable approval no longer active",
-                    );
+                    let err = prepared.discard().await.err().unwrap_or_else(|| {
+                        DomainError::new(
+                            ErrorCode::PermissionDenied,
+                            "resumable approval no longer active",
+                        )
+                    });
                     send_error(
                         transport,
                         noise,
@@ -642,7 +658,7 @@ pub(super) async fn dispatch(
                     expires_at_epoch: Utc::now().timestamp() + 24 * 60 * 60,
                 };
                 if let Err(err) = journal.register_transfer_grant(&new) {
-                    let _ = mgr.abort(new.transfer_id);
+                    let err = prepared.discard().await.err().unwrap_or(err);
                     send_error(
                         transport,
                         noise,
@@ -655,12 +671,12 @@ pub(super) async fn dispatch(
                     .await;
                     return Ok(());
                 }
+                prepared.adopt();
                 new
             };
             session_transfers
-                .ids
-                .insert(grant.transfer_id, grant.expected_sha256.clone());
-            session_transfers.grants.insert(grant.transfer_id, grant);
+                .resources
+                .insert(grant.transfer_id, OwnedTransfer::Durable(grant));
             if let Some(cap) =
                 accepted_window(offer.upload_window_chunks, transport.file_window_cap())
             {
@@ -674,7 +690,9 @@ pub(super) async fn dispatch(
                     .authorize(msg.session_id, controller_device_id, Capability::FileWrite)
                     .is_err()
             {
-                let _ = session_transfers.stop_one(offer.transfer_id, TransferRetention::Discard);
+                let _ = session_transfers
+                    .stop_one(offer.transfer_id, TransferRetention::Discard)
+                    .await;
                 let err = DomainError::new(
                     ErrorCode::PermissionDenied,
                     "resumable approval no longer active",
@@ -731,7 +749,11 @@ pub(super) async fn dispatch(
                 .await;
                 return Ok(());
             }
-            if !session_transfers.grants.contains_key(&suspend.transfer_id) {
+            if !session_transfers
+                .resources
+                .get(&suspend.transfer_id)
+                .is_some_and(|resource| resource.grant().is_some())
+            {
                 let err = DomainError::new(
                     ErrorCode::PermissionDenied,
                     "resumable transfer is not approved for this session",
@@ -788,11 +810,14 @@ pub(super) async fn dispatch(
                     .authorize(msg.session_id, controller_device_id, Capability::FileWrite)
                     .is_err()
                 || !session_transfers
-                    .grants
+                    .resources
                     .get(&suspend.transfer_id)
+                    .and_then(OwnedTransfer::grant)
                     .is_some_and(|g| g.expires_at_epoch > Utc::now().timestamp())
             {
-                let _ = session_transfers.stop_one(suspend.transfer_id, TransferRetention::Discard);
+                let _ = session_transfers
+                    .stop_one(suspend.transfer_id, TransferRetention::Discard)
+                    .await;
                 let err = DomainError::new(
                     ErrorCode::SessionExpired,
                     "transfer retention or authorization expired",
@@ -809,8 +834,9 @@ pub(super) async fn dispatch(
                 .await;
                 return Ok(());
             }
-            if let Err(err) =
-                session_transfers.finish_one(suspend.transfer_id, TransferGrantState::Suspended)
+            if let Err(err) = session_transfers
+                .finish_one(suspend.transfer_id, TransferGrantState::Suspended)
+                .await
             {
                 send_error(
                     transport,
@@ -870,7 +896,7 @@ pub(super) async fn dispatch(
                 .await;
                 return Ok(());
             };
-            if !session_transfers.ids.contains_key(&chunk.transfer_id) {
+            if !session_transfers.resources.contains_key(&chunk.transfer_id) {
                 let err = DomainError::new(
                     ErrorCode::PermissionDenied,
                     "transfer is not approved for this session",
@@ -1051,7 +1077,12 @@ pub(super) async fn dispatch(
                 .await;
                 return Ok(());
             };
-            if session_transfers.ids.get(&commit.transfer_id) != Some(&commit.sha256) {
+            if session_transfers
+                .resources
+                .get(&commit.transfer_id)
+                .map(OwnedTransfer::expected_sha256)
+                != Some(commit.sha256.as_str())
+            {
                 let err = DomainError::new(
                     ErrorCode::PermissionDenied,
                     "commit does not match an approved transfer",
@@ -1095,6 +1126,7 @@ pub(super) async fn dispatch(
                 Ok(sha256) => {
                     if let Err(err) = session_transfers
                         .finish_one(commit.transfer_id, TransferGrantState::Committed)
+                        .await
                     {
                         send_error(
                             transport,
@@ -1121,7 +1153,10 @@ pub(super) async fn dispatch(
                     send_encrypted(transport, noise, route_id, &resp).await?;
                 }
                 Err(err) => {
-                    if session_transfers.grants.contains_key(&commit.transfer_id) {
+                    let err = if session_transfers
+                        .resources
+                        .contains_key(&commit.transfer_id)
+                    {
                         let state = if matches!(
                             err.code(),
                             ErrorCode::SessionRevoked
@@ -1132,9 +1167,15 @@ pub(super) async fn dispatch(
                         } else {
                             TransferGrantState::Unknown
                         };
-                        let _ = session_transfers.finish_one(commit.transfer_id, state);
-                        let _ = mgr.abort(commit.transfer_id);
-                    }
+                        // A failed CAS or uncertain staging teardown must never
+                        // be masked by deleting the same ID without ownership proof.
+                        match session_transfers.abort_one(commit.transfer_id, state).await {
+                            Ok(()) => err,
+                            Err(cleanup) => cleanup,
+                        }
+                    } else {
+                        err
+                    };
                     send_error(
                         transport,
                         noise,
@@ -1152,16 +1193,18 @@ pub(super) async fn dispatch(
             if authority
                 .authorize(msg.session_id, controller_device_id, Capability::FileWrite)
                 .is_ok()
-                && session_transfers.ids.contains_key(&abort.transfer_id)
+                && session_transfers.resources.contains_key(&abort.transfer_id)
             {
-                let _ = session_transfers.stop_one(abort.transfer_id, TransferRetention::Discard);
+                let _ = session_transfers
+                    .stop_one(abort.transfer_id, TransferRetention::Discard)
+                    .await;
             }
         }
         _ => {
             return Err(DomainError::new(
                 ErrorCode::ProtocolViolation,
                 "non-file message routed to file dispatcher",
-            ))
+            ));
         }
     }
     Ok(())
