@@ -18,7 +18,6 @@ import { SharedWorkspaceView,useSharedSessionModel } from './features/shared/Sha
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react';
 import { Button } from './components/ui';
 import { createLazyPage } from './components/LazyModule';
-import {StatusIndicator} from '@weimin96/wiui';
 import {AppShell} from './components/layout/AppShell';
 import {GlobalToolbar} from './components/layout/GlobalToolbar';
 import {HostAssistanceCode} from './features/shared/SavedAssistance';
@@ -146,6 +145,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   const updateUnavailableReason=!runtimeConnected?'本机服务尚未连接，暂时无法更新。':!updaterSupported?'当前客户端不支持在线更新，请使用官网安装包升级。':undefined;
   const update = useOnlineUpdate(bridge,!updateUnavailableReason&&networkPolicy!=='offline'&&networkPolicy!=='relay-only');
   const [invite, setInvite] = useState<ActiveInvite | null>(null);
+  const [generatingInvite,setGeneratingInvite]=useState(false);
   const inviteGeneration = useRef(0);
   useLayoutEffect(()=>()=>{inviteGeneration.current++;},[bridge]);
   const [connecting, setConnecting] = useState(false);
@@ -284,6 +284,7 @@ export function App({ bridge: providedBridge }: AppProps) {
     if(stoppingRef.current||stopRef.current==='unconfirmed')return;
     setStop('idle');setLocalEndConfirmed(false);
     const generation=++inviteGeneration.current;
+    setGeneratingInvite(true);
     try {
       setActionError(null);
       const res = await bridge.createInvite();
@@ -297,10 +298,12 @@ export function App({ bridge: providedBridge }: AppProps) {
         copied: false,
       });
       patchFacts({localFingerprint:res.local_fingerprint});
-      void refreshSnapshot().catch(()=>{});
-      await refreshAudit();
+      // Keep the local operation identified until its native state is re-observed.
+      await Promise.all([refreshSnapshot().catch(()=>{}),refreshAudit()]);
     } catch (err) {
       if(generation===inviteGeneration.current)setActionError(err instanceof Error ? err.message : '生成邀请码失败。');
+    } finally {
+      if(generation===inviteGeneration.current)setGeneratingInvite(false);
     }
   };
 
@@ -392,7 +395,7 @@ export function App({ bridge: providedBridge }: AppProps) {
   };
   const handleDisconnectImmediate=async()=>{
     if(stoppingRef.current)return;
-    stoppingRef.current=true;setStop('stopping');inviteGeneration.current++;connectionEpoch.current++;retireSnapshot();setActionError(null);
+    stoppingRef.current=true;setStop('stopping');inviteGeneration.current++;setGeneratingInvite(false);connectionEpoch.current++;retireSnapshot();setActionError(null);
     try{await bridge.revokeActiveSession('immediate_disconnect');}
     catch(err){setActionError(err instanceof Error?err.message:'停止请求未确认。');}
     try{
@@ -511,7 +514,17 @@ export function App({ bridge: providedBridge }: AppProps) {
   const sessionControls=<>{directSessionControls}{sharedSessionControls}</>;
   // Normal outgoing controls live only in the assistance workbench. Incoming
   // control and uncertain stop recovery stay reachable regardless of page.
-  const showGlobalDirect=activeSession?.role==='host'||stopPhase==='stopping'||stopPhase==='unconfirmed';
+  // `busy` describes both starting a local receiving route and an outgoing
+  // connection; it is not evidence of which operation the user requested.
+  // Keep no-session status/stop actions in the existing home title area. A
+  // transient busy snapshot must never insert a new row above the launcher.
+  const showAssistHome=activeTab==='assist'&&!activeSession&&!hasSharedWork;
+  const homeCanShowControls=showAssistHome&&!pendingPairing&&!pendingApproval&&!pendingFingerprint&&!pendingOperation;
+  const homeStopControl=homeCanShowControls&&(stopPhase==='stopping'||stopPhase==='unconfirmed');
+  const homePendingAction=homeStopControl?(stopPhase==='stopping'?'stopping':'stop-unconfirmed'):
+    homeCanShowControls&&(connecting||sharedConnecting||!!uncertainConnection)?'connect':
+    homeCanShowControls&&busy&&!hostInviteEditable&&!generatingInvite&&!invite?'verify':undefined;
+  const showGlobalDirect=activeSession?.role==='host'||(stopPhase==='stopping'||stopPhase==='unconfirmed')&&!homeStopControl;
   const showGlobalShared=sharedStopUnconfirmed||sharedModel.stopPending||(showSessionWorkspace&&hasSharedWork&&!inlineSessionControls);
   const globalSessionControls=showGlobalDirect||showGlobalShared?<>{showGlobalDirect&&directSessionControls}{showGlobalShared&&sharedSessionControls}</>:undefined;
   const sessionNotices=<>
@@ -542,14 +555,15 @@ export function App({ bridge: providedBridge }: AppProps) {
             <RemoteWorkspaceSlot store={store} session={activeSession} bridge={directWorkspace} section={directSection} taskViewMode={taskViewMode} selectedTaskId={selectedTaskId} onNavigate={navigateDirectSection} remoteAvailable={directOperational} openLinkedTask={openLinkedTask} onTask={() => setDirectSection('tasks')}/>
             </div>
           </section></div>}
-          {activeTab === 'assist' && ((busy&&!hostInviteEditable) || connecting || sharedConnecting || !!uncertainConnection) && !activeSession && !pendingPairing && <div className="mb-3 flex items-center gap-3"><StatusIndicator tone="neutral" loading={connecting||sharedConnecting} label="等待连接 / 核验"/><Button variant="danger" onClick={() => void handleDisconnectImmediate()}>停止等待</Button></div>}
-          {activeTab === 'assist' && !activeSession && !hasSharedWork && (
+          {showAssistHome && (
             <AssistHome
               runtimeConnected={runtimeConnected}
               localDeviceId={localDeviceId}
               publicAddress={publicAddress}
               numericAddressSupported={!!bridge.publicDeviceAddress}
               onStopWaiting={hostInviteEditable?handleDisconnectImmediate:undefined}
+              pendingAction={homePendingAction}
+              onAbortPending={handleDisconnectImmediate}
               longTermControl={runtimeConnected&&bridge.shared?.hostCode?<HostAssistanceCode api={bridge.shared} publicAddress={publicAddress} disabled={networkPolicy==='offline'||displayRelayStatus==='policy_blocked'||connecting||sharedConnecting||!!uncertainConnection||stopPhase==='stopping'||stopPhase==='unconfirmed'||busy&&!hostInviteEditable}/>:undefined}
               canEditHostInvite={hostInviteEditable && !connecting && !sharedConnecting && !uncertainConnection && stopPhase!=='stopping' && stopPhase!=='unconfirmed'}
               connecting={connecting||sharedConnecting}

@@ -226,6 +226,78 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     expect(await screen.findByRole('tooltip')).toHaveTextContent('已复制');
   });
 
+  it('does not render outgoing waiting status or displace the launcher during local receiving operations', async()=>{
+    const bridge=createMockBridge(),base=await bridge.getAppState();
+    let snapshot:AppStateSnapshot={...base,busy:false,hostInviteEditable:false,hostShortAvailable:false,hostLongAvailable:false};
+    let notify=()=>{};
+    let completeGenerate!:()=>void,completeStop!:()=>void;
+    const generateGate=new Promise<void>(resolve=>{completeGenerate=resolve;});
+    const stopGate=new Promise<void>(resolve=>{completeStop=resolve;});
+    const expiresAt=new Date(Date.now()+900_000).toISOString();
+    bridge.subscribeStateChanges=vi.fn(async callback=>{notify=callback;return()=>{};});
+    vi.mocked(bridge.getAppState).mockImplementation(async()=>snapshot);
+    vi.mocked(bridge.createInvite).mockImplementation(async()=>{
+      snapshot={...snapshot,busy:true,hostInviteEditable:false,relayStatus:'disconnected'};notify();
+      await generateGate;
+      snapshot={...snapshot,busy:true,hostInviteEditable:true,hostShortAvailable:true,hostInviteExpiresAt:expiresAt,relayStatus:'connected'};notify();
+      return {target_device_id:base.deviceId!,invite_code:'123456',local_fingerprint:'fixture',expires_at:expiresAt};
+    });
+    vi.mocked(bridge.revokeActiveSession).mockImplementation(async()=>{
+      snapshot={...snapshot,busy:true,hostInviteEditable:false,hostShortAvailable:false,relayStatus:'disconnected'};notify();
+      await stopGate;
+      snapshot={...snapshot,busy:false,hostInviteEditable:false,hostShortAvailable:false,relayStatus:'connected'};notify();
+    });
+    render(<App bridge={bridge}/>);
+    const user=userEvent.setup();
+    await screen.findByLabelText('接收状态：未开放');
+    const heading=screen.getByRole('heading',{name:'远程协助'}).closest('header')!;
+    const form=screen.getByRole('article',{name:'连接伙伴设备'});
+    const device=screen.getByLabelText('对方设备 ID');
+    await user.type(device,'123456789');
+    await user.click(screen.getByRole('button',{name:'生成一次性协助码'}));
+    await screen.findByLabelText('接收状态：离线');
+    expect(screen.queryByText('等待连接 / 核验')).not.toBeInTheDocument();
+    expect(screen.queryByText('状态待核实')).not.toBeInTheDocument();
+    expect(screen.getByRole('heading',{name:'远程协助'}).closest('header')).toBe(heading);
+    expect(screen.getByRole('article',{name:'连接伙伴设备'})).toBe(form);
+    expect(device).toHaveValue('123456789');
+    expect(screen.getByRole('button',{name:'连接设备'})).toBeDisabled();
+    await act(async()=>{completeGenerate();await generateGate;});
+    const stop=await screen.findByRole('button',{name:'停止全部接收'});
+    expect(heading).toContainElement(stop);
+    await user.click(stop);
+    expect(heading).toContainElement(screen.getByRole('button',{name:'正在停止协助'}));
+    expect(screen.queryByText('等待连接 / 核验')).not.toBeInTheDocument();
+    expect(screen.queryByRole('region',{name:'当前活跃会话控制'})).not.toBeInTheDocument();
+    await act(async()=>{completeStop();await stopGate;});
+    await waitFor(()=>expect(screen.getByRole('button',{name:'生成一次性协助码'})).toBeEnabled());
+    expect(screen.getByRole('article',{name:'连接伙伴设备'})).toBe(form);
+    expect(device).toHaveValue('123456789');
+    expect(bridge.revokeActiveSession).toHaveBeenCalledExactlyOnceWith('immediate_disconnect');
+  });
+
+  it('keeps an unconfirmed receive stop retriable in the header without a new page row',async()=>{
+    const bridge=createMockBridge(),base=await bridge.getAppState();
+    let snapshot:AppStateSnapshot={...base,busy:true,hostInviteEditable:true,hostShortAvailable:true,hostLongAvailable:false,hostInviteExpiresAt:new Date(Date.now()+60000).toISOString()};
+    vi.mocked(bridge.getAppState).mockImplementation(async()=>snapshot);
+    vi.mocked(bridge.revokeActiveSession).mockRejectedValueOnce(Error('IPC failure')).mockImplementationOnce(async()=>{
+      snapshot={...snapshot,busy:false,hostInviteEditable:false,hostShortAvailable:false};
+    });
+    render(<App bridge={bridge}/>);
+    const user=userEvent.setup();
+    const first=await screen.findByRole('button',{name:'停止全部接收'});
+    const header=first.closest('header')!;
+    await user.click(first);
+    expect(await screen.findByText('停止状态待核实')).toBeVisible();
+    const retry=screen.getByRole('button',{name:'重试停止'});
+    expect(header).toContainElement(retry);
+    expect(screen.queryByText('等待连接 / 核验')).not.toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'连接设备'})).toBeDisabled();
+    await user.click(retry);
+    await waitFor(()=>expect(screen.getByRole('button',{name:'生成一次性协助码'})).toBeEnabled());
+    expect(bridge.revokeActiveSession).toHaveBeenCalledTimes(2);
+  });
+
   it('verifies an unknown peer inline without a modal', async () => {
     const bridge = createMockBridge();
     const user = userEvent.setup();
@@ -341,7 +413,9 @@ describe('AgentLink Desktop UI (real bridge + host/controller flows)', () => {
     await user.click(screen.getByRole('button',{name:'连接设备'}));
     expect(await screen.findByText('连接状态待核实')).toBeVisible();
     expect(screen.queryByText('未及时收到响应')).not.toBeInTheDocument();
-    expect(await screen.findByText('等待连接 / 核验')).toBeVisible();
+    const waiting=await screen.findByText('等待连接 / 核验');
+    expect(screen.getByRole('heading',{name:'远程协助'}).closest('header')).toContainElement(waiting);
+    expect(waiting).toBeVisible();
     const session:ActiveSession={role:'controller',sessionId:'fresh',peerDeviceId:peer,peerPublicAddress:123456789,peerAlias:'目标设备',state:'active',capabilities:['diagnostics'],expiresAt:new Date(Date.now()+60000).toISOString()};
     current={...base,busy:true,activeSession:session};readFailure=false;
     await act(async()=>{notify();});

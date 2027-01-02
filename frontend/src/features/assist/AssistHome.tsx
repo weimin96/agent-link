@@ -21,6 +21,8 @@ interface AssistHomeProps {
   numericAddressSupported?:boolean;
   longTermControl?:ReactNode;
   onStopWaiting?:()=>void|Promise<void>;
+  pendingAction?:'connect'|'verify'|'stopping'|'stop-unconfirmed';
+  onAbortPending?:()=>void|Promise<void>;
   busy?: boolean;
   connecting?:boolean;
   canEditHostInvite?: boolean;
@@ -43,7 +45,7 @@ interface AssistHomeProps {
 type RequestKind = 'generate' | 'copy' | 'connect';
 
 export function AssistHome({
-  runtimeConnected, localDeviceId, publicAddress,numericAddressSupported,longTermControl, onStopWaiting, busy = false, connecting=false, canEditHostInvite=false, relayStatus, invite, remainingSeconds: fixedSeconds, actionError,
+  runtimeConnected, localDeviceId, publicAddress,numericAddressSupported,longTermControl, onStopWaiting,pendingAction,onAbortPending, busy = false, connecting=false, canEditHostInvite=false, relayStatus, invite, remainingSeconds: fixedSeconds, actionError,
   onGenerateInvite, onCopyInvite, onManageLongTermCode, onConnectCode,initialFavoriteDraft,onInitialDraftConsumed,favoritesApi,refreshRevision,onInspectFavorite,onConnectFavorite,
 }: AssistHomeProps) {
   const now = useDisplayClock(!!invite && fixedSeconds===undefined);
@@ -111,8 +113,17 @@ export function AssistHome({
     setShowPeerCode(false);
     void run('connect',()=>onConnectFavorite(row));
   };
+  // Keep status and cancel/retry in the existing title action slot rather
+  // than inserting a block above the page. Confirmed receiving keeps its own
+  // action and an in-flight stop can't briefly surface a second action.
+  const headerAction=pendingAction&&onAbortPending?<div className="assist-header-status">
+    {pendingAction==='stopping'?<Button size="sm" variant="outline" className="launch-stop" loading disabled aria-label="正在停止协助"><Power size={15} aria-hidden="true"/>正在停止…</Button>:
+      <><StatusIndicator tone={pendingAction==='stop-unconfirmed'?'warning':'neutral'} loading={pendingAction==='connect'&&connecting}
+        label={pendingAction==='connect'?'等待连接 / 核验':pendingAction==='verify'?'状态待核实':'停止状态待核实'}/>
+        <Button size="sm" variant="danger" onClick={()=>void onAbortPending()}>{pendingAction==='stop-unconfirmed'?'重试停止':pendingAction==='verify'?'停止':'停止等待'}</Button></>}
+    </div>:receiving&&onStopWaiting?<Button size="sm" variant="outline" className="launch-stop" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>:undefined;
   return <div className="assist-launcher">
-    <PageHeader title="远程协助" className="assist-home-heading" actions={receiving&&onStopWaiting?<Button size="sm" variant="outline" className="launch-stop" aria-label="停止全部接收" disabled={blocked||pending!==null||!canEditHostInvite} onClick={()=>void onStopWaiting()}><Power size={15} aria-hidden="true"/>停止接收</Button>:undefined}/>
+    <PageHeader title="远程协助" className="assist-home-heading" actions={headerAction}/>
     {!runtimeConnected && <p role="status" className="launch-notice">未连接桌面核心，请在桌面应用中连接。</p>}
     {relayStatus === 'policy_blocked' && <p role="alert" className="launch-error">当前网络策略不允许连接，请联系管理员。</p>}
     {runtimeConnected && relayStatus === 'offline' && <p role="status" className="launch-notice">当前处于离线策略，无法连接或生成协助码。</p>}
