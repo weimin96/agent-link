@@ -5,7 +5,9 @@
 use crate::interactive_pty::TerminalConfig;
 use agentlink_domain::{DomainError, ErrorCode};
 use portable_pty::{native_pty_system, CommandBuilder, PtySize};
-use process_wrap::std::{ChildWrapper, CommandWrap, CreationFlags, JobObject, KillOnDrop};
+use process_wrap::std::{
+    ChildWrapper, CommandWrap, CreationFlags, JobObject, JobObjectChild, KillOnDrop,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     io::{self, Read, Write},
@@ -148,6 +150,7 @@ enum CommandToHelper {
 }
 pub(crate) struct WindowsTerminal {
     child: Option<Box<dyn ChildWrapper>>,
+    cleanup_confirmed: bool,
     tx: Option<SyncSender<CommandToHelper>>,
     receive: Arc<SharedReceive>,
     exit_seen: Option<tokio::time::Instant>,
@@ -185,24 +188,74 @@ impl WindowsTerminal {
             }
         }
         // The child cannot create a shell until it is assigned to the Job.
-        let mut child = CommandWrap::from(cmd)
+        let mut native_spawned = false;
+        let wrapped = CommandWrap::from(cmd)
             .wrap(CreationFlags(CREATE_NO_WINDOW))
             .wrap(JobObject)
             .wrap(KillOnDrop)
-            .spawn()
-            .map_err(|_| unavailable("cannot create contained Windows terminal helper"))?;
-        let stdin = child
-            .stdin()
-            .take()
-            .ok_or_else(|| uncertain("helper input unavailable; helper cleanup unconfirmed"))?;
-        let stdout = child
-            .stdout()
-            .take()
-            .ok_or_else(|| uncertain("helper output unavailable; helper cleanup unconfirmed"))?;
-        let receive = Arc::new(SharedReceive {
-            state: Mutex::new(Receive::default()),
-            wake,
-        });
+            .spawn_with(|cmd| {
+                let child = cmd.spawn()?;
+                native_spawned = true;
+                Ok(child)
+            })
+            .map_err(|_| {
+                if native_spawned {
+                    uncertain("terminal helper job setup or cleanup unconfirmed")
+                } else {
+                    unavailable("cannot create contained Windows terminal helper")
+                }
+            })?;
+        // process-wrap registers wrappers in order. KillOnDrop (last) sets the
+        // kernel Job's KILL_ON_JOB_CLOSE flag, but its outer std child Drop
+        // additionally calls kill()+wait() without a deadline. Remove ONLY
+        // that outer guard, after verifying the next layer actually owns the
+        // Job. Never unwrap JobObjectChild itself (that would leak its handle).
+        if !(wrapped.inner() as &dyn std::any::Any).is::<JobObjectChild>() {
+            return Err(uncertain("terminal helper job ownership unconfirmed"));
+        }
+        let mut result = Self {
+            child: Some(wrapped.into_inner()),
+            cleanup_confirmed: false,
+            tx: None,
+            receive: Arc::new(SharedReceive {
+                state: Mutex::new(Receive::default()),
+                wake,
+            }),
+            exit_seen: None,
+            seq: 0,
+        };
+        // All side effects after spawn have the same bounded cleanup owner,
+        // including errors obtaining pipes or starting either I/O thread.
+        if let Err(message) = result.start_io(encoded) {
+            return Err(result.startup_failure(message));
+        }
+        let deadline = Instant::now() + Duration::from_secs(4);
+        while Instant::now() < deadline {
+            let status = result
+                .receive
+                .state
+                .lock()
+                .map(|r| (r.ready, r.failed))
+                .ok();
+            let Some((ready, failed)) = status else {
+                return Err(result.startup_failure("terminal helper state unavailable"));
+            };
+            if failed {
+                break;
+            }
+            if ready {
+                return Ok(result);
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+        Err(result.startup_failure("native Windows terminal readiness not confirmed"))
+    }
+
+    fn start_io(&mut self, encoded: Vec<u8>) -> Result<(), &'static str> {
+        let child = self.child.as_mut().ok_or("terminal helper missing")?;
+        let stdin = child.stdin().take().ok_or("helper input unavailable")?;
+        let stdout = child.stdout().take().ok_or("helper output unavailable")?;
+        let receive = &self.receive;
         let (tx, rx) = mpsc::sync_channel(4);
         let writer_receive = receive.clone();
         thread::Builder::new()
@@ -240,9 +293,7 @@ impl WindowsTerminal {
                     }
                 }
             })
-            .map_err(|_| {
-                uncertain("cannot start local terminal writer; helper cleanup unconfirmed")
-            })?;
+            .map_err(|_| "cannot start local terminal writer")?;
         let reader_receive = receive.clone();
         thread::Builder::new()
             .name("agentlink-conpty-output".into())
@@ -260,39 +311,19 @@ impl WindowsTerminal {
                     }
                 }
             })
-            .map_err(|_| {
-                uncertain("cannot start local terminal reader; helper cleanup unconfirmed")
-            })?;
-        let mut result = Self {
-            child: Some(child),
-            tx: Some(tx),
-            receive,
-            exit_seen: None,
-            seq: 0,
-        };
-        let deadline = Instant::now() + Duration::from_secs(4);
-        while Instant::now() < deadline {
-            let (ready, failed) = result
-                .receive
-                .state
-                .lock()
-                .map(|r| (r.ready, r.failed))
-                .map_err(|_| uncertain("terminal helper state unavailable"))?;
-            if failed {
-                break;
-            }
-            if ready {
-                return Ok(result);
-            }
-            thread::sleep(Duration::from_millis(10));
-        }
-        if !result.close() {
-            return Err(uncertain("terminal helper startup cleanup unconfirmed"));
-        }
-        Err(unavailable(
-            "native Windows terminal readiness not confirmed",
-        ))
+            .map_err(|_| "cannot start local terminal reader")?;
+        self.tx = Some(tx);
+        Ok(())
     }
+
+    fn startup_failure(&mut self, message: &'static str) -> DomainError {
+        if self.close() {
+            unavailable(message)
+        } else {
+            uncertain("terminal helper startup cleanup unconfirmed")
+        }
+    }
+
     pub fn send(&self, bytes: &[u8]) -> Result<bool, DomainError> {
         let sender = self
             .tx
@@ -444,33 +475,118 @@ impl WindowsTerminal {
     }
     pub fn close(&mut self) -> bool {
         self.tx.take();
-        if let Ok(mut state) = self.receive.state.lock() {
+        // Do not let a stalled local reader hold up termination of the Job.
+        if let Ok(mut state) = self.receive.state.try_lock() {
             state.output.clear();
             state.first = state.produced;
         }
         let Some(mut child) = self.child.take() else {
-            return true;
+            return self.cleanup_confirmed;
         };
-        if child.try_wait().is_ok_and(|s| s.is_some()) {
-            return true;
-        }
-        let signalled = child.start_kill().is_ok();
-        let deadline = Instant::now() + Duration::from_millis(500);
-        while Instant::now() < deadline {
-            match child.try_wait() {
-                Ok(Some(_)) => return signalled,
-                Ok(None) => thread::sleep(Duration::from_millis(10)),
-                Err(_) => break,
-            }
-        }
-        // KillOnDrop owns the exact job even when confirmation is unavailable.
-        drop(child);
-        false
+        self.cleanup_confirmed = close_owned_job(&mut *child);
+        // The inner JobObjectChild closes its owned KILL_ON_JOB_CLOSE handle
+        // without calling wait(), even when confirmation is unavailable.
+        self.cleanup_confirmed
     }
 }
 impl Drop for WindowsTerminal {
     fn drop(&mut self) {
         let _ = self.close();
+    }
+}
+
+/// Only this exact owned Job may be terminated. JobObjectChild::try_wait
+/// requires the leader exit and zero active processes in the whole Job.
+fn close_owned_job(child: &mut dyn ChildWrapper) -> bool {
+    if child.try_wait().is_ok_and(|status| status.is_some()) {
+        return true;
+    }
+    let signalled = child.start_kill().is_ok();
+    let deadline = Instant::now() + Duration::from_millis(500);
+    while Instant::now() < deadline {
+        match child.try_wait() {
+            Ok(Some(_)) => return signalled,
+            Ok(None) => thread::sleep(
+                Duration::from_millis(10).min(deadline.saturating_duration_since(Instant::now())),
+            ),
+            Err(_) => break,
+        }
+    }
+    false
+}
+
+#[cfg(test)]
+mod cleanup_tests {
+    use super::*;
+    use std::{collections::VecDeque, os::windows::process::ExitStatusExt, process::ExitStatus};
+
+    #[derive(Debug)]
+    struct MockJob {
+        observations: VecDeque<io::Result<Option<ExitStatus>>>,
+        terminate_ok: bool,
+        terminated: bool,
+    }
+    impl ChildWrapper for MockJob {
+        fn inner(&self) -> &dyn ChildWrapper {
+            self
+        }
+        fn inner_mut(&mut self) -> &mut dyn ChildWrapper {
+            self
+        }
+        fn into_inner(self: Box<Self>) -> Box<dyn ChildWrapper> {
+            self
+        }
+        fn start_kill(&mut self) -> io::Result<()> {
+            self.terminated = true;
+            if self.terminate_ok {
+                Ok(())
+            } else {
+                Err(io::ErrorKind::PermissionDenied.into())
+            }
+        }
+        fn try_wait(&mut self) -> io::Result<Option<ExitStatus>> {
+            self.observations.pop_front().unwrap_or(Ok(None))
+        }
+        fn wait(&mut self) -> io::Result<ExitStatus> {
+            // A blocking wait is not part of the owner's cleanup contract.
+            unreachable!("unbounded job wait")
+        }
+    }
+
+    #[test]
+    fn cleanup_requires_job_exit_confirmation() {
+        let mut job = MockJob {
+            observations: [Ok(None), Ok(Some(ExitStatus::from_raw(0)))].into(),
+            terminate_ok: true,
+            terminated: false,
+        };
+        assert!(close_owned_job(&mut job));
+        assert!(job.terminated);
+        let mut job = MockJob {
+            observations: [Ok(None), Err(io::ErrorKind::Other.into())].into(),
+            terminate_ok: true,
+            terminated: false,
+        };
+        assert!(!close_owned_job(&mut job));
+        assert!(job.terminated);
+        let mut job = MockJob {
+            observations: [Ok(Some(ExitStatus::from_raw(0)))].into(),
+            terminate_ok: false,
+            terminated: false,
+        };
+        assert!(close_owned_job(&mut job));
+        assert!(!job.terminated);
+    }
+
+    #[test]
+    fn running_job_past_deadline_is_not_confirmed() {
+        let mut job = MockJob {
+            observations: VecDeque::new(),
+            terminate_ok: true,
+            terminated: false,
+        };
+        assert!(!close_owned_job(&mut job));
+        assert!(job.terminated);
     }
 }
 
