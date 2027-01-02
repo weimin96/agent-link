@@ -50,6 +50,7 @@ jobs:
           [[ -n "$PUBLIC_KEY" ]] || { echo "Missing public updater verification key"; exit 1; }
           if [[ "$PLATFORMS" == all || "$PLATFORMS" == both || "$PLATFORMS" == macos ]]; then [[ "$MAC_CERT_PIN" =~ ^[0-9A-F]{40}$ ]]; fi
           python3 scripts/release/version.py "$VERSION"
+          python3 scripts/release/check-changelog.py "$VERSION"
           # Fail cheap on packaging-contract regressions before any native
           # runner spends minutes compiling or producing install artifacts.
           python3 scripts/release/test-bundled-tools.py
