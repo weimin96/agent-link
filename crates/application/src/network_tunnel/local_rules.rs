@@ -282,7 +282,7 @@ impl LocalProxyRules {
 /// exact service scope. The eventual target approval is narrowed to that
 /// selection; this function neither authorizes nor resolves any destination.
 pub(super) fn narrow_requested_scope(requested: &Scope, selected: Scope) -> io::Result<Scope> {
-    if selected.rules().iter().all(|d| requested.allows(d)) {
+    if selected.rules().iter().all(|d| requested.rules().contains(d)||requested.allows(d)) {
         Ok(selected)
     } else {
         Err(io::ErrorKind::PermissionDenied.into())

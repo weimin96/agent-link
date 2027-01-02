@@ -1,4 +1,5 @@
-[{"name":"dns absolute","mode":"tcp","targets":[{"host":"MaP.Example.","port":443}],"canonicalHosts":["map.example"]},
+[
+{"name":"dns absolute","mode":"tcp","targets":[{"host":"MaP.Example.","port":443}],"canonicalHosts":["map.example"]},
 {"name":"private IPv4","mode":"tcp","targets":[{"host":"192.168.1.10","port":443}],"canonicalHosts":["192.168.1.10"]},
 {"name":"loopback IPv4","mode":"tcp","targets":[{"host":"127.0.0.1","port":443}],"canonicalHosts":["127.0.0.1"]},
 {"name":"canonical IPv6","mode":"tcp","targets":[{"host":"2001:0DB8:0000:0000:0000:0000:0000:0010","port":443}],"canonicalHosts":["2001:db8::10"]},
@@ -38,4 +39,11 @@
 {"name":"TCP count","mode":"tcp","targets":[{"host":"fixture.test","port":80},{"host":"fixture.test","port":81}],"canonicalHosts":null},
 {"name":"empty list","mode":"socks5","targets":[],"canonicalHosts":null},
 {"name":"SOCKS count 8","mode":"socks5","targets":[{"host":"fixture.test","port":1},{"host":"fixture.test","port":2},{"host":"fixture.test","port":3},{"host":"fixture.test","port":4},{"host":"fixture.test","port":5},{"host":"fixture.test","port":6},{"host":"fixture.test","port":7},{"host":"fixture.test","port":8}],"canonicalHosts":["fixture.test","fixture.test","fixture.test","fixture.test","fixture.test","fixture.test","fixture.test","fixture.test"]},
-{"name":"SOCKS count 9","mode":"socks5","targets":[{"host":"fixture.test","port":1},{"host":"fixture.test","port":2},{"host":"fixture.test","port":3},{"host":"fixture.test","port":4},{"host":"fixture.test","port":5},{"host":"fixture.test","port":6},{"host":"fixture.test","port":7},{"host":"fixture.test","port":8},{"host":"fixture.test","port":9}],"canonicalHosts":null}]
+{"name":"SOCKS count 9","mode":"socks5","targets":[{"host":"fixture.test","port":1},{"host":"fixture.test","port":2},{"host":"fixture.test","port":3},{"host":"fixture.test","port":4},{"host":"fixture.test","port":5},{"host":"fixture.test","port":6},{"host":"fixture.test","port":7},{"host":"fixture.test","port":8},{"host":"fixture.test","port":9}],"canonicalHosts":null},
+{"name":"approved private subnet","mode":"socks5","targets":[{"host":"192.168.1.0/24","port":443}],"canonicalHosts":["192.168.1.0/24"]},
+{"name":"explicit subnet port","mode":"socks5","targets":[{"host":"10.1.2.128/25","port":5432}],"canonicalHosts":["10.1.2.128/25"]},
+{"name":"subnet host bits","mode":"socks5","targets":[{"host":"10.1.2.1/24","port":443}],"canonicalHosts":null},
+{"name":"too broad private subnet","mode":"socks5","targets":[{"host":"10.1.0.0/16","port":443}],"canonicalHosts":null},
+{"name":"public subnet","mode":"socks5","targets":[{"host":"8.8.8.0/24","port":443}],"canonicalHosts":null},
+{"name":"browser subnet forbidden","mode":"browser_socks5","targets":[{"host":"192.168.1.0/24","port":443}],"canonicalHosts":null},
+{"name":"tcp subnet forbidden","mode":"tcp","targets":[{"host":"192.168.1.0/24","port":443}],"canonicalHosts":null}]

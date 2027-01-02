@@ -1076,6 +1076,9 @@ impl ApprovalPrompt for InteractiveApprovalConsole {
         if p.mode == agentlink_application::network_tunnel::NetworkMode::BrowserSocks5 {
             eprintln!("浏览器代理（主控端本机）：不要求本机密码。对方设备上的任何本机进程都能访问以下获批的服务；不授权其他地址。");
         }
+        if p.targets.iter().any(|target| target.host.contains('/')) {
+            eprintln!("本次申请包含私有 IPv4 网段：允许访问网段内的数字 IP 和列明 TCP 端口，不授权其他端口、域名或网段，无自动发现。");
+        }
         for target in &p.targets {
             eprintln!("  {}:{}", target.host.escape_default(), target.port);
         }

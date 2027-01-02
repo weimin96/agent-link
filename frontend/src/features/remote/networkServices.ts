@@ -27,6 +27,19 @@ function canonicalHost(input:string):string|null {
   const a=Number(labels[0]),b=Number(labels[1]);
   return a===0||a>=224||a===169&&b===254||host==='100.100.100.200'||host==='168.63.129.16'?null:host;
 }
+// Match the Rust rule-only RFC1918 contract. A stream destination still
+// requires an exact numeric IPv4 address or a separately approved hostname.
+export function canonicalSubnet(input:string):string|null {
+  const match=input.match(/^((?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){3})\/(2[4-9]|3[012])$/);
+  if(!match)return null;
+  const parts=match[1]!.split('.').map(Number),prefix=Number(match[2]);
+  if(parts.some(n=>n>255))return null;
+  const [a,b]=parts;
+  if(!(a===10||a===172&&b!>=16&&b!<=31||a===192&&b===168))return null;
+  const address=parts.reduce((n,part)=>(n*256+part)>>>0,0);
+  const mask=(0xffffffff<<(32-prefix))>>>0;
+  return ((address&mask)>>>0)===address?input:null;
+}
 export function represent(rule:NetworkRule){return (rule.host.includes(':')?'['+rule.host+']':rule.host)+':'+rule.port;}
 export function servicesFromRules(rules:NetworkRule[],mode:NetworkMode):NetworkRule[]|null{
   if(!rules.length||rules.length>(mode==='tcp'?1:8))return null;
@@ -34,7 +47,7 @@ export function servicesFromRules(rules:NetworkRule[],mode:NetworkMode):NetworkR
   const result:NetworkRule[]=[];
   for(const r of rules){
     if(!r||typeof r.host!=='string'||!validPort(r.port))return null;
-    const host=canonicalHost(r.host);
+    const host=r.host.includes('/')?(mode==='socks5'?canonicalSubnet(r.host):null):canonicalHost(r.host);
     const key=host+':'+r.port;
     if(!host||unique.has(key))return null;
     unique.add(key);result.push({host,port:r.port});

@@ -2,6 +2,7 @@ import {render,screen,waitFor,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import {NetworkWorkspace} from './NetworkWorkspace';
+import {NetworkApprovalDetails,readNetworkApproval} from './NetworkApprovalDetails';
 import type {RemoteWorkspaceBridge} from '../../lib/bridge';
 
 it('saves and edits a group without granting access, then opens both services and stops them with one request',async()=>{
@@ -380,4 +381,35 @@ it('suspends hidden display-only list polling but continues revoking held one-ti
   toggle(true);await vi.advanceTimersByTimeAsync(0);expect(list).toHaveBeenCalledTimes(count+3);
   expect(session.take(r.id)).toBeNull();
  }finally{deactivate();visibility.mockRestore();vi.useRealTimers();}
+});
+
+it('templates fill editable drafts for each forwarding mode without starting a rule or approving a range',async()=>{
+ const remoteNetworkStart=vi.fn();
+ const bridge={remoteNetworkStart,remoteNetworkList:vi.fn(async()=>[]),remoteNetworkStop:vi.fn()} as unknown as RemoteWorkspaceBridge;
+ render(<NetworkWorkspace bridge={bridge} disabled={false}/>);
+ const user=userEvent.setup();
+ await user.click(screen.getByRole('button',{name:'TCP · Web 服务'}));
+ expect(screen.getByLabelText('模式')).toHaveValue('tcp');
+ expect(screen.getByLabelText('服务地址')).toHaveValue('127.0.0.1:8080');
+ await user.clear(screen.getByLabelText('服务地址'));await user.type(screen.getByLabelText('服务地址'),'127.0.0.1:5432');
+ expect(screen.getByLabelText('服务地址')).toHaveValue('127.0.0.1:5432');
+ await user.click(screen.getByRole('button',{name:'远端网络 · 内网网段'}));
+ expect(screen.getByLabelText('模式')).toHaveValue('socks5');
+ expect(screen.getByLabelText('服务地址')).toHaveValue('192.168.1.0/24:443');
+ expect(screen.getByRole('button',{name:'开启转发'})).toBeEnabled();
+ await user.click(screen.getByRole('button',{name:'了解服务地址'}));
+ expect(await screen.findByRole('dialog',{name:'服务地址说明'})).toHaveTextContent('不支持通配符或端口范围');
+ await user.keyboard('{Escape}');
+ await user.click(screen.getByRole('button',{name:'浏览器代理 · 开发页面'}));
+ expect(screen.getByLabelText('模式')).toHaveValue('browser_socks5');
+ expect(screen.getByLabelText('服务地址')).toHaveValue('127.0.0.1:3000');
+ expect(remoteNetworkStart).not.toHaveBeenCalled();
+});
+
+it('review displays the exact subnet and TCP port rather than implying unrestricted network access',()=>{
+ const details={peer:'peer-1',session:'session-1',mode:'socks5',targets:[{host:'192.168.1.0/24',port:443}]};
+ render(<NetworkApprovalDetails approval={readNetworkApproval(details)}/>);
+ expect(screen.getByText('192.168.1.0/24:443')).toBeVisible();
+ expect(screen.getByText(/不授权其他地址或端口/)).toBeVisible();
+ expect(readNetworkApproval({...details,mode:'browser_socks5'})).toBeNull();
 });

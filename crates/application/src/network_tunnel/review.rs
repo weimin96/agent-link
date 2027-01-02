@@ -379,6 +379,27 @@ mod tests {
         }
     }
     #[tokio::test]
+    async fn subnet_review_cannot_be_broadened_after_submission() -> Result<(), Box<dyn std::error::Error>> {
+        let owner=Owner(Default::default());let mut case=Case::new(&owner);
+        let request=NetworkOpenBody{mode:NetworkMode::Socks5,targets:vec![NetworkRule{host:"192.168.1.0/24".into(),port:443}],allow_lan:false,allow_public:false};
+        assert_eq!(case.state(10,Action::Submit{request:request.clone()})?,State::Pending);
+        let mut broadened=request.clone();broadened.targets[0].port=80;
+        assert!(case.act(10,Action::Submit{request:broadened}).is_err());
+        assert!(case.act(10,Action::Activate).is_err());
+        case.host.drive().await;
+        assert_eq!(owner.0.load(Ordering::SeqCst),1);
+        match case.act(10,Action::Activate)?{
+            ReviewResult::Activate(exact,scope,_)=>{
+                assert_eq!(exact,request);
+                let allowed=super::super::scope::Destination::new("192.168.1.23",443)?;
+                assert_eq!(scope.resolve_allowed(&allowed).await?,vec!["192.168.1.23:443".parse::<std::net::SocketAddr>()?]);
+                assert!(scope.resolve_allowed(&super::super::scope::Destination::new("192.168.1.23",80)?).await.is_err());
+            },
+            _=>return Err(invalid("missing subnet approval").into()),
+        }
+        Ok(())
+    }
+    #[tokio::test]
     async fn duplicate_submit_and_activation_do_not_repeat_approval_or_grant(
     ) -> Result<(), DomainError> {
         let owner = Owner(Default::default());

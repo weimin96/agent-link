@@ -16,8 +16,9 @@ export function readNetworkApproval(details:unknown):Approval|null{
 export function NetworkApprovalDetails({approval}:{approval:Approval|null}){
   if(!approval)return <p role="alert">服务或设备无法核实，请重新申请。</p>;
   return <section aria-label="实际申请范围" className="space-y-2 text-sm"><p>申请设备：<code>{approval.peer}</code></p>
-    <p>方式：{modeLabel(approval.mode)}{approval.mode==='socks5'?' · SOCKS5 凭据认证':approval.mode==='browser_socks5'?' · SOCKS5 本机免密':''} · {approval.targets.length} 个服务 · 仅本次协助</p>
+    <p>方式：{modeLabel(approval.mode)}{approval.mode==='socks5'?' · SOCKS5 凭据认证':approval.mode==='browser_socks5'?' · SOCKS5 本机免密':''} · {approval.targets.length} 项规则 · 仅本次协助</p>
     {approval.mode==='browser_socks5'&&<p className="font-medium">主控端免密，其任何本机进程均可访问获准服务。</p>}
+    {approval.targets.some(r=>r.host.includes('/'))&&<p className="font-medium">包含内网网段规则：允许访问列明网段内的数字 IP 和对应 TCP 端口，不授权其他地址或端口；不会主动扫描。</p>}
     {approval.mode==='tcp'&&<p>主控端程序可连接转发端口，服务登录验证仍有效。</p>}
     <ul>{approval.targets.map((r,i)=><li key={i}><code>{represent(r)}</code></li>)}</ul></section>;
 }

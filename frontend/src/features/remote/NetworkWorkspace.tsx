@@ -16,12 +16,24 @@ function pathLabel(path:string){return ({lan:'局域网直连',public_tcp:'公�
 function NetworkModeHelp(){
   return <HelpPopover label="了解转发模式" title="网络转发模式说明">
     <dl>
-      <dt>远端网络</dt><dd>通过需用户名和密码的 SOCKS5 代理访问最多 8 项明确授权的主机与端口。</dd>
+      <dt>远端网络</dt><dd>通过需用户名和密码的 SOCKS5 代理访问最多 8 项明确授权的主机或私有 IPv4 网段及端口。</dd>
       <dt>TCP</dt><dd>一个本机监听端口转发到一个对端服务；服务本身的登录验证仍有效。</dd>
       <dt>浏览器代理</dt><dd>在独立浏览器设置 SOCKS5 地址，再访问服务原网址。不改系统代理。免密模式下，任何本机进程均可访问获准服务。</dd>
     </dl>
   </HelpPopover>;
 }
+function ServiceAddressHelp(){
+  return <HelpPopover label="了解服务地址" title="服务地址说明"><dl>
+    <dt>单个服务</dt><dd>127.0.0.1:8080；IPv6 使用 [地址]:端口。</dd>
+    <dt>网段（远端网络）</dt><dd>192.168.1.0/24:443，仅允许该网段内的数字 IP、指定 TCP 端口。支持私有 IPv4 /24 或更小范围，不支持通配符或端口范围。</dd>
+    <dt>多个服务</dt><dd>每行一条，最多 8 条，由对方一次确认；不会自动扫描或开启。</dd>
+  </dl></HelpPopover>;
+}
+const templates:readonly {label:string;mode:NetworkMode;service:string}[]=[
+  {label:'TCP · Web 服务',mode:'tcp',service:'127.0.0.1:8080'},
+  {label:'远端网络 · 内网网段',mode:'socks5',service:'192.168.1.0/24:443'},
+  {label:'浏览器代理 · 开发页面',mode:'browser_socks5',service:'127.0.0.1:3000'},
+];
 function sameTargets(a:NetworkRule[],b:NetworkRule[]){
   const keys=new Set(a.map(represent));return keys.size===b.length&&b.every(rule=>keys.has(represent(rule)));
 }
@@ -95,13 +107,14 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   const valid=!!targets&&portValid;
   const grouped=/[\r\n]/.test(services),groupCount=services.trim().split(/\r?\n/).length;
   const groupTargets=groupDraft===null?null:readServices(groupDraft,mode);
-  const serviceError=grouped&&mode==='tcp'?'TCP 一次只支持一个服务，请编辑服务列表。':'地址或端口无效（IPv6 用 [地址]:端口）。不支持网段、通配符或重复地址。';
+  const serviceError=grouped&&mode==='tcp'?'TCP 一次只支持一个服务，请编辑服务列表。':'地址或端口无效。远端网络支持私有 IPv4 /24 或更小的网段:端口，不支持通配符、端口范围或重复地址。';
   function closeGroup(){setGroupDraft(null);}
   function applyGroup(){
     if(startDisabled||!groupTargets)return;
     restoreGroupFocus.current=grouped!==(groupTargets.length>1);
     setServices(groupTargets.map(represent).join('\n'));closeGroup();
   }
+  function applyTemplate(template:typeof templates[number]){if(startDisabled)return;setEditing(null);setMode(template.mode);setPort('');setServices(template.service);setNotice('');setGroupDraft(null);}
   function edit(p:NetworkRequest){
     setMode(p.mode);setPort(p.local_port?String(p.local_port):'');setServices(p.targets.map(represent).join('\n'));setEditing(p);setNotice('');
   }
@@ -135,12 +148,13 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
       <div><span>转发通道</span><strong>{paths.length?paths.join(' / '):confirmed?'未开启转发':'待核实'}</strong></div>
     </Card.Root>
     <Card.Root variant="plain" className="network-form-panel" padding="sm" gap="none" aria-label="新增转发规则">
+      <div className="network-template-row" aria-label="预设模板"><span>预设模板</span>{templates.map(template=><Button key={template.mode} size="sm" variant="secondary" disabled={startDisabled} onClick={()=>applyTemplate(template)}>{template.label}</Button>)}</div>
       <fieldset className="network-form" disabled={startDisabled}>
         <label className="form-field">本机监听端口<Input className="filled-field" type="text" inputMode="numeric" aria-label="本机监听端口" placeholder="自动分配" value={port} aria-invalid={!portValid} onChange={e=>setPort(e.target.value)}/></label>
         <div className="form-field network-target-field" ref={targetField}>
-          <label htmlFor={grouped?undefined:fieldId}>对端目标地址</label>
+          <div className="network-mode-label"><label htmlFor={grouped?undefined:fieldId}>对端目标地址</label><ServiceAddressHelp/></div>
           {grouped?<Button className="network-group-value" size="md" variant="outline" align="start" fullWidth aria-label={`编辑服务列表：${groupCount} 个服务`} onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/>{groupCount} 个服务 · 编辑</Button>:
-            <Input className="filled-field" id={fieldId} aria-label="服务地址" value={services} placeholder="127.0.0.1:8080" aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
+            <Input className="filled-field" id={fieldId} aria-label="服务地址" value={services} placeholder={mode==='socks5'?'主机或网段:端口':'127.0.0.1:8080'} aria-invalid={!!services.trim()&&!targets} onChange={e=>setServices(e.target.value)}
               onPaste={e=>{const text=e.clipboardData.getData('text/plain');if(/[\r\n]/.test(text.trim())){e.preventDefault();setGroupDraft(text);}}}
               suffix={mode!=='tcp'?<IconButton type="button" size="xs" aria-label="编辑多个服务" tooltip="编辑多个服务" onClick={()=>setGroupDraft(services)}><Layers size={16} aria-hidden="true"/></IconButton>:undefined}/>}
         </div>
@@ -163,7 +177,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
         <Dialog.Header><Dialog.Title>编辑服务列表</Dialog.Title><Dialog.Close><IconButton aria-label="关闭"><X size={16} aria-hidden="true"/></IconButton></Dialog.Close></Dialog.Header>
         <Dialog.Body className="form-stack">
           <label className="form-field">服务列表<Textarea className="filled-field" id="network-group-draft" rows={5} value={groupDraft} placeholder="127.0.0.1:8080" disabled={startDisabled} aria-invalid={!!groupDraft.trim()&&!groupTargets} onChange={e=>setGroupDraft(e.target.value)}/></label>
-          <p className="network-form-hint">{mode==='tcp'?'TCP 仅支持一个明确的主机:端口。':'每行一个明确的主机:端口，最多 8 个；开启时由对方一次批准整组服务。'}</p>
+          <p className="network-form-hint">{mode==='tcp'?'TCP 仅支持一个明确的主机:端口。':mode==='socks5'?'每行一个主机:端口或私有 IPv4 网段:端口，最多 8 条；对方一次批准整组规则。':'每行一个明确的主机:端口，最多 8 个；开启时由对方一次批准整组服务。'}</p>
           {!!groupDraft.trim()&&!groupTargets&&<p role="status" className="network-form-hint network-form-error">{serviceError}</p>}
         </Dialog.Body>
         <Dialog.Footer><Dialog.Close><Button variant="secondary">取消</Button></Dialog.Close><Button variant="primary" disabled={!groupTargets||startDisabled} onClick={applyGroup}>确认服务列表</Button></Dialog.Footer>

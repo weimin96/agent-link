@@ -1,9 +1,14 @@
-//! Explicit, owner-approved network services. No subnet/wildcard or reverse
-//! listeners. The stream protocol is separate from the durable control queue.
+//! Explicit, owner-approved network services. Bounded RFC1918 IPv4 CIDRs are
+//! allowed only for authenticated SOCKS5 with a single explicit TCP port per rule.
+//! No wildcards, route scanning, reverse listeners or whole-network tunnels.
 use crate::LanFileOffer;
 use agentlink_domain::{DomainError, RequestId};
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeSet, io, net::IpAddr};
+use std::{
+    collections::BTreeSet,
+    fmt, io,
+    net::{IpAddr, Ipv4Addr},
+};
 
 /// Address policy is shared by wire validation and target-side DNS pinning.
 pub fn usable_network_ip(ip: IpAddr) -> bool {
@@ -54,6 +59,58 @@ pub fn canonical_network_host(host: &str) -> io::Result<String> {
     Ok(host)
 }
 
+/// A canonical owner-reviewed private IPv4 subnet, at most 256 addresses.
+/// It is a rule, not a possible socket destination. No enumeration or DNS.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NetworkSubnet {
+    network: Ipv4Addr,
+    prefix: u8,
+}
+impl NetworkSubnet {
+    pub fn parse(value: &str) -> io::Result<Option<Self>> {
+        let Some((raw, prefix)) = value.split_once('/') else {
+            return Ok(None);
+        };
+        let invalid = || io::Error::from(io::ErrorKind::InvalidInput);
+        let network: Ipv4Addr = raw.parse().map_err(|_| invalid())?;
+        let prefix: u8 = prefix.parse().map_err(|_| invalid())?;
+        if !(24..=32).contains(&prefix)
+            || format!("{network}/{prefix}") != value
+            || !network.is_private()
+        {
+            return Err(invalid());
+        }
+        let mask = u32::MAX << (32 - prefix);
+        if u32::from(network) & mask != u32::from(network) {
+            return Err(invalid());
+        }
+        Ok(Some(Self { network, prefix }))
+    }
+    pub fn contains(self, ip: Ipv4Addr) -> bool {
+        let addr = u32::from(ip);
+        let network = u32::from(self.network);
+        let mask = u32::MAX << (32 - self.prefix);
+        // Do not dial standard subnet network/broadcast addresses. /31 and
+        // /32 are explicit point-to-point/host routes, with no broadcast.
+        ip.is_private()
+            && usable_network_ip(IpAddr::V4(ip))
+            && addr & mask == network
+            && (self.prefix >= 31 || (addr != network && addr != (network | !mask)))
+    }
+}
+impl fmt::Display for NetworkSubnet {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{}/{}", self.network, self.prefix)
+    }
+}
+/// Rule-only canonicalization. Never use this for actual stream destinations.
+pub fn canonical_network_scope_host(host: &str) -> io::Result<String> {
+    match NetworkSubnet::parse(host)? {
+        Some(subnet) => Ok(subnet.to_string()),
+        None => canonical_network_host(host),
+    }
+}
+
 pub const NETWORK_TARGET_LIMIT: usize = 8;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -94,7 +151,12 @@ impl NetworkOpenBody {
         }
         let mut unique = BTreeSet::new();
         for target in &self.targets {
-            let host = canonical_network_host(&target.host)
+            if target.host.contains('/') && self.mode != NetworkMode::Socks5 {
+                return Err(DomainError::invalid_argument(
+                    "subnet requires authenticated SOCKS5",
+                ));
+            }
+            let host = canonical_network_scope_host(&target.host)
                 .map_err(|_| DomainError::invalid_argument("invalid network service"))?;
             if target.port == 0 || !unique.insert((host, target.port)) {
                 return Err(DomainError::invalid_argument(
@@ -166,7 +228,7 @@ mod tests {
                     request
                         .targets
                         .iter()
-                        .map(|t| canonical_network_host(&t.host).ok())
+                        .map(|t| canonical_network_scope_host(&t.host).ok())
                         .collect::<Option<Vec<_>>>()
                 });
             assert_eq!(hosts, case.canonical_hosts, "{}", case.name);
@@ -174,6 +236,37 @@ mod tests {
         Ok(())
     }
 
+    #[test]
+    fn subnet_is_only_an_authenticated_bounded_rule_never_an_actual_host() {
+        let mut request = NetworkOpenBody {
+            mode: NetworkMode::Socks5,
+            targets: vec![NetworkTarget {
+                host: "192.168.1.0/24".into(),
+                port: 443,
+            }],
+            allow_lan: false,
+            allow_public: false,
+        };
+        assert!(request.validate().is_ok());
+        assert!(canonical_network_host(&request.targets[0].host).is_err());
+        request.mode = NetworkMode::BrowserSocks5;
+        assert!(request.validate().is_err());
+        request.mode = NetworkMode::Tcp;
+        assert!(request.validate().is_err());
+        request.mode = NetworkMode::Socks5;
+        for invalid in [
+            "0.0.0.0/0",
+            "192.168.0.0/16",
+            "127.0.0.0/24",
+            "8.8.8.0/24",
+            "192.168.1.9/24",
+            "192.168.1.0/024",
+            "fd00::/120",
+        ] {
+            request.targets[0].host = invalid.into();
+            assert!(request.validate().is_err());
+        }
+    }
     #[test]
     fn fixed_targets_only() {
         let mut request = NetworkOpenBody {

@@ -38,10 +38,9 @@ async fn wait_invalid(live: &(dyn Fn() -> bool + Send + Sync)) {
 fn scope_for(targets: &[NetworkRule]) -> Result<Scope, DomainError> {
     let destinations = targets
         .iter()
-        .map(|r| Destination::new(&r.host, r.port))
-        .collect::<Result<Vec<_>, _>>()
-        .map_err(|_| invalid("invalid exact network destination"))?;
-    Scope::new(destinations).map_err(|_| invalid("invalid exact network destination list"))
+        .map(|r| Destination{host:r.host.clone(),port:r.port})
+        .collect::<Vec<_>>();
+    Scope::new(destinations).map_err(|_| invalid("invalid bounded network service list"))
 }
 fn wire_targets(scope: &Scope) -> Vec<NetworkRule> {
     scope

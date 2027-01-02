@@ -1,12 +1,12 @@
 //! Only the target owner can turn a proposed list of services into a session grant.
 //! Store `ApprovedScope` in the current session, not in a profile or protocol frame.
 
-use agentlink_protocol::{canonical_network_host, usable_network_ip};
+use agentlink_protocol::{canonical_network_host, canonical_network_scope_host, usable_network_ip, NetworkSubnet};
 use serde::{de, Deserialize, Deserializer, Serialize};
 use std::{
     collections::BTreeMap,
     fmt, io,
-    net::{IpAddr, SocketAddr, ToSocketAddrs},
+    net::{IpAddr, Ipv4Addr, SocketAddr, ToSocketAddrs},
     sync::{Arc, OnceLock},
     time::Duration,
 };
@@ -33,7 +33,16 @@ pub struct Destination {
     pub port: u16,
 }
 
+/// Only Scope stores rule-form destinations; the stream Destination parser above
+/// continues to reject CIDRs, so no CIDR can ever reach a socket dial as a host.
 pub type ServiceRule = Destination;
+fn normalize_rule(rule:&ServiceRule)->io::Result<ServiceRule>{
+    if rule.port==0{return Err(invalid());}
+    Ok(ServiceRule{host:canonical_network_scope_host(&rule.host)?,port:rule.port})
+}
+fn subnet_covers(rule:&ServiceRule,destination:&Destination)->bool {
+    rule.port==destination.port && NetworkSubnet::parse(&rule.host).ok().flatten().zip(destination.host.parse::<Ipv4Addr>().ok()).is_some_and(|(subnet,ip)|subnet.contains(ip))
+}
 
 impl Destination {
     pub fn new(host: impl AsRef<str>, port: u16) -> io::Result<Self> {
@@ -71,11 +80,14 @@ fn bounded_rules<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<ServiceRule>, D:
         }
         fn visit_seq<A: de::SeqAccess<'de>>(self, mut seq: A) -> Result<Self::Value, A::Error> {
             let mut rules = Vec::new();
-            while let Some(rule) = seq.next_element()? {
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct WireRule {host:String,port:u16}
+            while let Some(rule) = seq.next_element::<WireRule>()? {
                 if rules.len() == MAX_SERVICES {
                     return Err(de::Error::custom("too many services"));
                 }
-                rules.push(rule);
+                rules.push(ServiceRule{host:rule.host,port:rule.port});
             }
             Ok(rules)
         }
@@ -107,7 +119,7 @@ impl Scope {
         }
         let mut rules = Vec::with_capacity(services.len());
         for item in services {
-            let rule = item.normalized()?;
+            let rule = normalize_rule(&item)?;
             if rules.contains(&rule) {
                 return Err(invalid());
             }
@@ -121,16 +133,22 @@ impl Scope {
     }
 
     pub fn allows(&self, d: &Destination) -> bool {
-        d.normalized().is_ok_and(|d| self.services.contains(&d))
+        d.normalized().is_ok_and(|d| self.services.contains(&d)||self.services.iter().any(|rule|subnet_covers(rule,&d)))
     }
 
     /// Target only. Called after owner accepts this exact service list; abort on any invalid answer.
     pub async fn pin(&self) -> io::Result<ApprovedScope> {
         let mut entries = BTreeMap::new();
+        let mut subnets=Vec::new();
         for d in &self.services {
-            entries.insert(d.clone(), resolve(d).await?);
+            if let Some(subnet)=NetworkSubnet::parse(&d.host)? {
+                // No DNS or discovery of subnet hosts, even during approval.
+                subnets.push((subnet,d.port));
+            }else{
+                entries.insert(d.clone(), resolve(d).await?);
+            }
         }
-        Ok(ApprovedScope { entries })
+        Ok(ApprovedScope { entries,subnets })
     }
 }
 
@@ -198,15 +216,23 @@ fn checked_answers(
 /// Live target-local grant; intentionally neither serializable nor constructable from peer inputs.
 pub struct ApprovedScope {
     entries: BTreeMap<Destination, Vec<SocketAddr>>,
+    subnets: Vec<(NetworkSubnet,u16)>,
 }
 
 impl ApprovedScope {
     /// Caller must connect to a returned SocketAddr, never to the name a second time.
     pub async fn resolve_allowed(&self, d: &Destination) -> io::Result<Vec<SocketAddr>> {
         let d = d.normalized()?;
-        let pins = self.entries.get(&d).ok_or_else(denied)?;
-        let fresh = resolve(&d).await?;
-        restrict_pins(pins, fresh)
+        if let Some(pins)=self.entries.get(&d){
+            return restrict_pins(pins,resolve(&d).await?);
+        }
+        // Subnet grants authorize only literal IPv4 destinations, not names,
+        // alternate representations, ports, or any DNS-resolved expansion.
+        let ip=d.host.parse::<Ipv4Addr>().map_err(|_|denied())?;
+        if self.subnets.iter().any(|(subnet,port)|*port==d.port&&subnet.contains(ip)){
+            return Ok(vec![SocketAddr::new(IpAddr::V4(ip),d.port)]);
+        }
+        Err(denied())
     }
 }
 
@@ -274,6 +300,26 @@ mod tests {
         assert!(Destination::new("example.test", 0).is_err());
     }
 
+    #[tokio::test]
+    async fn subnet_grant_pins_no_names_and_allows_only_literal_hosts_and_exact_port() -> Result<(),Box<dyn std::error::Error>> {
+        let rule=ServiceRule{host:"192.168.14.0/24".into(),port:443};
+        // Rule syntax never becomes a stream destination.
+        assert!(Destination::new(&rule.host,rule.port).is_err());
+        assert!(serde_json::from_str::<Destination>(&serde_json::to_string(&rule)?).is_err());
+        let scope=Scope::new(vec![rule])?;
+        assert_eq!(serde_json::from_str::<Scope>(&serde_json::to_string(&scope)?)?,scope);
+        let approved=scope.pin().await?; // no DNS or scanning for CIDR-only rules
+        let allowed=Destination::new("192.168.14.42",443)?;
+        assert!(scope.allows(&allowed));
+        assert_eq!(approved.resolve_allowed(&allowed).await?,vec!["192.168.14.42:443".parse::<SocketAddr>()?]);
+        for (host,port) in [("192.168.14.42",80),("192.168.15.42",443),("192.168.14.0",443),("192.168.14.255",443),("example.invalid",443),("127.0.0.1",443)] {
+          let destination=Destination::new(host,port)?;
+          assert!(!scope.allows(&destination));
+          assert_eq!(approved.resolve_allowed(&destination).await.err().map(|e|e.kind()),Some(io::ErrorKind::PermissionDenied));
+        }
+        assert!(Scope::new(vec![ServiceRule{host:"192.168.0.0/16".into(),port:443}]).is_err());
+        Ok(())
+    }
     #[tokio::test]
     async fn exact_loopback_service_not_whole_interface() -> io::Result<()> {
         let d = Destination::new("127.0.0.1", 10001)?;

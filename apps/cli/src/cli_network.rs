@@ -32,7 +32,7 @@ pub(super) enum NetworkAction {
         #[arg(long, default_value_t = 0)]
         local_port: u16,
     },
-    /// Request exact allowed services, one --target host:port per service.
+    /// Request explicit services or private IPv4 CIDR:port rules (/24 or narrower).
     Socks5 {
         #[arg(long = "target", required = true)]
         targets: Vec<String>,
@@ -42,25 +42,19 @@ pub(super) enum NetworkAction {
         show_credentials: bool,
     },
 }
-fn target(text: &str) -> Result<NetworkRule, DomainError> {
-    let invalid =
-        || DomainError::invalid_argument("服务地址须为精确的主机:端口；IPv6 用 [地址]:端口");
+fn scoped_target(text: &str, mode: NetworkMode) -> Result<NetworkRule, DomainError> {
+    let invalid = || {
+        DomainError::invalid_argument(
+            "服务须为主机:端口；认证 SOCKS5 支持私有 IPv4 网段:端口（/24 或更小）",
+        )
+    };
     let (host, port) = if let Some(ip) = text.strip_prefix('[') {
         let (host, p) = ip.split_once("]:").ok_or_else(invalid)?;
         host.parse::<std::net::Ipv6Addr>().map_err(|_| invalid())?;
         (host, p)
     } else {
         let (host, p) = text.rsplit_once(':').ok_or_else(invalid)?;
-        if host.is_empty()
-            || host.len() > 253
-            || host.split('.').any(|v| {
-                v.is_empty()
-                    || v.len() > 63
-                    || v.starts_with('-')
-                    || v.ends_with('-')
-                    || !v.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'-')
-            })
-        {
+        if host.contains(':') {
             return Err(invalid());
         }
         (host, p)
@@ -73,10 +67,13 @@ fn target(text: &str) -> Result<NetworkRule, DomainError> {
         .ok()
         .filter(|n| *n != 0)
         .ok_or_else(invalid)?;
-    Ok(NetworkRule {
-        host: host.to_owned(),
-        port,
-    })
+    let host = if mode == NetworkMode::Socks5 {
+        agentlink_protocol::canonical_network_scope_host(host)
+    } else {
+        agentlink_protocol::canonical_network_host(host)
+    }
+    .map_err(|_| invalid())?;
+    Ok(NetworkRule { host, port })
 }
 pub(super) async fn run(
     session: String,
@@ -133,7 +130,7 @@ pub(super) async fn run(
             }
             let targets = targets
                 .iter()
-                .map(|v| target(v))
+                .map(|v| scoped_target(v, mode))
                 .collect::<Result<Vec<_>, _>>()?;
             NetworkOperation::Start {
                 request: NetworkRequest {
@@ -176,8 +173,17 @@ mod tests {
     use super::*;
     #[test]
     fn exact_target_only() -> Result<(), DomainError> {
-        assert_eq!(target("[::1]:8443")?.port, 8443);
-        assert_eq!(target("fixture.invalid:443")?.host, "fixture.invalid");
+        assert_eq!(scoped_target("[::1]:8443", NetworkMode::Tcp)?.port, 8443);
+        assert_eq!(
+            scoped_target("fixture.invalid:443", NetworkMode::Tcp)?.host,
+            "fixture.invalid"
+        );
+        assert_eq!(
+            scoped_target("192.168.1.0/24:443", NetworkMode::Socks5)?.host,
+            "192.168.1.0/24"
+        );
+        assert!(scoped_target("192.168.1.0/24:443", NetworkMode::BrowserSocks5).is_err());
+        assert!(scoped_target("192.168.0.0/16:443", NetworkMode::Socks5).is_err());
         for bad in [
             "*:80",
             "192.168.0.0/16:443",
@@ -188,7 +194,7 @@ mod tests {
             "foo\n:80",
             "::1:80",
         ] {
-            assert!(target(bad).is_err(), "{bad:?}");
+            assert!(scoped_target(bad, NetworkMode::Tcp).is_err(), "{bad:?}");
         }
         Ok(())
     }

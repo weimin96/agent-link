@@ -49,3 +49,6 @@
 .network-presets li:last-child{border-bottom:0}
 
 .network-mode-label{display:flex;align-items:center;gap:4px}
+
+.network-template-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:14px;min-width:0}
+.network-template-row>span{font-size:var(--wii-type-label);color:var(--text-secondary);font-weight:var(--wii-weight-medium);margin-inline-end:4px}
