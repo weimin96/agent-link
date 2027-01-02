@@ -1,4 +1,4 @@
-import {Card,Collapsible,SettingsGroup,SettingsRow,StatusIndicator} from '@weimin96/wiui';
+import {Card,SettingsGroup,SettingsRow,StatusIndicator} from '@weimin96/wiui';
 import { useEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react';
 import { Activity, Lock } from 'lucide-react';
 import { Button,Input,Select} from '../../components/ui';
@@ -96,7 +96,6 @@ export function SettingsView({
 }: SettingsViewProps) {
   const [draft,setDraft]=useState<string|null>(null);
   const [savePending,setSavePending]=useState(false);
-  const [advanced,setAdvanced]=useState(false);
   const [stunDraft,setStunDraft]=useState<string|null>(null);
   const [stunSaving,setStunSaving]=useState(false);
   const [stunError,setStunError]=useState('');
@@ -232,11 +231,6 @@ export function SettingsView({
     }
     finally {flight.current=false;setChecking(false);}
   }
-  function setAdvancedOpen(next:boolean) {
-    if(!next){setTurnUser('');setTurnPassword('');setTurnValidation('');}
-    setAdvanced(next);
-  }
-
   return <div className="settings-network form-stack">
     <Card.Root role="region" variant="plain" padding="md" className="settings-section" aria-labelledby="settings-network-heading">
       <h2 id="settings-network-heading">网络连接</h2>
@@ -291,15 +285,6 @@ export function SettingsView({
           <OperationNotice source="network-check" error={checkError} context="settings"/>
         </form>
       </SettingsRow>
-      </SettingsGroup>
-    </Card.Root>
-    {(onUpdateStunEndpoint||onUpdateTurnEndpoint)&&<Card.Root role="region" variant="plain" padding="md" className="network-advanced settings-section" aria-labelledby="network-advanced-button">
-      <Collapsible.Root className="network-advanced-section" density="compact" open={advanced} disabled={turnSaving||stunSaving} onOpenChange={setAdvancedOpen}>
-      <Collapsible.Trigger indicator id="network-advanced-button"
-        onPointerDown={e=>{if(advanced&&document.activeElement?.closest('#turn-settings-form'))e.preventDefault();}}>
-        <span className="network-advanced-title">高级设置</span>
-      </Collapsible.Trigger>
-      <Collapsible.Content className="network-advanced-grid">
         {onUpdateStunEndpoint&&<form className="settings-row" onSubmit={e=>{e.preventDefault();void saveStun();}} onBlur={e=>{if(leavesGroup(e))void saveStun();}}>
           <div className="settings-label-help"><label htmlFor="stun-endpoint-input">STUN 服务器</label>
             <HelpPopover label="了解 STUN 服务器" title="STUN 服务器说明"><p>探测公网 IP 和端口映射，帮助 P2P 建立直连，不转发协助数据。填写公网 IP 或域名及端口，留空使用默认中继 STUN。</p></HelpPopover>
@@ -336,8 +321,7 @@ export function SettingsView({
             <OperationNotice source="turn-error" error={turnError} context="settings"/>
           </div>
         </form>}
-      </Collapsible.Content>
-      </Collapsible.Root>
-    </Card.Root>}
+      </SettingsGroup>
+    </Card.Root>
   </div>;
 }

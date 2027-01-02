@@ -50,8 +50,8 @@ it('does not infer successful persistence from a resolved callback without match
 it('saves a manually entered STUN endpoint, then clears the optional override',async()=>{
   const save=vi.fn(async (endpoint:string)=>endpoint);
   const {rerender}=render(<SettingsView {...base} networkPolicy="p2p-direct" onUpdateRelayUrl={vi.fn()} stunEndpoint="" onUpdateStunEndpoint={save}/>);
-  expect(screen.queryByLabelText('STUN 服务器')).toBeNull();
-  fireEvent.click(screen.getByRole("button",{name:/高级设置/}));
+  expect(screen.getByLabelText('STUN 服务器')).toBeVisible();
+  expect(screen.queryByText('高级设置')).toBeNull();
   const input=screen.getByLabelText('STUN 服务器');
   expect(input).toHaveValue('');
   expect(screen.queryByRole('button',{name:'保存 STUN'})).toBeNull();
@@ -70,7 +70,6 @@ it('saves normalized STUN DNS settings without allowing URL syntax or TURN hostn
   const turn=vi.fn(async(v:string)=>v);
   const props={...base,onUpdateRelayUrl:vi.fn(),onUpdateStunEndpoint:stun,onUpdateTurnEndpoint:turn};
   const {rerender}=render(<SettingsView {...props} stunEndpoint=""/>);
-  fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
   const field=screen.getByLabelText('STUN 服务器');
   for(const invalid of ['127.1:3478','http://stun.example.com:3478','a.local:3478','stun.example.com:53']){
     fireEvent.change(field,{target:{value:invalid}});
@@ -94,8 +93,7 @@ it('saves normalized STUN DNS settings without allowing URL syntax or TURN hostn
 it('stores optional TURN credentials through the owner action and clears the input after save',async()=>{
   const save=vi.fn(async (endpoint:string)=>endpoint);
   const {rerender}=render(<SettingsView {...base} networkPolicy="p2p-direct" onUpdateRelayUrl={vi.fn()} turnEndpoint="" onUpdateTurnEndpoint={save}/>);
-  expect(screen.queryByLabelText('TURN 中继')).toBeNull();
-  fireEvent.click(screen.getByRole("button",{name:/高级设置/}));
+  expect(screen.getByLabelText('TURN 中继')).toBeVisible();
   fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:"1.2.3.4:3478"}});
   fireEvent.change(screen.getByLabelText("TURN 用户名"),{target:{value:"temp-user"}});
   const password=screen.getByLabelText("TURN 密码");
@@ -133,11 +131,10 @@ it('does not present a failed invocation as a failed network probe',async()=>{
   expect(screen.queryByText(/不可达/)).toBeNull();
 });
 
-it('does not silently save partial TURN credentials when STUN is saved or advanced settings close',async()=>{
+it('does not silently save partial TURN credentials when STUN is saved or settings are unmounted',async()=>{
   const stun=vi.fn(async (v:string)=>v),turn=vi.fn(async (v:string)=>v);
-  render(<SettingsView {...base} onUpdateRelayUrl={vi.fn()} onUpdateStunEndpoint={stun} onUpdateTurnEndpoint={turn}/>);
-  const advanced=screen.getByRole('button',{name:/高级设置/});
-  fireEvent.click(advanced);
+  const props={...base,onUpdateRelayUrl:vi.fn(),onUpdateStunEndpoint:stun,onUpdateTurnEndpoint:turn};
+  const view=render(<SettingsView {...props}/>);
   fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:'192.0.2.1:3478'}});
   fireEvent.change(screen.getByLabelText('TURN 用户名'),{target:{value:'synthetic-user'}});
   expect(screen.queryByRole('button',{name:'保存 TURN'})).toBeNull();
@@ -145,9 +142,9 @@ it('does not silently save partial TURN credentials when STUN is saved or advanc
   await act(async()=>{commit(screen.getByLabelText('STUN 服务器'));});
   expect(stun).toHaveBeenCalledWith('192.0.2.2:3478');
   expect(turn).not.toHaveBeenCalled();
-  fireEvent.click(advanced);
+  view.unmount();
   expect(screen.queryByLabelText('TURN 用户名')).toBeNull();
-  fireEvent.click(advanced);
+  render(<SettingsView {...props}/>);
   expect(screen.getByLabelText('TURN 用户名')).toHaveValue('');
   expect(turn).not.toHaveBeenCalled();
 });
@@ -178,7 +175,6 @@ it('ignores a delayed relay result when the saved address changes before complet
 it('shows a TURN save error without exposing credentials or switching to the new endpoint',async()=>{
   const save=vi.fn(async()=>{throw Error('synthetic-user:synthetic-password is not accepted');});
   render(<SettingsView {...base} onUpdateRelayUrl={vi.fn()} turnEndpoint="192.0.2.1:3478" onUpdateTurnEndpoint={save}/>);
-  fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
   fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:'192.0.2.2:3478'}});
   fireEvent.change(screen.getByLabelText('TURN 用户名'),{target:{value:'synthetic-user'}});
   fireEvent.change(screen.getByLabelText('TURN 密码'),{target:{value:'synthetic-password'}});
@@ -214,7 +210,6 @@ it('renders actual default STUN value and respects a saved empty override withou
   const save=vi.fn(async (v:string)=>v);
   const props={...base,onUpdateRelayUrl:vi.fn(),onUpdateStunEndpoint:save};
   const {rerender}=render(<SettingsView {...props} stunEndpoint="stun.wiblog.cn:3478"/>);
-  fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
   const input=screen.getByLabelText('STUN 服务器');
   expect(input).toHaveValue('stun.wiblog.cn:3478');
   expect(screen.queryByText('仅 P2P 使用，下次连接生效。')).toBeNull();
@@ -233,7 +228,6 @@ it('renders actual default STUN value and respects a saved empty override withou
 it('does not commit TURN while moving between fields, nor on empty or partial credentials',async()=>{
   const save=vi.fn(async(v:string)=>v);
   render(<SettingsView {...base} turnEndpoint="1.2.3.4:3478" onUpdateTurnEndpoint={save} onUpdateRelayUrl={vi.fn()}/>);
-  fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
   const endpoint=screen.getByLabelText('TURN 中继'),user=screen.getByLabelText('TURN 用户名'),password=screen.getByLabelText('TURN 密码');
   fireEvent.change(endpoint,{target:{value:''}});
   commit(endpoint);
@@ -256,7 +250,6 @@ it('blocks endpoint auto-save in active assistance while allowing explicit polic
   expect(address).toBeDisabled();
   expect(screen.getByRole('combobox',{name:'网络模式'})).toBeEnabled();
   expect(screen.getByRole('button',{name:'测试中继连通性'})).toBeEnabled();
-  fireEvent.click(screen.getByRole('button',{name:/高级设置/}));
   expect(screen.getByLabelText('STUN 服务器')).toBeDisabled();
   expect(screen.getByLabelText('TURN 密码')).toBeDisabled();
   expect(save).not.toHaveBeenCalled();
@@ -264,11 +257,10 @@ it('blocks endpoint auto-save in active assistance while allowing explicit polic
   expect(turn).not.toHaveBeenCalled();
 });
 
-it('keeps the advanced panel free of idle status captions while preserving meaningful edit feedback',async()=>{
+it('keeps the network settings free of idle status captions while preserving meaningful edit feedback',async()=>{
   const props={...base,onUpdateRelayUrl:vi.fn(),onUpdateStunEndpoint:vi.fn(),onUpdateTurnEndpoint:vi.fn()};
   const {rerender}=render(<SettingsView {...props}/>);
-  const advanced=screen.getByRole('button',{name:'高级设置'});
-  fireEvent.click(advanced);
+  expect(screen.queryByText('高级设置')).toBeNull();
   expect(screen.queryByText('STUN / TURN')).toBeNull();
   expect(screen.queryByText('未配置',{exact:true})).toBeNull();
   fireEvent.change(screen.getByLabelText('TURN 中继'),{target:{value:'1.2.3.4:3478'}});
@@ -291,7 +283,6 @@ it('offers one shared keyboard-accessible explanation per network label without 
   expect(modes).toHaveTextContent('不绕行');
   expect(mode).toHaveAttribute('aria-expanded','true');
   await user.keyboard('{Escape}');await waitFor(()=>expect(screen.queryByRole('dialog',{name:'网络模式说明'})).toBeNull());expect(mode).toHaveFocus();
-  await user.click(screen.getByRole('button',{name:'高级设置'}));
   expect(screen.getByLabelText('STUN 服务器')).toBeDisabled();
   expect(screen.getByLabelText('TURN 中继')).toBeDisabled();
   const stunHelp=screen.getByRole('button',{name:'了解 STUN 服务器'});
@@ -307,7 +298,6 @@ it('offers one shared keyboard-accessible explanation per network label without 
 it('reading STUN/TURN help neither commits a pending edit nor exposes credentials',async()=>{
   const stun=vi.fn(async (v:string)=>v),turn=vi.fn(async (v:string)=>v),user=userEvent.setup();
   const relay=vi.fn();const {rerender}=render(<SettingsView {...base} onUpdateRelayUrl={relay} onUpdateStunEndpoint={stun} onUpdateTurnEndpoint={turn}/>);
-  await user.click(screen.getByRole('button',{name:'高级设置'}));
   const stunField=screen.getByLabelText('STUN 服务器');
   await user.type(stunField,'stun.example.com:3478');
   await user.click(screen.getByRole('button',{name:'了解 STUN 服务器'}));
