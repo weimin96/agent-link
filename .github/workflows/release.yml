@@ -50,6 +50,10 @@ jobs:
           [[ -n "$PUBLIC_KEY" ]] || { echo "Missing public updater verification key"; exit 1; }
           if [[ "$PLATFORMS" == all || "$PLATFORMS" == both || "$PLATFORMS" == macos ]]; then [[ "$MAC_CERT_PIN" =~ ^[0-9A-F]{40}$ ]]; fi
           python3 scripts/release/version.py "$VERSION"
+          # Fail cheap on packaging-contract regressions before any native
+          # runner spends minutes compiling or producing install artifacts.
+          python3 scripts/release/test-bundled-tools.py
+          python3 scripts/release/test-linux-headless.py
   windows:
     name: Package Windows candidate
     if: inputs.platforms == 'all' || inputs.platforms == 'both' || inputs.platforms == 'windows'
@@ -185,10 +189,11 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
-      # A failed/empty cache never consumes cache quota. Only compiler
-      # objects, never release outputs, are saved after a verified package.
+      # A completed compilation can fill a reusable cache even if a later
+      # installation check fails. Only authenticated compiler objects, not
+      # native packages, signatures or verification receipts, are cached.
       - name: Save confirmed compiler-object cache
-        if: success() && steps.cache_key.outcome == 'success' && steps.cache_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.cache_key.outcome == 'success' && steps.cache_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         continue-on-error: true
         with:
@@ -316,7 +321,7 @@ jobs:
           retention-days: 3
           compression-level: 0
       - name: Save confirmed macOS compiler-object cache
-        if: success() && steps.cache_key.outcome == 'success' && steps.cache_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true'
+        if: always() && !cancelled() && steps.cache_key.outcome == 'success' && steps.cache_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true'
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0 (Node 24)
         continue-on-error: true
         with:
@@ -342,6 +347,9 @@ jobs:
     timeout-minutes: 45
     env:
       CARGO_BUILD_JOBS: '4'
+      SCCACHE_CACHE_SIZE: '768M'
+      SCCACHE_GHA_ENABLED: 'off'
+      SCCACHE_IGNORE_SERVER_IO_ERROR: '1'
       AGENTLINK_UPDATE_PUBLIC_KEY: ${{ vars.AGENTLINK_UPDATE_PUBLIC_KEY }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -355,6 +363,46 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.12'
+      - name: Derive Linux native compiler-object cache key
+        id: cache_key
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          fingerprint="$(python3 scripts/release/dependency-cache.py Cargo.lock)"
+          [[ "$fingerprint" =~ ^[a-f0-9]{64}$ ]]
+          prefix="agentlink-musl-objects-v1-${{ matrix.runner }}-${{ matrix.target }}-${{ hashFiles('rust-toolchain.toml') }}-"
+          printf 'key=%s%s\nprefix=%s\n' "$prefix" "$fingerprint" "$prefix" >> "$GITHUB_OUTPUT"
+          dir="$RUNNER_TEMP/agentlink-rustc-objects"
+          mkdir -p "$dir"
+          printf 'SCCACHE_DIR=%s\n' "$dir" >> "$GITHUB_ENV"
+      - name: Restore bounded Linux compiler-object cache
+        id: cache_restore
+        if: steps.cache_key.outcome == 'success'
+        continue-on-error: true
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ steps.cache_key.outputs.key }}
+          restore-keys: ${{ steps.cache_key.outputs.prefix }}
+      - name: Install pinned Linux compiler cache
+        id: compiler_cache
+        if: steps.cache_key.outcome == 'success'
+        continue-on-error: true
+        uses: Mozilla-Actions/sccache-action@fc920bf0ec8de6ee65d409111f7ec508035751ba
+        with:
+          version: v0.23.0
+          disable_annotations: true
+      - name: Enable Linux compiler cache when healthy
+        id: cache_enable
+        if: steps.compiler_cache.outcome == 'success'
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          sccache --start-server || sccache --show-stats
+          printf 'RUSTC_WRAPPER=%s\n' "$(command -v sccache)" >> "$GITHUB_ENV"
+          echo 'enabled=true' >> "$GITHUB_OUTPUT"
       - name: Native musl build with no desktop dependencies
         shell: bash
         run: |
@@ -384,3 +432,20 @@ jobs:
           if-no-files-found: error
           retention-days: 3
           compression-level: 0
+      - name: Report Linux compiler-object cache
+        if: always() && steps.cache_enable.outputs.enabled == 'true'
+        id: cache_report
+        continue-on-error: true
+        shell: bash
+        run: |
+          sccache --show-stats
+          if find "$SCCACHE_DIR" -type f -size +0c -print -quit | grep -q .; then
+            echo 'populated=true' >> "$GITHUB_OUTPUT"
+          fi
+      - name: Save Linux compiler objects only
+        if: always() && !cancelled() && steps.cache_key.outcome == 'success' && steps.cache_report.outputs.populated == 'true' && steps.cache_restore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9
+        with:
+          path: ${{ env.SCCACHE_DIR }}
+          key: ${{ steps.cache_key.outputs.key }}

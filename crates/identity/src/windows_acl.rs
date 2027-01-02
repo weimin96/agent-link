@@ -111,6 +111,46 @@ fn verify(handle: &File, user: &Sid) -> Result<(), DomainError> {
     .map_err(|_| denied())?
 }
 
+/// Only called on the exact handle returned by create_new: no pre-existing
+/// file is adopted or changed. A protected DACL prevents inherited read ACEs
+/// from exposing new private files. Never write private data before this step.
+pub(super) fn restrict_created_file(handle: &mut File) -> Result<(), DomainError> {
+    let meta = handle.metadata().map_err(|_| denied())?;
+    if !meta.is_file()
+        || meta.file_attributes() & 0x400 != 0
+        || winapi_util::file::information(&*handle)
+            .map_err(|_| denied())?
+            .number_of_links()
+            != 1
+    {
+        return Err(denied());
+    }
+    let user = current_process_sid().map_err(|_| denied())?;
+    let owner = GetSecurityInfo(
+        &*handle,
+        SeObjectType::SE_FILE_OBJECT,
+        SecurityInformation::Owner,
+    )
+    .map_err(|_| denied())?;
+    if owner.owner() != Some(&*user) {
+        return Err(denied());
+    }
+    let desired: LocalBox<SecurityDescriptor> = format!("D:P(A;;FA;;;{})", &*user)
+        .parse()
+        .map_err(|_| denied())?;
+    SetSecurityInfo(
+        handle,
+        SeObjectType::SE_FILE_OBJECT,
+        SecurityInformation::Dacl | SecurityInformation::ProtectedDacl,
+        None,
+        None,
+        Some(desired.dacl().ok_or_else(denied)?),
+        None,
+    )
+    .map_err(|_| denied())?;
+    verify(handle, &user)
+}
+
 pub(super) fn check(path: &Path, restrict: bool, children: &[&str]) -> Result<(), DomainError> {
     let meta = fs::symlink_metadata(path).map_err(|_| denied())?;
     let directory = meta.is_dir();

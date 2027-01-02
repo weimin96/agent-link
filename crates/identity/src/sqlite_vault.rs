@@ -143,8 +143,17 @@ pub(crate) fn open_private(path: &Path, create: bool) -> Result<File, DomainErro
     opts.mode(0o600)
         .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_CLOEXEC);
     #[cfg(windows)]
-    opts.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
-    let f = opts.open(path).map_err(|_| unsafe_path())?;
+    {
+        opts.custom_flags(0x00200000); // FILE_FLAG_OPEN_REPARSE_POINT
+        if create {
+            // The profile lock is created in LocalAppData, which can have
+            // additional inherited read ACEs even for a normal user. Secure
+            // this exact new handle before writing any private bytes.
+            opts.access_mode(0xC006_0000).share_mode(3); // read/write + READ_CONTROL + WRITE_DAC
+        }
+    }
+    #[allow(unused_mut)]
+    let mut f = opts.open(path).map_err(|_| unsafe_path())?;
     safe_metadata(path, false)?;
     let opened = f.metadata().map_err(|_| unsafe_path())?;
     if !opened.is_file() {
@@ -163,8 +172,13 @@ pub(crate) fn open_private(path: &Path, create: bool) -> Result<File, DomainErro
         }
     }
     #[cfg(windows)]
-    if opened.file_attributes() & 0x400 != 0 {
-        return Err(unsafe_path());
+    {
+        if opened.file_attributes() & 0x400 != 0 {
+            return Err(unsafe_path());
+        }
+        if create {
+            crate::windows_acl::restrict_created_file(&mut f)?;
+        }
     }
     Ok(f)
 }

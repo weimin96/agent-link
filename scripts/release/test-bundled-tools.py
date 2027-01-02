@@ -181,6 +181,20 @@ class BundleTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     tools.verify_archive(arch, base)
 
+    def test_failed_packaging_keeps_only_reusable_compiler_objects(self):
+        workflow=(ROOT/".github/workflows/release.yml").read_text(encoding="utf-8")
+        for name in ("Save confirmed compiler-object cache","Save confirmed macOS compiler-object cache","Save Linux compiler objects only"):
+            step=workflow.split("name: "+name,1)[1].split("      - name:",1)[0]
+            self.assertIn("always() && !cancelled()",step)
+            self.assertIn("cache_report.outputs.populated == 'true'",step)
+            self.assertIn("path: ${{ env.SCCACHE_DIR }}",step)
+        linux=workflow.split("  linux:\n",1)[1]
+        self.assertIn("SCCACHE_CACHE_SIZE: '768M'",linux)
+        self.assertIn("Restore bounded Linux compiler-object cache",linux)
+        self.assertIn("matrix.target",linux)
+        self.assertIn("dependency-cache.py Cargo.lock",linux)
+        self.assertNotIn("path: target/",linux)
+
     def test_windows_workflow_is_candidate_only(self):
         workflow = (ROOT / ".github/workflows/release.yml").read_text(encoding="utf-8")
         self.assertIn("scripts/worktree-build.py package windows", workflow)
@@ -191,7 +205,7 @@ class BundleTests(unittest.TestCase):
 
     def test_macos_cache_contract_is_native_object_only_and_private_data_free(self):
         workflow=(ROOT/".github/workflows/release.yml").read_text(encoding="utf-8")
-        mac=workflow.split("  macos:\n",1)[1]
+        mac=workflow.split("  macos:\n",1)[1].split("  linux:\n",1)[0]
         self.assertIn("SCCACHE_CACHE_SIZE: '2G'",mac)
         self.assertIn("SCCACHE_GHA_ENABLED: 'off'",mac)
         self.assertIn('cache_dir="$RUNNER_TEMP/agentlink-rustc-objects"',mac)

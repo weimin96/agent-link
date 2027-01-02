@@ -14,6 +14,9 @@ import subprocess
 import tempfile
 import time
 from session_list_contract import verify_empty_session_list
+import importlib.util
+_owner_spec=importlib.util.spec_from_file_location("windows_fixture_owner",Path(__file__).with_name("windows-fixture-owner.py"))
+_owner=importlib.util.module_from_spec(_owner_spec);_owner_spec.loader.exec_module(_owner)
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("installed", type=Path)
@@ -21,13 +24,15 @@ args = parser.parse_args()
 installed = args.installed.resolve(strict=True)
 assert os.name == "nt", "native Windows profile acceptance only"
 
-with tempfile.TemporaryDirectory(prefix="agentlink-profile-", dir=os.environ["RUNNER_TEMP"]) as tmp:
+with _owner.fixture_owner() as owner_sid, tempfile.TemporaryDirectory(prefix="agentlink-profile-", dir=os.environ["RUNNER_TEMP"]) as tmp:
     root = Path(tmp).resolve()
+    _owner.protect_fixture(root,owner_sid)
     home = root / "Home"
     local = home / "AppData" / "Local"
     roaming = home / "AppData" / "Roaming"
     local.mkdir(parents=True)
     roaming.mkdir()
+    _owner.model_localappdata_inheritance(root, local)
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                LOCALAPPDATA=str(local), APPDATA=str(roaming))
     env.pop("AGENTLINK_TEST_IDENTITY", None)
@@ -42,9 +47,11 @@ with tempfile.TemporaryDirectory(prefix="agentlink-profile-", dir=os.environ["RU
     def query(*arguments, timeout=180):
         run = subprocess.run([str(cli), "--json", *arguments], env=env,
                              text=True, encoding="utf-8", capture_output=True,
-                             timeout=timeout, check=True)
+                             timeout=timeout, check=False)
         result = json.loads(run.stdout)
-        assert result["ok"] is True
+        if run.returncode or result.get("ok") is not True:
+            error=result.get("error") or {}
+            raise RuntimeError(f"isolated native fixture failed (exit {run.returncode}): {error.get('code','unknown')} {error.get('message','')}")
         return result["data"]
 
     original = query("identity", "init", "--profile", "installed-profile-check")
@@ -61,11 +68,13 @@ with tempfile.TemporaryDirectory(prefix="agentlink-profile-", dir=os.environ["RU
     # The installed desktop binary is the normal local shared-core entry
     # point. Verify a real authenticated local IPC session, not just --version.
     child = subprocess.Popen([str(core), "--shared-core-daemon"], env=env,
-                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         deadline = time.monotonic() + 180
         while not (runtime / "ipc/core.sock.history.sqlite").is_file():
-            assert child.poll() is None, "installed core startup failed"
+            if child.poll() is not None:
+                out, err = child.communicate()
+                raise RuntimeError(f"installed isolated core startup failed (exit {child.returncode}): {err.decode('utf-8', errors='replace')[-2000:]}")
             if time.monotonic() >= deadline:
                 raise RuntimeError("isolated core readiness timeout")
             time.sleep(.25)
