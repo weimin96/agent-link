@@ -431,13 +431,44 @@ async fn stage_download(
         .and_then(Iterator::last)
         .ok_or("升级文件名无效")?
         .to_owned();
-    for source in sources {
+    let candidates = sources.into_iter().map(|url| {
+        let npm = is_npm_source(&url);
+        (url, npm)
+    });
+    stage_ranked_sources(
+        &client,
+        candidates,
+        ReleaseVerification {
+            filename: &filename,
+            key,
+            signature: &update.signature,
+            version: &update.version,
+        },
+        &mut report,
+    )
+    .await
+}
+
+struct ReleaseVerification<'a> {
+    filename: &'a str,
+    key: &'a str,
+    signature: &'a str,
+    version: &'a str,
+}
+
+async fn stage_ranked_sources(
+    client: &update_http::Client,
+    candidates: impl IntoIterator<Item = (Url, bool)>,
+    verified: ReleaseVerification<'_>,
+    mut report: impl FnMut(usize, Option<u64>),
+) -> Result<File, String> {
+    for (source, npm) in candidates {
         report(0, None);
-        let npm = is_npm_source(&source);
         let limit = MAX_UPDATE_BYTES + if npm { NPM_OVERHEAD } else { 0 };
         let Ok(response) = client
             .get(source)
             .header(ACCEPT, HeaderValue::from_static("application/octet-stream"))
+            .header(ACCEPT_ENCODING, HeaderValue::from_static("identity"))
             .send()
             .await
         else {
@@ -446,10 +477,10 @@ async fn stage_download(
         let Ok(file) = stage_response(response, limit, &mut report).await else {
             continue;
         };
-        let key = key.to_owned();
-        let signature = update.signature.clone();
-        let version = update.version.clone();
-        let filename = filename.clone();
+        let key = verified.key.to_owned();
+        let signature = verified.signature.to_owned();
+        let version = verified.version.to_owned();
+        let filename = verified.filename.to_owned();
         match tokio::task::spawn_blocking(move || {
             let file = if npm {
                 extract_npm_payload(file, &filename)?
@@ -465,7 +496,7 @@ async fn stage_download(
             Err(_) => return Err("无法验证升级包".into()),
         }
     }
-    Err("所有 GitHub 下载源不可用或签名校验失败".into())
+    Err("所有下载源不可用或升级包签名校验失败".into())
 }
 
 async fn stage_response(
@@ -473,7 +504,7 @@ async fn stage_response(
     limit: usize,
     mut report: impl FnMut(usize, Option<u64>),
 ) -> Result<File, String> {
-    if !response.status().is_success() {
+    if response.status() != update_http::StatusCode::OK {
         return Err("下载安装包失败".into());
     }
     let total = response.content_length();
@@ -680,12 +711,12 @@ mod tests {
         file.write_all(data).map_err(|e| e.to_string())?;
         Ok(file)
     }
+    // Public sample only; unchanged signed fixture from agentlink-transport.
+    const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGQTQ1MUUwRDFBRDk4MUIKUldRYm1LM1I0RkdrUDNIUmtoQkpiMnB3UzVBWjU0eG9qNmFkcUxBVHpNUm5KRytJaFc5YjdaSUIK";
+    const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYm1LM1I0RkdrUHphWDczU1hzRlhnQ3FIWE1Pd01OR3NKWnYzMkozOC9FQjJwZDVhZjJPVk42QmY3U2EwUXJOUE1XejhPQVY1bS9WMitNVnRpMmw2UGtJc2hBUHNadndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1NzQyCWZpbGU6Zml4dHVyZS5iaW4JdmVyc2lvbjowLjIuMApzYkdLQkxscDJVNkV4THFXc2k2dW5WSm51bGpVY3p6dUVaQVN1YUNTVFdwNVU4RG1GT1MwaitnU05tSXRId2M4bDV1eEE3bFpMWXVEOXQzcTYrcmhBQT09Cg==";
+    const PAYLOAD: &[u8] = b"devbridge synthetic release payload v0.2.0";
     #[test]
     fn verified_stage_roundtrip_rejects_wrong_version_and_modified_bytes() -> Result<(), String> {
-        // Public sample only; unchanged signed fixture from agentlink-transport.
-        const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGQTQ1MUUwRDFBRDk4MUIKUldRYm1LM1I0RkdrUDNIUmtoQkpiMnB3UzVBWjU0eG9qNmFkcUxBVHpNUm5KRytJaFc5YjdaSUIK";
-        const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYm1LM1I0RkdrUHphWDczU1hzRlhnQ3FIWE1Pd01OR3NKWnYzMkozOC9FQjJwZDVhZjJPVk42QmY3U2EwUXJOUE1XejhPQVY1bS9WMitNVnRpMmw2UGtJc2hBUHNadndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1NzQyCWZpbGU6Zml4dHVyZS5iaW4JdmVyc2lvbjowLjIuMApzYkdLQkxscDJVNkV4THFXc2k2dW5WSm51bGpVY3p6dUVaQVN1YUNTVFdwNVU4RG1GT1MwaitnU05tSXRId2M4bDV1eEE3bFpMWXVEOXQzcTYrcmhBQT09Cg==";
-        const PAYLOAD: &[u8] = b"devbridge synthetic release payload v0.2.0";
         assert!(stage_verified(fixture_file(PAYLOAD)?, KEY, SIGNATURE, "0.2.1").is_err());
         let mut file = stage_verified(fixture_file(PAYLOAD)?, KEY, SIGNATURE, "0.2.0")?;
         let copy = file.try_clone().map_err(|e| e.to_string())?;
@@ -921,6 +952,81 @@ mod tests {
         assert_eq!(sources[8].as_str(),"https://registry.npmmirror.com/@weimin96/agentlink-macos-arm64-app/-/agentlink-macos-arm64-app-0.2.2.tgz");
         let win = release_url("0.2.2", "windows", "x86_64").unwrap();
         assert_eq!(download_sources(&win,"0.2.2","windows","x86_64")[7].as_str(),"https://registry.npmjs.org/@weimin96/agentlink-windows-x64/-/agentlink-windows-x64-0.2.2.tgz");
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn npm_mirror_failure_switches_to_verified_original_payload(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        fn wrap(member: &str, bytes: &[u8]) -> Vec<u8> {
+            let gz = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            let mut tar = tar::Builder::new(gz);
+            let mut h = tar::Header::new_ustar();
+            h.set_size(bytes.len() as u64);
+            h.set_mode(0o644);
+            h.set_cksum();
+            tar.append_data(&mut h, member, bytes).unwrap();
+            tar.into_inner().unwrap().finish().unwrap()
+        }
+        async fn response(status: &str, data: Vec<u8>) -> Url {
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let addr = listener.local_addr().unwrap();
+            let header = format!(
+                "HTTP/1.1 {status}\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                data.len()
+            );
+            tokio::spawn(async move {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut raw = [0; 2048];
+                let _ = socket.read(&mut raw).await;
+                let _ = socket.write_all(header.as_bytes()).await;
+                let _ = socket.write_all(&data).await;
+            });
+            Url::parse(&format!("http://{addr}/synthetic")).unwrap()
+        }
+        let filename = "AgentLink-0.2.0-windows-x64-setup.exe";
+        let member = format!("package/payload/{filename}");
+        let missing = response("404 Not Found", Vec::new()).await;
+        let bad = response("200 OK", wrap(&member, b"tampered")).await;
+        let partial = response("206 Partial Content", wrap(&member, PAYLOAD)).await;
+        let good = response("200 OK", wrap(&member, PAYLOAD)).await;
+        let mut observed = Vec::new();
+        let client = update_client().no_proxy().build()?;
+        let file = stage_ranked_sources(
+            &client,
+            [(missing, true), (bad, true), (partial, true), (good, true)],
+            ReleaseVerification {
+                filename,
+                key: KEY,
+                signature: SIGNATURE,
+                version: "0.2.0",
+            },
+            |n, total| observed.push((n, total)),
+        )
+        .await?;
+        assert_eq!(read_verified(file, KEY, SIGNATURE, "0.2.0")?, PAYLOAD);
+        assert_eq!(
+            observed
+                .iter()
+                .filter(|&&(n, t)| n == 0 && t.is_none())
+                .count(),
+            4
+        );
+        let corrupt = response("200 OK", wrap(&member, b"bad")).await;
+        assert!(stage_ranked_sources(
+            &client,
+            [(corrupt, true)],
+            ReleaseVerification {
+                filename,
+                key: KEY,
+                signature: SIGNATURE,
+                version: "0.2.0"
+            },
+            |_, _| {}
+        )
+        .await
+        .is_err());
         Ok(())
     }
 
