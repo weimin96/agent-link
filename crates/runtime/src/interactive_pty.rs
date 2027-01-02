@@ -410,8 +410,8 @@ impl InteractivePty {
         }) else {
             let _ = child.kill();
             let _ = child.wait();
-            return Err(unavailable(
-                "terminal child is not an isolated process group/session",
+            return Err(uncertain(
+                "terminal child isolation and process group cleanup unconfirmed",
             ));
         };
         if poll
@@ -426,7 +426,9 @@ impl InteractivePty {
             let mut child = child;
             let _ = child.kill();
             let _ = child.wait();
-            return Err(unavailable("native PTY event registration unavailable"));
+            return Err(uncertain(
+                "PTY event registration failed; process group cleanup unconfirmed",
+            ));
         }
         let reader_ring = Arc::new(Mutex::new(UnixOutputRing {
             output: VecDeque::new(),
@@ -450,7 +452,9 @@ impl InteractivePty {
             let mut child = child;
             let _ = child.kill();
             let _ = child.wait();
-            return Err(unavailable("cannot start PTY reader thread"));
+            return Err(uncertain(
+                "PTY reader unavailable; process group cleanup unconfirmed",
+            ));
         }
         Ok(Self {
             master: Some(pair.master),

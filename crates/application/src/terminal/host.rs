@@ -2,36 +2,31 @@
 //! terminal IDs never reopen and all output is scoped by the active Noise grant.
 use super::{
     actor::{ActorHandle, Command, Reply, IDLE_LEASE_SECONDS},
+    launch::{record, UnpublishedPty},
     PendingTerminalApproval,
 };
-use crate::ApprovalPrompt;
+use crate::{
+    resource_lifecycle::{ResourceRegistry, ResourceScope},
+    ApprovalPrompt,
+};
 use agentlink_domain::{
-    Capability, DeviceId, DomainError, ErrorCode, MessageId, RequestId, SessionId, TerminalState,
+    Capability, DeviceId, DomainError, ErrorCode, RequestId, SessionId, TerminalState,
 };
-use agentlink_identity::{AuditEvent, AuditSink, LocalSessionAuthority};
+use agentlink_identity::{AuditSink, LocalSessionAuthority};
 use agentlink_protocol::{
-    MessageBody, TerminalClosedBody, TerminalInputAckBody, TerminalLineEnding, TerminalOpenedBody,
-    TerminalOutputBody,
+    MessageBody, TerminalCloseReason, TerminalClosedBody, TerminalInputAckBody, TerminalLineEnding,
+    TerminalOpenedBody, TerminalOutputBody,
 };
-use agentlink_runtime::{InteractivePty, TerminalConfig};
+use agentlink_runtime::TerminalConfig;
 use agentlink_transport::TransportCapabilities;
 use base64::Engine;
 use chrono::{DateTime, Utc};
-use std::{
-    collections::{BTreeSet, HashMap},
-    sync::Arc,
-    time::Duration,
-};
+use std::{collections::BTreeSet, sync::Arc, time::Duration};
 use tokio::sync::watch;
 pub(crate) struct SessionTerminal {
     config: Option<TerminalConfig>,
-    active: Option<ActorHandle>,
-    seen: BTreeSet<RequestId>,
-    closed: HashMap<RequestId, TerminalClosedBody>,
+    resources: ResourceRegistry<ActorHandle, TerminalClosedBody>,
     audit: Arc<dyn AuditSink>,
-    peer: DeviceId,
-    session: SessionId,
-    cleanup_unconfirmed: bool,
 }
 fn unavailable() -> DomainError {
     DomainError::new(
@@ -39,10 +34,16 @@ fn unavailable() -> DomainError {
         "target has not enabled a verified local terminal",
     )
 }
-fn denied() -> DomainError {
+pub(super) fn denied() -> DomainError {
     DomainError::new(
         ErrorCode::PermissionDenied,
         "terminal operation denied, paused, expired or revoked",
+    )
+}
+fn cleanup_unknown() -> DomainError {
+    DomainError::new(
+        ErrorCode::StateUnknown,
+        "terminal cleanup or audit unconfirmed; inspect target",
     )
 }
 fn conflict() -> DomainError {
@@ -60,87 +61,64 @@ impl SessionTerminal {
     ) -> Self {
         Self {
             config,
-            active: None,
-            seen: BTreeSet::new(),
-            closed: HashMap::new(),
+            resources: ResourceRegistry::new(
+                ResourceScope {
+                    session,
+                    peer,
+                    kind: Capability::FullTerminal,
+                },
+                1,
+                32,
+            ),
             audit,
-            peer,
-            session,
-            cleanup_unconfirmed: false,
         }
     }
-    fn record(
-        &self,
-        id: RequestId,
-        action: &str,
-        decision: &str,
-        result: &str,
-    ) -> Result<(), DomainError> {
-        self.audit.record(AuditEvent {
-            event_id: MessageId::new().as_uuid(),
-            actor: "local-owner".into(),
-            action: action.into(),
-            decision: decision.into(),
-            result: format!(
-                "terminal={id} session={} peer={} {result}",
-                self.session, self.peer
-            ),
-            at: Utc::now(),
-        })
-    }
     fn collect_closed(&mut self) {
-        if let Some(result) = self.active.as_ref().and_then(ActorHandle::closed) {
-            self.active.take();
-            if result.state == TerminalState::CleanupUnknown {
-                self.cleanup_unconfirmed = true;
-            }
-            self.closed.insert(result.terminal_id, result);
+        let result = self
+            .resources
+            .handles()
+            .find_map(|(_, actor)| actor.closed());
+        if let Some(receipt) = result {
+            let confirmed = receipt.state == TerminalState::Closed;
+            self.resources
+                .finish_close(receipt.terminal_id, receipt, confirmed);
         }
     }
     fn active(&self, id: RequestId) -> Result<&ActorHandle, DomainError> {
-        self.active
-            .as_ref()
-            .filter(|actor| actor.id() == id)
-            .ok_or_else(|| match self.closed.get(&id) {
-                Some(closed) if closed.state == TerminalState::CleanupUnknown => DomainError::new(
-                    ErrorCode::StateUnknown,
-                    "terminal cleanup unconfirmed; verify target before opening another",
-                ),
-                Some(closed) => match closed.reason {
-                    Some(reason) => {
-                        DomainError::new(ErrorCode::RequestConflict, reason.description())
-                    }
-                    None => conflict(),
-                },
-                None => conflict(),
-            })
+        self.resources.active(id).ok_or_else(|| {
+            if self.resources.unconfirmed(id) {
+                return cleanup_unknown();
+            }
+            self.resources
+                .receipt(id)
+                .and_then(|r| r.reason)
+                .map_or_else(conflict, |r| {
+                    DomainError::new(ErrorCode::RequestConflict, r.description())
+                })
+        })
     }
     async fn close_id(&mut self, id: RequestId) -> Result<TerminalClosedBody, DomainError> {
         self.collect_closed();
-        if let Some(result) = self.closed.get(&id) {
+        if let Some(result) = self.resources.receipt(id) {
             return Ok(result.clone());
         }
-        if self.active.as_ref().is_none_or(|a| a.id() != id) {
-            return Err(conflict());
+        if self.resources.unconfirmed(id) {
+            return Err(cleanup_unknown());
         }
-        let mut actor = self.active.take().ok_or_else(conflict)?;
+        let actor = self.resources.begin_close(id).ok_or_else(conflict)?;
         let result = actor.close().await;
-        if result.state == TerminalState::CleanupUnknown {
-            self.cleanup_unconfirmed = true;
-        }
-        self.closed.insert(id, result.clone());
+        self.resources
+            .finish_close(id, result.clone(), result.state == TerminalState::Closed);
         Ok(result)
     }
     pub async fn stop(&mut self) -> Result<(), DomainError> {
         self.collect_closed();
-        if let Some(id) = self.active.as_ref().map(ActorHandle::id) {
-            let _ = self.close_id(id).await?;
+        let live = self.resources.handles().next().map(|(id, _)| id);
+        if let Some(id) = live {
+            self.close_id(id).await?;
         }
-        if self.cleanup_unconfirmed {
-            return Err(DomainError::new(
-                ErrorCode::StateUnknown,
-                "terminal cleanup or audit unconfirmed; inspect target",
-            ));
+        if self.resources.has_unconfirmed() {
+            return Err(cleanup_unknown());
         }
         Ok(())
     }
@@ -156,9 +134,13 @@ impl SessionTerminal {
         admitted: impl Fn() -> bool,
         command_preauthorized: bool,
     ) -> Result<MessageBody, DomainError> {
-        agentlink_runtime::ensure_pty_allowed(caps, &BTreeSet::from([Capability::FullTerminal]))?;
-        let session = self.session;
-        let peer = self.peer;
+        let scope = self.resources.scope();
+        let ResourceScope {
+            session,
+            peer,
+            kind,
+        } = scope;
+        agentlink_runtime::ensure_pty_allowed(caps, &BTreeSet::from([kind]))?;
         let ensure = |revoke: &watch::Receiver<bool>| {
             if *revoke.borrow()
                 || revoke.has_changed().is_err()
@@ -167,7 +149,7 @@ impl SessionTerminal {
             {
                 return Err(denied());
             }
-            authority.authorize(session, peer, Capability::FullTerminal)
+            authority.authorize(session, peer, kind)
         };
         ensure(revoke)?;
         self.collect_closed();
@@ -175,16 +157,23 @@ impl SessionTerminal {
             MessageBody::TerminalOpen(open) => {
                 open.validate()?;
                 let config = self.config.clone().ok_or_else(unavailable)?;
-                if self.cleanup_unconfirmed
-                    || self.active.is_some()
-                    || self.seen.len() >= 32
-                    || !self.seen.insert(open.terminal_id)
-                {
-                    return Err(conflict());
-                }
+                let mut reservation = self
+                    .resources
+                    .reserve(open.terminal_id)
+                    .ok_or_else(conflict)?;
+                let audit_open = |decision, detail| {
+                    record(
+                        &*self.audit,
+                        scope,
+                        open.terminal_id,
+                        "terminal.open",
+                        decision,
+                        detail,
+                    )
+                };
                 let pending = PendingTerminalApproval {
-                    peer: self.peer,
-                    session: self.session,
+                    peer,
+                    session,
                     terminal_id: open.terminal_id,
                     config: config.clone(),
                     cols: open.cols,
@@ -201,17 +190,10 @@ impl SessionTerminal {
                     }
                 };
                 if !approved || ensure(revoke).is_err() {
-                    let _ = self.record(
-                        open.terminal_id,
-                        "terminal.open",
-                        "denied_or_expired",
-                        "no process launched",
-                    );
+                    let _ = audit_open("denied_or_expired", "no process launched");
                     return Err(denied());
                 }
-                self.record(
-                    open.terminal_id,
-                    "terminal.open",
+                audit_open(
                     "approved",
                     if command_preauthorized {
                         "session command grant; full user terminal; raw data not persisted"
@@ -222,56 +204,71 @@ impl SessionTerminal {
                 ensure(revoke)?;
                 let cols = open.cols;
                 let rows = open.rows;
-                let spawned =
-                    tokio::task::spawn_blocking(move || InteractivePty::spawn(&config, cols, rows))
-                        .await
-                        .map_err(|_| {
-                            DomainError::new(
-                                ErrorCode::StateUnknown,
-                                "terminal launch receipt unavailable",
-                            )
-                        })?;
-                let mut pty = match spawned {
+                reservation.starting();
+                let mut unpublished = match UnpublishedPty::spawn(
+                    config,
+                    cols,
+                    rows,
+                    self.audit.clone(),
+                    scope,
+                    open.terminal_id,
+                    revoke.clone(),
+                    expires,
+                )
+                .await
+                {
                     Ok(pty) => pty,
                     Err(err) => {
-                        let _ = self.record(
-                            open.terminal_id,
-                            "terminal.open",
-                            "failed",
-                            "native launch rejected",
-                        );
+                        if err.code() != ErrorCode::StateUnknown {
+                            reservation.no_resource();
+                            let _ = audit_open("failed", "native launch rejected");
+                        } else {
+                            let _ =
+                                audit_open("unconfirmed", "native launch or cleanup unconfirmed");
+                        }
                         return Err(err);
                     }
                 };
-                if ensure(revoke).is_err() {
-                    let state = pty.close();
-                    let _ = self.record(
+                let ready = || {
+                    ensure(revoke).map_err(|e| {
+                        (
+                            e,
+                            TerminalCloseReason::AuthorizationEnded,
+                            "approval revoked during launch",
+                        )
+                    })?;
+                    record(
+                        &*self.audit,
+                        scope,
                         open.terminal_id,
-                        "terminal.close",
-                        if state == TerminalState::Closed {
-                            "confirmed"
-                        } else {
-                            "unconfirmed"
-                        },
-                        "approval revoked during launch",
-                    );
-                    return Err(denied());
-                }
-                if let Err(err) = self.record(
-                    open.terminal_id,
-                    "terminal.opened",
-                    "confirmed",
-                    "verified isolated native shell started",
-                ) {
-                    let state = pty.close();
-                    if state == TerminalState::CleanupUnknown {
-                        self.cleanup_unconfirmed = true;
-                    }
+                        "terminal.opened",
+                        "confirmed",
+                        "verified isolated native shell started",
+                    )
+                    .map_err(|e| {
+                        (
+                            e,
+                            TerminalCloseReason::IoUnconfirmed,
+                            "terminal launch audit failed",
+                        )
+                    })?;
+                    ensure(revoke).map_err(|e| {
+                        (
+                            e,
+                            TerminalCloseReason::AuthorizationEnded,
+                            "authorization ended before publication",
+                        )
+                    })
+                };
+                if let Err((err, reason, detail)) = ready() {
+                    let receipt = unpublished.close(reason, detail);
+                    let confirmed = receipt.state == TerminalState::Closed;
+                    reservation.closed(receipt, confirmed);
                     return Err(err);
                 }
-                self.active = Some(ActorHandle::launch(
+                reservation.install(ActorHandle::launch(
                     open.terminal_id,
-                    pty,
+                    unpublished.publish()?,
                     revoke.clone(),
                     expires,
                     self.audit.clone(),
@@ -358,3 +355,7 @@ impl SessionTerminal {
         }
     }
 }
+
+#[cfg(all(test, unix))]
+#[path = "host_tests.rs"]
+mod tests;

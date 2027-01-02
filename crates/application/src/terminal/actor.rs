@@ -1,6 +1,7 @@
 //! A terminal is an independent target-local actor: no stalled approval,
 //! unrelated file request or controller-only relay disconnection can retain an
 //! unattended shell beyond the explicit short terminal lease.
+use crate::resource_lifecycle::IdleLease;
 use agentlink_domain::{
     DeviceId, DomainError, ErrorCode, MessageId, RequestId, SessionId, TerminalState,
 };
@@ -63,7 +64,9 @@ impl ActorHandle {
         let (stop, mut stop_rx) = watch::channel(false);
         let (outcome_tx, outcome) = watch::channel(None);
         tokio::spawn(async move {
-            let mut last = tokio::time::Instant::now();
+            let now = || tokio::time::Instant::now().into_std();
+            let mut lease =
+                IdleLease::new(now(), Duration::from_secs(u64::from(IDLE_LEASE_SECONDS)));
             let mut tick = tokio::time::interval(Duration::from_millis(25));
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
             let mut close_response = None;
@@ -78,7 +81,7 @@ impl ActorHandle {
                 if Utc::now() >= expires {
                     break TerminalCloseReason::SessionExpired;
                 }
-                if last.elapsed() >= Duration::from_secs(u64::from(IDLE_LEASE_SECONDS)) {
+                if !lease.as_ref().is_some_and(|l| l.is_live(now())) {
                     break TerminalCloseReason::IdleLeaseExpired;
                 }
                 tokio::select! {
@@ -93,7 +96,7 @@ impl ActorHandle {
                         if matches!(request.command,Command::Close){close_response=Some(request.response);break TerminalCloseReason::ExplicitClose;}
                         // A command enqueued before local revocation must not be
                         // admitted afterward, even if the parent host loop stalls.
-                        if *revoke.borrow()||revoke.has_changed().is_err()||*stop_rx.borrow()||Utc::now()>=expires||last.elapsed()>=Duration::from_secs(u64::from(IDLE_LEASE_SECONDS)){
+                        if *revoke.borrow()||revoke.has_changed().is_err()||*stop_rx.borrow()||Utc::now()>=expires||!lease.as_ref().is_some_and(|l| l.is_live(now())){
                             let _=request.response.send(Err(inactive()));break TerminalCloseReason::AuthorizationEnded;
                         }
                         let result=match request.command{
@@ -103,10 +106,13 @@ impl ActorHandle {
                             Command::Resize(cols,rows)=>pty.resize(cols,rows).map(|()|Reply::Resize),
                             Command::Close=>Err(inactive()),
                         };
-                        if result.is_ok(){last=tokio::time::Instant::now();}
+                        // A successful operation finishing after the deadline cannot
+                        // restart the lease. Preserve its receipt (never replay input).
+                        let expired = result.is_ok() && !lease.as_mut().is_some_and(|l| l.renew(now()));
                         if result.as_ref().is_err_and(|e|e.code()==ErrorCode::StateUnknown){io_unknown=true;}
                         let _=request.response.send(result);
                         if io_unknown{break TerminalCloseReason::IoUnconfirmed;}
+                        if expired{break TerminalCloseReason::IdleLeaseExpired;}
                     }
                 }
             };
@@ -155,9 +161,6 @@ impl ActorHandle {
             stop,
             outcome,
         }
-    }
-    pub fn id(&self) -> RequestId {
-        self.id
     }
     pub fn closed(&self) -> Option<TerminalClosedBody> {
         self.outcome.borrow().clone()

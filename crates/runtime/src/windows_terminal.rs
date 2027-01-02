@@ -194,11 +194,11 @@ impl WindowsTerminal {
         let stdin = child
             .stdin()
             .take()
-            .ok_or_else(|| unavailable("helper input unavailable"))?;
+            .ok_or_else(|| uncertain("helper input unavailable; helper cleanup unconfirmed"))?;
         let stdout = child
             .stdout()
             .take()
-            .ok_or_else(|| unavailable("helper output unavailable"))?;
+            .ok_or_else(|| uncertain("helper output unavailable; helper cleanup unconfirmed"))?;
         let receive = Arc::new(SharedReceive {
             state: Mutex::new(Receive::default()),
             wake,
@@ -240,7 +240,9 @@ impl WindowsTerminal {
                     }
                 }
             })
-            .map_err(|_| unavailable("cannot start local terminal writer"))?;
+            .map_err(|_| {
+                uncertain("cannot start local terminal writer; helper cleanup unconfirmed")
+            })?;
         let reader_receive = receive.clone();
         thread::Builder::new()
             .name("agentlink-conpty-output".into())
@@ -258,7 +260,9 @@ impl WindowsTerminal {
                     }
                 }
             })
-            .map_err(|_| unavailable("cannot start local terminal reader"))?;
+            .map_err(|_| {
+                uncertain("cannot start local terminal reader; helper cleanup unconfirmed")
+            })?;
         let mut result = Self {
             child: Some(child),
             tx: Some(tx),
@@ -282,7 +286,9 @@ impl WindowsTerminal {
             }
             thread::sleep(Duration::from_millis(10));
         }
-        result.close();
+        if !result.close() {
+            return Err(uncertain("terminal helper startup cleanup unconfirmed"));
+        }
         Err(unavailable(
             "native Windows terminal readiness not confirmed",
         ))
