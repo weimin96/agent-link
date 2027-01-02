@@ -514,6 +514,7 @@ foreach ($id in $Scenario) {
             $h = Start-IsolatedApp
             try {
                 $seenWv2 = $false
+                $nextWvCheck = 0
                 $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + [long]($ReadyTimeoutSeconds * 1000)
                 while ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $deadline) {
                     if ($h.Proc.HasExited) {
@@ -526,7 +527,8 @@ foreach ($id in $Scenario) {
                         [void]$readyTimes.Add(([long]$readyAt - $h.SpawnMs))
                         break
                     }
-                    if (-not $seenWv2) {
+                    if (-not $seenWv2 -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -ge $nextWvCheck) {
+                        $nextWvCheck = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 1000
                         $candidates = @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue)
                         if ($candidates.Count -gt 0) {
                             $snap = Get-ProcessSnapshot
