@@ -130,3 +130,15 @@ it('places the up-to-date status beside the current version and hides internal c
  expect(screen.getByText(/上次检查/)).toBeVisible();
  expect(screen.getByRole('button',{name:'检查更新'})).toBeEnabled();
 });
+
+it('shows pending release notes and allows reviewing the installed version changelog',async()=>{
+  const {version}=await import('../../../package.json');
+  const bridge={checkUpdate:vi.fn(async()=>({...release,current_version:version,latest_version:'0.2.4',notes:'### 新增特性\n- 待发布功能'}))};
+  render(<Panel bridge={bridge}/>);
+  expect(await screen.findByRole('heading',{name:'新增特性'})).toBeVisible();
+  expect(screen.getByText('待发布功能')).toBeVisible();
+  fireEvent.click(screen.getByRole('button',{name:'更新日志'}));
+  const dialog=screen.getByRole('dialog',{name:'AgentLink '+version+' 更新日志'});
+  expect(within(dialog).getByRole('heading',{name:'问题修复'})).toBeVisible();
+  expect(within(dialog).queryByText('待发布功能')).toBeNull();
+});
