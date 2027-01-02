@@ -82,3 +82,15 @@ it('distinguishes unconfirmed first pairing from genuine permission errors and e
   expect(describeDesktopError('Timeout: controller pairing verification expired','connection')).toMatchObject({title:'连接核验已过期',tone:'ended'});
   expect(describeDesktopError('PermissionDenied: denied','connection')).toMatchObject({title:'此操作未获授权',tone:'error'});
 });
+
+it.each([
+  ['CapabilityUnavailable: assistance_receive_unavailable','对方暂未开放协助','status'],
+  ['PermissionDenied: owner_rejected','对方已拒绝连接','ended'],
+  ['PermissionDenied: target owner denied session request','对方已拒绝连接','ended'],
+  ['Timeout: approval_timeout','对方未及时确认连接','ended'],
+  ['Unauthenticated: 协助码认证失败，请确认协助码仍有效。','协助码错误或已失效','error'],
+  ['PermissionDenied: denied','此操作未获授权','error'],
+  ['InviteInvalid: unknown public device address','协助信息不匹配或已失效','error'],
+])('distinguishes connection failure %s',(error,title,tone)=>{
+  expect(describeDesktopError(error,'connection')).toMatchObject({title,tone});
+});

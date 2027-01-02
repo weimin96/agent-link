@@ -168,3 +168,42 @@ async fn required_invite_http_errors_keep_auth_conflict_and_version_distinct(
     }
     Ok(())
 }
+
+#[tokio::test]
+async fn public_pake_claim_does_not_blame_the_untransmitted_password(
+) -> Result<(), Box<dyn std::error::Error>> {
+    use axum::http::StatusCode;
+    for (status, expected, reason) in [
+        (
+            StatusCode::FORBIDDEN,
+            ErrorCode::CapabilityUnavailable,
+            Some("assistance_receive_unavailable"),
+        ),
+        (StatusCode::TOO_MANY_REQUESTS, ErrorCode::RateLimited, None),
+        (StatusCode::BAD_GATEWAY, ErrorCode::NetworkFailure, None),
+        (StatusCode::NOT_FOUND, ErrorCode::UnsupportedVersion, None),
+    ] {
+        let app = Router::new().route(
+            "/v1/mailbox/claim-target",
+            post(move || async move { status }),
+        );
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+        let client = RelayHttpClient::new(format!("http://{}", listener.local_addr()?))?;
+        let server = tokio::spawn(async move {
+            let _ = axum::serve(listener, app).await;
+        });
+        for tag in ["pake1-short", "pake1-long"] {
+            let err = client
+                .claim_pake_invite(DeviceId::new(), DeviceId::new(), tag)
+                .await
+                .err()
+                .ok_or("expected claim failure")?;
+            assert_eq!(err.code(), expected);
+            if let Some(reason) = reason {
+                assert_eq!(err.message(), reason);
+            }
+        }
+        server.abort();
+    }
+    Ok(())
+}

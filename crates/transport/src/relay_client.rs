@@ -794,7 +794,21 @@ impl RelayHttpClient {
                 "invalid public pairing alias",
             ));
         }
-        let receipt = self.claim_invite(controller, target, tag).await?;
+        // This public alias contains no password or reader hash. A rejected
+        // route claim therefore cannot establish that the entered code is wrong.
+        let receipt = self
+            .claim_invite(controller, target, tag)
+            .await
+            .map_err(|error| {
+                if error.code() == ErrorCode::InviteInvalid {
+                    DomainError::new(
+                        ErrorCode::CapabilityUnavailable,
+                        "assistance_receive_unavailable",
+                    )
+                } else {
+                    error
+                }
+            })?;
         if !receipt.pairing_auth_v1 {
             return Err(DomainError::new(
                 ErrorCode::ProtocolViolation,
