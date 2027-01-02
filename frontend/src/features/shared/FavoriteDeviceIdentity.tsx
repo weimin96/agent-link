@@ -1,3 +1,4 @@
+import {StatusIndicator} from '@weimin96/wiui';
 import {AppTooltip} from '../../components/AppTooltip';
 import {DeviceAvatar,devicePlatform,type DevicePlatform} from '../../components/DeviceAvatar';
 import {favoriteDisplayName,formatLastConnection,validLastConnection,type FavoriteDevice} from '../../lib/favorites';
@@ -17,9 +18,16 @@ export function favoriteDeviceFact(row:FavoriteDevice,directory:ReadonlyMap<stri
 }
 export type FavoriteDevicePlatform=DevicePlatform;
 export function favoriteDevicePlatform(device?:SharedDevice):FavoriteDevicePlatform{return devicePlatform(device?.os);}
-export function FavoriteDeviceIdentity({row,device,className='',showDetails=false}:{row:Pick<FavoriteDevice,'address'|'label'>;device?:SharedDevice;className?:string;showDetails?:boolean}){
+export function FavoriteDeviceIdentity({row,device,className='',showDetails=false,sessionState}:{row:Pick<FavoriteDevice,'address'|'label'>;device?:SharedDevice;className?:string;showDetails?:boolean;sessionState?:'active'|'unknown'}){
   const details=device?[device.os,device.arch].filter(Boolean).join(' · '):'';
-  return <div className={'favorite-device-identity '+className}><DeviceAvatar decorative={false} sizePx={34} platform={device?.os} className="favorite-device-avatar"/><div className="favorite-device-text"><strong>{favoriteDisplayName(row)}</strong>{showDetails&&<small>{details||'系统未知'}</small>}</div></div>;
+  const name=<strong>{favoriteDisplayName(row)}</strong>;
+  return <div className={'favorite-device-identity '+className}>
+    <DeviceAvatar decorative={false} sizePx={34} platform={device?.os} className="favorite-device-avatar"/>
+    <div className="favorite-device-text">
+      {sessionState?<div className="favorite-device-heading">{name}<StatusIndicator size="sm" tone={sessionState==='active'?'success':'neutral'} label={sessionState==='active'?'协助中':'状态未知'}/></div>:name}
+      {showDetails&&<small>{details||'系统未知'}</small>}
+    </div>
+  </div>;
 }
 
 export function FavoriteConnectionTime({value,className=''}:{value:number|null|undefined;className?:string}){

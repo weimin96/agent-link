@@ -1,9 +1,9 @@
-import {render,screen,waitFor,within} from '@testing-library/react';
+import {act,render,screen,waitFor,within} from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {describe,expect,it,vi} from 'vitest';
 import {CurrentFavoriteButton,FavoritesDevicePage} from './FavoritesDevicePage';
 import type {FavoriteDevice,FavoriteInput} from '../../lib/favorites';
-import type {SharedCliApi} from '../../lib/types';
+import type {SharedCliApi,SharedDaemonChange} from '../../lib/types';
 const id='11111111-2222-4333-8444-555555555555';
 const code='DB2-A1_bcD';
 const row:FavoriteDevice={id:'local-1',address:'123456789',device_id:id,label:'示例电脑',has_code:true,verified:false,bound:false,active_sessions:[]};
@@ -38,6 +38,7 @@ describe('direct local bookmarks',()=>{
     await f.u.click(screen.getByRole('button',{name:'保存收藏'}));
     await waitFor(()=>expect(f.favoriteSave).toHaveBeenCalledWith({address:'123456789',label:'未核验测试'}));
     expect(await screen.findByText('未核验测试')).toBeVisible();
+    expect(screen.getByText('状态未知')).toBeVisible();
     expect(screen.queryByText('非收藏设备')).toBeNull();
     expect(screen.queryByText('非收藏协助方')).toBeNull();
     expect(f.devices).toHaveBeenCalled();expect(f.favoriteConnect).not.toHaveBeenCalled();
@@ -88,6 +89,24 @@ describe('direct local bookmarks',()=>{
     const inspect=await screen.findByRole('button',{name:'查看协助'});expect(inspect).toHaveAttribute('data-variant','secondary');
     await f.u.click(inspect);
     expect(f.onInspect).toHaveBeenCalledWith('live');expect(f.favoriteConnect).not.toHaveBeenCalled();
+  });
+  it('shows only live session evidence and returns to unknown without probing a saved peer',async()=>{
+    const remembered={...row,verified:true,bound:true,last_connected_at_ms:Date.now(),active_sessions:['live']};
+    const f=fixture([remembered]);
+    let emit:((event:SharedDaemonChange)=>void)|undefined;
+    const cursor={epoch:'test',revision:1};
+    f.api.daemonSnapshot=async()=>({seq:1,endpointPresent:true,watching:true,cursor});
+    f.api.subscribeDaemonChanges=async handler=>{emit=handler;return ()=>{emit=undefined;};};
+    render(<FavoritesDevicePage api={f.api} onInspect={vi.fn()} onConnecting={vi.fn()}/>);
+    const peer=within(await screen.findByRole('row',{name:/示例电脑/}));
+    expect(peer.getByText('协助中')).toBeVisible();
+    f.replace([{...remembered,active_sessions:[]}]);
+    const next={...cursor,revision:2};
+    act(()=>emit!({seq:2,endpointPresent:true,watching:true,cursor:next,batch:{cursor:next,reset:false,scopes:[{kind:'sessions',session_id:'live'}]}}));
+    expect(await peer.findByText('状态未知')).toBeVisible();
+    expect(peer.queryByText('协助中')).toBeNull();expect(peer.queryByText('离线')).toBeNull();
+    expect(peer.getByRole('button',{name:'连接'})).toBeEnabled();
+    expect(f.favoriteConnect).not.toHaveBeenCalled();expect(f.favoriteRevealCode).not.toHaveBeenCalled();
   });
   it('edits the optional label and explicitly clears a saved long code',async()=>{
     const f=page([row]);
