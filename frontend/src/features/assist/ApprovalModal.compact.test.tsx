@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import {expect,it,vi} from 'vitest';
 import {ApprovalModal} from './ApprovalModal';
 import type {PendingApprovalRequest} from '../../lib/types';
-const request:PendingApprovalRequest={sessionId:'compact',peerAlias:'研发设备',peerDeviceId:'11111111-2222-4333-8444-555555555555',peerPublicAddress:123456789,peerFingerprint:'ABCD-EF01-2345-6789',localFingerprint:'1234-5678-ABCD-EF01',directory:'/Users/fixture/.devbridge/workspace',requestedCapabilities:['diagnostics','file_read','file_write','full_terminal','predefined_action','network_forward','browser','computer'],pluginBlocks:{},ttlSeconds:1800,supportsConnectedLifetime:true,dataDestination:'对方声明的明确目的地'};
+const request:PendingApprovalRequest={sessionId:'compact',peerAlias:'研发设备',peerDeviceId:'11111111-2222-4333-8444-555555555555',peerPublicAddress:123456789,peerFingerprint:'ABCD-EF01-2345-6789',localFingerprint:'1234-5678-ABCD-EF01',directory:'/Users/fixture/.agentlink/workspace',requestedCapabilities:['diagnostics','file_read','file_write','full_terminal','predefined_action','network_forward','browser','computer'],pluginBlocks:{},ttlSeconds:1800,supportsConnectedLifetime:true,dataDestination:'对方声明的明确目的地'};
 it('keeps only the short ID, scope and selected permissions visible; details are available by shield',async()=>{
   const user=userEvent.setup(),approve=vi.fn(),deny=vi.fn();
   render(<ApprovalModal request={request} onApprove={approve} onDeny={deny} onStop={vi.fn()}/>);

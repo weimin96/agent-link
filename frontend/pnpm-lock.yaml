@@ -11,6 +11,9 @@ importers:
       '@tauri-apps/api':
         specifier: ^2.5.0
         version: 2.13.0
+      '@weimin96/wiui':
+        specifier: 0.2.0-beta.1
+        version: 0.2.0-beta.1(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       '@xterm/addon-fit':
         specifier: 0.11.0
         version: 0.11.0
@@ -1113,6 +1116,25 @@ packages:
 
   '@vitest/utils@3.2.7':
     resolution: {integrity: sha512-x6BDOd7dyo3PFLY3I9/HJ25X/6OurhGXk2/B9gOZNPF7XDVjeBK4k01lQE5uvDpbuheErh91qYuE1E2OEjK3Rw==}
+
+  '@weimin96/wiui-interaction@0.2.0-beta.1':
+    resolution: {integrity: sha512-JYlixx1eGDUHojiSC49MHg3iZwVpjYMtBhNEhHqy5YtF591mWYqPcBPDCCDrtaMdNJRWpuW8vzq+qhZBNelhQg==}
+
+  '@weimin96/wiui-tokens@0.2.0-beta.1':
+    resolution: {integrity: sha512-Aisx1NrpQhwUEUBpQDczwxnTa918ulboFa7dhftvBR9d1D+XzIXfGK+5fn6Ejf3Dp8uJR5/k4SR0j0NNT6Cprw==}
+
+  '@weimin96/wiui@0.2.0-beta.1':
+    resolution: {integrity: sha512-HuM78C75lVkhkzf5hitonl2dq4R4KmGyK9MhYrc9BYid+X6jUl3mtbCN2WIq+Kzu74PXW+lJ9DU5nI5YN4AS1w==}
+    peerDependencies:
+      '@xterm/addon-fit': 0.11.0
+      '@xterm/xterm': 6.0.0
+      react: ^19
+      react-dom: ^19
+    peerDependenciesMeta:
+      '@xterm/addon-fit':
+        optional: true
+      '@xterm/xterm':
+        optional: true
 
   '@xterm/addon-fit@0.11.0':
     resolution: {integrity: sha512-jYcgT6xtVYhnhgxh3QgYDnnNMYTcf8ElbxxFzX0IZo+vabQqSPAjC3c1wJrKB5E19VwQei89QCiZZP86DCPF7g==}
@@ -3031,6 +3053,20 @@ snapshots:
       '@vitest/pretty-format': 3.2.7
       loupe: 3.2.1
       tinyrainbow: 2.0.0
+
+  '@weimin96/wiui-interaction@0.2.0-beta.1': {}
+
+  '@weimin96/wiui-tokens@0.2.0-beta.1': {}
+
+  '@weimin96/wiui@0.2.0-beta.1(@xterm/addon-fit@0.11.0)(@xterm/xterm@6.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)':
+    dependencies:
+      '@weimin96/wiui-interaction': 0.2.0-beta.1
+      '@weimin96/wiui-tokens': 0.2.0-beta.1
+      react: 19.3.1
+      react-dom: 19.3.1(react@19.3.1)
+    optionalDependencies:
+      '@xterm/addon-fit': 0.11.0
+      '@xterm/xterm': 6.0.0
 
   '@xterm/addon-fit@0.11.0': {}
 

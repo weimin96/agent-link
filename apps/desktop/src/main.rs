@@ -20,26 +20,7 @@ fn show_startup_error(message: &str) {
 fn show_startup_error(_message: &str) {}
 
 fn startup_core() -> Result<Option<DesktopAppCore>, DomainError> {
-    let first = DesktopAppCore::new(SameUserIpcGuard::for_current_user());
-    #[cfg(any(target_os = "macos", target_os = "windows"))]
-    if first
-        .as_ref()
-        .is_err_and(agentlink_identity::local_paths::needs_independent_profile_confirmation)
-    {
-        use rfd::{MessageButtons, MessageDialog, MessageDialogResult, MessageLevel};
-        let response = MessageDialog::new()
-            .set_title("启用 AgentLink 新身份")
-            .set_level(MessageLevel::Warning)
-            .set_description("检测到原 DevBridge 记录，无法确认其凭据格式。可保留全部旧数据，创建独立的 AgentLink 身份。需要重新配对和设置协助码。")
-            .set_buttons(MessageButtons::OkCancelCustom("启用新身份".into(), "取消".into()))
-            .show();
-        if response == MessageDialogResult::Custom("启用新身份".into()) {
-            agentlink_identity::local_paths::prepare_independent_profile_after_confirmation()?;
-            return DesktopAppCore::new(SameUserIpcGuard::for_current_user()).map(Some);
-        }
-        return Ok(None);
-    }
-    first.map(Some)
+    DesktopAppCore::new(SameUserIpcGuard::for_current_user()).map(Some)
 }
 
 fn main() -> ExitCode {
@@ -110,7 +91,7 @@ fn main() -> ExitCode {
                 {
                     hint
                 } else if err.code() == agentlink_domain::ErrorCode::PermissionDenied {
-                    "无法安全确认现有本机配置。请保留原 DevBridge / AgentLink 数据及凭据，核实是否缺失数据库或存在两套配置后再试；不会自动覆盖或重建设备身份。"
+                    "无法安全确认现有本机配置。请保留 AgentLink 数据及凭据，核实是否缺失数据库或存在两套配置后再试；不会自动覆盖或重建设备身份。"
                 } else {
                     "本地服务初始化失败。请重新打开 AgentLink；仍有问题时检查本机诊断。"
                 },

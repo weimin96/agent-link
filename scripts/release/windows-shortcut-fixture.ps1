@@ -10,44 +10,18 @@ function New-AgentLinkShortcutFixture([string]$Probe) {
   foreach ($folder in @($desktop,$programs)) {
     New-Item -ItemType Directory -Path $folder -Force | Out-Null
   }
-  $exe = Join-Path $Probe 'devbridge-desktop.exe'
+  $exe = Join-Path $Probe 'agentlink-desktop.exe'
   $fixture = @{
-    DesktopOld = Join-Path $desktop 'DevBridge.lnk'
     DesktopNew = Join-Path $desktop 'AgentLink.lnk'
-    MenuOld = Join-Path $programs 'DevBridge.lnk'
     MenuNew = Join-Path $programs 'AgentLink.lnk'
     Exe = $exe
   }
-  foreach ($key in @('DesktopOld','DesktopNew','MenuOld','MenuNew')) {
+  foreach ($key in @('DesktopNew','MenuNew')) {
     if (Test-Path -LiteralPath $fixture[$key]) { throw 'Unexpected existing shortcut on disposable runner' }
   }
   if (-not (Test-Path -LiteralPath $desktop -PathType Container) -or
       -not (Test-Path -LiteralPath $programs -PathType Container)) { throw 'Shell folders unavailable' }
-  $shell = New-Object -ComObject WScript.Shell
-  $created = @()
-  try {
-    $legacy = $shell.CreateShortcut($fixture.DesktopOld)
-    $legacy.TargetPath = $exe
-    $legacy.WorkingDirectory = $Probe
-    $legacy.IconLocation = "$exe,0"
-    $legacy.Save()
-    $created += $fixture.DesktopOld
-    # Same-target custom link: both migration AND legacy uninstall cleanup
-    # must preserve its existing args and contents. A mere target check is
-    # insufficient.
-    $custom = $shell.CreateShortcut($fixture.MenuOld)
-    $custom.TargetPath = $exe
-    $custom.WorkingDirectory = $Probe
-    $custom.Arguments = '--fixture-user-custom'
-    $custom.Description = 'Synthetic custom shortcut, do not overwrite'
-    $custom.Save()
-    $created += $fixture.MenuOld
-    $fixture.CustomHash = (Get-FileHash -LiteralPath $fixture.MenuOld -Algorithm SHA256).Hash
-    return $fixture
-  } catch {
-    foreach ($path in $created) { Remove-Item -LiteralPath $path -Force -ErrorAction SilentlyContinue }
-    throw
-  }
+  return $fixture
 }
 
 function Assert-AgentLinkShortcutFixture($Fixture) {
@@ -58,32 +32,22 @@ function Assert-AgentLinkShortcutFixture($Fixture) {
     $link = $shell.CreateShortcut($path)
     if ($link.TargetPath -ine $Fixture.Exe -or $link.Arguments) { throw "Wrong AgentLink shortcut target: $key" }
   }
-  if (Test-Path -LiteralPath $Fixture.DesktopOld) { throw 'Legacy default desktop shortcut did not migrate' }
-  if ((Get-FileHash -LiteralPath $Fixture.MenuOld -Algorithm SHA256).Hash -ne $Fixture.CustomHash) {
-    throw 'Installer changed the custom legacy shortcut'
-  }
-  Write-Host 'PASS native AgentLink desktop/start menu shortcuts and exact custom-link preservation'
+  Write-Host 'PASS native AgentLink desktop/start menu shortcuts'
 }
 
 function Assert-AgentLinkShortcutUninstalled($Fixture) {
-  foreach ($key in @('DesktopNew','MenuNew','DesktopOld')) {
+  foreach ($key in @('DesktopNew','MenuNew')) {
     if (Test-Path -LiteralPath $Fixture[$key]) { throw "Managed shortcut survived uninstall: $key" }
   }
-  if ((Get-FileHash -LiteralPath $Fixture.MenuOld -Algorithm SHA256).Hash -ne $Fixture.CustomHash) {
-    throw 'Uninstaller changed or removed the custom legacy shortcut'
-  }
-  Write-Host 'PASS native uninstall removed managed shortcuts and preserved user-custom link'
+  Write-Host 'PASS native uninstall removed managed shortcuts'
 }
 
 function Clear-AgentLinkShortcutFixture($Fixture) {
-  # Names were observed absent before we created this disposable fixture.
-  # Still recheck the target, and refuse to remove unexpected links.
   $shell = New-Object -ComObject WScript.Shell
-  foreach ($key in @('DesktopOld','DesktopNew','MenuOld','MenuNew')) {
+  foreach ($key in @('DesktopNew','MenuNew')) {
     $path = $Fixture[$key]
     if (Test-Path -LiteralPath $path -PathType Leaf) {
-      if (($key -eq 'MenuOld' -and (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash -eq $Fixture.CustomHash) -or
-          $shell.CreateShortcut($path).TargetPath -ieq $Fixture.Exe) { Remove-Item -LiteralPath $path -Force }
+      if ($shell.CreateShortcut($path).TargetPath -ieq $Fixture.Exe) { Remove-Item -LiteralPath $path -Force }
     }
   }
 }

@@ -1,7 +1,6 @@
 ; The pinned Tauri 2.13.1 template includes installer hooks before its
 ; product defines and ShellLink helpers. Expand these macros only after
-; those definitions are available. PRODUCTNAME, registry keys, installed
-; executable, AppUserModelID and directory remain unchanged.
+; those definitions are available.
 Var AgentLinkSavedNoShortcut
 Var AgentLinkSavedWixKey
 Var AgentLinkCreateShortcut

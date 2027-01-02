@@ -17,13 +17,6 @@ fn encrypted_desktop_child() -> Result<(), Box<dyn std::error::Error>> {
         std::env::var_os("LOCALAPPDATA").as_deref(),
         Some(home.as_os_str())
     );
-    if std::env::var_os("AGENTLINK_FIXTURE_CONFIRM_INDEPENDENT").is_some() {
-        let error = DesktopAppCore::new(SameUserIpcGuard::for_current_user())
-            .err()
-            .ok_or("expected owner confirmation")?;
-        assert!(agentlink_identity::local_paths::needs_independent_profile_confirmation(&error));
-        agentlink_identity::local_paths::prepare_independent_profile_after_confirmation()?;
-    }
     let core = DesktopAppCore::new(SameUserIpcGuard::for_current_user())?;
     let state = core.get_app_state(core.owner_user())?;
     let paths = agentlink_identity::local_paths::discover()?;
@@ -74,20 +67,13 @@ fn encrypted_desktop_child() -> Result<(), Box<dyn std::error::Error>> {
     fs::write(
         home.join("identity-result.json"),
         serde_json::to_vec(
-            &json!({"device_id":state.device_id,"fingerprint":state.local_fingerprint,"workspace":paths.workspace,"legacy":paths.legacy,"alias":state.local_device_name}),
+            &json!({"device_id":state.device_id,"fingerprint":state.local_fingerprint,"workspace":paths.workspace,"alias":state.local_device_name}),
         )?,
     )?;
     Ok(())
 }
 fn run(home: &Path) -> Result<Value, Box<dyn std::error::Error>> {
-    run_with_confirmation(home, false)
-}
-fn run_with_confirmation(home: &Path, confirm: bool) -> Result<Value, Box<dyn std::error::Error>> {
-    let mut command = Command::new(std::env::current_exe()?);
-    if confirm {
-        command.env("AGENTLINK_FIXTURE_CONFIRM_INDEPENDENT", "1");
-    }
-    let output = command
+    let output = Command::new(std::env::current_exe()?)
         .args(["--exact", "encrypted_desktop_child"])
         .env("HOME", home)
         .env("LOCALAPPDATA", home)
@@ -128,78 +114,6 @@ fn two_production_desktop_profiles_reopen_without_platform_keychain(
                 .to_string_lossy()
                 .as_ref()
         );
-        // Build an older installed layout in this synthetic fixture only.
-        for (new, old) in [
-            (".agentlink", ".devbridge"),
-            (".agentlink-credentials-v2", ".devbridge-credentials-v2"),
-            (".agentlink-ipc", ".devbridge-ipc"),
-        ] {
-            let folder = a.join(old);
-            fs::rename(a.join(new), &folder)?;
-            fs::remove_file(folder.join(".devbridge-profile-v1"))?;
-            let marker = folder.join(".devbridge-vault-initialized-v1");
-            if marker.exists() {
-                fs::remove_file(marker)?;
-            }
-        }
-        let config = a.join(".devbridge/desktop/desktop-config.json");
-        let mut data: Value = serde_json::from_slice(&fs::read(&config)?)?;
-        let workspace = a.canonicalize()?.join(".devbridge/workspace");
-        data["resources"]["project_root"] = json!(workspace);
-        data["alias"] = json!("legacy preserved alias");
-        fs::write(&config, serde_json::to_vec_pretty(&data)?)?;
-        let legacy = run(&a)?;
-        assert_eq!(legacy["legacy"], true);
-        assert_eq!(legacy["alias"], "legacy preserved alias");
-        assert_eq!(legacy["device_id"], one["device_id"]);
-        assert_eq!(legacy["fingerprint"], one["fingerprint"]);
-        assert_eq!(legacy["workspace"], workspace.to_string_lossy().as_ref());
-        assert_eq!(run(&a)?, legacy);
-        assert!(!a.join(".agentlink").exists());
-        assert!(workspace.is_dir());
-    }
-    Ok(())
-}
-
-#[cfg(unix)]
-#[test]
-fn original_0_1_9_keychain_profile_starts_new_desktop_without_reading_old_credentials(
-) -> Result<(), Box<dyn std::error::Error>> {
-    for confirm in [false, true] {
-        let root = tempfile::tempdir()?;
-        let home = root.path();
-        let desktop = home.join(".devbridge/desktop");
-        fs::create_dir_all(&desktop)?;
-        let old = if confirm {
-            desktop.join("audit.jsonl")
-        } else {
-            desktop.join("desktop-config.json")
-        };
-        let content = if confirm {
-            serde_json::to_vec(&json!({"event_id":"7d76e472-89b7-4b41-bcb8-0b87cc1ffc23",
-                "actor":"local-owner","action":"desktop.start","decision":"ready","result":"ok","at":"2026-12-31T01:00:00Z"}))?
-        } else {
-            serde_json::to_vec_pretty(
-                &json!({"relay_url":"https://dev.wiblog.cn","network_policy":"auto","alias":"old fixture",
-                "profile":"desktop-default","long_invite_device":null,"resources":{
-                    "project_root":null,"allow_file_write":false,"allow_full_terminal":false,
-                    "terminal_db":null,"actions_file":null,"task_db":null,"transfer_db":null}}),
-            )?
-        };
-        fs::write(&old, &content)?;
-        let first = run_with_confirmation(home, confirm)?;
-        assert_eq!(first["legacy"], false);
-        assert_eq!(
-            first["workspace"],
-            home.canonicalize()?
-                .join(".agentlink/workspace")
-                .to_string_lossy()
-                .as_ref()
-        );
-        assert_eq!(run(home)?, first);
-        assert_eq!(fs::read(&old)?, content);
-        assert!(!home.join(".devbridge-credentials-v2").exists());
-        assert!(!home.join(".devbridge-ipc").exists());
     }
     Ok(())
 }

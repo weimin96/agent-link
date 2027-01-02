@@ -230,6 +230,8 @@ dependencies = [
  "snow",
  "tempfile",
  "uuid",
+ "winapi-util",
+ "windows-permissions",
  "zeroize",
 ]
 

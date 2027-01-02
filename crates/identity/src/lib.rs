@@ -6,6 +6,8 @@ pub mod local_paths;
 pub mod noise;
 pub mod pairing;
 mod sqlite_vault;
+#[cfg(windows)]
+mod windows_acl;
 
 use agentlink_domain::{DeviceId, DomainError, ErrorCode, Redacted};
 use chrono::{DateTime, Utc};

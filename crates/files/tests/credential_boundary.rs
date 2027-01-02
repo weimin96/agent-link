@@ -41,17 +41,15 @@ fn credential_material_is_protected_across_file_operations() -> TestResult {
         ".docker/config.json",
         ".kube/config",
         ".gnupg/keys/entry",
-        ".devbridge-credentials-v2/credentials.sqlite3",
-        "DevBridge-credentials-v2/initialize.lock",
         ".agentlink-credentials-v2/credentials.sqlite3",
         "AgentLink-credentials-v2/initialize.lock",
         ".agentlink-ipc/core.sock.history.sqlite",
         ".agentlink-profile-init-v1.lock",
-        ".agentlink-legacy-vault-v1",
-        ".agentlink/.devbridge-keychain-era-isolated-v1",
         ".agentlink/desktop/desktop-config.json",
+        ".agentlink/.agentlink-profile-v1",
         ".devbridge/desktop/desktop-config.json",
-        ".agentlink/.devbridge-profile-v1",
+        ".devbridge-credentials-v2/credentials.sqlite3",
+        ".devbridge-meta-test.json",
     ] {
         let path = project.join(relative);
         fs::create_dir_all(path.parent().ok_or("missing parent")?)?;

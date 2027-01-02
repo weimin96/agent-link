@@ -14,7 +14,7 @@ use std::{
 };
 
 // Existing transfer sidecar schema namespace, retained for recovery and cleanup.
-const PREFIX: &str = ".devbridge-meta-";
+const PREFIX: &str = ".agentlink-meta-";
 const SUFFIX: &str = ".original";
 const MAX_ORIGINALS: usize = 256;
 
@@ -69,7 +69,7 @@ impl ProtectedInstall<'_> {
             DomainError::new(
                 ErrorCode::StateUnknown,
                 format!(
-                    "inspect destination and .devbridge-meta-{}.original locally before retrying",
+                    "inspect destination and .agentlink-meta-{}.original locally before retrying",
                     self.id
                 ),
             )

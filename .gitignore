@@ -8,7 +8,7 @@
 *.db-wal
 *.sqlite
 *.sqlite3
-.devbridge-local/
+.agentlink-local/
 
 # Frontend
 /frontend/node_modules

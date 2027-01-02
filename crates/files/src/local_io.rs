@@ -111,7 +111,7 @@ impl DownloadStage {
             ));
         }
         // Same stable prefix used by transfer recovery and protected-path rules.
-        let temp = OsString::from(format!(".devbridge-part-{}", uuid::Uuid::new_v4().simple()));
+        let temp = OsString::from(format!(".agentlink-part-{}", uuid::Uuid::new_v4().simple()));
         let file = parent.create(&temp)?;
         let stage = Self {
             root,

@@ -40,28 +40,24 @@ class BundleTests(unittest.TestCase):
                 self.assertIn("tauri.bundle-tools.conf.json", script)
                 self.assertIn("bundled-tools.py stage", script)
 
-    def test_canonical_build_release_names_preserve_installed_identity(self):
+    def test_canonical_build_release_names_use_agentlink_identity(self):
         cargo=tomllib.loads((ROOT/"apps/desktop/Cargo.toml").read_text(encoding="utf-8"))
         self.assertEqual(cargo["package"]["name"],"agentlink-desktop")
-        self.assertEqual(cargo["bin"][0]["name"],tools.LEGACY_DESKTOP_EXE)
+        self.assertEqual(cargo["bin"][0]["name"],tools.DESKTOP_EXE)
         cfg=json.loads((ROOT/"apps/desktop/tauri.conf.json").read_text(encoding="utf-8"))
         self.assertEqual(cfg["productName"]+".app",tools.APP_BUNDLE)
-        self.assertEqual(cfg["identifier"],"dev.devbridge.desktop")
-        # Tauri automatically overlays the per-platform config on Windows.
-        # Its existing NSIS product/registry/install directory must not change.
+        self.assertEqual(cfg["identifier"],"dev.agentlink.desktop")
         win = json.loads((ROOT/"apps/desktop/tauri.windows.conf.json").read_text(encoding="utf-8"))
-        self.assertEqual(win, {"productName": "DevBridge"})
+        self.assertEqual(win, {"productName": "AgentLink"})
         workflow=(ROOT/".github/workflows/release.yml").read_text(encoding="utf-8")
         for name in ("AGENTLINK_UPDATE_PUBLIC_KEY","AGENTLINK_MAC_CERT_SHA1","-p agentlink-cli","-p agentlink-storage"):
             self.assertIn(name,workflow)
-        self.assertNotIn("DEVBRIDGE_",workflow)
         self.assertNotIn("SCCACHE_DIR: ${{ runner.temp }}",workflow)
-        self.assertIn("Join-Path $env:RUNNER_TEMP 'devbridge-rustc-objects'",workflow)
+        self.assertIn("Join-Path $env:RUNNER_TEMP 'agentlink-rustc-objects'",workflow)
         for name,artifact in (("macos.sh","artifact_names.py"),("macos-candidate.sh","AgentLink.app.candidate.tar.gz"),("windows.ps1","AgentLink-setup.exe")):
             script=(ROOT/"scripts/release"/name).read_text(encoding="utf-8")
             self.assertIn(artifact,script)
             self.assertIn("AGENTLINK_UPDATE_PUBLIC_KEY" if name!="macos.sh" else "AGENTLINK_UPDATE_ENDPOINT",script)
-            self.assertNotIn("DEVBRIDGE_",script)
     def test_versioned_distributions_and_exact_fragment_names(self):
         import artifact_names
         self.assertEqual(artifact_names.versioned_names("0.2.2","darwin-aarch64"),
@@ -78,7 +74,7 @@ class BundleTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 feed.validate_artifact_layout("0.2.1",platform,updater,updater+".sig",[])
             with self.assertRaises(ValueError):
-                feed.validate_artifact_layout("0.2.2",platform,updater,updater+".sig",["devbridge-cli.zip"])
+                feed.validate_artifact_layout("0.2.2",platform,updater,updater+".sig",["agentlink-cli.zip"])
 
     def test_stage_reads_utf8_configuration_and_preserves_all_native_bytes(self):
         # Exercise the actual stage routine against the tracked Tauri config,
@@ -136,7 +132,7 @@ class BundleTests(unittest.TestCase):
             skill.parent.mkdir(parents=True)
             skill.write_bytes(tools.SKILL_SOURCE.read_bytes())
             arch = Path(tmp) / "AgentLink.app.tar.gz"
-            binary_names = (tools.LEGACY_DESKTOP_EXE, *tools.CANONICAL)
+            binary_names = (tools.DESKTOP_EXE, *tools.CANONICAL)
             for name in binary_names:
                 (base / name).write_bytes(name.encode())
             def write(names, mutate=False, include_skill=True):
@@ -156,7 +152,7 @@ class BundleTests(unittest.TestCase):
             write(binary_names)
             tools.verify_archive(arch, base)
             with tarfile.open(arch, "w:gz") as tf:
-                info = tarfile.TarInfo("DevBridge.app/Contents/old")
+                info = tarfile.TarInfo("Wrong.app/Contents/old")
                 info.size = 3
                 tf.addfile(info, io.BytesIO(b"old"))
             with self.assertRaisesRegex(ValueError, "noncanonical updater bundle root"):
@@ -171,8 +167,8 @@ class BundleTests(unittest.TestCase):
             skill.write_bytes(tools.SKILL_SOURCE.read_bytes())
             for names, mutate in [(binary_names[:1], False), (binary_names, True),
                                   ([*binary_names, binary_names[0]], False),
-                                  ([*binary_names, "devbridge"], False),
-                                  ([*binary_names, "devbridge-mcp"], False)]:
+                                  ([*binary_names, "agentlink"], False),
+                                  ([*binary_names, "agentlink-mcp"], False)]:
                 write(names, mutate)
                 with self.assertRaises(ValueError):
                     tools.verify_archive(arch, base)
@@ -271,33 +267,29 @@ esac
             tools.check_version("agentlink-mcp", "agentlink-mcp 0.1.5-other", "0.1.5")
         tools.check_version("agentlink-mcp", "agentlink-mcp 0.1.5", "0.1.5")
         with self.assertRaises(ValueError):
-            tools.check_version("devbridge-mcp", "devbridge-cli 0.1.5", "0.1.5")
+            tools.check_version("unknown-cli", "unknown-cli 0.1.5", "0.1.5")
         with self.assertRaises(ValueError):
-            tools.check_version("devbridge", "devbridge 0.1.5", "0.1.5")
+            tools.check_version("unknown-tool", "unknown-tool 0.1.5", "0.1.5")
 
-    def test_install_gate_rejects_obsolete_files_links_and_unexpected_macos_executables(self):
+    def test_install_gate_requires_exact_macos_executables_and_regular_files(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
-            for name in (*tools.CANONICAL, tools.LEGACY_DESKTOP_EXE):
+            for name in (*tools.CANONICAL, tools.DESKTOP_EXE):
                 (root / name).write_bytes(b"synthetic")
             tools.check_installed_layout(root, mac=True)
-            for name in (*tools.RETIRED_TOOLS, "unexpected"):
-                unexpected = root / name
-                unexpected.write_bytes(b"synthetic")
-                with self.assertRaises(ValueError):
-                    tools.check_installed_layout(root, mac=True)
-                unexpected.unlink()
+            unexpected = root / "unexpected"
+            unexpected.write_bytes(b"synthetic")
+            with self.assertRaises(ValueError):
+                tools.check_installed_layout(root, mac=True)
+            unexpected.unlink()
             if os.name != "nt":
-                (root / "devbridge").symlink_to(root / "absent")
+                (root / "unexpected").symlink_to(root / "absent")
                 with self.assertRaises(ValueError):
                     tools.check_installed_layout(root, mac=True)
-                (root / "devbridge").unlink()
-            for name in (*tools.CANONICAL, tools.LEGACY_DESKTOP_EXE):
+                (root / "unexpected").unlink()
+            for name in (*tools.CANONICAL, tools.DESKTOP_EXE):
                 (root / name).rename(root / (name + ".exe"))
             tools.check_installed_layout(root, mac=False)
-            (root / "devbridge-mcp.exe").write_bytes(b"obsolete")
-            with self.assertRaises(ValueError):
-                tools.check_installed_layout(root, mac=False)
 
     def test_release_profile_is_optimized_stripped_and_keeps_unwind(self):
         profile=tomllib.loads((ROOT/"Cargo.toml").read_text(encoding="utf-8"))["profile"]["release"]

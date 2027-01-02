@@ -8,7 +8,7 @@
 - macOS ARM64 Release 已完成严格证据验收：P01、P02、P03、P05、P06 全部 PASS；App 62.404 MiB，更新归档 28.987 MiB，入口 JS 717.679 kB，首次状态 IPC 平均 366 ms；后台 60 秒状态 IPC 为 0，核心空闲 CPU 达标。
 - 591 项前端测试、95 项桌面原生测试（8 项环境专项未执行）、真实本机双端目录及 4/8/16 宽窗传输、文件/网络/任务/终端组合负载回归已通过。其中跨端回环和组合负载属于本机合成验证，不是 Windows 或真实跨网性能基线。
 - Windows 的本机 Release 实测、PowerShell 脚本实际运行、ConPTY 真机行为、旧安装升级清理和跨设备真实性能仍需完成。没有执行的数据必须标记 `NOT_EXECUTED`，不要将代码检查、Mac 交叉编译、网页模拟或既有旧版本数据写为真机通过。
-- 新版交付只保留 canonical `agentlink.exe`、`agentlink-mcp.exe` 及桌面程序；退役 `devbridge.exe`、`devbridge-mcp.exe` 不再作为兼容入口交付。不要重新新增 shim、硬链接或重复工具。已有用户数据、身份、证书、历史发行制品不在删除范围内。
+- 新版交付只保留 canonical `agentlink.exe`、`agentlink-mcp.exe` 及桌面程序，不提供旧工具名或其他兼容入口。不要新增 shim、硬链接或重复工具。已有用户数据、身份、证书、历史发行制品不在删除范围内。
 
 本轮不继续扩大 UI、权限或协议架构重构，不做 72 小时/8 小时浸泡，不为通过指标降低权限、完整性、取消或隔离标准。若发现真实功能回归，优先最小修复并加能复现原问题的测试。
 
@@ -137,7 +137,7 @@ python scripts/release/test-bundled-tools.py
 当前 runner 若没有证明源码与三件实际二进制对应，`build_identity.status` 为 `unverified`，严格门禁必须拒绝假通过。在运行正式基准前补齐 Windows 对应的 build receipt，复用现有性能与正式发行 provenance 约定，不引入另一套凭据系统。
 
 - 来源：完整 Git commit/tree、构建前后干净状态及变更摘要、Cargo.lock、Cargo.toml、pnpm lock SHA-256、实际 WiUI 依赖及生成物指纹、Rust/Node/pnpm/MSVC/SDK/Release profile（含 LTO、strip、codegen units 等）。
-- 制品：实际测试的 `devbridge-desktop.exe`、`agentlink.exe`、`agentlink-mcp.exe` SHA-256；记录实际执行目录，而不是仅记录另一个 installer 的哈希。
+- 制品：实际测试的 `agentlink-desktop.exe`、`agentlink.exe`、`agentlink-mcp.exe` SHA-256；记录实际执行目录，而不是仅记录另一个 installer 的哈希。
 - 本地 raw Release 性能候选只能在真实构建时生成前后来源和精确二进制收据；正式候选还要核验官方 build provenance/签名。不可手工修改 receipt 为 verified，也不可把以后构建的文件指认成旧样本。
 - 运行前后重新核验精确二进制及证据；构建后源码有变化、丢失 receipt、旧版已安装包或仅提供 installer 哈希无法对应到实际执行文件时如实 `INCONCLUSIVE`。
 - `scripts/perf/common.py`、`scripts/perf/compare/compare.py` 和 `scripts/perf/test_evidence.py` 的严格门禁契约保持一致。Windows 有效验证的 binary_sha256 使用三个 canonical 文件名。
@@ -148,7 +148,7 @@ python scripts/release/test-bundled-tools.py
 
 ```powershell
 # 替换为经过 W04 核验的独立 Release 实际可执行文件。
-$AppExe = 'C:\path\to\isolated-candidate\devbridge-desktop.exe'
+$AppExe = 'C:\path\to\isolated-candidate\agentlink-desktop.exe'
 $OutDir = '.\target\perf-results\windows-release-exact'
 powershell -NoProfile -File scripts/perf/windows/run.ps1 -AppExe $AppExe `
   -Scenario P01,P02,P03,P05 -DurationSeconds 60 -ColdStartRepetitions 3 -OutDir $OutDir

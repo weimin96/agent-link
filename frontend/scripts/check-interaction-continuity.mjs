@@ -1,4 +1,4 @@
-// Requires locally built/linked WiUI and Playwright's chromium/webkit binaries:
+// Requires the locked WiUI npm package and Playwright's chromium/webkit binaries:
 // pnpm exec playwright install chromium webkit (once), then pnpm test:continuity.
 import assert from 'node:assert/strict';
 import {fileURLToPath} from 'node:url';

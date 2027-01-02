@@ -8,6 +8,7 @@
     "macos_update_package_mib_ideal": 26.0,
     "entry_js_kb_max_stage1": 720.0,
     "entry_js_kb_ideal": 600.0,
+    "windows_cold_start_ms_max_stage1": 10000,
     "core_idle_cpu_pct_max_stage1": 0.3,
     "core_idle_cpu_pct_ideal": 0.1,
     "client_background_idle_cpu_pct_max_stage1": 0.5,

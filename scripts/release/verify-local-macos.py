@@ -25,9 +25,9 @@ WIN = "windows-x86_64"
 LIMIT = 512 * 1024 * 1024
 # New package name; stable executable and bundle ID keep in-place updates compatible.
 APP = "AgentLink.app"
-DESKTOP_EXE = "devbridge-desktop"
-DESKTOP_ID = "dev.devbridge.desktop"
-BINARIES = {"agentlink": "dev.devbridge.cli", "agentlink-mcp": "dev.devbridge.mcp"}
+DESKTOP_EXE = "agentlink-desktop"
+DESKTOP_ID = "dev.agentlink.desktop"
+BINARIES = {"agentlink": "dev.agentlink.cli", "agentlink-mcp": "dev.agentlink.mcp"}
 SKILL_SOURCE = Path(__file__).resolve().parents[2] / "apps/desktop/resources/skills/agentlink/SKILL.md"
 
 

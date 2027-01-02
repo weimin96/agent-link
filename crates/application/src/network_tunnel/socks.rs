@@ -15,7 +15,7 @@ use tokio::{
 };
 
 // Existing local SOCKS credential contract; not a package/product identifier.
-const USER: &[u8] = b"devbridge";
+const USER: &[u8] = b"agentlink";
 const DEADLINE: Duration = Duration::from_secs(8);
 
 /// Owned by one local listener. Never serialize, log, send to the peer, or include in MCP listings.
@@ -35,7 +35,7 @@ impl LocalAuth {
         Ok(Self { password, digest })
     }
     pub fn username(&self) -> &str {
-        "devbridge"
+        "agentlink"
     }
     /// Reveal only on explicit local user action over an approved local UI.
     pub fn password(&self) -> &str {

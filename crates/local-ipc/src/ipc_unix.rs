@@ -189,22 +189,6 @@ fn acquire_lock(path: &Path) -> Result<File, DomainError> {
     Ok(lock)
 }
 
-/// During the default-path migration, never create a second default daemon if
-/// an older listener is still live. Do not modify the legacy path.
-pub async fn refuse_live_legacy(path: &Path) -> Result<(), DomainError> {
-    match fs::symlink_metadata(path) {
-        Ok(meta) if meta.file_type().is_socket() && meta.uid()==geteuid().as_raw()=>{
-            match tokio::time::timeout(Duration::from_secs(2), UnixStream::connect(path)).await {
-                Ok(Err(e)) if e.kind()==io::ErrorKind::ConnectionRefused || e.kind()==io::ErrorKind::NotFound => Ok(()),
-                _=>Err(err(ErrorCode::RequestConflict,"legacy default daemon may be active; stop it before starting the new private default socket")),
-            }
-        }
-        Ok(_)=>Ok(()),
-        Err(e) if e.kind()==io::ErrorKind::NotFound=>Ok(()),
-        Err(_)=>Err(err(ErrorCode::PermissionDenied,"cannot inspect legacy default IPC path")),
-    }
-}
-
 pub struct SocketOwner {
     pub listener: UnixListener,
     path: PathBuf,

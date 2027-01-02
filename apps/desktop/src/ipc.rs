@@ -1082,20 +1082,11 @@ impl DesktopAppCore {
         let data_root = data_dir
             .parent()
             .ok_or_else(|| DomainError::invalid_argument("invalid desktop data root"))?;
-        // Private new root/child. Keep old owner-controlled directories in place;
-        // never silently chmod a legacy installation.
+        // Private new root/child. Never chmod an unverified directory in place.
         if !data_root.exists() {
             agentlink_storage::ensure_private_directory(data_root)?;
         }
-        if paths.legacy {
-            if std::fs::symlink_metadata(&data_dir).is_ok() {
-                agentlink_identity::local_paths::verify_owner_directory(&data_dir)?;
-            } else {
-                agentlink_storage::ensure_private_directory(&data_dir)?;
-            }
-        } else {
-            agentlink_storage::ensure_private_directory(&data_dir)?;
-        }
+        agentlink_storage::ensure_private_directory(&data_dir)?;
         let store = SqliteCredentialStore::new(agentlink_identity::DESKTOP_VAULT_SERVICE_ID);
         let sharing = resources::SharingPaths::production(&data_dir, &paths);
         Self::with_store_and_sharing(guard, data_dir, &store, sharing, true)

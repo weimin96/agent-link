@@ -31,6 +31,10 @@ version = "1.9"
 [target.'cfg(unix)'.dependencies]
 nix = { workspace = true, features = ["user", "fs"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-permissions = "0.2.4"
+winapi-util = "0.1.11"
+
 [dev-dependencies]
 tempfile.workspace = true
 

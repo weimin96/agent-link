@@ -112,7 +112,7 @@ app="$target/bundle/macos/AgentLink.app"
 [[ -d "$app" ]]
 sign_options=(--timestamp=none)
 if (( count > 0 )); then sign_options=(--timestamp --options runtime); fi
-for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp; do
+for entry in agentlink:dev.agentlink.cli agentlink-mcp:dev.agentlink.mcp; do
   codesign --force --sign "$signer" --identifier "${entry#*:}" "${sign_options[@]}" "$app/Contents/MacOS/${entry%%:*}"
   codesign --verify --strict "$app/Contents/MacOS/${entry%%:*}"
   if [[ "$signer" != "-" ]]; then
@@ -128,7 +128,7 @@ if [[ "$signer" == "-" ]]; then app_metadata=identifier,entitlements,flags; fi
 codesign --force --sign "$signer" --preserve-metadata="$app_metadata" "$app_stamp" "$app"
 codesign --verify --deep --strict "$app"
 if [[ -n "$local_signer" ]]; then
-  requirement="$(printf 'identifier "dev.devbridge.desktop" and certificate root = H"%s" and certificate leaf = H"%s"' "$local_signer" "$local_signer")"
+  requirement="$(printf 'identifier "dev.agentlink.desktop" and certificate root = H"%s" and certificate leaf = H"%s"' "$local_signer" "$local_signer")"
   codesign --verify --strict "-R=$requirement" "$app"
 fi
 python3 scripts/release/bundled-tools.py installed "$app/Contents/MacOS"

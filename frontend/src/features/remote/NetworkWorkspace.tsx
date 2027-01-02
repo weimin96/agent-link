@@ -102,7 +102,7 @@ function NetworkView({bridge,disabled,deviceId,paused=false,requestOnly=false,se
   const cleanupFenced=rows.some(row=>row.state==='cleanup_unknown');
   const startDisabled=disabled||paused||pending||cleanupFenced||session.credentialsFull||session.key===null||!bridge.remoteNetworkStart;
   // Stable persisted per-device presets; do not discard saved configurations.
-  const peerKey=deviceId&&/^[a-zA-Z0-9-]{1,128}$/.test(deviceId)?'devbridge.network-presets.v1.'+deviceId:null;
+  const peerKey=deviceId&&/^[a-zA-Z0-9-]{1,128}$/.test(deviceId)?'agentlink.network-presets.v1.'+deviceId:null;
   const [presets,setPresets]=useState<NetworkRequest[]>(()=>readPresets(peerKey)),[notice,setNotice]=useState('');
   useEffect(()=>{setPresets(readPresets(peerKey));setNotice('');},[peerKey]);
   function persist(items:NetworkRequest[]){

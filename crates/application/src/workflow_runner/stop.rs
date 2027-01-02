@@ -41,7 +41,7 @@ impl StopIntent {
         h.update(name.as_encoded_bytes());
         let key = hex::encode(h.finalize());
         // Stable persisted stop fence name; must survive an upgrade.
-        let path = parent.join(format!(".devbridge-stop-{key}"));
+        let path = parent.join(format!(".agentlink-stop-{key}"));
         Ok(Self { path, key })
     }
     fn present(&self) -> Result<bool, DomainError> {

@@ -18,7 +18,7 @@ fn c01_scope_blocks_traversal_symlinks_reserved_names_ads_and_sensitive_files() 
     fs::write(root.join(".git").join("config"), b"synthetic git metadata")?;
     fs::create_dir(root.join(".ssh"))?;
     fs::write(root.join(".ssh").join("config"), b"protected metadata")?;
-    fs::write(root.join(".devbridge-meta-test.json"), b"internal metadata")?;
+    fs::write(root.join(".agentlink-meta-test.json"), b"internal metadata")?;
     fs::write(outer.path().join("outside.txt"), b"outside")?;
 
     #[cfg(unix)]
@@ -39,7 +39,7 @@ fn c01_scope_blocks_traversal_symlinks_reserved_names_ads_and_sensitive_files() 
         ".git/config",
         "private.pem",
         ".ssh/config",
-        ".devbridge-meta-test.json",
+        ".agentlink-meta-test.json",
         "CON",
         "nul.txt",
         "report.txt:secret_stream",
@@ -55,7 +55,7 @@ fn c01_scope_blocks_traversal_symlinks_reserved_names_ads_and_sensitive_files() 
         );
     }
 
-    assert!(scope.resolve_safe(".devbridge-part-forged", false).is_err());
+    assert!(scope.resolve_safe(".agentlink-part-forged", false).is_err());
     assert!(scope.resolve_safe("report. ", false).is_err());
     assert!(scope.resolve_safe("report.", false).is_err());
     let (bytes, _sha) = scope.read_file("README.md")?;
@@ -70,7 +70,7 @@ fn c02_c03_chunked_resume_empty_chinese_path_conflict_and_abort_preserve_origina
     let mgr = TransferManager::new(scope.clone(), 16 * 1024);
 
     // 1. 中文路径 + 分块暂停恢复 -> 逐字节一致
-    let payload = "第一段中文内容\n第二段DevBridge断点续传验证\n".repeat(40);
+    let payload = "第一段中文内容\n第二段AgentLink断点续传验证\n".repeat(40);
     let bytes = payload.as_bytes();
     let expected_sha = sha256_hex(bytes);
     let tx_id = RequestId::new();
@@ -177,11 +177,11 @@ fn c02_c03_chunked_resume_empty_chinese_path_conflict_and_abort_preserve_origina
     assert!(!dir.path().join("aborted.txt").exists());
     assert!(!dir
         .path()
-        .join(format!(".devbridge-part-{abort_id}"))
+        .join(format!(".agentlink-part-{abort_id}"))
         .exists());
     assert!(!dir
         .path()
-        .join(format!(".devbridge-meta-{abort_id}.json"))
+        .join(format!(".agentlink-meta-{abort_id}.json"))
         .exists());
     Ok(())
 }
@@ -238,7 +238,7 @@ fn phase3_transfer_resumes_after_manager_restart() -> TestResult {
         assert_eq!(scope.read_file("resumed.bin")?.0, data);
         assert!(!dir
             .path()
-            .join(format!(".devbridge-meta-{tx_id}.json"))
+            .join(format!(".agentlink-meta-{tx_id}.json"))
             .exists());
     }
     Ok(())
@@ -262,7 +262,7 @@ fn forged_recovery_metadata_cannot_reference_or_remove_files_outside_scope() -> 
         })?;
         manager.write_chunk(id, 0, b"ab")?;
     }
-    let meta = root.path().join(format!(".devbridge-meta-{id}.json"));
+    let meta = root.path().join(format!(".agentlink-meta-{id}.json"));
     let mut payload: serde_json::Value = serde_json::from_slice(&std::fs::read(&meta)?)?;
     payload["temp_path"] = serde_json::json!(sentinel);
     payload["meta_path"] = serde_json::json!(sentinel);
@@ -296,7 +296,7 @@ fn replacing_active_part_with_link_never_writes_or_removes_outside_file() -> Tes
             expected_sha256: sha256_hex(b"abcd"),
         })?;
         mgr.write_chunk(id, 0, b"ab")?;
-        let part = root.path().join(format!(".devbridge-part-{id}"));
+        let part = root.path().join(format!(".agentlink-part-{id}"));
         std::fs::remove_file(&part)?;
         if hardlink {
             std::fs::hard_link(&sentinel, &part)?;
@@ -338,7 +338,7 @@ fn restart_rejects_modified_confirmed_prefix_and_recovers_only_durable_suffix() 
                 sha256_hex(b"abc")
             );
         }
-        let part = root.path().join(format!(".devbridge-part-{id}"));
+        let part = root.path().join(format!(".agentlink-part-{id}"));
         if tamper {
             std::fs::write(&part, b"XYZ")?;
         } else {
@@ -380,7 +380,7 @@ fn changed_parent_or_replaced_metadata_never_modifies_outside_files() -> TestRes
     })?;
     mgr.write_chunk(id, 0, b"ab")?;
     std::fs::rename(root.path().join("project"), outside.path().join("moved"))?;
-    let sentinel = outside.path().join(format!(".devbridge-part-{id}"));
+    let sentinel = outside.path().join(format!(".agentlink-part-{id}"));
     std::fs::write(&sentinel, b"safe")?;
     std::os::unix::fs::symlink(outside.path(), root.path().join("project"))?;
     assert!(mgr.write_chunk(id, 2, b"cd").is_err());
@@ -392,7 +392,7 @@ fn changed_parent_or_replaced_metadata_never_modifies_outside_files() -> TestRes
             outside
                 .path()
                 .join("moved")
-                .join(format!(".devbridge-part-{id}"))
+                .join(format!(".agentlink-part-{id}"))
         )?,
         b"ab"
     );
@@ -421,10 +421,10 @@ fn recovery_quota_is_reserved_and_ambiguous_scope_is_fail_closed() -> TestResult
     assert!(mgr.confirmed_offset(id).is_err());
     assert!(mgr.confirmed_offset(second).is_err());
     assert!(mgr.offer(offer(RequestId::new())).is_err());
-    assert!(root.path().join(format!(".devbridge-part-{id}")).exists());
+    assert!(root.path().join(format!(".agentlink-part-{id}")).exists());
     assert!(root
         .path()
-        .join(format!(".devbridge-part-{second}"))
+        .join(format!(".agentlink-part-{second}"))
         .exists());
     Ok(())
 }
@@ -447,7 +447,7 @@ fn unverified_platform_restart_identity_does_not_silently_resume() -> TestResult
     }
     let mgr = TransferManager::new(scope, 8192);
     assert!(mgr.confirmed_offset(id).is_err());
-    assert!(root.path().join(format!(".devbridge-part-{id}")).exists());
+    assert!(root.path().join(format!(".agentlink-part-{id}")).exists());
     Ok(())
 }
 
@@ -456,7 +456,7 @@ fn orphan_parts_count_against_quota_and_are_not_removed() -> TestResult {
     let root = TempDir::new()?;
     let orphan = root
         .path()
-        .join(format!(".devbridge-part-{}", RequestId::new()));
+        .join(format!(".agentlink-part-{}", RequestId::new()));
     std::fs::write(&orphan, vec![0u8; 800])?;
     let scope = FileScope::new("PROJECT", root.path(), None)?;
     let mgr = TransferManager::new(scope, 1024);
@@ -493,7 +493,7 @@ fn real_metadata_write_failure_never_acknowledges_chunk_and_restart_uses_old_rec
         drop(mgr);
         // Synthetic on-disk v2 record: older staged transfers must retain the
         // proven atomic metadata fallback, rather than being silently lost.
-        let path = root.path().join(format!(".devbridge-meta-{id}.json"));
+        let path = root.path().join(format!(".agentlink-meta-{id}.json"));
         let mut record: serde_json::Value = serde_json::from_slice(&std::fs::read(&path)?)?;
         record["format_version"] = serde_json::json!(2);
         record["confirmed_offset"] = serde_json::json!(3);
@@ -502,7 +502,7 @@ fn real_metadata_write_failure_never_acknowledges_chunk_and_restart_uses_old_rec
         record["progress_path"] = serde_json::Value::Null;
         record["progress_token"] = serde_json::Value::Null;
         std::fs::write(path, serde_json::to_vec(&record)?)?;
-        std::fs::remove_file(root.path().join(format!(".devbridge-meta-{id}.progress")))?;
+        std::fs::remove_file(root.path().join(format!(".agentlink-meta-{id}.progress")))?;
         let mgr = TransferManager::new(scope.clone(), 8192);
         assert_eq!(mgr.verified_checkpoint(id)?.confirmed_offset, 3);
         let test_dir = root.path();
@@ -557,7 +557,7 @@ fn revocation_at_install_boundary_never_replaces_destination() -> TestResult {
         .ok_or("revoked install was accepted")?;
     assert_eq!(error.code(), ErrorCode::SessionRevoked);
     assert_eq!(std::fs::read(root.path().join("target.txt"))?, b"original");
-    assert!(!root.path().join(format!(".devbridge-part-{id}")).exists());
+    assert!(!root.path().join(format!(".agentlink-part-{id}")).exists());
     Ok(())
 }
 
@@ -569,8 +569,8 @@ fn v3_torn_newest_receipt_uses_previous_prefix_without_rewriting_immutable_metad
     let dir = TempDir::new()?;
     let scope = FileScope::new("PROJECT", dir.path(), None)?;
     let id = RequestId::new();
-    let meta = dir.path().join(format!(".devbridge-meta-{id}.json"));
-    let progress = dir.path().join(format!(".devbridge-meta-{id}.progress"));
+    let meta = dir.path().join(format!(".agentlink-meta-{id}.json"));
+    let progress = dir.path().join(format!(".agentlink-meta-{id}.progress"));
     let immutable;
     {
         let mgr = TransferManager::new(scope.clone(), 8192);
@@ -612,7 +612,7 @@ fn windows_ntfs_durable_prefix_rejects_replaced_and_hardlinked_artifacts() -> Te
     let sentinel = outside.path().join("sentinel.bin");
     std::fs::write(&sentinel, b"abc")?;
     let id = RequestId::new();
-    let part = root.path().join(format!(".devbridge-part-{id}"));
+    let part = root.path().join(format!(".agentlink-part-{id}"));
     {
         let mgr = TransferManager::new(scope.clone(), 8192);
         assert!(
@@ -759,7 +759,7 @@ fn overwrite_preserves_ordinary_mode_only_and_new_files_stay_private() -> TestRe
     mgr.commit(id)?;
     assert_eq!(fs::read(&target)?, b"new");
     assert_eq!(fs::metadata(&target)?.permissions().mode() & 0o7777, 0o755);
-    let script = b"#!/bin/sh\nprintf devbridge-mode-ok";
+    let script = b"#!/bin/sh\nprintf agentlink-mode-ok";
     let script_id = RequestId::new();
     mgr.offer(TransferOffer {
         transfer_id: script_id,
@@ -771,7 +771,7 @@ fn overwrite_preserves_ordinary_mode_only_and_new_files_stay_private() -> TestRe
     mgr.commit(script_id)?;
     let executed = std::process::Command::new(&target).output()?;
     assert!(executed.status.success());
-    assert_eq!(executed.stdout, b"devbridge-mode-ok");
+    assert_eq!(executed.stdout, b"agentlink-mode-ok");
     mgr.commit(stage_replacement(&mgr, "created.sh")?)?;
     assert_eq!(
         fs::metadata(d.path().join("created.sh"))?
@@ -793,7 +793,7 @@ fn conflicting_third_writer_keeps_name_and_displaced_original_survives_restart()
     let scope = FileScope::new("P", d.path(), None)?;
     let mgr = TransferManager::new(scope.clone(), 8192);
     let id = stage_replacement(&mgr, "report")?;
-    let backup = d.path().join(format!(".devbridge-meta-{id}.original"));
+    let backup = d.path().join(format!(".agentlink-meta-{id}.original"));
     let mut fence = 0;
     let err = mgr
         .commit_checked(id, || {
@@ -816,7 +816,7 @@ fn conflicting_third_writer_keeps_name_and_displaced_original_survives_restart()
     assert_eq!(fs::read(&target)?, b"published by another editor");
     assert_eq!(fs::read(&backup)?, b"original-late-write");
     assert!(scope
-        .read_file(&format!(".devbridge-meta-{id}.original"))
+        .read_file(&format!(".agentlink-meta-{id}.original"))
         .is_err());
     drop(mgr);
     let restarted = TransferManager::new(scope, 8192);
@@ -840,7 +840,7 @@ fn successful_replace_retains_live_editor_inode_and_honors_recovery_quota() -> T
     mgr.commit(id)?;
     live_editor.write_all(b"x")?;
     live_editor.sync_all()?;
-    let backup = d.path().join(format!(".devbridge-meta-{id}.original"));
+    let backup = d.path().join(format!(".agentlink-meta-{id}.original"));
     assert_eq!(fs::read(&backup)?.last(), Some(&b'x'));
     assert_eq!(fs::read(&target)?, b"new");
     drop(mgr);
@@ -895,7 +895,7 @@ fn disk_denies_publish_and_rollback_owner_can_recover_original_without_replay() 
         ErrorCode::StateUnknown
     );
     assert!(!path.exists());
-    let saved = d.path().join(format!(".devbridge-meta-{id}.original"));
+    let saved = d.path().join(format!(".agentlink-meta-{id}.original"));
     assert_eq!(fs::read(&saved)?, b"owner content");
     drop(mgr);
     assert!(TransferManager::new(scope, 8192).commit(id).is_err());

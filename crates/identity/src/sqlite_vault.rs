@@ -18,15 +18,12 @@ use zeroize::Zeroizing;
 #[cfg(unix)]
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 #[cfg(windows)]
-use std::os::windows::{
-    fs::{MetadataExt, OpenOptionsExt},
-    process::CommandExt,
-};
+use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
 
 const KEY_FILE: &str = "master.key";
 const DB_FILE: &str = "credentials.sqlite3";
 const LOCK_FILE: &str = "initialize.lock";
-// Existing encrypted-vault format and cryptographic domains are not branding.
+// Stable encrypted-vault format and cryptographic domains, not branding.
 const MAGIC: &[u8] = b"DevBridge encrypted SQLite credential vault v1";
 const MAX_RECORD: usize = 64 * 1024;
 const NONCE_LEN: usize = 12;
@@ -59,7 +56,7 @@ pub(crate) fn default_vault() -> Result<Arc<Vault>, DomainError> {
         .map_err(|_| unsafe_path())?;
     if let Some(vault) = guard.as_ref() {
         // Pin the already-authenticated vault for this process; do not run
-        // repeated Windows ACL subprocesses or ever switch to a new identity.
+        // repeated full profile discovery or ever switch to a new identity.
         if !crate::local_paths::is_credential_candidate(&vault.root) {
             return Err(unsafe_path());
         }
@@ -93,44 +90,10 @@ pub(crate) fn safe_metadata(path: &Path, directory: bool) -> Result<(), DomainEr
     Ok(())
 }
 
-// Windows has no std::fs owner ACL API. Use the native Windows ACL API through
-// the built-in PowerShell host with a fixed script; the path is an environment
-// value, never interpolated, and keys/credentials are never sent to PowerShell.
-// New directories are restricted before writing anything; an existing unsafe
-// directory/file is rejected rather than silently altering another ACL.
+// The Windows ACL contract is checked in-process against open handles.
 #[cfg(windows)]
 pub(crate) fn windows_acl(path: &Path, restrict: bool) -> Result<(), DomainError> {
-    let script = r#"$ErrorActionPreference='Stop'; $p=$env:AGENTLINK_PRIVATE_ACL_PATH; $sid=[System.Security.Principal.WindowsIdentity]::GetCurrent().User; $allowed=@($sid.Value,'S-1-5-18','S-1-5-32-544'); $acl=Get-Acl -LiteralPath $p; if($acl.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){throw 'owner'}; if($env:AGENTLINK_PRIVATE_ACL_RESTRICT -eq '1'){ $acl.SetAccessRuleProtection($true,$false); foreach($r in @($acl.GetAccessRules($true,$false,[System.Security.Principal.SecurityIdentifier]))){$acl.RemoveAccessRuleAll($r)}; $rule=[System.Security.AccessControl.FileSystemAccessRule]::new($sid,[System.Security.AccessControl.FileSystemRights]::FullControl,([System.Security.AccessControl.InheritanceFlags]::ContainerInherit -bor [System.Security.AccessControl.InheritanceFlags]::ObjectInherit),[System.Security.AccessControl.PropagationFlags]::None,[System.Security.AccessControl.AccessControlType]::Allow); $acl.AddAccessRule($rule); Set-Acl -LiteralPath $p -AclObject $acl; $acl=Get-Acl -LiteralPath $p }; function Check-PrivateAcl($target){$a=Get-Acl -LiteralPath $target; if($a.GetOwner([System.Security.Principal.SecurityIdentifier]).Value -ne $sid.Value){throw 'owner'}; foreach($r in $a.GetAccessRules($true,$true,[System.Security.Principal.SecurityIdentifier])){if($r.AccessControlType -eq [System.Security.AccessControl.AccessControlType]::Allow -and $allowed -notcontains $r.IdentityReference.Value){throw 'unsafe rule'}}}; Check-PrivateAcl $p; foreach($name in @('initialize.lock','master.key','credentials.sqlite3')){$f=Join-Path $p $name;if(Test-Path -LiteralPath $f){Check-PrivateAcl $f}}"#;
-    let system = std::env::var_os("SystemRoot")
-        .map(PathBuf::from)
-        .ok_or_else(unsafe_path)?;
-    let powershell = system.join("System32/WindowsPowerShell/v1.0/powershell.exe");
-    let mut child = std::process::Command::new(powershell)
-        .args(["-NoProfile", "-NonInteractive", "-Command", script])
-        .env("AGENTLINK_PRIVATE_ACL_PATH", path)
-        .env(
-            "AGENTLINK_PRIVATE_ACL_RESTRICT",
-            if restrict { "1" } else { "0" },
-        )
-        .creation_flags(0x08000000)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn()
-        .map_err(|_| unsafe_path())?;
-    for _ in 0..160 {
-        if let Some(status) = child.try_wait().map_err(|_| unsafe_path())? {
-            return if status.success() {
-                Ok(())
-            } else {
-                Err(unsafe_path())
-            };
-        }
-        std::thread::sleep(Duration::from_millis(50));
-    }
-    let _ = child.kill();
-    let _ = child.wait();
-    Err(unavailable("无法确认本机凭据目录 ACL"))
+    crate::windows_acl::check(path, restrict, &[LOCK_FILE, KEY_FILE, DB_FILE])
 }
 #[cfg(unix)]
 fn trusted_ancestors(path: &Path) -> Result<(), DomainError> {
@@ -610,6 +573,19 @@ mod tests {
         fs::remove_file(root.join(DB_FILE)).map_err(|_| corrupt())?;
         assert!(Vault::open(root.clone()).is_err());
         assert!(!root.join(DB_FILE).exists());
+        Ok(())
+    }
+    #[cfg(windows)]
+    #[test]
+    fn windows_extended_length_path_acl_check_succeeds() -> Result<(), DomainError> {
+        let dir = tempfile::tempdir().map_err(|_| unsafe_path())?;
+        let extended = dir
+            .path()
+            .canonicalize()
+            .map_err(|_| unsafe_path())?
+            .join("vault");
+        init_dir(&extended)?;
+        windows_acl(&extended, false)?;
         Ok(())
     }
 }

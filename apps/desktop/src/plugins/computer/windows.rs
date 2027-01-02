@@ -916,7 +916,7 @@ mod tests {
                 && !c.name.starts_with("expand-section-")
                 && !c.name.starts_with("select-tab-")
                 && c.name != "empty-document"
-                && super::document_buttons::named(&c.name).is_none()
+                && super::super::document_buttons::named(&c.name).is_none()
         });
         if invalid {
             return Err("unexpected reference".into());
@@ -948,14 +948,16 @@ mod tests {
                     .control_id,
                 text: "AgentLink fixture 你好".into(),
             },
-            name if super::document_buttons::named(name).is_some() => ComputerOperation::Press {
-                control_id: snapshot
-                    .controls
-                    .iter()
-                    .find(|c| c.role == ComputerControlRole::Button && c.name == name)
-                    .ok_or("exact document reading button unavailable in fixture")?
-                    .control_id,
-            },
+            name if super::super::document_buttons::named(name).is_some() => {
+                ComputerOperation::Press {
+                    control_id: snapshot
+                        .controls
+                        .iter()
+                        .find(|c| c.role == ComputerControlRole::Button && c.name == name)
+                        .ok_or("exact document reading button unavailable in fixture")?
+                        .control_id,
+                }
+            }
             _ => return Err("unsupported fixture action".into()),
         };
         assert!(provider

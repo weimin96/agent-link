@@ -81,10 +81,19 @@ def evaluate_gates(payload: dict[str, Any], manifest: dict[str, Any]) -> list[di
             checks.append(_check(sid, metric, value, limit, ideal, note, evidence=evidence))
         obs = result.get("observations") or {}
         if sid == "P01":
-            add("webview_first_state_ipc_ms", obs.get("cold_start_ms_mean"), note="measurement, not a numeric interactive-readiness ceiling")
+            add("webview_first_state_ipc_ms", obs.get("cold_start_ms_mean"), note="measurement, not DOM interactive readiness")
+            if metadata.get("platform") == "Windows":
+                runs = obs.get("cold_start_ms_values")
+                valid = isinstance(runs, list) and len(runs) >= 3 and all(_number(v) is not None for v in runs)
+                add("windows_cold_start_worst_ms", max(runs) if valid else None,
+                    targets["windows_cold_start_ms_max_stage1"], note="at least three complete native first-state IPC observations")
         elif sid == "P02":
-            add("core_cpu_average", result.get("core_cpu_average"), targets["core_idle_cpu_pct_max_stage1"], targets["core_idle_cpu_pct_ideal"])
-            add("unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0)
+            evidence = status
+            if metadata.get("platform") == "Windows":
+                fraction = _number(result.get("window_visible_fraction"))
+                evidence = "measured" if status == "measured" and obs.get("app_ready") is True and fraction is not None and fraction >= 0.8 else "partial"
+            add("core_cpu_average", result.get("core_cpu_average"), targets["core_idle_cpu_pct_max_stage1"], targets["core_idle_cpu_pct_ideal"], evidence=evidence)
+            add("unexpected_managed_processes", result.get("unexpected_managed_processes"), 0, 0, evidence=evidence)
         elif sid in ("P03", "P04"):
             fraction = _number(result.get("window_hidden_fraction"))
             verified = status == "measured" and fraction is not None and fraction >= 0.8
@@ -106,7 +115,9 @@ def evaluate_gates(payload: dict[str, Any], manifest: dict[str, Any]) -> list[di
             bg_fraction = _number((obs.get("background") or {}).get("window_hidden_fraction")) or 0
             verified = status == "measured" and bg_fraction >= 0.8
             if metadata.get("platform") == "Windows":
-                verified = verified and obs.get("daemon_absence_verified") is True
+                verified = (verified and obs.get("daemon_absence_verified") is True
+                            and obs.get("app_ready") is True
+                            and (_number((obs.get("foreground") or {}).get("window_visible_fraction")) or 0) >= 0.8)
             elif metadata.get("platform") == "Darwin":
                 verified = verified and (obs.get("hide") or {}).get("native_hidden_confirmed") is True
             evidence = "measured" if verified else "partial"
@@ -141,10 +152,17 @@ def strict_evidence(payload: dict[str, Any], manifest: dict[str, Any], required:
     rows = []
     identity = metadata.get("build_identity") or {}
     hashes = identity.get("binary_sha256") or {}
-    expected_names = {"devbridge-desktop", "agentlink", "agentlink-mcp"} if platform == "Darwin" else {"devbridge-desktop.exe", "agentlink.exe", "agentlink-mcp.exe"}
+    expected_names = {"agentlink-desktop", "agentlink", "agentlink-mcp"} if platform == "Darwin" else {"agentlink-desktop.exe", "agentlink.exe", "agentlink-mcp.exe"}
     exact = identity.get("status") == "verified" and set(hashes) == expected_names and all(isinstance(h, str) and len(h) == 64 and all(c in "0123456789abcdef" for c in h) for h in hashes.values())
     if platform == "Darwin":
         exact = exact and metadata.get("codesign_valid") is True
+    if platform == "Windows":
+        receipt_sha = identity.get("receipt_sha256")
+        exact = (exact
+                 and identity.get("verified_before_run") is True
+                 and identity.get("verified_after_run") is True
+                 and isinstance(receipt_sha, str) and len(receipt_sha) == 64
+                 and all(c in "0123456789abcdef" for c in receipt_sha))
     rows.append({"scope": "build_identity", "status": "PASS" if exact else "INCONCLUSIVE"})
     for scope in (["artifacts"] if platform == "Darwin" else []) + required:
         checks = by_scope.get(scope, [])

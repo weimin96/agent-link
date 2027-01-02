@@ -5,11 +5,12 @@
 # Unmeasured fields are emitted as $null.
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory=$true)][string]$AppExe,
+    [string]$AppExe = "",
     [string[]]$Scenario = @("P01","P02","P03","P05"),
     [double]$DurationSeconds = 60,
     [double]$DurationScale = 1.0,
     [int]$ColdStartRepetitions = 3,
+    [double]$ReadyTimeoutSeconds = 300,
     [string]$OutDir = "",
     [string]$InstallerPath = ""
 )
@@ -17,16 +18,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = "Stop"
 
-if (-not (Test-Path -LiteralPath $AppExe -PathType Leaf)) {
-    throw "App executable not found: $AppExe"
-}
-$AppExe = (Resolve-Path -LiteralPath $AppExe).Path
-if ([string]::IsNullOrWhiteSpace($OutDir)) {
-    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
-    $OutDir = Join-Path (Get-Location) "target/perf-results/windows-$stamp"
-}
-New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
-
+if (-not ("AgentLinkPerfWindow" -as [type])) {
 Add-Type -TypeDefinition @"
 using System;
 using System.Runtime.InteropServices;
@@ -38,6 +30,7 @@ public static class AgentLinkPerfWindow {
   [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hWnd, out uint processId);
 }
 "@ -ErrorAction Stop
+}
 
 function Get-ProcessSnapshot {
     $table = @{}; $procMap = @{}
@@ -84,7 +77,7 @@ function Get-Descendants([int[]]$Roots, $PpidMap, $Table) {
 function Get-OwnedProcessIds($Snapshot, $Handle) {
     $root = [int]$Handle.Proc.Id; $table = $Snapshot.Table
     $tree = @()
-    if ($table.ContainsKey($root) -and $table[$root].StartTicks -eq $Handle.StartTicks) {
+    if ($null -ne $Handle.StartTicks -and $table.ContainsKey($root) -and $table[$root].StartTicks -eq $Handle.StartTicks) {
         $tree = @(Get-Descendants -Roots @($root) -PpidMap $Snapshot.Ppid -Table $table)
     }
     # A reparented WebView2 process is attributable only by this run's unique
@@ -94,6 +87,7 @@ function Get-OwnedProcessIds($Snapshot, $Handle) {
     $allCim = Get-CimInstance Win32_Process -Filter "Name='msedgewebview2.exe'" -ErrorAction SilentlyContinue
     foreach ($row in $allCim) {
         $id = [int]$row.ProcessId
+        if ($null -eq $Handle.StartTicks) { continue }
         if (-not $table.ContainsKey($id) -or $table[$id].StartTicks -lt $Handle.StartTicks) { continue }
         $cmd = [string]$row.CommandLine
         if ($cmd -match '(?:^|\s)--user-data-dir=(?:"([^"]+)"|([^\s]+))') {
@@ -108,6 +102,101 @@ function Get-OwnedProcessIds($Snapshot, $Handle) {
         }
     }
     return @($tree + @($matched.ToArray()) | Select-Object -Unique)
+}
+
+function Get-UnexpectedManagedProcessIds($Snapshot, $Handle, [int[]]$OwnedIds) {
+    $root = [int]$Handle.Proc.Id
+    $unexpected = New-Object System.Collections.ArrayList
+    foreach ($id in $OwnedIds) {
+        if ($id -eq $root) { continue }
+        if (-not $Snapshot.Table.ContainsKey($id)) { continue }
+        # WebView2 runtime processes are expected only because they were
+        # attributed by the exact tree or this run's unique user-data dir.
+        if ($Snapshot.Table[$id].Name -eq "msedgewebview2") { continue }
+        [void]$unexpected.Add($id)
+    }
+    return @($unexpected.ToArray())
+}
+
+function Protect-OwnerPrivateDirectory([string]$Path) {
+    # The real desktop rejects credential/state directories with inherited
+    # broad ACLs from %TEMP% (sandbox users, ALL APPLICATION PACKAGES, ...).
+    # Match the application's own contract: protected DACL, only SYSTEM,
+    # Administrators and the current user, inherited by run-owned children.
+    $sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User
+    $acl = New-Object System.Security.AccessControl.DirectorySecurity
+    $acl.SetAccessRuleProtection($true, $false)
+    $inheritance = [System.Security.AccessControl.InheritanceFlags]'ContainerInherit, ObjectInherit'
+    $propagation = [System.Security.AccessControl.PropagationFlags]::None
+    foreach ($trustee in @(
+        $sid,
+        [System.Security.Principal.SecurityIdentifier]'S-1-5-18',
+        [System.Security.Principal.SecurityIdentifier]'S-1-5-32-544'
+    )) {
+        $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
+            $trustee,
+            [System.Security.AccessControl.FileSystemRights]::FullControl,
+            $inheritance,
+            $propagation,
+            [System.Security.AccessControl.AccessControlType]::Allow
+        )
+        $acl.AddAccessRule($rule)
+    }
+    if ($PSVersionTable.PSVersion.Major -ge 6) {
+        Set-Acl -LiteralPath $Path -AclObject $acl
+    } else {
+        (Get-Item -LiteralPath $Path -Force).SetAccessControl($acl)
+    }
+}
+
+function Get-JsonField($Object, [string]$Name) {
+    if ($null -ne $Object -and $null -ne $Object.PSObject.Properties[$Name]) { return $Object.$Name }
+    return $null
+}
+
+function Get-WindowsBuildReceiptCheck([string]$ExePath, [string]$SourceRoot) {
+    $directory = Split-Path -Parent $ExePath
+    $empty = [ordered]@{
+        status = "unverified"; reason = $null; receipt_sha256 = $null; checks = $null
+        binary_sha256 = [ordered]@{ "agentlink-desktop.exe" = $null; "agentlink.exe" = $null; "agentlink-mcp.exe" = $null }
+    }
+    $python = $env:AGENTLINK_PERF_PYTHON
+    if ([string]::IsNullOrWhiteSpace($python)) {
+        $command = Get-Command python -ErrorAction SilentlyContinue
+        if ($null -ne $command) { $python = $command.Source }
+    }
+    if ([string]::IsNullOrWhiteSpace($python)) {
+        $empty.reason = "Python interpreter unavailable for build receipt verification"
+        return $empty
+    }
+    $verifier = Join-Path $PSScriptRoot "verify-receipt.py"
+    try {
+        $output = & $python $verifier --repo $SourceRoot --directory $directory 2>$null | Out-String
+        if ([string]::IsNullOrWhiteSpace($output)) { throw "empty receipt verifier output" }
+        $parsed = $output | ConvertFrom-Json -ErrorAction Stop
+        $rawHashes = Get-JsonField $parsed "binary_sha256"
+        $binaries = [ordered]@{}
+        foreach ($name in @("agentlink-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
+            $binaries[$name] = [string](Get-JsonField $rawHashes $name)
+            if ([string]::IsNullOrEmpty($binaries[$name])) { $binaries[$name] = $null }
+        }
+        $parsedChecks = Get-JsonField $parsed "checks"
+        $checks = $null
+        if ($null -ne $parsedChecks) {
+            $checks = [ordered]@{}
+            foreach ($property in $parsedChecks.PSObject.Properties) { $checks[$property.Name] = [bool]$property.Value }
+        }
+        return [ordered]@{
+            status = [string](Get-JsonField $parsed "status")
+            reason = Get-JsonField $parsed "reason"
+            receipt_sha256 = Get-JsonField $parsed "receipt_sha256"
+            checks = $checks
+            binary_sha256 = $binaries
+        }
+    } catch {
+        $empty.reason = "receipt verification failed: $($_.Exception.Message)"
+        return $empty
+    }
 }
 
 function Get-WindowHidden([IntPtr]$Hwnd, $Handle) {
@@ -151,10 +240,32 @@ function Get-CounterDelta($First, $Last, [string]$Key) {
     return ([double]$b - [double]$a)
 }
 
+function Wait-AppReady($Handle, [double]$TimeoutSeconds) {
+    # Cold start is not a fixed delay: on Windows the first run validates the
+    # owner-private profile through many sequential ACL checks before the
+    # WebView and its native first-state IPC exist. Sample before measuring so
+    # a slow but healthy startup is never reported as missing native counters.
+    $started = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+    $deadline = $started + [long]($TimeoutSeconds * 1000)
+    while ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $deadline) {
+        if ($Handle.Proc.HasExited) { break }
+        $native = Get-NativeMetric $Handle
+        if ((Get-MetricField $native "webview_ready") -eq $true) {
+            $Handle.Proc.Refresh()
+            if ($Handle.Proc.MainWindowHandle -ne [IntPtr]::Zero) {
+                return @{ Ready = $true; WaitedMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started }
+            }
+        }
+        Start-Sleep -Milliseconds 200
+    }
+    return @{ Ready = $false; WaitedMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $started }
+}
+
 function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zero) {
     $RootPid = [int]$Handle.Proc.Id
     $firstMetric = Get-NativeMetric $Handle; $lastMetric = $firstMetric
-    $hiddenVerified = 0; $nativeSamples = 0; $absentSamples = 0; $sampleCount = 0
+    $hiddenVerified = 0; $visibleVerified = 0; $nativeSamples = 0; $absentSamples = 0; $sampleCount = 0
+    $unexpectedPeak = $null; $unexpectedDetails = @{}
     $lastSampleMetricMs = 0
     $memoryPeaks = @{}
     $end = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() / 1000.0 + $Seconds
@@ -166,6 +277,17 @@ function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zer
         $wall = $cur.Mono - $prev.Mono
         if ($wall -gt 0) {
             $allIds = @(Get-OwnedProcessIds $cur $Handle)
+            $unexpectedIds = @(Get-UnexpectedManagedProcessIds $cur $Handle $allIds)
+            $unexpectedCount = $unexpectedIds.Count
+            if ($null -eq $unexpectedPeak -or $unexpectedCount -gt $unexpectedPeak) { $unexpectedPeak = $unexpectedCount }
+            foreach ($uid in $unexpectedIds) {
+                if (-not $unexpectedDetails.ContainsKey([string]$uid)) {
+                    $unexpectedDetails[[string]$uid] = [ordered]@{
+                        pid = [int]$uid
+                        name = if ($cur.Table.ContainsKey($uid)) { $cur.Table[$uid].Name } else { $null }
+                    }
+                }
+            }
             $sampleCount++
             $native = Get-NativeMetric $Handle
             if ($null -ne $native -and [long]$native.ts_unix_ms -gt $lastSampleMetricMs) {
@@ -177,6 +299,7 @@ function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zer
                     $nativeSamples++
                     $osHidden = Get-WindowHidden $Hwnd $Handle
                     if ($osHidden -eq $true -and $visible -eq $false) { $hiddenVerified++ }
+                    if ($osHidden -eq $false -and $visible -eq $true) { $visibleVerified++ }
                 }
                 if ((Get-MetricField $native "shared_endpoint_present") -eq $false) { $absentSamples++ }
                 $memory = $native.PSObject.Properties["transfer_memory"]
@@ -257,11 +380,14 @@ function Measure-Window($Handle, [double]$Seconds, [IntPtr]$Hwnd = [IntPtr]::Zer
         daemon_absent_probes_per_min = if ($metricSpan -gt 0 -and $null -ne $probeDelta) { [math]::Round(60*$probeDelta/$metricSpan, 4) } else { $null }
         shared_tauri_ipc_per_min = if ($metricSpan -gt 0 -and $null -ne $sharedDelta) { [math]::Round(60*$sharedDelta/$metricSpan, 4) } else { $null }
         window_hidden_fraction = if ($sampleCount -gt 0 -and $Hwnd -ne [IntPtr]::Zero) { $hiddenVerified / [double]$sampleCount } else { $null }
+        window_visible_fraction = if ($sampleCount -gt 0 -and $Hwnd -ne [IntPtr]::Zero) { $visibleVerified / [double]$sampleCount } else { $null }
         native_visibility_samples = $nativeSamples; sampled_intervals = $sampleCount
         daemon_absent_samples = $absentSamples
         native_metric_span_seconds = $metricSpan
         transfer_memory_peaks = $memoryPeaks
         native_metrics_file = $Handle.MetricsFile
+        unexpected_managed_processes = $unexpectedPeak
+        unexpected_managed_details = @($unexpectedDetails.Values)
     }
 }
 
@@ -281,15 +407,21 @@ function Start-IsolatedApp {
     $tmp = Join-Path $env:TEMP ("alp-win-" + $tag)
     $wvProfile = Join-Path $tmp "webview"
     $metricsFile = Join-Path (Resolve-Path -LiteralPath $OutDir).Path ("metrics-" + $tag + ".jsonl")
-    foreach ($dir in @($tmp, $wvProfile, (Join-Path $tmp "local"), (Join-Path $tmp "roaming"))) {
+    New-Item -ItemType Directory -Path $tmp | Out-Null
+    Protect-OwnerPrivateDirectory $tmp
+    foreach ($dir in @($wvProfile, (Join-Path $tmp "local"), (Join-Path $tmp "roaming"))) {
         New-Item -ItemType Directory -Path $dir | Out-Null
     }
     $saved = @{}
-    $names = @("HOME","USERPROFILE","LOCALAPPDATA","APPDATA","WEBVIEW2_USER_DATA_FOLDER","DEVBRIDGE_DATA_DIR","RUST_LOG","AGENTLINK_PERF_METRICS_FILE")
+    $names = @("HOME","USERPROFILE","LOCALAPPDATA","APPDATA","WEBVIEW2_USER_DATA_FOLDER","AGENTLINK_DATA_DIR","RUST_LOG","AGENTLINK_PERF_METRICS_FILE")
     $names += @(Get-ChildItem Env: | Where-Object { $_.Name -like "AGENTLINK_*" } | ForEach-Object { $_.Name })
     foreach ($name in ($names | Select-Object -Unique)) {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
         [Environment]::SetEnvironmentVariable($name, $null, "Process")
+        # PowerShell 7 keeps a present-but-empty provider entry when only the
+        # .NET API clears it; remove the provider entry so children do not see
+        # an inherited key at all (5.1 is unaffected by the extra removal).
+        Remove-Item -LiteralPath ("Env:" + $name) -ErrorAction SilentlyContinue
     }
     try {
         $env:HOME = $tmp; $env:USERPROFILE = $tmp
@@ -299,9 +431,30 @@ function Start-IsolatedApp {
         $env:RUST_LOG = "warn"
         $spawnMs = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
         $p = Start-Process -FilePath $AppExe -WorkingDirectory (Split-Path -Parent $AppExe) -PassThru
-        return @{ Proc = $p; TmpHome = $tmp; WebViewProfile = $wvProfile; MetricsFile = $metricsFile; StartTicks = $p.StartTime.ToUniversalTime().Ticks; SpawnMs = $spawnMs }
+        $startTicks = $null
+        try {
+            # A process that exits immediately no longer exposes StartTime. Keep
+            # the handle for diagnostics, but never attribute a guessed PID.
+            $p.Refresh()
+            if ($p.HasExited) {
+                $startTicks = $null
+            } else {
+                $startTicks = $p.StartTime.ToUniversalTime().Ticks
+            }
+        } catch { $startTicks = $null }
+        return @{ Proc = $p; TmpHome = $tmp; WebViewProfile = $wvProfile; MetricsFile = $metricsFile; StartTicks = $startTicks; SpawnMs = $spawnMs }
+    } catch {
+        Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+        throw
     } finally {
-        foreach ($name in $saved.Keys) { [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process") }
+        foreach ($name in $saved.Keys) {
+            if ($null -eq $saved[$name]) {
+                [Environment]::SetEnvironmentVariable($name, $null, "Process")
+                Remove-Item -LiteralPath ("Env:" + $name) -ErrorAction SilentlyContinue
+            } else {
+                [Environment]::SetEnvironmentVariable($name, $saved[$name], "Process")
+            }
+        }
     }
 }
 
@@ -315,15 +468,44 @@ function Stop-IsolatedApp($Handle) {
             }
         } catch { }
     }
+    # Wait briefly for the OS to release handles before deciding that an
+    # attributed process survived. Only exact snapshot identities are queried.
+    $remaining = @()
+    $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 2000
+    while ($true) {
+        $remaining = @(Get-OwnedProcessIds (Get-ProcessSnapshot) $Handle)
+        if ($remaining.Count -eq 0 -or [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -ge $deadline) { break }
+        Start-Sleep -Milliseconds 100
+    }
     # If a verified process could not be stopped, preserve its private test
     # directory instead of removing live state. Raw metrics stay in OutDir.
-    $remaining = @(Get-OwnedProcessIds (Get-ProcessSnapshot) $Handle)
     if ($remaining.Count -eq 0) {
-        Remove-Item -LiteralPath $Handle.TmpHome -Recurse -Force -ErrorAction SilentlyContinue
+        for ($attempt = 0; $attempt -lt 5; $attempt++) {
+            Remove-Item -LiteralPath $Handle.TmpHome -Recurse -Force -ErrorAction SilentlyContinue
+            if (-not (Test-Path -LiteralPath $Handle.TmpHome)) { break }
+            Start-Sleep -Milliseconds 100
+        }
     } else {
         Write-Warning "Isolated processes remain; retaining this run's test profile"
     }
 }
+
+if ($MyInvocation.InvocationName -ne '.') {
+if (-not (Test-Path -LiteralPath $AppExe -PathType Leaf)) {
+    throw "App executable not found: $AppExe"
+}
+$AppExe = (Resolve-Path -LiteralPath $AppExe).Path
+if ([string]::IsNullOrWhiteSpace($OutDir)) {
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $OutDir = Join-Path (Get-Location) "target/perf-results/windows-$stamp"
+}
+New-Item -ItemType Directory -Force -Path $OutDir | Out-Null
+
+# `powershell -File run.ps1 -Scenario P01,P02` passes the comma list as one
+# string under -File; split it so the documented command really runs each ID.
+$Scenario = @($Scenario | ForEach-Object { ([string]$_).Split(',') } | ForEach-Object { $_.Trim() } | Where-Object { $_ })
+$sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../../..")).Path
+$identityBefore = Get-WindowsBuildReceiptCheck $AppExe $sourceRoot
 
 $results = New-Object System.Collections.ArrayList
 foreach ($id in $Scenario) {
@@ -331,21 +513,15 @@ foreach ($id in $Scenario) {
         $times = New-Object System.Collections.ArrayList
         $readyTimes = New-Object System.Collections.ArrayList
         for ($i = 0; $i -lt $ColdStartRepetitions; $i++) {
-            $t0 = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
             $h = Start-IsolatedApp
             try {
                 $seenWv2 = $false
-                $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 30000
+                $nextWvCheck = 0
+                $deadline = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + [long]($ReadyTimeoutSeconds * 1000)
                 while ([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -lt $deadline) {
-                    $snap = Get-ProcessSnapshot
-                    $tree = @(Get-OwnedProcessIds $snap $h)
-                    $foundWv = $false
-                    foreach ($tid in $tree) {
-                        if ($snap.Table.ContainsKey($tid) -and $snap.Table[$tid].Name -eq "msedgewebview2") { $foundWv = $true }
-                    }
-                    if ($foundWv -and -not $seenWv2) {
-                        [void]$times.Add(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $t0))
-                        $seenWv2 = $true
+                    if ($h.Proc.HasExited) {
+                        Write-Warning "P01 run $i exited before WebView2 readiness"
+                        break
                     }
                     $native = Get-NativeMetric $h
                     $readyAt = Get-MetricField $native "webview_ready_unix_ms"
@@ -353,7 +529,22 @@ foreach ($id in $Scenario) {
                         [void]$readyTimes.Add(([long]$readyAt - $h.SpawnMs))
                         break
                     }
-                    Start-Sleep -Milliseconds 25
+                    if (-not $seenWv2 -and [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() -ge $nextWvCheck) {
+                        $nextWvCheck = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + 1000
+                        $candidates = @(Get-Process -Name "msedgewebview2" -ErrorAction SilentlyContinue)
+                        if ($candidates.Count -gt 0) {
+                            $snap = Get-ProcessSnapshot
+                            $tree = @(Get-OwnedProcessIds $snap $h)
+                            foreach ($tid in $tree) {
+                                if ($snap.Table.ContainsKey($tid) -and $snap.Table[$tid].Name -eq "msedgewebview2") {
+                                    [void]$times.Add(([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() - $h.SpawnMs))
+                                    $seenWv2 = $true
+                                    break
+                                }
+                            }
+                        }
+                    }
+                    Start-Sleep -Milliseconds 50
                 }
                 if (-not $seenWv2) { Write-Warning "P01 run $i timed out waiting for WebView2 process" }
             } finally { Stop-IsolatedApp $h }
@@ -368,14 +559,17 @@ foreach ($id in $Scenario) {
     } elseif ($id -in @("P02","P03","P05")) {
         $h = Start-IsolatedApp
         try {
-            Start-Sleep -Seconds 6
+            $ready = Wait-AppReady $h $ReadyTimeoutSeconds
+            $readyWaitMs = $ready.WaitedMs
             $seconds = [math]::Max(2.0, $DurationSeconds * $DurationScale)
             if ($id -eq "P02") {
-                $m = Measure-Window $h $seconds
-                $verified = $null -ne $m.core_cpu_average -and $null -ne $m.ipc_requests
-                $r = New-Result "P02" $(if ($verified) { "measured" } else { "partial" }) $(if ($verified) { $null } else { "root CPU or native counters unavailable" })
+                $h.Proc.Refresh()
+                $hwnd = $h.Proc.MainWindowHandle
+                $m = Measure-Window $h $seconds $hwnd
+                $verified = $ready.Ready -and $null -ne $m.core_cpu_average -and $null -ne $m.ipc_requests -and $null -ne $m.window_visible_fraction -and $m.window_visible_fraction -ge 0.8
+                $r = New-Result "P02" $(if ($verified) { "measured" } else { "partial" }) $(if ($verified) { $null } else { "root CPU, native counters or verified visible foreground unavailable" })
                 foreach ($k in $m.Keys) { $r[$k] = $m[$k] }
-                $r.observations = @{ condition = "visible foreground window, isolated profile" }
+                $r.observations = @{ condition = "visible foreground window, isolated profile"; app_ready = $ready.Ready; ready_wait_ms = $readyWaitMs }
                 [void]$results.Add($r)
             } elseif ($id -eq "P03") {
                 $h.Proc.Refresh()
@@ -389,10 +583,12 @@ foreach ($id in $Scenario) {
                 $verified = $hidePosted -and $null -ne $m.window_hidden_fraction -and $m.window_hidden_fraction -ge 0.8
                 $r = New-Result "P03" $(if ($verified) { "measured" } else { "partial" }) $(if ($verified) { $null } else { "OS window ownership/visibility and native window_visible did not corroborate hidden state for >=80% of intervals" })
                 foreach ($k in $m.Keys) { $r[$k] = $m[$k] }
-                $r.observations = @{ hwnd = [string]$hwnd; hide_request_posted = $hidePosted; state_ipc_per_min = $m.state_ipc_per_min; hidden_evidence = "IsWindowVisible/IsIconic and fresh native window_visible must both agree; missing samples count as unverified" }
+                $r.observations = @{ hwnd = [string]$hwnd; hide_request_posted = $hidePosted; state_ipc_per_min = $m.state_ipc_per_min; app_ready = $ready.Ready; ready_wait_ms = $readyWaitMs; hidden_evidence = "IsWindowVisible/IsIconic and fresh native window_visible must both agree; missing samples count as unverified" }
                 [void]$results.Add($r)
             } else {
-                $fg = Measure-Window $h $seconds
+                $h.Proc.Refresh()
+                $hwnd = $h.Proc.MainWindowHandle
+                $fg = Measure-Window $h $seconds $hwnd
                 $h.Proc.Refresh()
                 $hwnd = $h.Proc.MainWindowHandle
                 $hidePosted = $false
@@ -400,12 +596,13 @@ foreach ($id in $Scenario) {
                 Start-Sleep -Seconds 2
                 $bg = Measure-Window $h $seconds $hwnd
                 if ($hidePosted -and ($null -ne (Get-WindowHidden $hwnd $h))) { [void][AgentLinkPerfWindow]::ShowWindowAsync($hwnd, 5) }
-                $fgVerified = $fg.sampled_intervals -gt 0 -and ($fg.daemon_absent_samples / [double]$fg.sampled_intervals) -ge 0.8 -and $null -ne $fg.daemon_absent_probes_per_min -and $null -ne $fg.shared_tauri_ipc_per_min
+                $fgVerified = $ready.Ready -and $null -ne $fg.window_visible_fraction -and $fg.window_visible_fraction -ge 0.8 -and $fg.sampled_intervals -gt 0 -and ($fg.daemon_absent_samples / [double]$fg.sampled_intervals) -ge 0.8 -and $null -ne $fg.daemon_absent_probes_per_min -and $null -ne $fg.shared_tauri_ipc_per_min
                 $bgVerified = $bg.sampled_intervals -gt 0 -and ($bg.daemon_absent_samples / [double]$bg.sampled_intervals) -ge 0.8 -and $hidePosted -and $null -ne $bg.window_hidden_fraction -and $bg.window_hidden_fraction -ge 0.8 -and $null -ne $bg.daemon_absent_probes_per_min
                 $verified = $fgVerified -and $bgVerified
                 $r = New-Result "P05" $(if ($verified) { "measured" } else { "partial" }) $(if ($verified) { $null } else { "daemon absence, native counters or hidden phase not verified" })
                 foreach ($k in $fg.Keys) { $r[$k] = $fg[$k] }
-                $r.observations = @{ foreground = $fg; background = $bg; foreground_shared_tauri_ipc_per_min = $fg.shared_tauri_ipc_per_min; background_discovery_probes_per_min = $bg.daemon_absent_probes_per_min; daemon_absence_verified = $verified }
+                $r.unexpected_managed_processes = if ($null -ne $fg.unexpected_managed_processes -and $null -ne $bg.unexpected_managed_processes) { [math]::Max($fg.unexpected_managed_processes, $bg.unexpected_managed_processes) } else { $null }
+                $r.observations = @{ foreground = $fg; background = $bg; foreground_shared_tauri_ipc_per_min = $fg.shared_tauri_ipc_per_min; background_discovery_probes_per_min = $bg.daemon_absent_probes_per_min; daemon_absence_verified = $verified; app_ready = $ready.Ready; ready_wait_ms = $readyWaitMs }
                 [void]$results.Add($r)
             }
         } finally { Stop-IsolatedApp $h }
@@ -419,11 +616,31 @@ if (-not [string]::IsNullOrWhiteSpace($InstallerPath) -and (Test-Path -LiteralPa
     $installerMiB = [math]::Round((Get-Item -LiteralPath $InstallerPath).Length / 1MB, 3)
 }
 $binaryHashes = [ordered]@{}
-foreach ($name in @([IO.Path]::GetFileName($AppExe),"agentlink.exe","agentlink-mcp.exe") | Select-Object -Unique) {
+foreach ($name in @("agentlink-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
     $file = Join-Path (Split-Path -Parent $AppExe) $name
     if (Test-Path -LiteralPath $file -PathType Leaf) { $binaryHashes[$name] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
+    else { $binaryHashes[$name] = $null }
 }
-$sourceRoot = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot "../../..")).Path
+$identityAfter = Get-WindowsBuildReceiptCheck $AppExe $sourceRoot
+$beforeVerified = $identityBefore.status -eq "verified"
+$afterVerified = $identityAfter.status -eq "verified"
+$hashesMatch = $beforeVerified -and $afterVerified
+if ($hashesMatch) {
+    foreach ($name in @("agentlink-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
+        $expected = [string]$binaryHashes[$name]
+        if ([string]::IsNullOrEmpty($expected) -or
+            [string]$identityBefore.binary_sha256[$name] -ne $expected -or
+            [string]$identityAfter.binary_sha256[$name] -ne $expected) { $hashesMatch = $false }
+    }
+    if ([string]$identityBefore.receipt_sha256 -ne [string]$identityAfter.receipt_sha256) { $hashesMatch = $false }
+}
+$identityVerified = $beforeVerified -and $afterVerified -and $hashesMatch
+$identityReason = $null
+if (-not $identityVerified) {
+    $identityReason = if (-not $beforeVerified) { [string]$identityBefore.reason }
+        elseif (-not $afterVerified) { [string]$identityAfter.reason }
+        else { "executed binary hashes or receipt changed during sampling" }
+}
 $sourceReference = [ordered]@{ git_head = $null; dirty_files = $null; locks_sha256 = @{} }
 if (Get-Command git -ErrorAction SilentlyContinue) {
     $head = & git -C $sourceRoot rev-parse HEAD 2>$null
@@ -436,12 +653,26 @@ foreach ($name in @("Cargo.lock","Cargo.toml","frontend/pnpm-lock.yaml")) {
     if (Test-Path -LiteralPath $file -PathType Leaf) { $sourceReference.locks_sha256[$name] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
 }
 $metadata = [ordered]@{
-    build_identity = @{ status = "unverified"; binary_sha256 = $binaryHashes; checkout_reference = $sourceReference; note = "exact executed file hashes; no build receipt links these files to source" }
+    build_identity = [ordered]@{
+        status = $(if ($identityVerified) { "verified" } else { "unverified" })
+        binary_sha256 = $binaryHashes
+        receipt_path = (Join-Path (Split-Path -Parent $AppExe) "build-receipt.json")
+        receipt_sha256 = $(if ($afterVerified) { [string]$identityAfter.receipt_sha256 } else { $null })
+        verified_before_run = $beforeVerified
+        verified_after_run = $afterVerified
+        executed_directory = (Split-Path -Parent $AppExe)
+        checks_before = $identityBefore.checks
+        checks_after = $identityAfter.checks
+        reason = $identityReason
+        checkout_reference = $sourceReference
+        note = "Verified only when the canonical three executables and their adjacent build receipt match the current clean checkout before and after sampling; otherwise unverified."
+    }
     platform = "Windows"
     os_version = [Environment]::OSVersion.VersionString
     logical_cores = [Environment]::ProcessorCount
     app_path = $AppExe
     duration_scale = $DurationScale
+    ready_timeout_seconds = $ReadyTimeoutSeconds
     installer_nsis_mib = $installerMiB
     generated_at = (Get-Date).ToUniversalTime().ToString("o")
 }
@@ -449,3 +680,5 @@ $payload = [ordered]@{ schema_version = 1; generated_at_unix_ms = [DateTimeOffse
 $outFile = Join-Path $OutDir "results.json"
 $payload | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath $outFile -Encoding UTF8
 Write-Host "Wrote $outFile"
+
+}

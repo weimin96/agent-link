@@ -163,10 +163,10 @@ async fn lock_and_cleanup_never_follow_replaced_or_linked_entries() -> TestResul
 }
 
 #[tokio::test]
-async fn new_default_path_does_not_change_or_replace_legacy_app_directory() -> TestResult {
+async fn default_daemon_does_not_replace_unidentified_app_directory() -> TestResult {
     let home = tempfile::tempdir()?;
     std::fs::set_permissions(home.path(), std::fs::Permissions::from_mode(0o700))?;
-    let old = home.path().join(".devbridge");
+    let old = home.path().join(".agentlink");
     std::fs::create_dir(&old)?;
     std::fs::set_permissions(&old, std::fs::Permissions::from_mode(0o755))?;
     let old_socket = old.join("core.sock");
@@ -182,11 +182,11 @@ async fn new_default_path_does_not_change_or_replace_legacy_app_directory() -> T
     )
     .await??;
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("legacy default daemon"));
+    assert!(String::from_utf8_lossy(&result.stderr).contains("未采用或覆盖"));
     assert_eq!(std::fs::symlink_metadata(&old_socket)?.ino(), inode);
     drop(listener);
-    // An unverified legacy profile is not silently replaced by a fresh
-    // AgentLink daemon even after its listener exits.
+    // An unverified app directory is not silently replaced by a fresh daemon
+    // even after its listener exits.
     let retry = tokio::time::timeout(
         Duration::from_secs(3),
         tokio::process::Command::new(env!("CARGO_BIN_EXE_agentlink"))
@@ -197,7 +197,7 @@ async fn new_default_path_does_not_change_or_replace_legacy_app_directory() -> T
     )
     .await??;
     assert!(!retry.status.success());
-    assert!(String::from_utf8_lossy(&retry.stderr).contains("legacy default daemon"));
+    assert!(String::from_utf8_lossy(&retry.stderr).contains("未采用或覆盖"));
     assert_eq!(std::fs::metadata(&old)?.mode() & 0o777, 0o755);
     assert_eq!(std::fs::symlink_metadata(&old_socket)?.ino(), inode);
     assert!(!home.path().join(".agentlink-ipc").exists());
