@@ -812,6 +812,61 @@ mod tests {
         }
 
         #[tokio::test]
+        async fn silent_pty_drains_backpressured_input_without_further_requests(
+        ) -> Result<(), Box<dyn std::error::Error>> {
+            let dir = tempfile::Builder::new()
+                .prefix("db-owner-workspace-input-")
+                .tempdir_in("/tmp")?;
+            std::fs::set_permissions(dir.path(), std::fs::Permissions::from_mode(0o700))?;
+            let endpoint = dir.path().join("terminal.sock");
+            let config = TerminalConfig::for_project(dir.path())?;
+            let (owner, commands) = mpsc::channel(8);
+            let (events, mut observation) = mpsc::channel(16);
+            let path = endpoint.clone();
+            let mut server =
+                tokio::spawn(async move { run(&path, config, commands, events).await });
+            tokio::select! {
+                early=&mut server=>return Err(format!("workspace terminated early: {early:?}").into()),
+                ready=tokio::time::timeout(Duration::from_secs(5),async{
+                    while !endpoint.exists(){tokio::time::sleep(Duration::from_millis(10)).await;}
+                })=>ready?,
+            }
+
+            // The fixed local fixture enters raw mode and deliberately stops
+            // reading, then expects 16 KiB without echoing or generating any
+            // activity. An output-only wake source would leave the input queued.
+            owner.send(OwnerCommand::Input(
+                b"stty raw -echo; printf 'INPUT_%s' READY; sleep 1; head -c 16384 > received.bin; printf 'INPUT_%s' DONE; exit 0\n".to_vec(),
+            )).await?;
+            observe(&mut observation, "INPUT_READY").await?;
+            let first = vec![b'A'; 8192];
+            let second = vec![b'B'; 8192];
+            owner.send(OwnerCommand::Input(first.clone())).await?;
+            owner.send(OwnerCommand::Input(second.clone())).await?;
+            // No further owner or client requests are sent before the receipt.
+            // Await the native event; never poll the PTY to hide a lost wakeup.
+            let received = tokio::time::timeout(
+                Duration::from_secs(5),
+                observe(&mut observation, "INPUT_DONE"),
+            )
+            .await;
+            if !matches!(received, Ok(Ok(()))) {
+                let len = std::fs::metadata(dir.path().join("received.bin"))
+                    .map(|m| m.len())
+                    .unwrap_or(0);
+                let _ = owner.send(OwnerCommand::Stop).await;
+                let _ = tokio::time::timeout(Duration::from_secs(5), &mut server).await;
+                return Err(format!("silent PTY input stalled after {len} bytes").into());
+            }
+            let mut expected = first;
+            expected.extend(second);
+            assert_eq!(std::fs::read(dir.path().join("received.bin"))?, expected);
+            tokio::time::timeout(Duration::from_secs(5), &mut server).await???;
+            assert!(!endpoint.exists());
+            Ok(())
+        }
+
+        #[tokio::test]
         async fn exit_tail_pages_and_exit_event_survive_full_events_channel(
         ) -> Result<(), Box<dyn std::error::Error>> {
             let dir = tempfile::Builder::new()

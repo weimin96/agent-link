@@ -159,6 +159,10 @@ async fn pty_activity_watch_delivers_output_and_exit_without_sleep_polling() -> 
     let mut terminal =
         tokio::task::spawn_blocking(move || InteractivePty::spawn(&config, 80, 24)).await??;
     let mut activity = terminal.activity();
+    assert!(
+        terminal.next_deadline().is_none(),
+        "idle input must not poll"
+    );
     terminal.enqueue(b"printf '\\nEVT_%s\\n' OK\n")?;
     let mut cursor = 0u64;
     let mut output = Vec::new();
@@ -182,6 +186,10 @@ async fn pty_activity_watch_delivers_output_and_exit_without_sleep_polling() -> 
     })
     .await??;
     assert!(String::from_utf8_lossy(&output).contains("EVT_OK"));
+    assert!(
+        terminal.next_deadline().is_none(),
+        "drained input must not poll"
+    );
 
     terminal.enqueue(b"exit 23\n")?;
     let status = tokio::time::timeout(Duration::from_secs(5), async {

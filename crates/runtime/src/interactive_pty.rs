@@ -506,19 +506,22 @@ impl InteractivePty {
         if self.state != TerminalState::Running {
             return None;
         }
+        // READABLE activity is not a guarantee of input progress. A silent
+        // child (or a full Windows helper pipe) may consume data without
+        // emitting output. Retry only while accepted bytes or EOF are pending;
+        // a quiescent terminal has no input timer. Keep platform cleanup
+        // deadlines and the workspace owner/revocation select arms intact.
+        let input_retry = (!self.input.is_empty() || self.input_phase == InputPhase::Finishing)
+            .then(|| tokio::time::Instant::now() + std::time::Duration::from_millis(20));
         #[cfg(unix)]
-        {
-            self.reaped_at
-                .map(|at| at + Duration::from_secs(1) + Duration::from_millis(5))
-        }
+        let platform = self
+            .reaped_at
+            .map(|at| at + Duration::from_secs(1) + Duration::from_millis(5));
         #[cfg(windows)]
-        {
-            self.windows.next_deadline()
-        }
+        let platform = self.windows.next_deadline();
         #[cfg(not(any(unix, windows)))]
-        {
-            None
-        }
+        let platform = None;
+        [platform, input_retry].into_iter().flatten().min()
     }
     #[cfg(unix)]
     fn stop_reader(&self) {
@@ -727,7 +730,8 @@ impl InteractivePty {
         }
         self.input.extend(bytes);
         // Deliver queued bytes now; remaining WouldBlock bytes flush on the next
-        // activity/read pump. `StateUnknown` on enqueue is already never replayed.
+        // activity/read pump or the pending-input deadline. `StateUnknown`
+        // on enqueue is already never replayed.
         self.pump()?;
         Ok(bytes.len())
     }
