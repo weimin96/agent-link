@@ -119,3 +119,14 @@ it('uses concise rail text without changing full accessible update status and ac
  }
  expect(download).not.toHaveBeenCalled();expect(install).not.toHaveBeenCalled();
 });
+
+it('places the up-to-date status beside the current version and hides internal channel metadata',async()=>{
+ const bridge={checkUpdate:vi.fn(async()=>({...release,status:'up_to_date' as const,channel:'internal-update' as const,token:null}))};
+ render(<Panel bridge={bridge}/>);
+ const status=await screen.findByText('当前已是最新版本');
+ const version=screen.getByText('AgentLink · 0.1.9');
+ expect(version.parentElement).toContainElement(status);
+ expect(screen.queryByText(/内部更新渠道/)).toBeNull();
+ expect(screen.getByText(/上次检查/)).toBeVisible();
+ expect(screen.getByRole('button',{name:'检查更新'})).toBeEnabled();
+});
