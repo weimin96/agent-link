@@ -254,6 +254,8 @@ pub struct AppStateDto {
     pub turn_endpoint: Option<std::net::SocketAddr>,
     pub relay_status: String,
     pub active_session: Option<DesktopSessionDto>,
+    #[serde(default)]
+    pub controller_end: Option<agentlink_application::SessionEnd>,
     pub preferred_shared_session: Option<SessionId>,
     pub shared_connect_pending: bool,
     pub pending_approval: Option<PendingApprovalDto>,

@@ -21,7 +21,7 @@ pub use rpc_queue::RpcQueueSnapshot;
 mod connection_watch;
 mod controller_session;
 pub use controller_registry::ControllerRegistry;
-pub use controller_session::ControllerStateSubscription;
+pub use controller_session::{ControllerStateSubscription, SessionEnd, SessionEndReason};
 mod controller_tasks;
 pub use controller_tasks::TaskSubmissionReceipt;
 mod host_files;
@@ -619,8 +619,10 @@ pub struct ControllerConnection {
     live_until: watch::Sender<chrono::DateTime<Utc>>,
     peer_admission: host_admission::PeerAdmission,
     transport_loss: Option<watch::Receiver<bool>>,
-    transport: Box<dyn Transport>,
-    noise: NoiseChannel,
+    transport: Arc<dyn Transport>,
+    noise: Arc<NoiseChannel>,
+    inbox: tokio::sync::Mutex<tokio::sync::mpsc::Receiver<InnerMessage>>,
+    end_reason: std::sync::OnceLock<controller_session::CloseCause>,
     seq: AtomicU64,
     rpc_gate: tokio::sync::Mutex<()>,
     normal_operation_gate: tokio::sync::Mutex<()>,

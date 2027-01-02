@@ -13,25 +13,38 @@ fn valid_live_until(until: chrono::DateTime<Utc>) -> bool {
 fn matches_target_id(id: DeviceId, peer_id: &[u8]) -> bool {
     peer_id == id.to_string().as_bytes()
 }
+/// Confirmed peer termination and interruption are distinct local observations.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SessionEndReason {
+    RemoteRevoked,
+    ConnectionLost,
+    Expired,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SessionEnd {
+    pub session_id: SessionId,
+    pub reason: SessionEndReason,
+}
+#[derive(Clone, Copy)]
+pub(super) enum CloseCause {
+    LocalStop,
+    Observed(SessionEndReason),
+}
+
 /// Only a local projection invalidation; never conveys a grant or opens a
 /// remote operation. Receivers follow this exact controller connection.
 pub struct ControllerStateSubscription {
     closing: watch::Receiver<bool>,
     live_until: watch::Receiver<chrono::DateTime<Utc>>,
-    loss: Option<watch::Receiver<bool>>,
     admission: watch::Receiver<()>,
     queue: watch::Receiver<()>,
 }
 impl ControllerStateSubscription {
     /// true denotes a critical lifetime/admission transition, false metrics.
     pub async fn changed(&mut self) -> bool {
-        let loss = &mut self.loss;
         tokio::select! { biased;
             _ = self.closing.changed() => true,
-            _ = async {
-                if let Some(rx) = loss { let _ = rx.changed().await; }
-                else { std::future::pending::<()>().await; }
-            } => true,
             _ = self.live_until.changed() => true,
             _ = self.admission.changed() => true,
             _ = self.queue.changed() => false,
@@ -39,15 +52,117 @@ impl ControllerStateSubscription {
     }
 }
 impl ControllerSession {
+    /// Only this task may read/decrypt frames after connection establishment.
+    /// RPCs keep the existing ordered gate and consume correlated receipts from
+    /// a small bounded inbox. No extra poll/heartbeat on a live WSS connection.
+    fn start_receiver(&self, tx: tokio::sync::mpsc::Sender<InnerMessage>) {
+        let transport = self.transport.clone();
+        let noise = self.noise.clone();
+        let weak = Arc::downgrade(&self.inner);
+        let mut stop = self.closing.subscribe();
+        let mut lifetime = self.live_until.subscribe();
+        let session_id = self.session_id;
+        tokio::spawn(async move {
+            // A renewal must never cancel a receive half-way through consuming
+            // an envelope/ACK. Only a terminal deadline may interrupt it.
+            let expiry = async {
+                loop {
+                    let remaining = (*lifetime.borrow() - Utc::now())
+                        .to_std()
+                        .unwrap_or_default();
+                    tokio::select! {
+                        _=tokio::time::sleep(remaining)=>if Utc::now()>=*lifetime.borrow(){return;},
+                        c=lifetime.changed()=>if c.is_err(){return;},
+                    }
+                }
+            };
+            tokio::pin!(expiry);
+            loop {
+                let cause = tokio::select! {biased;
+                    _=wait_for_revoke(&mut stop)=>break,
+                    _=&mut expiry=>SessionEndReason::Expired,
+                    result=recv_encrypted(&*transport,&noise)=>{
+                        match result{
+                            Ok(message) if message.session_id==session_id=>{
+                                if let MessageBody::SessionRevoke(revoke)=&message.body {
+                                    if revoke.reason=="local_owner_stop"{SessionEndReason::RemoteRevoked}
+                                    else if revoke.reason=="target_authorization_expired"{SessionEndReason::Expired}
+                                    else{SessionEndReason::RemoteRevoked}
+                                }else{
+                                    // Correlation remains in recv_response_for; only the
+                                    // active, ordered RPC may accept this receipt.
+                                    if !weak.upgrade().is_some_and(|s|s.rpc_stats.snapshot().active>0){
+                                        SessionEndReason::ConnectionLost
+                                    }else{
+                                        tokio::select!{biased;
+                                            _=wait_for_revoke(&mut stop)=>break,
+                                            sent=tx.send(message)=>{if sent.is_err(){break;}continue;}
+                                        }
+                                    }
+                                }
+                            }
+                            _=>SessionEndReason::ConnectionLost,
+                        }
+                    }
+                };
+                if let Some(inner) = weak.upgrade() {
+                    let s = Self { inner };
+                    // First terminal observation wins; a simultaneous local
+                    // Stop is never rewritten into a second "peer stopped".
+                    if s.close_once(CloseCause::Observed(cause)) {
+                        let _ = tokio::time::timeout(
+                            std::time::Duration::from_secs(1),
+                            transport.close(),
+                        )
+                        .await;
+                    }
+                }
+                break;
+            }
+        });
+    }
+    fn close_once(&self, cause: CloseCause) -> bool {
+        self.closing.send_if_modified(|closed| {
+            if *closed {
+                return false;
+            }
+            let _ = self.end_reason.set(cause);
+            *closed = true;
+            true
+        })
+    }
+    pub fn end_observation(&self) -> Option<SessionEnd> {
+        let reason = match self.end_reason.get() {
+            Some(CloseCause::LocalStop) => return None,
+            Some(CloseCause::Observed(reason)) => *reason,
+            None if Utc::now() >= self.live_until() => SessionEndReason::Expired,
+            None if *self.closing.borrow() => SessionEndReason::ConnectionLost,
+            None => return None,
+        };
+        Some(SessionEnd {
+            session_id: self.session_id,
+            reason,
+        })
+    }
+    pub async fn wait_for_end(&self) {
+        let mut stop = self.closing.subscribe();
+        let mut live = self.live_until.subscribe();
+        loop {
+            if self.is_closed() {
+                return;
+            }
+            let remaining = (*live.borrow() - Utc::now()).to_std().unwrap_or_default();
+            tokio::select! {
+                _=wait_for_revoke(&mut stop)=>return,
+                _=tokio::time::sleep(remaining)=>if Utc::now()>=self.live_until(){return;},
+                c=live.changed()=>if c.is_err(){return;},
+            }
+        }
+    }
     pub fn subscribe_state_changes(&self) -> ControllerStateSubscription {
         ControllerStateSubscription {
             closing: self.closing.subscribe(),
             live_until: self.live_until.subscribe(),
-            loss: if self.until_disconnect {
-                self.transport_loss.clone()
-            } else {
-                None
-            },
             admission: self.peer_admission.subscribe(),
             queue: self.rpc_stats.subscribe(),
         }
@@ -110,7 +225,7 @@ impl ControllerSession {
                 match tokio::time::timeout(remaining, s.prove_presence(challenge)).await {
                     Ok(Ok(next)) => challenge = next,
                     _ => {
-                        s.request_local_stop();
+                        s.close_once(CloseCause::Observed(SessionEndReason::ConnectionLost));
                         let _ = s.transport.close().await;
                         break;
                     }
@@ -637,6 +752,7 @@ impl ControllerSession {
                     direct_wide_file_windows && requested_files && policy.allows_lan_direct(),
                     direct_file_bursts_v1 && requested_files && policy.allows_lan_direct(),
                 );
+                let (wire_tx, wire_rx) = tokio::sync::mpsc::channel(2);
                 let inner = Arc::new(ControllerConnection {
                     session_id,
                     route_id: claimed.route_id,
@@ -656,8 +772,10 @@ impl ControllerSession {
                     peer_admission,
                     transport_loss: transport.loss_signal(),
                     until_disconnect: first_challenge.is_some(),
-                    transport,
-                    noise,
+                    transport: Arc::from(transport),
+                    noise: Arc::new(noise),
+                    inbox: tokio::sync::Mutex::new(wire_rx),
+                    end_reason: std::sync::OnceLock::new(),
                     seq: AtomicU64::new(next_seq),
                     rpc_gate: tokio::sync::Mutex::new(()),
                     normal_operation_gate: tokio::sync::Mutex::new(()),
@@ -685,6 +803,7 @@ impl ControllerSession {
                     },
                 });
                 let session = Self { inner };
+                session.start_receiver(wire_tx);
                 if let Some(proof) = first_challenge {
                     // Establish the initial live proof now, not after the first
                     // periodic 20s tick. Publication requires an actual ACK.
@@ -918,8 +1037,14 @@ impl ControllerSession {
                 v = io => v,
             }
         };
-        if result.is_err() {
-            self.closing.send_replace(true);
+        if let Err(error) = &result {
+            self.close_once(CloseCause::Observed(
+                if error.code() == ErrorCode::SessionExpired {
+                    SessionEndReason::Expired
+                } else {
+                    SessionEndReason::ConnectionLost
+                },
+            ));
             let _ = self.transport.close().await;
         }
         result
@@ -930,11 +1055,11 @@ impl ControllerSession {
         deadline: chrono::DateTime<Utc>,
     ) -> Result<InnerMessage, DomainError> {
         let message = self
-            .rpc_io(
-                deadline,
-                "waiting for receipt",
-                recv_encrypted(&*self.transport, &self.noise),
-            )
+            .rpc_io(deadline, "waiting for receipt", async {
+                self.inbox.lock().await.recv().await.ok_or_else(|| {
+                    DomainError::new(ErrorCode::SessionRevoked, "session receive stream ended")
+                })
+            })
             .await?;
         if message.session_id != self.session_id
             || (!matches!(&message.body, MessageBody::SessionRevoke(_))
@@ -1142,19 +1267,13 @@ impl ControllerSession {
 
     #[must_use]
     pub fn is_closed(&self) -> bool {
-        *self.closing.borrow()
-            || (self.until_disconnect
-                && self
-                    .transport_loss
-                    .as_ref()
-                    .is_none_or(|rx| *rx.borrow() || rx.has_changed().is_err()))
-            || Utc::now() >= self.live_until()
+        *self.closing.borrow() || Utc::now() >= self.live_until()
     }
 
     /// Synchronously prevent new local operations and interrupt pending RPCs.
     /// The caller receiving true owns the best-effort notification attempt.
     pub fn request_local_stop(&self) -> bool {
-        !self.closing.send_replace(true)
+        self.close_once(CloseCause::LocalStop)
     }
 
     /// 主动断开并通知目标端撤销会话。
@@ -1304,5 +1423,128 @@ mod target_id_tests {
             DeviceId::new().to_string().as_bytes()
         ));
         assert!(!matches_target_id(expected, b""));
+    }
+}
+
+#[cfg(test)]
+mod termination_tests {
+    use super::*;
+    use agentlink_transport::InMemoryTransport;
+
+    fn connected_fixture(
+    ) -> Result<(ControllerSession, InMemoryTransport, NoiseChannel), DomainError> {
+        let origin = DeviceIdentity::generate()?;
+        let target = DeviceIdentity::generate()?;
+        let mut a = NoiseInitiator::new(&origin)?;
+        let mut b = NoiseResponder::new(&target)?;
+        b.read_msg1(&a.write_msg1(b"fixture")?)?;
+        a.read_msg2(&b.write_msg2(b"fixture")?)?;
+        let (m3, noise) = a.write_msg3_and_finish(b"fixture")?;
+        let (_, peer_noise) = b.read_msg3_and_finish(&m3)?;
+        let (wire, peer) = InMemoryTransport::pair(8, Default::default(), Default::default());
+        let (tx, rx) = tokio::sync::mpsc::channel(2);
+        let s = ControllerSession {
+            inner: Arc::new(ControllerConnection {
+                paged_file_list: false,
+                directory_transfers_v1: false,
+                session_id: SessionId::new(),
+                route_id: RouteId::new(),
+                target_device_id: target.device_id,
+                target_alias: None,
+                target_fingerprint: target.fingerprint(),
+                connected_at: Utc::now(),
+                transport_mode: TransportMode::InMemory,
+                fallback_reason: None,
+                direct_file_negotiation: None,
+                granted_capabilities: [Capability::Diagnostics].into_iter().collect(),
+                until_disconnect: false,
+                live_until: watch::channel(Utc::now() + Duration::minutes(1)).0,
+                peer_admission: Default::default(),
+                transport_loss: None,
+                transport: Arc::new(wire),
+                noise: Arc::new(noise),
+                inbox: tokio::sync::Mutex::new(rx),
+                end_reason: std::sync::OnceLock::new(),
+                seq: AtomicU64::new(1),
+                rpc_gate: Default::default(),
+                normal_operation_gate: Default::default(),
+                rpc_stats: Default::default(),
+                closing: watch::channel(false).0,
+                network_registry: Default::default(),
+                network_context: None,
+            }),
+        };
+        s.start_receiver(tx);
+        Ok((s, peer, peer_noise))
+    }
+
+    async fn target_stop(
+        s: &ControllerSession,
+        peer: &dyn Transport,
+        noise: &NoiseChannel,
+        id: SessionId,
+    ) -> Result<(), DomainError> {
+        send_encrypted(
+            peer,
+            noise,
+            s.route_id,
+            &InnerMessage {
+                session_id: id,
+                request_id: RequestId::new(),
+                seq: 1,
+                deadline: Utc::now() + Duration::seconds(10),
+                body: MessageBody::SessionRevoke(SessionRevokeBody {
+                    reason: "local_owner_stop".into(),
+                }),
+            },
+        )
+        .await
+    }
+
+    #[tokio::test]
+    async fn idle_revoke_wakes_once_and_prevents_new_rpc() -> Result<(), DomainError> {
+        let (s, peer, noise) = connected_fixture()?;
+        let registry = ControllerRegistry::new(1);
+        let s = Arc::new(s);
+        registry.publish(s.clone())?;
+        target_stop(&s, &peer, &noise, s.session_id).await?;
+        tokio::time::timeout(std::time::Duration::from_secs(1), s.wait_for_end())
+            .await
+            .map_err(|_| DomainError::new(ErrorCode::Timeout, "fixture end wait"))?;
+        assert_eq!(
+            s.end_observation(),
+            Some(SessionEnd {
+                session_id: s.session_id,
+                reason: SessionEndReason::RemoteRevoked
+            })
+        );
+        assert!(s.begin_rpc().await.is_err());
+        assert!(!s.request_local_stop());
+        let before = registry.snapshot()?;
+        assert!(before.0.is_empty() && before.1.len() == 1);
+        assert_eq!(registry.take_closed()?.len(), 1);
+        assert_eq!(registry.take_closed()?.len(), 0);
+        assert_eq!(registry.snapshot()?.1, before.1);
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn local_stop_and_wrong_session_revoke_cannot_fabricate_remote_disconnect(
+    ) -> Result<(), DomainError> {
+        let (s, peer, noise) = connected_fixture()?;
+        assert!(s.request_local_stop());
+        let _ = target_stop(&s, &peer, &noise, s.session_id).await;
+        assert!(s.end_observation().is_none());
+
+        let (s, peer, noise) = connected_fixture()?;
+        target_stop(&s, &peer, &noise, SessionId::new()).await?;
+        tokio::time::timeout(std::time::Duration::from_secs(1), s.wait_for_end())
+            .await
+            .map_err(|_| DomainError::new(ErrorCode::Timeout, "fixture end wait"))?;
+        assert_eq!(
+            s.end_observation().map(|e| e.reason),
+            Some(SessionEndReason::ConnectionLost)
+        );
+        Ok(())
     }
 }

@@ -471,6 +471,7 @@ struct DaemonState {
     ephemeral_identities: MemoryCredentialStore,
     shutdown: Notify,
     stop_scan_wake: Notify,
+    session_end_wake: Notify,
     pull_journal: PathBuf,
     socket_path: PathBuf,
 }
@@ -502,6 +503,7 @@ impl DaemonState {
             ephemeral_identities: MemoryCredentialStore::new(),
             shutdown: Notify::new(),
             stop_scan_wake: Notify::new(),
+            session_end_wake: Notify::new(),
         })
     }
 
@@ -625,6 +627,14 @@ impl DaemonState {
             Ok(Ok(true)) => self.events.publish(ChangeKind::History, Some(session)),
             Ok(Ok(false)) => {}
             _ => eprintln!("controller history receipt not confirmed"),
+        }
+    }
+    fn observed_end_label(session: &ControllerSession, fallback: &'static str) -> &'static str {
+        match session.end_observation().map(|end| end.reason) {
+            Some(agentlink_application::SessionEndReason::RemoteRevoked) => "remote_revoked",
+            Some(agentlink_application::SessionEndReason::Expired) => "expired",
+            Some(agentlink_application::SessionEndReason::ConnectionLost) => "connection_lost",
+            None => fallback,
         }
     }
     async fn session_history(&self, session: &ControllerSession, state: &str) {
@@ -790,7 +800,11 @@ impl DaemonState {
         self.tasks.lock().await.clear(id);
         self.transfers.clear(id);
         self.owner_transfer_controls.retire_session(id);
-        self.session_history(&session, "local_stopped").await;
+        self.session_history(
+            &session,
+            Self::observed_end_label(&session, "local_stopped"),
+        )
+        .await;
         let reason = match stop {
             LocalStop::Requested(reason) => {
                 // Only remove valid intent after the exact local gate is closed.
@@ -869,7 +883,8 @@ impl DaemonState {
                 self.tasks.lock().await.clear(session_id);
                 self.transfers.clear(session_id);
                 self.owner_transfer_controls.retire_session(session_id);
-                self.session_history(&removed, "local_closed").await;
+                self.session_history(&removed, Self::observed_end_label(&removed, "local_closed"))
+                    .await;
                 close_session(removed, "session_expired_or_closed").await;
             }
             return Err(DomainError::new(
@@ -1228,12 +1243,13 @@ pub async fn run_daemon(socket_path: &Path) -> Result<(), DomainError> {
             _=state.shutdown.notified()=>break Ok(()),
             _=tokio::signal::ctrl_c()=>break Ok(()),
             _=workers.join_next(), if !workers.is_empty()=>{},
-            _=reap.tick()=>{
+            _=async {tokio::select!{_ = reap.tick()=>{}, _=state.session_end_wake.notified()=>{}}}=>{
                 for session in match state.sessions.take_closed(){Ok(sessions)=>sessions,Err(error)=>break Err(error)} {
                     state.tasks.lock().await.clear(session.session_id);
                     state.transfers.clear(session.session_id);
                     state.owner_transfer_controls.retire_session(session.session_id);
-                    state.session_history(&session,"local_closed").await;
+                    let label=DaemonState::observed_end_label(&session,"local_closed");
+                    state.session_history(&session,label).await;
                     workers.spawn(async move{close_session(session,"session_expired_or_closed").await;});
                 }
             },
@@ -1399,6 +1415,14 @@ async fn handle_client(
                     match publication {
                         Ok(()) => {
                             state.stop_scan_wake.notify_one();
+                            let observed = session.clone();
+                            let owner = Arc::downgrade(&state);
+                            tokio::spawn(async move {
+                                observed.wait_for_end().await;
+                                if let Some(owner) = owner.upgrade() {
+                                    owner.session_end_wake.notify_one();
+                                }
+                            });
                             (
                                 DaemonMessage::Ok {
                                     data: serde_json::json!(summary),
@@ -1602,14 +1626,14 @@ async fn dispatch_simple(req: DaemonRequest, state: &DaemonState) -> DaemonMessa
         DaemonRequest::McpLastCheck => DaemonMessage::Ok {
             data: serde_json::json!(*state.mcp_last.lock().await),
         },
-        DaemonRequest::SessionList => match state.sessions.list_live() {
-            Ok(sessions) => {
+        DaemonRequest::SessionList => match state.sessions.snapshot() {
+            Ok((sessions, ended)) => {
                 let list = sessions
                     .iter()
                     .map(|s| SessionSummary::from_session(s))
                     .collect::<Vec<_>>();
                 DaemonMessage::Ok {
-                    data: serde_json::json!({"sessions":list}),
+                    data: serde_json::json!({"sessions":list,"ended":ended}),
                 }
             }
             Err(error) => err_msg(error),

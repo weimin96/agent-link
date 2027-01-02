@@ -255,6 +255,8 @@ pub struct SharedDeviceDirectory {
 #[derive(Debug, Deserialize, Serialize)]
 pub struct SharedSessionList {
     pub sessions: Vec<SessionSummary>,
+    #[serde(default)]
+    pub ended: Vec<agentlink_application::SessionEnd>,
 }
 #[derive(Debug, Deserialize, Serialize)]
 struct ActionList {

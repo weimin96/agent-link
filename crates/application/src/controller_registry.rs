@@ -1,15 +1,28 @@
 //! Shared owner-local controller session registry, independent of CLI/GUI
 //! presentation and IPC. Never authorizes a target-side operation.
-use crate::ControllerSession;
+use crate::{ControllerSession, SessionEnd};
 use agentlink_domain::{DomainError, ErrorCode, SessionId};
 use std::{
-    collections::HashMap,
+    collections::{HashMap, VecDeque},
     sync::{Arc, Mutex, MutexGuard},
 };
 
 struct RegistryState {
     sessions: HashMap<SessionId, Arc<ControllerSession>>,
     stopping: bool,
+    ended: VecDeque<SessionEnd>,
+}
+impl RegistryState {
+    fn remember_end(&mut self, session: &ControllerSession) {
+        if let Some(end) = session.end_observation() {
+            if !self.ended.iter().any(|e| e.session_id == end.session_id) {
+                self.ended.push_back(end);
+                while self.ended.len() > 64 {
+                    self.ended.pop_front();
+                }
+            }
+        }
+    }
 }
 
 pub struct ControllerRegistry {
@@ -24,6 +37,7 @@ impl ControllerRegistry {
             inner: Mutex::new(RegistryState {
                 sessions: HashMap::new(),
                 stopping: false,
+                ended: VecDeque::new(),
             }),
         }
     }
@@ -105,6 +119,9 @@ impl ControllerRegistry {
             ));
         }
         let session = state.sessions.drain().next().map(|(_, session)| session);
+        if let Some(session) = &session {
+            state.remember_end(session);
+        }
         Ok(session)
     }
     pub fn list_live(&self) -> Result<Vec<Arc<ControllerSession>>, DomainError> {
@@ -118,7 +135,12 @@ impl ControllerRegistry {
             .collect())
     }
     pub fn remove(&self, id: SessionId) -> Result<Option<Arc<ControllerSession>>, DomainError> {
-        Ok(self.lock()?.sessions.remove(&id))
+        let mut state = self.lock()?;
+        let session = state.sessions.remove(&id);
+        if let Some(session) = &session {
+            state.remember_end(session);
+        }
+        Ok(session)
     }
     /// Revocation and removal share the registry lock: exactly one caller
     /// owns the notification, and no caller can remove a still-open gate.
@@ -129,6 +151,7 @@ impl ControllerRegistry {
         let mut state = self.lock()?;
         Ok(state.sessions.remove(&id).map(|session| {
             let claimed = session.request_local_stop();
+            state.remember_end(&session);
             (session, claimed)
         }))
     }
@@ -140,10 +163,38 @@ impl ControllerRegistry {
             .filter(|(_, session)| session.is_closed())
             .map(|(id, _)| *id)
             .collect::<Vec<_>>();
-        Ok(ids
+        let closed = ids
             .into_iter()
             .filter_map(|id| state.sessions.remove(&id))
-            .collect())
+            .collect::<Vec<_>>();
+        for session in &closed {
+            state.remember_end(session);
+        }
+        Ok(closed)
+    }
+    /// Live state and terminal observations belong to one registry snapshot.
+    /// Include just-closed entries even before the asynchronous cleanup removes them.
+    pub fn snapshot(&self) -> Result<(Vec<Arc<ControllerSession>>, Vec<SessionEnd>), DomainError> {
+        let state = self.lock()?;
+        Self::ensure_running(&state)?;
+        let mut ended = state.ended.iter().copied().collect::<Vec<_>>();
+        let live = state
+            .sessions
+            .values()
+            .filter_map(|session| {
+                if let Some(end) = session.end_observation() {
+                    if !ended.iter().any(|e| e.session_id == end.session_id) {
+                        ended.push(end);
+                    }
+                    None
+                } else if session.is_closed() {
+                    None
+                } else {
+                    Some(session.clone())
+                }
+            })
+            .collect();
+        Ok((live, ended))
     }
     #[must_use]
     pub fn is_stopping(&self) -> bool {

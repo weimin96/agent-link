@@ -13,6 +13,7 @@ struct ConnectionProjection {
     host_invite_expires_at: Option<DateTime<Utc>>,
     host_invite_editable: bool,
     active_session: Option<DesktopSessionDto>,
+    controller_end: Option<agentlink_application::SessionEnd>,
     preferred_shared_session: Option<SessionId>,
     shared_connect_pending: bool,
     pending_approval: Option<PendingApprovalDto>,
@@ -99,6 +100,7 @@ impl DesktopAppCore {
             host_invite_expires_at: connection.host_invite_expires_at,
             host_invite_editable: connection.host_invite_editable,
             active_session: connection.active_session,
+            controller_end: connection.controller_end,
             preferred_shared_session: connection.preferred_shared_session,
             shared_connect_pending: connection.shared_connect_pending,
             pending_approval: connection.pending_approval,
@@ -480,6 +482,7 @@ impl DesktopAppCore {
                     && pending_pairing.is_none()
                     && invite.available,
                 active_session,
+                controller_end: self.active_controller.snapshot()?.1.last().copied(),
                 preferred_shared_session: *self.preferred_shared_session.lock().map_err(|_| {
                     DomainError::new(ErrorCode::StateUnknown, "shared selection unavailable")
                 })?,

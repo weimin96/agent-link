@@ -875,6 +875,9 @@ pub async fn serve_host_session_with_services(
     // The watchdog continues while the business loop is blocked on an owner
     // dialog or disk operation. Its signal is shared with existing PTY and
     // operation guards; it never reconnects or refreshes an unproved lease.
+    // Keep the actual local-owner signal before consolidating transport loss,
+    // expiry and remote cancellation into the dispatch cancellation watch.
+    let owner_stop_rx = local_revoke_rx.clone();
     let wire_loss = until_disconnect.then(|| transport.loss_signal()).flatten();
     let watcher = if until_disconnect {
         let loss = transport.loss_signal().ok_or_else(|| {
@@ -978,6 +981,7 @@ pub async fn serve_host_session_with_services(
     // native work, keep reading encrypted wire frames. A controller
     // SessionRevoke, socket loss or local stop flips the shared session watch,
     // which cancels the exact in-flight future through its receiver clone.
+    let mut terminal_notice_sent = false;
     macro_rules! pump_operation {
         (|$revoke:ident| $body:expr) => {{
             let mut $revoke = local_revoke_rx.clone();
@@ -991,6 +995,8 @@ pub async fn serve_host_session_with_services(
                 controller_device_id,
                 &local_revoke_rx,
                 &session_revoke_tx,
+                &owner_stop_rx,
+                &mut terminal_notice_sent,
                 &mut challenge,
                 &watcher,
                 prompt,
@@ -1024,21 +1030,9 @@ pub async fn serve_host_session_with_services(
         if let Some(grant)=&mut output_grant { grant.refresh(live_until).await?; }
         if *local_revoke_rx.borrow() || local_revoke_rx.has_changed().is_err() {
             let _ = authority.revoke_session(req_msg.session_id, "local_owner_stop");
-            let _=session_terminal.stop().await;
             for tx in active_task_cancels.values() {
                 let _ = tx.send(true);
             }
-            seq += 1;
-            let revoke_msg = InnerMessage {
-                session_id: req_msg.session_id,
-                request_id: RequestId::new(),
-                seq,
-                deadline: Utc::now() + Duration::seconds(10),
-                body: MessageBody::SessionRevoke(SessionRevokeBody {
-                    reason: "local_owner_stop".to_owned(),
-                }),
-            };
-            let _ = send_encrypted(&*transport, &noise, route_id, &revoke_msg).await;
             break;
         }
 
@@ -1051,21 +1045,9 @@ pub async fn serve_host_session_with_services(
             changed = local_revoke_rx.changed() => {
                 if changed.is_err() || *local_revoke_rx.borrow() {
                     let _ = authority.revoke_session(req_msg.session_id, "local_owner_stop");
-                    let _=session_terminal.stop().await;
                     for tx in active_task_cancels.values() {
                         let _ = tx.send(true);
                     }
-                    seq += 1;
-                    let revoke_msg = InnerMessage {
-                        session_id: req_msg.session_id,
-                        request_id: RequestId::new(),
-                        seq,
-                        deadline: Utc::now() + Duration::seconds(10),
-                        body: MessageBody::SessionRevoke(SessionRevokeBody {
-                            reason: "local_owner_stop".to_owned(),
-                        }),
-                    };
-                    let _ = send_encrypted(&*transport, &noise, route_id, &revoke_msg).await;
                     break;
                 }
             }
@@ -1428,6 +1410,33 @@ pub async fn serve_host_session_with_services(
         .as_ref()
         .and_then(|w| w.failure())
         .map_or(service_result, Err);
+    // Send one authenticated terminal notification before potentially slow
+    // resource settlement, including cancellation during an in-flight RPC.
+    // Relay/socket loss is *not* evidence that either human chose Stop.
+    let terminal_reason = if *owner_stop_rx.borrow() {
+        Some("local_owner_stop")
+    } else if service_result
+        .as_ref()
+        .err()
+        .is_some_and(|e| e.code() == ErrorCode::SessionExpired)
+    {
+        Some("target_authorization_expired")
+    } else {
+        None
+    };
+    if let Some(reason) = terminal_reason {
+        let _ = authority.revoke_session(req_msg.session_id, reason);
+        terminal_notice(
+            &*transport,
+            &noise,
+            route_id,
+            req_msg.session_id,
+            &mut seq,
+            &mut terminal_notice_sent,
+            reason,
+        )
+        .await;
+    }
     network_jobs.stop_all();
     for tx in active_task_cancels.values() {
         let _ = tx.send(true);
@@ -1515,28 +1524,6 @@ pub async fn serve_host_session_with_services(
             network_jobs.settle(),
             transfer_cleanup
         );
-        // An expired grant must not leave the peer waiting until its absolute
-        // deadline. Only a reason is sent, never a grant or a pending operation.
-        if let Err(error) = &service_result {
-            if error.code() == ErrorCode::SessionExpired {
-                let _ =
-                    authority.revoke_session(req_msg.session_id, "target_authorization_expired");
-                let message = InnerMessage {
-                    session_id: req_msg.session_id,
-                    request_id: RequestId::new(),
-                    seq: seq + 1,
-                    deadline: Utc::now() + Duration::seconds(10),
-                    body: MessageBody::SessionRevoke(SessionRevokeBody {
-                        reason: error.message().to_owned(),
-                    }),
-                };
-                let _ = tokio::time::timeout(
-                    std::time::Duration::from_secs(1),
-                    send_encrypted(&*transport, &noise, route_id, &message),
-                )
-                .await;
-            }
-        }
         let _ = transport.close().await;
         receipts
     };
@@ -1563,6 +1550,38 @@ pub async fn serve_host_session_with_services(
         ("task", task_cleanup),
     ])?;
     service_result
+}
+
+/// Exactly one terminal notice attempt using the same ordered encrypted
+/// stream. The target gate is already closed; delivery is best effort.
+async fn terminal_notice(
+    transport: &dyn Transport,
+    noise: &NoiseChannel,
+    route_id: RouteId,
+    session_id: SessionId,
+    seq: &mut u64,
+    sent: &mut bool,
+    reason: &'static str,
+) {
+    if *sent {
+        return;
+    }
+    *sent = true;
+    *seq += 1;
+    let message = InnerMessage {
+        session_id,
+        request_id: RequestId::new(),
+        seq: *seq,
+        deadline: Utc::now() + Duration::seconds(10),
+        body: MessageBody::SessionRevoke(SessionRevokeBody {
+            reason: reason.into(),
+        }),
+    };
+    let _ = tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        send_encrypted(transport, noise, route_id, &message),
+    )
+    .await;
 }
 
 // Leave room for Noise AEAD overhead, metadata, and encoding changes. Keep a

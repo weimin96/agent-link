@@ -16,6 +16,8 @@ pub(super) async fn pump_wire_during<F, T>(
     controller_device_id: DeviceId,
     session_revoke: &watch::Receiver<bool>,
     session_revoke_tx: &watch::Sender<bool>,
+    owner_stop: &watch::Receiver<bool>,
+    terminal_notice_sent: &mut bool,
     challenge: &mut Option<RequestId>,
     watcher: &Option<crate::connection_watch::ConnectionWatch>,
     prompt: &dyn ApprovalPrompt,
@@ -26,6 +28,8 @@ where
 {
     let mut operation = Box::pin(operation);
     let mut cancel = session_revoke.clone();
+    let mut owner = owner_stop.clone();
+    let mut owner_observed = *terminal_notice_sent;
     let mut cancelled = *cancel.borrow();
     let mut peer_revoked = false;
     let mut stream_error: Option<DomainError> = None;
@@ -38,6 +42,18 @@ where
         }
         tokio::select! {
             biased;
+            _ = wait_for_revoke(&mut owner), if !owner_observed => {
+                owner_observed = true;
+                if *owner.borrow() {
+                    let _=authority.revoke_session(session_id,"local_owner_stop");
+                    let _=session_revoke_tx.send(true);
+                    super::terminal_notice(transport,noise,route_id,session_id,seq,terminal_notice_sent,"local_owner_stop").await;
+                    cancelled=true;
+                    // The caller must not send an ordinary success/error
+                    // receipt once the explicit terminal notification wins.
+                    peer_revoked=true;
+                }
+            }
             result = &mut operation => {
                 if let Some(error) = stream_error {
                     return Err(error);

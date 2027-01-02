@@ -37,6 +37,7 @@ impl Section {
             | "host_invite_expires_at"
             | "host_invite_editable"
             | "active_session"
+            | "controller_end"
             | "preferred_shared_session"
             | "shared_connect_pending"
             | "pending_approval"
