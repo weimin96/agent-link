@@ -26,8 +26,8 @@ use std::os::windows::{
 const KEY_FILE: &str = "master.key";
 const DB_FILE: &str = "credentials.sqlite3";
 const LOCK_FILE: &str = "initialize.lock";
-// Existing encrypted-vault format and cryptographic domains are not branding.
-const MAGIC: &[u8] = b"DevBridge encrypted SQLite credential vault v1";
+// Encrypted-vault format and cryptographic domains.
+const MAGIC: &[u8] = b"AgentLink encrypted SQLite credential vault v1";
 const MAX_RECORD: usize = 64 * 1024;
 const NONCE_LEN: usize = 12;
 const FORMAT_VERSION: i32 = 1;
@@ -342,10 +342,10 @@ impl Vault {
         {
             return Err(DomainError::invalid_argument("无效的凭据名称"));
         }
-        let index = self.subkey(b"devbridge-sqlite-index-key-v1");
+        let index = self.subkey(b"agentlink-sqlite-index-key-v1");
         let key = hmac::Key::new(hmac::HMAC_SHA256, &*index);
         let mut context = hmac::Context::with_key(&key);
-        context.update(b"devbridge-sqlite-record-index-v1");
+        context.update(b"agentlink-sqlite-record-index-v1");
         for part in [service, account, kind] {
             context.update(&(part.len() as u32).to_le_bytes());
             context.update(part.as_bytes());
@@ -358,7 +358,7 @@ impl Vault {
         if plain.len() > MAX_RECORD {
             return Err(DomainError::invalid_argument("凭据超过大小上限"));
         }
-        let encryption = self.subkey(b"devbridge-sqlite-encryption-key-v1");
+        let encryption = self.subkey(b"agentlink-sqlite-encryption-key-v1");
         let key = aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::AES_256_GCM, &*encryption).map_err(|_| corrupt())?,
         );
@@ -380,7 +380,7 @@ impl Vault {
         }
         let (nonce, body) = sealed.split_at(NONCE_LEN);
         let nonce: [u8; NONCE_LEN] = nonce.try_into().map_err(|_| corrupt())?;
-        let encryption = self.subkey(b"devbridge-sqlite-encryption-key-v1");
+        let encryption = self.subkey(b"agentlink-sqlite-encryption-key-v1");
         let key = aead::LessSafeKey::new(
             aead::UnboundKey::new(&aead::AES_256_GCM, &*encryption).map_err(|_| corrupt())?,
         );

@@ -1118,10 +1118,6 @@ pub async fn run_daemon(socket_path: &Path) -> Result<(), DomainError> {
                 "本机已选择另一套兼容 IPC 路径；未启动第二个核心",
             ));
         }
-        #[cfg(unix)]
-        if let Some(home) = std::env::var_os("HOME") {
-            ipc_unix::refuse_live_legacy(&PathBuf::from(home).join(".devbridge/core.sock")).await?;
-        }
         paths.prepare()?;
     }
     let mut owner = LocalListener::bind(socket_path).await?;

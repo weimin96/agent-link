@@ -141,7 +141,7 @@ def strict_evidence(payload: dict[str, Any], manifest: dict[str, Any], required:
     rows = []
     identity = metadata.get("build_identity") or {}
     hashes = identity.get("binary_sha256") or {}
-    expected_names = {"devbridge-desktop", "agentlink", "agentlink-mcp"} if platform == "Darwin" else {"devbridge-desktop.exe", "agentlink.exe", "agentlink-mcp.exe"}
+    expected_names = {"agentlink-desktop", "agentlink", "agentlink-mcp"} if platform == "Darwin" else {"agentlink-desktop.exe", "agentlink.exe", "agentlink-mcp.exe"}
     exact = identity.get("status") == "verified" and set(hashes) == expected_names and all(isinstance(h, str) and len(h) == 64 and all(c in "0123456789abcdef" for c in h) for h in hashes.values())
     if platform == "Darwin":
         exact = exact and metadata.get("codesign_valid") is True

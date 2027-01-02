@@ -56,8 +56,8 @@ def main() -> int:
     run(["cargo", "build", "--release", "--locked", "-p", "agentlink-cli", "--bins"], env=env)
     if args.bins_only:
         if args.desktop_only:
-            run(["cargo", "build", "--release", "--locked", "-p", "agentlink-desktop", "--bin", "devbridge-desktop"], env=env)
-        for name in ("agentlink", "agentlink-mcp", "devbridge-desktop"):
+            run(["cargo", "build", "--release", "--locked", "-p", "agentlink-desktop", "--bin", "agentlink-desktop"], env=env)
+        for name in ("agentlink", "agentlink-mcp", "agentlink-desktop"):
             binary = target_dir / "release" / name
             if binary.is_file():
                 print(f"{name}: {binary.stat().st_size / (1024*1024):.3f} MiB ({binary.stat().st_size} bytes)")
@@ -83,7 +83,7 @@ def main() -> int:
          "--config", prepared, "--", "--locked"], cwd=ROOT / "apps" / "desktop", env=desktop_env)
 
     app = target_dir / "release" / "bundle" / "macos" / "AgentLink.app"
-    for name, ident in (("agentlink", "dev.devbridge.cli"), ("agentlink-mcp", "dev.devbridge.mcp")):
+    for name, ident in (("agentlink", "dev.agentlink.cli"), ("agentlink-mcp", "dev.agentlink.mcp")):
         run(["codesign", "--force", "--sign", "-", "--identifier", ident, "--timestamp=none", str(app / "Contents" / "MacOS" / name)], env=env)
         run(["codesign", "--verify", "--strict", str(app / "Contents" / "MacOS" / name)], env=env)
     run(["codesign", "--force", "--sign", "-", "--preserve-metadata=identifier,entitlements,flags",

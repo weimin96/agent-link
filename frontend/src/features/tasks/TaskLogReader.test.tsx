@@ -94,7 +94,7 @@ it('keeps font size in sync with diff and terminal views, ignoring invalid store
   const {DiffReview}=await import('../remote/DiffReview');
   const {TerminalWorkspace}=await import('../remote/TerminalWorkspace');
   const {within}=await import('@testing-library/react');
-  localStorage.setItem('devbridge.reading-size','999999');
+  localStorage.setItem('agentlink.reading-size','999999');
   const user=userEvent.setup();
   render(<>
     <TaskLogReader label="输出" page={{offset:0,next_offset:1,data:'x',truncated:false}}/>
@@ -109,6 +109,6 @@ it('keeps font size in sync with diff and terminal views, ignoring invalid store
   await user.selectOptions(within(terminalSettings).getByRole('combobox',{name:'阅读字号'}),'16');
   expect(screen.getByRole('table',{name:'文件逐行差异'})).toHaveStyle({fontSize:'16px'});
   expect(reader).toHaveStyle({fontSize:'16px'});
-  expect(localStorage.getItem('devbridge.reading-size')).toBe('16');
+  expect(localStorage.getItem('agentlink.reading-size')).toBe('16');
   await user.selectOptions(within(terminalSettings).getByRole('combobox',{name:'阅读字号'}),'13');
 });

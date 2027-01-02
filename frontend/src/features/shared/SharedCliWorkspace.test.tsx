@@ -343,7 +343,7 @@ it('retains list intent across workspace navigation and never observes a differe
 it('does not leak fragments from a malformed local pending record or dispatch a new request',async()=>{
   localStorage.clear();
   const {api,session}=fixture();
-  localStorage.setItem('devbridge.pending-action.v1.'+session.target_device_id+'.'+session.session_id,'SYNTHETIC_SECRET_DO_NOT_DISPLAY');
+  localStorage.setItem('agentlink.pending-action.v1.'+session.target_device_id+'.'+session.session_id,'SYNTHETIC_SECRET_DO_NOT_DISPLAY');
   render(<EmbeddedWorkspace api={api}/>);
   const user=userEvent.setup();
   await user.click(await screen.findByRole('button',{name:/查看会话 /}));

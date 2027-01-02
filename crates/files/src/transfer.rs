@@ -149,7 +149,7 @@ impl ActiveTransfer {
         }
         // Existing v2 partial transfers retain their original safe (slower)
         // atomic metadata replacement until explicitly completed.
-        let tmp = OsString::from(format!(".devbridge-meta-{}.tmp", RequestId::new()));
+        let tmp = OsString::from(format!(".agentlink-meta-{}.tmp", RequestId::new()));
         let mut new_meta = match dir.create(&tmp) {
             Ok(file) => file,
             Err(_) => {
@@ -279,8 +279,8 @@ impl TransferManager {
         let target = self.target(relative)?;
         let parent = target.parent().ok_or_else(unsafe_artifact)?;
         // Stable transfer namespace: recovery/cleanup must find prior sidecars.
-        let part = parent.join(format!(".devbridge-part-{id}"));
-        let meta = parent.join(format!(".devbridge-meta-{id}.json"));
+        let part = parent.join(format!(".agentlink-part-{id}"));
+        let meta = parent.join(format!(".agentlink-meta-{id}.json"));
         Ok((target, part, meta))
     }
     fn validated_dir(&self, record: &TransferRecord) -> Result<SafeDir, DomainError> {
@@ -359,7 +359,7 @@ impl TransferManager {
                 if path
                     .file_name()
                     .and_then(OsStr::to_str)
-                    .and_then(|n| n.strip_prefix(".devbridge-part-"))
+                    .and_then(|n| n.strip_prefix(".agentlink-part-"))
                     .and_then(|n| RequestId::parse(n).ok())
                     .is_some()
                 {
@@ -374,7 +374,7 @@ impl TransferManager {
                 let Some(id) = path
                     .file_name()
                     .and_then(OsStr::to_str)
-                    .and_then(|n| n.strip_prefix(".devbridge-meta-"))
+                    .and_then(|n| n.strip_prefix(".agentlink-meta-"))
                     .and_then(|n| n.strip_suffix(".json"))
                     .and_then(|n| RequestId::parse(n).ok())
                 else {
@@ -499,7 +499,7 @@ impl TransferManager {
             let path = expected_meta
                 .parent()
                 .ok_or_else(unsafe_artifact)?
-                .join(format!(".devbridge-meta-{id}.progress"));
+                .join(format!(".agentlink-meta-{id}.progress"));
             if record.progress_path.as_ref() != Some(&path)
                 || record.confirmed_offset != 0
                 || record.prefix_sha256 != hex::encode(Sha256::digest([]))
@@ -672,7 +672,7 @@ impl TransferManager {
         let progress_path = meta_path
             .parent()
             .ok_or_else(unsafe_artifact)?
-            .join(format!(".devbridge-meta-{}.progress", offer.transfer_id));
+            .join(format!(".agentlink-meta-{}.progress", offer.transfer_id));
         let progress_file = match dir.create(name(&progress_path)?) {
             Ok(f) => f,
             Err(err) => {

@@ -52,13 +52,13 @@ pub(super) fn binding(
     let mut digest = Sha256::new();
     digest.update(serde_json::to_vec(request).map_err(|_| invalid("invalid network binding"))?);
     Ok(format!(
-        "devbridge-network-v1:{session}:{route}:{grant}:{}",
+        "agentlink-network-v1:{session}:{route}:{grant}:{}",
         hex::encode(digest.finalize())
     )
     .into_bytes())
 }
 // V1 peer handshake literal retained for compatibility.
-const HELLO: &[u8] = b"devbridge-network-v1";
+const HELLO: &[u8] = b"agentlink-network-v1";
 pub(super) async fn authenticate(
     io: &dyn FrameIo,
     identity: &DeviceIdentity,

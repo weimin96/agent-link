@@ -36,7 +36,7 @@ pub(super) use agentlink_transport::direct_frames::{
 const LANE_TIMEOUT: Duration = Duration::from_secs(4);
 const IO_TIMEOUT: Duration = Duration::from_secs(4);
 // Stable v1 on-wire reference and direct-lane authentication namespaces.
-const REF_MAGIC: &[u8] = b"devbridge-file-reference-v1\0";
+const REF_MAGIC: &[u8] = b"agentlink-file-reference-v1\0";
 const REF_LEN: usize = REF_MAGIC.len() + 4 + 32;
 
 /// A single monotonic budget shared by LAN, public TCP (either direction),
@@ -300,7 +300,7 @@ impl FrameIo for TcpFrameIo {
 pub(super) fn binding(session: SessionId, route: RouteId, nonce: RequestId) -> Vec<u8> {
     // Retain the originally negotiated binding domain; distinct nonces for the
     // LAN and P2P attempts prevent cross-lane reuse.
-    format!("devbridge-lan-file-v1:{session}:{route}:{nonce}").into_bytes()
+    format!("agentlink-lan-file-v1:{session}:{route}:{nonce}").into_bytes()
 }
 
 pub(super) async fn authenticate_controller(
@@ -312,7 +312,7 @@ pub(super) async fn authenticate_controller(
     let mut init = NoiseInitiator::new(identity)?;
     stream
         .io
-        .send_frame(&init.write_msg1(b"devbridge-lan-file-v1")?)
+        .send_frame(&init.write_msg1(b"agentlink-lan-file-v1")?)
         .await?;
     let hello = stream.io.recv_frame().await?;
     if init.read_msg2(&hello)? != binding {
@@ -336,7 +336,7 @@ pub(super) async fn authenticate_target(
     binding: Vec<u8>,
 ) -> Result<DirectStream, DomainError> {
     let mut resp = NoiseResponder::new(&identity)?;
-    if resp.read_msg1(&stream.io.recv_frame().await?)? != b"devbridge-lan-file-v1" {
+    if resp.read_msg1(&stream.io.recv_frame().await?)? != b"agentlink-lan-file-v1" {
         return Err(unauthorized());
     }
     stream.io.send_frame(&resp.write_msg2(&binding)?).await?;

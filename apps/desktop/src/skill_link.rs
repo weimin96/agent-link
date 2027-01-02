@@ -779,47 +779,6 @@ mod tests {
     }
     #[cfg(unix)]
     #[test]
-    fn other_skill_and_receipt_and_unmanaged_agentlink_are_not_touched(
-    ) -> std::result::Result<(), Box<dyn std::error::Error>> {
-        let (_tmp, home, resources) = fixture()?;
-        let skills = home.join(".agent/skills");
-        fs::create_dir_all(&skills)?;
-        // Historical names are inert owner files, regardless of their contents.
-        let old_link = skills.join("devbridge");
-        let old_receipt = skills.join(".devbridge-skill-link.json");
-        let old = resources.join("skills/devbridge");
-        std::os::unix::fs::symlink(&old, &old_link)?;
-        fs::write(&old_receipt, b"old owner receipt")?;
-        let target = resources.join("skills/agentlink");
-        assert_eq!(
-            run(&home, &resources, Action::Reconcile),
-            Ok(SkillLinkReceipt::new(LinkStatus::Unlinked, false))
-        );
-        std::os::unix::fs::symlink(&target, skills.join(LINK))?;
-        for action in [Action::Reconcile, Action::Unlink, Action::Uninstall] {
-            assert_eq!(
-                run(&home, &resources, action),
-                Ok(SkillLinkReceipt::new(LinkStatus::Linked, false))
-            );
-            assert_eq!(fs::read_link(skills.join(LINK))?, target);
-            assert_eq!(fs::read_link(&old_link)?, old);
-            assert_eq!(fs::read(&old_receipt)?, b"old owner receipt");
-        }
-        assert_eq!(
-            run(&home, &resources, Action::Link),
-            Ok(SkillLinkReceipt::new(LinkStatus::Linked, true))
-        );
-        assert_eq!(
-            run(&home, &resources, Action::Uninstall),
-            Ok(SkillLinkReceipt::new(LinkStatus::Unlinked, false))
-        );
-        assert_eq!(fs::read_link(&old_link)?, old);
-        assert_eq!(fs::read(&old_receipt)?, b"old owner receipt");
-        Ok(())
-    }
-
-    #[cfg(unix)]
-    #[test]
     fn custom_entries_and_unmanaged_broken_links_are_preserved(
     ) -> std::result::Result<(), Box<dyn std::error::Error>> {
         let (_tmp, home, resources) = fixture()?;

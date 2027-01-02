@@ -28,7 +28,7 @@ class BuildIdentityTests(unittest.TestCase):
             app = Path(temp) / "AgentLink.app"
             binaries = app / "Contents" / "MacOS"
             binaries.mkdir(parents=True)
-            for name in ("devbridge-desktop", "agentlink", "agentlink-mcp"):
+            for name in ("agentlink-desktop", "agentlink", "agentlink-mcp"):
                 (binaries / name).write_bytes(name.encode())
             self.assertEqual(common.verify_build_receipt(repo, app)["status"], "unverified")
             before = common.git_info(repo)
@@ -171,7 +171,7 @@ class StrictEvidenceTests(unittest.TestCase):
     def payload(self, rows, verified=True):
         return {"metadata": {"platform": "Windows", "build_identity": {
             "status": "verified" if verified else "unverified",
-            "binary_sha256": {name: "a" * 64 for name in ("devbridge-desktop.exe", "agentlink.exe", "agentlink-mcp.exe")},
+            "binary_sha256": {name: "a" * 64 for name in ("agentlink-desktop.exe", "agentlink.exe", "agentlink-mcp.exe")},
             "verified_before_run": verified,
             "verified_after_run": verified,
             "receipt_sha256": "b" * 64,

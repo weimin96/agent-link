@@ -74,7 +74,7 @@ fn verification_code_binds_each_fresh_completed_noise_transcript() -> TestResult
         let mut t = NoiseResponder::new(&target)?;
         t.read_msg1(&c.write_msg1(controller.device_id.to_string().as_bytes())?)?;
         c.read_msg2(&t.write_msg2(target.device_id.to_string().as_bytes())?)?;
-        let (third, left) = c.write_msg3_and_finish(b"devbridge-v1-init")?;
+        let (third, left) = c.write_msg3_and_finish(b"agentlink-v1-init")?;
         let (_, right) = t.read_msg3_and_finish(&third)?;
         Ok((left.verification_code(), right.verification_code()))
     };

@@ -1,19 +1,15 @@
-; Display-only branding for Tauri 2.13.1. The pinned template defines
-; PRODUCTNAME, UNINSTKEY and MANUPRODUCTKEY later, and continues to use
-; DevBridge for existing installation and upgrade identity.
+; Display-only branding for Tauri 2.13.1 installer chrome.
 !include "${TAURIDIR}\windows\agentlink-shortcuts.nsh"
-!include "${TAURIDIR}\windows\canonical-sidecars.nsh"
 ; Use the same alpha-correct ICO as the embedded Windows application.
 !define MUI_ICON "${TAURIDIR}\icons\icon.ico"
 !define MUI_UNICON "${TAURIDIR}\icons\icon.ico"
 Caption "AgentLink Setup"
 UninstallCaption "AgentLink Uninstall"
 !define MUI_WELCOMEPAGE_TITLE "Welcome to AgentLink Setup"
-!define MUI_WELCOMEPAGE_TEXT "This wizard installs or updates AgentLink in the existing compatible installation location.$\r$\n$\r$\nClick Next to continue."
+!define MUI_WELCOMEPAGE_TEXT "This wizard installs or updates AgentLink.$\r$\n$\r$\nClick Next to continue."
 
 !macro NSIS_HOOK_PREFINISHPAGE
   !insertmacro AgentLinkShortcutFunctions
-  !insertmacro AgentLinkCanonicalSidecarFunctions
   !undef MUI_FINISHPAGE_SHOWREADME_FUNCTION
   !define MUI_FINISHPAGE_SHOWREADME_FUNCTION AgentLinkCreateDesktopShortcut
   !define MUI_FINISHPAGE_TITLE "AgentLink Setup complete"
@@ -21,12 +17,10 @@ UninstallCaption "AgentLink Uninstall"
   !define MUI_FINISHPAGE_RUN_TEXT "Run AgentLink"
 !macroend
 
-; Suppress creation of NEW old-brand links by the pinned upstream
-; shortcuts.nsh. Its old-executable retargeting still runs, preserving user
-; metadata. The original flags are restored immediately after both default
-; shortcut calls; in particular all prior WiX upgrade work remains intact.
+; Suppress creation of duplicate links by the pinned upstream shortcuts.nsh.
+; The original flags are restored immediately after both default shortcut
+; calls; in particular all prior WiX upgrade work remains intact.
 !macro NSIS_HOOK_PREINSTALL
-  Call AgentLinkRemoveRetiredSidecars
   StrCpy $AgentLinkSavedNoShortcut $NoShortcutMode
   StrCpy $AgentLinkSavedWixKey $WixUninstallKey
   StrCpy $NoShortcutMode 1

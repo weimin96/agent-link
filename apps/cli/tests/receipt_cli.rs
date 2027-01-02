@@ -355,7 +355,7 @@ fn canonical_binary_and_version_receipt_use_agentlink_name(
 }
 
 #[test]
-fn local_task_database_default_preserves_prior_history() -> Result<(), Box<dyn std::error::Error>> {
+fn local_task_database_default_reports_canonical_path() -> Result<(), Box<dyn std::error::Error>> {
     let work = tempfile::tempdir()?;
     let help = || -> Result<String, Box<dyn std::error::Error>> {
         let output = std::process::Command::new(env!("CARGO_BIN_EXE_agentlink"))
@@ -366,12 +366,6 @@ fn local_task_database_default_preserves_prior_history() -> Result<(), Box<dyn s
         Ok(String::from_utf8(output.stdout)?)
     };
     assert!(help()?.contains(".agentlink-local/target.sqlite"));
-    let legacy = work.path().join(".devbridge-local");
-    std::fs::create_dir(&legacy)?;
-    let file = legacy.join("target.sqlite");
-    std::fs::write(&file, b"legacy history sentinel")?;
-    assert!(help()?.contains(".devbridge-local/target.sqlite"));
-    assert_eq!(std::fs::read(&file)?, b"legacy history sentinel");
     assert!(!work.path().join(".agentlink-local").exists());
     Ok(())
 }

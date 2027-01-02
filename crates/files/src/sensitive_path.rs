@@ -25,21 +25,15 @@ const NAMES: &[&str] = &[
     "credentials",
     "credentials.toml",
     "secrets.json",
-    // DevBridge local vault (Unix and Windows). Includes DB and transient sidecars.
-    ".devbridge",
+    // AgentLink local vault (Unix and Windows). Includes DB and transient sidecars.
     ".agentlink",
     ".agentlink-ipc",
     ".agentlink-profile-init-v1.lock",
-    ".agentlink-legacy-vault-v1",
-    ".devbridge-keychain-era-isolated-v1",
     ".agentlink-credentials-v2",
     "agentlink-credentials-v2",
-    ".devbridge-profile-v1",
-    ".devbridge-vault-initialized-v1",
-    ".devbridge-ipc",
-    ".devbridge-local-ipc",
-    ".devbridge-credentials-v2",
-    "devbridge-credentials-v2",
+    ".agentlink-profile-v1",
+    ".agentlink-vault-initialized-v1",
+    ".agentlink-local-ipc",
 ];
 const EXTENSIONS: &[&str] = &[
     "pem", "key", "p12", "pfx", "kdbx", "jks", "keystore", "ovpn", "p8", "ppk",
@@ -49,8 +43,8 @@ pub(crate) fn is_sensitive_name(name: &str) -> bool {
     let lower = name.to_ascii_lowercase();
     NAMES.contains(&lower.as_str())
         || lower.starts_with(".env.")
-        || lower.starts_with(".devbridge-part-")
-        || lower.starts_with(".devbridge-meta-")
+        || lower.starts_with(".agentlink-part-")
+        || lower.starts_with(".agentlink-meta-")
         || lower.starts_with(".agentlink-dir-stage-")
         || lower.starts_with(".agentlink-dir-spool-")
         || lower.starts_with("controller-pushes.sqlite")
@@ -68,10 +62,7 @@ pub(crate) fn ensure_shareable_path(path: &Path) -> Result<(), DomainError> {
             continue;
         };
         let name = name.to_str().ok_or_else(forbidden)?;
-        if matches!(
-            name.to_ascii_lowercase().as_str(),
-            ".agentlink" | ".devbridge"
-        ) {
+        if name.eq_ignore_ascii_case(".agentlink") {
             // The designated workspace is intentionally shareable. All other
             // siblings and the app-data parent itself are private.
             if !matches!(components.peek(),Some(Component::Normal(child)) if child.to_str()==Some("workspace"))
@@ -100,7 +91,7 @@ pub(crate) fn ensure_shareable_path(path: &Path) -> Result<(), DomainError> {
                 .filter(|p| p.is_absolute())
             {
                 let root = root.canonicalize().unwrap_or(root);
-                for app in ["DevBridge", "AgentLink", "AgentLink-data"] {
+                for app in ["AgentLink", "AgentLink-data"] {
                     let private = normalized(&root.join(app));
                     if candidate == private
                         || candidate

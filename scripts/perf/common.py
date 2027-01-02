@@ -186,7 +186,7 @@ def build_profile(repo: Path, env: dict[str, str]) -> dict[str, Any]:
 
 def app_binary_identity(app: Path) -> dict[str, Optional[str]]:
     return {name: sha256_file(app / "Contents" / "MacOS" / name)
-            for name in ("devbridge-desktop", "agentlink", "agentlink-mcp")}
+            for name in ("agentlink-desktop", "agentlink", "agentlink-mcp")}
 
 
 def frontend_dist_evidence(repo: Path) -> dict[str, Any]:
@@ -275,7 +275,7 @@ def host_info() -> dict[str, Any]:
     }
 
 
-WINDOWS_BINARIES = ("devbridge-desktop.exe", "agentlink.exe", "agentlink-mcp.exe")
+WINDOWS_BINARIES = ("agentlink-desktop.exe", "agentlink.exe", "agentlink-mcp.exe")
 WINDOWS_RECEIPT_SCHEMA = 2
 WINDOWS_CANDIDATE_KINDS = ("raw-release-unsigned",)
 
@@ -496,7 +496,7 @@ def measure_artifacts(repo: Path, app_path: Optional[Path], frontend_dir: Option
         })
         macos_dir = app_path / "Contents" / "MacOS"
         bins = {}
-        for name in ("devbridge-desktop", "agentlink", "agentlink-mcp"):
+        for name in ("agentlink-desktop", "agentlink", "agentlink-mcp"):
             entry = macos_dir / name
             bins[name] = round(entry.stat().st_size / MIB, 3) if entry.is_file() else None
         result["app_binary_mib"] = bins

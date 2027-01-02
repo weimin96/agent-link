@@ -18,7 +18,7 @@ use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeServer, ServerOpti
 use zeroize::Zeroizing;
 
 // Stable authenticated IPC credential namespace and SID-derived pipe layout.
-const SERVICE: &str = "devbridge-local-ipc-v1";
+const SERVICE: &str = "agentlink-local-ipc-v1";
 const FILE_ATTRIBUTE_REPARSE_POINT: u32 = 0x400;
 
 fn err(code: ErrorCode, message: &str) -> DomainError {
@@ -101,14 +101,14 @@ fn endpoint(path: &Path, create: bool) -> Result<Endpoint, DomainError> {
         _ => return Err(denied("Windows IPC endpoint marker must not exist")),
     }
     let mut hash = Sha256::new();
-    hash.update(b"devbridge-windows-pipe-v1");
+    hash.update(b"agentlink-windows-pipe-v1");
     for unit in ipc.as_os_str().encode_wide() {
         hash.update(unit.to_le_bytes());
     }
     hash.update([0, 0]);
     hash.update(file.to_ascii_lowercase().as_bytes());
     let profile = hex::encode(hash.finalize());
-    let pipe = format!(r"\\.\pipe\devbridge-{}", profile);
+    let pipe = format!(r"\\.\pipe\agentlink-{}", profile);
     Ok(Endpoint { profile, pipe })
 }
 /// Prepare the same scoped endpoint directory without opening a pipe/vault.

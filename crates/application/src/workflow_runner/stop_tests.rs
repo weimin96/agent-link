@@ -341,7 +341,7 @@ async fn invalid_marker_fails_closed_and_does_not_alter_link_target() -> TestRes
     std::fs::write(&unrelated, b"fixture")?;
     std::os::unix::fs::symlink(
         &unrelated,
-        root.path().join(format!(".devbridge-stop-{}", flag.key)),
+        root.path().join(format!(".agentlink-stop-{}", flag.key)),
     )?;
     assert!(f.stop(&p).await.is_err());
     assert!(run_workflow(&f, f.plan.clone(), &p).await.is_err());

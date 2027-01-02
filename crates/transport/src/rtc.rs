@@ -366,11 +366,11 @@ impl RtcPeer {
         let channel = guard
             .pc
             .create_data_channel(
-                "devbridge-file-v1",
+                "agentlink-file-v1",
                 Some(RTCDataChannelInit {
                     ordered: Some(true),
                     negotiated: Some(0),
-                    protocol: Some("devbridge-file-v1".into()),
+                    protocol: Some("agentlink-file-v1".into()),
                     ..Default::default()
                 }),
             )

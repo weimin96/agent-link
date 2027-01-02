@@ -122,7 +122,7 @@ function Find-Scenario($Payload, [string]$Id) {
     return $null
 }
 
-Save-Env @('HOME','USERPROFILE','APPDATA','LOCALAPPDATA','WEBVIEW2_USER_DATA_FOLDER','AGENTLINK_SENTINEL','DEVBRIDGE_DATA_DIR','RUST_LOG','ALP_FIXTURE_MODE','ALP_FIXTURE_DUMP','ALP_FIXTURE_DELAY_MS')
+Save-Env @('HOME','USERPROFILE','APPDATA','LOCALAPPDATA','WEBVIEW2_USER_DATA_FOLDER','AGENTLINK_SENTINEL','AGENTLINK_DATA_DIR','RUST_LOG','ALP_FIXTURE_MODE','ALP_FIXTURE_DUMP','ALP_FIXTURE_DELAY_MS')
 
 try {
     New-Item -ItemType Directory -Force -Path $script:TmpRoot | Out-Null
@@ -207,7 +207,7 @@ try {
         $env:HOME = 'C:\sentinel-home'; $env:USERPROFILE = 'C:\sentinel-home'
         $env:APPDATA = 'C:\sentinel-roaming'; $env:LOCALAPPDATA = 'C:\sentinel-local'
         $env:WEBVIEW2_USER_DATA_FOLDER = 'C:\sentinel-webview'
-        $env:AGENTLINK_SENTINEL = 'do-not-inherit'; $env:DEVBRIDGE_DATA_DIR = 'C:\sentinel-data'
+        $env:AGENTLINK_SENTINEL = 'do-not-inherit'; $env:AGENTLINK_DATA_DIR = 'C:\sentinel-data'
         $env:RUST_LOG = 'trace'
         $env:ALP_FIXTURE_MODE = 'dump-env'
         $dumpFile = Join-Path $script:TmpRoot 'env-dump.txt'
@@ -230,7 +230,7 @@ try {
         Assert-Equal $childEnv['WEBVIEW2_USER_DATA_FOLDER'] $handle.WebViewProfile 'child WebView2 profile isolated'
         Assert-True ($childEnv['AGENTLINK_PERF_METRICS_FILE'] -like (Join-Path $resultsDir 'metrics-*')) 'child metrics file isolated to OutDir'
         Assert-True (-not $childEnv.ContainsKey('AGENTLINK_SENTINEL')) 'inherited AGENTLINK variable removed'
-        Assert-True (-not $childEnv.ContainsKey('DEVBRIDGE_DATA_DIR')) 'inherited DEVBRIDGE_DATA_DIR removed'
+        Assert-True (-not $childEnv.ContainsKey('AGENTLINK_DATA_DIR')) 'inherited AGENTLINK_DATA_DIR removed'
         Assert-Equal $childEnv['RUST_LOG'] 'warn' 'RUST_LOG constrained'
         Assert-Equal ([Environment]::GetEnvironmentVariable('HOME', 'Process')) 'C:\sentinel-home' 'parent HOME restored immediately'
         Assert-Equal ([Environment]::GetEnvironmentVariable('WEBVIEW2_USER_DATA_FOLDER', 'Process')) 'C:\sentinel-webview' 'parent WebView2 profile restored'

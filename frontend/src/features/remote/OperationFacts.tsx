@@ -26,5 +26,5 @@ export function OperationFacts({details}:{details:unknown}){
   const preview=fields.preview&&typeof fields.preview==='object'?fields.preview as Record<string,unknown>:fields;
   const directory=fields.entry_kind==='directory';
   const overwriting=!directory&&(preview.target_exists===true||typeof preview.existing_sha256==='string');
-  return <div className="space-y-2 text-xs">{overwriting&&<p>覆盖后也会在目标目录保留旧原件供本机恢复。若发生冲突，请核对目标文件与隐藏的 .devbridge-meta-〈传输编号〉.original，不要盲目重试覆盖。</p>}<Value value={details} directory={directory}/><Disclosure keepMounted={false} label="高级：完整原始请求"><pre className="text-xs whitespace-pre-wrap break-all max-h-52 overflow-auto">{JSON.stringify(details,null,2)}</pre></Disclosure></div>;
+  return <div className="space-y-2 text-xs">{overwriting&&<p>覆盖后也会在目标目录保留旧原件供本机恢复。若发生冲突，请核对目标文件与隐藏的 .agentlink-meta-〈传输编号〉.original，不要盲目重试覆盖。</p>}<Value value={details} directory={directory}/><Disclosure keepMounted={false} label="高级：完整原始请求"><pre className="text-xs whitespace-pre-wrap break-all max-h-52 overflow-auto">{JSON.stringify(details,null,2)}</pre></Disclosure></div>;
 }

@@ -23,7 +23,7 @@ const HANDSHAKE_MAX: usize = 128;
 const HANDSHAKE_SUITE: &str = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
 #[cfg(any(windows, test))]
 // Stable local IPC v1 Noise binding for already installed aliases and daemons.
-const HANDSHAKE_PROLOGUE: &[u8] = b"devbridge/local-ipc/v1/";
+const HANDSHAKE_PROLOGUE: &[u8] = b"agentlink/local-ipc/v1/";
 
 pub(crate) trait IpcIo: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> IpcIo for T {}

@@ -80,7 +80,7 @@ mod mac {
 
     // All executable paths, flags, RPC arguments and the host identifier are
     // controlled by this build. An advisory -host-bundle-id is never supplied.
-    const HOST_ID: &str = "dev.devbridge.desktop";
+    const HOST_ID: &str = "dev.agentlink.desktop";
     const AWAIT_SIGNATURE: Duration = Duration::from_secs(5);
     const AWAIT_PROBE: Duration = Duration::from_secs(10);
     const AWAIT_CLEANUP: Duration = Duration::from_secs(3);

@@ -138,7 +138,7 @@ fn into_channel(state: snow::HandshakeState) -> Result<NoiseChannel, DomainError
     // sent to or accepted from the remote peer as an authorization token.
     let mut digest = Sha256::new();
     // Stable verification transcript domain shared by existing clients.
-    digest.update(b"DevBridge/Noise-XX/pairing-verification/v1\0");
+    digest.update(b"AgentLink/Noise-XX/pairing-verification/v1\0");
     digest.update(state.get_handshake_hash());
     let digest = digest.finalize();
     let mut verification = [0u8; 8];

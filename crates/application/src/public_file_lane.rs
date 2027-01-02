@@ -27,13 +27,11 @@ const CONNECT: Duration = Duration::from_millis(900);
 const PRIVATE_PREFACE_ATTEMPTS: usize = 8;
 const PRIVATE_PREFACE_WAIT: Duration = Duration::from_millis(500);
 
-// These four optional local overrides already existed in shipped clients.
-// Prefer the new name; only fall back when it is entirely absent.
-fn local_override(primary: &str, legacy: &str) -> Option<std::ffi::OsString> {
-    std::env::var_os(primary).or_else(|| std::env::var_os(legacy))
+fn local_override(name: &str) -> Option<std::ffi::OsString> {
+    std::env::var_os(name)
 }
-fn local_override_text(primary: &str, legacy: &str) -> Result<String, std::env::VarError> {
-    local_override(primary, legacy)
+fn local_override_text(name: &str) -> Result<String, std::env::VarError> {
+    local_override(name)
         .ok_or(std::env::VarError::NotPresent)?
         .into_string()
         .map_err(std::env::VarError::NotUnicode)
@@ -71,14 +69,8 @@ impl RoutedPrivateConfig {
         if !policy.allows_p2p_direct() {
             return None;
         }
-        let peers = local_override(
-            "AGENTLINK_ROUTED_PRIVATE_PEERS",
-            "DEVBRIDGE_ROUTED_PRIVATE_PEERS",
-        );
-        let listen = local_override(
-            "AGENTLINK_ROUTED_PRIVATE_LISTEN",
-            "DEVBRIDGE_ROUTED_PRIVATE_LISTEN",
-        );
+        let peers = local_override("AGENTLINK_ROUTED_PRIVATE_PEERS");
+        let listen = local_override("AGENTLINK_ROUTED_PRIVATE_LISTEN");
         let peers = match peers.as_ref() {
             Some(v) => Some(v.to_str()?),
             None => None,
@@ -187,7 +179,7 @@ fn candidate_binding(
             "target"
         };
         format!(
-            "devbridge-routed-private-tcp-v1:{}:{}:{nonce}:{role}:{endpoint}",
+            "agentlink-routed-private-tcp-v1:{}:{}:{nonce}:{role}:{endpoint}",
             ctx.session, ctx.route
         )
         .into_bytes()
@@ -253,24 +245,14 @@ impl Offered {
         .and_then(Result::ok)
         .unwrap_or_default();
         let mut public_binds =
-            match local_override_text("AGENTLINK_PUBLIC_FILE_BIND", "DEVBRIDGE_PUBLIC_FILE_BIND") {
+            match local_override_text("AGENTLINK_PUBLIC_FILE_BIND") {
                 Ok(bind) => {
-                    let advertised = local_override_text(
-                        "AGENTLINK_PUBLIC_FILE_ADVERTISE",
-                        "DEVBRIDGE_PUBLIC_FILE_ADVERTISE",
-                    )
-                    .ok();
+                    let advertised = local_override_text("AGENTLINK_PUBLIC_FILE_ADVERTISE").ok();
                     configured_pair(&bind, advertised.as_deref(), &ips)
                         .map(|(bind, advertise)| vec![(bind, Some(advertise))])
                         .unwrap_or_default()
                 }
-                Err(_)
-                    if local_override(
-                        "AGENTLINK_PUBLIC_FILE_ADVERTISE",
-                        "DEVBRIDGE_PUBLIC_FILE_ADVERTISE",
-                    )
-                    .is_some() =>
-                {
+                Err(_) if local_override("AGENTLINK_PUBLIC_FILE_ADVERTISE").is_some() => {
                     vec![]
                 }
                 Err(_) => {

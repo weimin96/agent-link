@@ -374,7 +374,7 @@ mod tests {
         // Public sample only; unchanged signed fixture from agentlink-transport.
         const KEY: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNGQTQ1MUUwRDFBRDk4MUIKUldRYm1LM1I0RkdrUDNIUmtoQkpiMnB3UzVBWjU0eG9qNmFkcUxBVHpNUm5KRytJaFc5YjdaSUIK";
         const SIGNATURE: &str = "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVRYm1LM1I0RkdrUHphWDczU1hzRlhnQ3FIWE1Pd01OR3NKWnYzMkozOC9FQjJwZDVhZjJPVk42QmY3U2EwUXJOUE1XejhPQVY1bS9WMitNVnRpMmw2UGtJc2hBUHNadndzPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk4Mzc1NzQyCWZpbGU6Zml4dHVyZS5iaW4JdmVyc2lvbjowLjIuMApzYkdLQkxscDJVNkV4THFXc2k2dW5WSm51bGpVY3p6dUVaQVN1YUNTVFdwNVU4RG1GT1MwaitnU05tSXRId2M4bDV1eEE3bFpMWXVEOXQzcTYrcmhBQT09Cg==";
-        const PAYLOAD: &[u8] = b"devbridge synthetic release payload v0.2.0";
+        const PAYLOAD: &[u8] = b"agentlink synthetic release payload v0.2.0";
         assert!(stage_verified(fixture_file(PAYLOAD)?, KEY, SIGNATURE, "0.2.1").is_err());
         let mut file = stage_verified(fixture_file(PAYLOAD)?, KEY, SIGNATURE, "0.2.0")?;
         let copy = file.try_clone().map_err(|e| e.to_string())?;

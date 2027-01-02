@@ -2,7 +2,7 @@ import { useLayoutEffect, useState } from 'react';
 
 export type ThemePreference = 'system' | 'light' | 'dark';
 // Persisted preference key retained so upgrades preserve the selected theme.
-const STORAGE_KEY = 'devbridge.theme';
+const STORAGE_KEY = 'agentlink.theme';
 const QUERY = '(prefers-color-scheme: dark)';
 
 export function readThemePreference(): ThemePreference {

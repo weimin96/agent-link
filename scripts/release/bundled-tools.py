@@ -19,10 +19,7 @@ DESKTOP = ROOT / "apps" / "desktop"
 CANONICAL = ("agentlink", "agentlink-mcp")
 # Canonical new macOS package; the updater replaces the running bundle in place.
 APP_BUNDLE = "AgentLink.app"
-LEGACY_DESKTOP_EXE = "devbridge-desktop"
-# The old filenames are used only to reject residual payloads, never staged,
-# launched or signed.
-RETIRED_TOOLS = ("devbridge", "devbridge-mcp")
+DESKTOP_EXE = "agentlink-desktop"
 SKILL_PATH = Path("skills/agentlink/SKILL.md")
 SKILL_SOURCE = DESKTOP / "resources" / SKILL_PATH
 
@@ -126,9 +123,7 @@ def check_skill(directory, mac=None):
 def check_installed_layout(directory, mac=None):
     mac = sys.platform == "darwin" if mac is None else mac
     suffix = "" if mac else ".exe"
-    if any(os.path.lexists(directory / (name + suffix)) for name in RETIRED_TOOLS):
-        raise ValueError("obsolete CLI/MCP payload must not be installed")
-    expected = {name + suffix for name in (*CANONICAL, LEGACY_DESKTOP_EXE)}
+    expected = {name + suffix for name in (*CANONICAL, DESKTOP_EXE)}
     if mac and {p.name for p in directory.iterdir()} != expected:
         raise ValueError("incorrect macOS executable set")
     for name in expected:
@@ -140,7 +135,7 @@ def check_installed_layout(directory, mac=None):
 def verify_archive(archive, app_binaries):
     check_installed_layout(app_binaries, mac=True)
     prefix = APP_BUNDLE + "/Contents/MacOS/"
-    paths = {prefix + name: app_binaries / name for name in (*CANONICAL, LEGACY_DESKTOP_EXE)}
+    paths = {prefix + name: app_binaries / name for name in (*CANONICAL, DESKTOP_EXE)}
     skill = check_skill(app_binaries, mac=True)
     skill_key = APP_BUNDLE + "/Contents/Resources/" + SKILL_PATH.as_posix()
     paths[skill_key] = skill
@@ -175,7 +170,7 @@ def check_mac_desktop_core(directory):
         sock = ipc / "core.sock"
         env = dict(os.environ, HOME=tmp, CFFIXED_USER_HOME=tmp)
         env.pop("AGENTLINK_TEST_IDENTITY", None)
-        daemon = subprocess.Popen([str(directory / LEGACY_DESKTOP_EXE), "--shared-core-daemon"],
+        daemon = subprocess.Popen([str(directory / DESKTOP_EXE), "--shared-core-daemon"],
                                   env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             deadline = time.monotonic() + 8

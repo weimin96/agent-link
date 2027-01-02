@@ -338,11 +338,11 @@ pub(in crate::plugins) fn visual_focus(w: &SelectedWindow, text: bool) -> bool {
 pub(in crate::plugins) fn check_host_signer() -> Result<(), String> {
     let requirement=match (option_env!("APPLE_TEAM_ID"), option_env!("AGENTLINK_LOCAL_HOST_CERT_SHA1")) {
        (Some(team),None) if team.len()==10 && team.bytes().all(|b|b.is_ascii_uppercase()||b.is_ascii_digit())=>
-          format!("identifier \"dev.devbridge.desktop\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"{team}\""),
+          format!("identifier \"dev.agentlink.desktop\" and anchor apple generic and certificate leaf[field.1.2.840.113635.100.6.1.13] exists and certificate leaf[subject.OU] = \"{team}\""),
        // Only an explicitly pinned local build. Bind both ends: a different
        // leaf issued by the same root is not the same local signing identity.
        (None,Some(hash)) if hash.len()==40&&hash.bytes().all(|b|b.is_ascii_hexdigit())=>
-          format!("identifier \"dev.devbridge.desktop\" and certificate root = H\"{hash}\" and certificate leaf = H\"{hash}\""),
+          format!("identifier \"dev.agentlink.desktop\" and certificate root = H\"{hash}\" and certificate leaf = H\"{hash}\""),
        _=>return Err("当前 AgentLink 构建未唯一固定可信签名身份，不能操作本机窗口".into())
     };
     let req = requirement.parse().map_err(|_| "应用签名要求无效")?;

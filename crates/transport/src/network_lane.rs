@@ -60,7 +60,7 @@ impl NetworkLaneCredential {
         let mut v = HeaderValue::from_str(&self.value.to_string()).map_err(|_| invalid())?;
         v.set_sensitive(true);
         // Stable v1 header understood by deployed relays.
-        h.insert("x-devbridge-network-control", v);
+        h.insert("x-agentlink-network-control", v);
         Ok(h)
     }
 }
@@ -127,7 +127,7 @@ impl NetworkLane {
         let mut ids = HeaderValue::from_str(&format!("{route}/{session}/{local}/{peer}/{grant}"))
             .map_err(|_| invalid())?;
         ids.set_sensitive(true);
-        extra.insert("x-devbridge-lane-binding", ids);
+        extra.insert("x-agentlink-lane-binding", ids);
         let cfg = WebSocketConfig::default()
             .read_buffer_size(8192)
             .write_buffer_size(8192)

@@ -110,7 +110,7 @@ jobs:
           "checkpoint_key=$key-cli-checkpoint" >> $env:GITHUB_OUTPUT
           # Runner context is available only after a job starts. Preserve the
           # archive path to restore old compiler-object cache versions.
-          $cacheDir = Join-Path $env:RUNNER_TEMP 'devbridge-rustc-objects'
+          $cacheDir = Join-Path $env:RUNNER_TEMP 'agentlink-rustc-objects'
           New-Item -ItemType Directory -Path $cacheDir -Force | Out-Null
           "SCCACHE_DIR=$cacheDir" >> $env:GITHUB_ENV
       - name: Restore bounded Windows compiler-object cache
@@ -124,7 +124,6 @@ jobs:
           restore-keys: |
             ${{ steps.cache_key.outputs.checkpoint_key }}
             agentlink-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
-            devbridge-release-rustc-v1-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('rust-toolchain.toml') }}-
       - name: Install pinned compiler cache
         id: compiler_cache
         if: steps.cache_key.outcome == 'success'

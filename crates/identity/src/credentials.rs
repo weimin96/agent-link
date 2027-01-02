@@ -79,10 +79,10 @@ pub trait CredentialStore: Send + Sync {
     }
 }
 
-// These service identifiers are persisted as keyed record indexes in existing
-// encrypted vaults. Do not rename them when changing the product's branding.
-pub const CLI_VAULT_SERVICE_ID: &str = "devbridge-cli";
-pub const DESKTOP_VAULT_SERVICE_ID: &str = "devbridge-desktop";
+// These service identifiers are persisted as keyed record indexes in the
+// AgentLink encrypted vaults.
+pub const CLI_VAULT_SERVICE_ID: &str = "agentlink-cli";
+pub const DESKTOP_VAULT_SERVICE_ID: &str = "agentlink-desktop";
 
 /// 所有平台共用加密 SQLite；无系统钥匙串、无明文或旧库回退。
 #[derive(Debug, Clone)]

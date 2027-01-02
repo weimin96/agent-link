@@ -25,7 +25,7 @@ it('saves and edits a group without granting access, then opens both services an
  await u.click(screen.getByRole('button',{name:'保存修改'}));
  expect(start).not.toHaveBeenCalled();
  const data={mode:'socks5',targets:[a,b],local_port:0};
- expect(JSON.parse(localStorage.getItem('devbridge.network-presets.v1.peer-group')!)).toEqual([data]);
+ expect(JSON.parse(localStorage.getItem('agentlink.network-presets.v1.peer-group')!)).toEqual([data]);
  view.unmount();
  render(<NetworkWorkspace bridge={bridge} deviceId="peer-group" disabled={false}/>);
  expect(start).not.toHaveBeenCalled();
@@ -115,7 +115,7 @@ it('saves only service configuration, never credentials or authority; reopening 
  const view=render(<NetworkWorkspace deviceId="peer-a" bridge={b} disabled={false}/>);
  const u=userEvent.setup();await u.selectOptions(screen.getByLabelText('模式'),'socks5');await u.type(screen.getByLabelText('服务地址'),'fixture.invalid:443');await u.click(screen.getByRole('button',{name:'开启转发'}));
  await u.type(screen.getByLabelText('本机监听端口'),'23001');await u.click(screen.getByRole('button',{name:'保存服务组'}));
- const value=JSON.parse(localStorage.getItem('devbridge.network-presets.v1.peer-a')!);
+ const value=JSON.parse(localStorage.getItem('agentlink.network-presets.v1.peer-a')!);
  expect(value).toEqual([{mode:'socks5',targets:row.targets,local_port:23001}]);
  expect(screen.getByRole('button',{name:'开启服务组'})).toBeDisabled();
  await u.click(screen.getByRole('button',{name:'关闭转发'}));view.unmount();

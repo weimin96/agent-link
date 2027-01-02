@@ -4,7 +4,7 @@ use agentlink_domain::{device_name, DeviceId, DomainError, ErrorCode};
 use serde::{Deserialize, Serialize};
 
 // Stable v1 marker used by already released clients.
-const MARKER: &[u8] = b"devbridge-pairing-metadata-v1:";
+const MARKER: &[u8] = b"agentlink-pairing-metadata-v1:";
 const MAX_PAYLOAD: usize = 512;
 
 /// Local display metadata from the current authenticated Noise peer and the

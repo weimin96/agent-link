@@ -158,7 +158,7 @@ function Get-WindowsBuildReceiptCheck([string]$ExePath, [string]$SourceRoot) {
     $directory = Split-Path -Parent $ExePath
     $empty = [ordered]@{
         status = "unverified"; reason = $null; receipt_sha256 = $null; checks = $null
-        binary_sha256 = [ordered]@{ "devbridge-desktop.exe" = $null; "agentlink.exe" = $null; "agentlink-mcp.exe" = $null }
+        binary_sha256 = [ordered]@{ "agentlink-desktop.exe" = $null; "agentlink.exe" = $null; "agentlink-mcp.exe" = $null }
     }
     $python = $env:AGENTLINK_PERF_PYTHON
     if ([string]::IsNullOrWhiteSpace($python)) {
@@ -176,7 +176,7 @@ function Get-WindowsBuildReceiptCheck([string]$ExePath, [string]$SourceRoot) {
         $parsed = $output | ConvertFrom-Json -ErrorAction Stop
         $rawHashes = Get-JsonField $parsed "binary_sha256"
         $binaries = [ordered]@{}
-        foreach ($name in @("devbridge-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
+        foreach ($name in @("agentlink-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
             $binaries[$name] = [string](Get-JsonField $rawHashes $name)
             if ([string]::IsNullOrEmpty($binaries[$name])) { $binaries[$name] = $null }
         }
@@ -411,7 +411,7 @@ function Start-IsolatedApp {
         New-Item -ItemType Directory -Path $dir | Out-Null
     }
     $saved = @{}
-    $names = @("HOME","USERPROFILE","LOCALAPPDATA","APPDATA","WEBVIEW2_USER_DATA_FOLDER","DEVBRIDGE_DATA_DIR","RUST_LOG","AGENTLINK_PERF_METRICS_FILE")
+    $names = @("HOME","USERPROFILE","LOCALAPPDATA","APPDATA","WEBVIEW2_USER_DATA_FOLDER","AGENTLINK_DATA_DIR","RUST_LOG","AGENTLINK_PERF_METRICS_FILE")
     $names += @(Get-ChildItem Env: | Where-Object { $_.Name -like "AGENTLINK_*" } | ForEach-Object { $_.Name })
     foreach ($name in ($names | Select-Object -Unique)) {
         $saved[$name] = [Environment]::GetEnvironmentVariable($name, "Process")
@@ -609,7 +609,7 @@ if (-not [string]::IsNullOrWhiteSpace($InstallerPath) -and (Test-Path -LiteralPa
     $installerMiB = [math]::Round((Get-Item -LiteralPath $InstallerPath).Length / 1MB, 3)
 }
 $binaryHashes = [ordered]@{}
-foreach ($name in @("devbridge-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
+foreach ($name in @("agentlink-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
     $file = Join-Path (Split-Path -Parent $AppExe) $name
     if (Test-Path -LiteralPath $file -PathType Leaf) { $binaryHashes[$name] = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() }
     else { $binaryHashes[$name] = $null }
@@ -619,7 +619,7 @@ $beforeVerified = $identityBefore.status -eq "verified"
 $afterVerified = $identityAfter.status -eq "verified"
 $hashesMatch = $beforeVerified -and $afterVerified
 if ($hashesMatch) {
-    foreach ($name in @("devbridge-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
+    foreach ($name in @("agentlink-desktop.exe","agentlink.exe","agentlink-mcp.exe")) {
         $expected = [string]$binaryHashes[$name]
         if ([string]::IsNullOrEmpty($expected) -or
             [string]$identityBefore.binary_sha256[$name] -ne $expected -or

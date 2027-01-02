@@ -20,7 +20,7 @@ describe('bundled MCP tools', () => {
   });
 
   it.each([
-    ["/Users/Al's Apps/DevBridge.app/Contents/MacOS/", '', "'/Users/Al'\\''s Apps/DevBridge.app/Contents/MacOS/agentlink' --version"],
+    ["/Users/Al's Apps/AgentLink.app/Contents/MacOS/", '', "'/Users/Al'\\''s Apps/AgentLink.app/Contents/MacOS/agentlink' --version"],
     ["D:\\My Apps\\Al's Tools\\", '.exe', "& 'D:\\My Apps\\Al''s Tools\\agentlink.exe' --version"],
   ])('uses exact native paths in six documented agent configurations', async (base, ext, expected) => {
     vi.stubEnv('VITE_AGENTLINK_BUNDLED_TOOLS', '1');

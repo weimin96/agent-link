@@ -39,7 +39,7 @@ pub const PROTOCOL_VERSION_V1: u16 = 1;
 /// Public service identity and stateless diagnostic challenge response. No
 /// device, route, invitation, authorization, or business payload is created.
 // Protocol v1 health/ready service ID; retained for already deployed relays.
-pub const RELAY_SERVICE_ID: &str = "devbridge-relay";
+pub const RELAY_SERVICE_ID: &str = "agentlink-relay";
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RelayProbeTransport {

@@ -675,7 +675,7 @@ impl RelayHttpClient {
         ttl: Option<i64>,
     ) -> Result<CreatedInviteResponse, DomainError> {
         self.ensure_remembered_transport()?;
-        let response=self.http.post(format!("{}/v1/mailbox/remembered-invites",self.base_url)).header("x-devbridge-mailbox-version","1").header("x-devbridge-network-lane", "1").header("x-devbridge-pairing-metadata", if self.pairing_metadata {"1"} else {"0"})
+        let response=self.http.post(format!("{}/v1/mailbox/remembered-invites",self.base_url)).header("x-agentlink-mailbox-version","1").header("x-agentlink-network-lane", "1").header("x-agentlink-pairing-metadata", if self.pairing_metadata {"1"} else {"0"})
             .json(&serde_json::json!({"target_device_id":device,"publisher":publisher,"ttl_seconds":ttl}));
         let resp = response
             .send()
@@ -714,10 +714,10 @@ impl RelayHttpClient {
         let resp = self
             .http
             .post(format!("{}/v1/mailbox/invites", self.base_url))
-            .header("x-devbridge-mailbox-version", "1")
-            .header("x-devbridge-network-lane", self.lane_feature())
+            .header("x-agentlink-mailbox-version", "1")
+            .header("x-agentlink-network-lane", self.lane_feature())
             .header(
-                "x-devbridge-pairing-metadata",
+                "x-agentlink-pairing-metadata",
                 if self.pairing_metadata { "1" } else { "0" },
             )
             .json(&serde_json::json!({
@@ -761,8 +761,8 @@ impl RelayHttpClient {
         let resp = self
             .http
             .post(format!("{}/v1/mailbox/claim-target", self.base_url))
-            .header("x-devbridge-mailbox-version", "1")
-            .header("x-devbridge-network-lane", self.lane_feature())
+            .header("x-agentlink-mailbox-version", "1")
+            .header("x-agentlink-network-lane", self.lane_feature())
             .json(&serde_json::json!({
                 "controller_device_id": controller_device_id,
                 "target_device_id": target_device_id,

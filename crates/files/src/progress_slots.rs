@@ -14,7 +14,7 @@ const SLOT_BYTES: usize = 80;
 const HEADER_BYTES: usize = 48;
 const FILE_BYTES: u64 = (2 * SLOT_BYTES) as u64;
 // Stable persisted checkpoint hash domain; do not invalidate resumable transfers.
-const DOMAIN: &[u8] = b"devbridge-transfer-progress-v3\0";
+const DOMAIN: &[u8] = b"agentlink-transfer-progress-v3\0";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Receipt {

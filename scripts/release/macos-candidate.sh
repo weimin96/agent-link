@@ -35,23 +35,23 @@ python3 scripts/verify-mcp-stdio.py "$target/agentlink-mcp"
 # New canonical bundle; existing installs are updated at their running bundle path.
 app="$target/bundle/macos/AgentLink.app"
 [[ -d "$app" ]]
-for entry in agentlink:dev.devbridge.cli agentlink-mcp:dev.devbridge.mcp; do
+for entry in agentlink:dev.agentlink.cli agentlink-mcp:dev.agentlink.mcp; do
   codesign --force --sign - --timestamp=none --identifier "${entry#*:}" "$app/Contents/MacOS/${entry%%:*}"
 done
 codesign --force --sign - --preserve-metadata=identifier,entitlements,flags --timestamp=none "$app"
 codesign --verify --deep --strict "$app"
-for binary in devbridge-desktop agentlink agentlink-mcp; do
+for binary in agentlink-desktop agentlink agentlink-mcp; do
   [[ "$(/usr/bin/lipo "$app/Contents/MacOS/$binary" -archs)" = arm64 ]]
 done
 python3 - "$app" <<'PY'
 import os,sys,plistlib
 from pathlib import Path
 p=Path(sys.argv[1]);i=plistlib.loads((p/"Contents/Info.plist").read_bytes())
-assert i["CFBundleIdentifier"]=="dev.devbridge.desktop"
-assert i["CFBundleExecutable"]=="devbridge-desktop"
+assert i["CFBundleIdentifier"]=="dev.agentlink.desktop"
+assert i["CFBundleExecutable"]=="agentlink-desktop"
 assert i["CFBundleName"]==i["CFBundleDisplayName"]=="AgentLink"
 assert i["CFBundleShortVersionString"]==os.environ["AGENTLINK_MACOS_ARTIFACT_VERSION"]
-assert os.environ["AGENTLINK_LOCAL_HOST_CERT_SHA1"].encode() in (p/"Contents/MacOS/devbridge-desktop").read_bytes()
+assert os.environ["AGENTLINK_LOCAL_HOST_CERT_SHA1"].encode() in (p/"Contents/MacOS/agentlink-desktop").read_bytes()
 PY
 python3 scripts/release/bundled-tools.py installed "$app/Contents/MacOS"
 COPYFILE_DISABLE=1 /usr/bin/tar --no-mac-metadata -czf "$root/release-output/AgentLink.app.candidate.tar.gz" -C "$(dirname "$app")" "$(basename "$app")"

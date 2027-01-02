@@ -219,7 +219,7 @@ enum Commands {
         /// 仅在没有活跃或待连接会话时停止本地核心
         #[arg(long)]
         stop_idle: bool,
-        /// 本地 IPC 端点（Unix ~/.agentlink-ipc/core.sock；Windows LOCALAPPDATA/AgentLink/ipc/core.sock；已有旧安装使用已核验兼容地址）
+        /// 本地 IPC 端点（Unix ~/.agentlink-ipc/core.sock；Windows %LOCALAPPDATA%/AgentLink-data/ipc/core.sock）
         #[arg(long)]
         socket: Option<PathBuf>,
     },
@@ -321,7 +321,7 @@ enum Commands {
         /// 传输通道偏好
         #[arg(long, value_enum, default_value = "auto")]
         transport: TransportArg,
-        /// 本地守护进程 IPC 端点（Unix ~/.agentlink-ipc/core.sock；Windows LOCALAPPDATA/AgentLink/ipc/core.sock；已有旧安装使用已核验兼容地址）
+        /// 本地守护进程 IPC 端点（Unix ~/.agentlink-ipc/core.sock；Windows %LOCALAPPDATA%/AgentLink-data/ipc/core.sock）
         #[arg(long)]
         socket: Option<PathBuf>,
         /// Repeat to request additional capabilities; the target owner can deny them.
@@ -785,16 +785,7 @@ enum LocalTransferSubcommand {
     },
 }
 fn default_local_task_db() -> PathBuf {
-    let current = PathBuf::from(".agentlink-local/target.sqlite");
-    let legacy = PathBuf::from(".devbridge-local/target.sqlite");
-    // Preserve prior local task history, without moving a database or its WAL.
-    if std::fs::symlink_metadata(&current).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-        && !std::fs::symlink_metadata(&legacy).is_err_and(|e| e.kind() == io::ErrorKind::NotFound)
-    {
-        legacy
-    } else {
-        current
-    }
+    PathBuf::from(".agentlink-local/target.sqlite")
 }
 
 #[derive(Debug, Subcommand)]
@@ -1291,7 +1282,7 @@ Git 变更逐次审批 | 原始项目变更仅限已审阅路径。独立工作�
         );
         eprintln!("目录={:?}，目标={:?}，源大小={}B，SHA-256={}，原件 SHA-256={:?}，已确认前缀 SHA-256={}",pending.root_id,pending.preview.relative_path,pending.preview.incoming_size,pending.preview.incoming_sha256,pending.preview.existing_sha256,pending.prefix_sha256);
         if pending.preview.target_exists {
-            eprintln!("覆盖成功后也保留同目录 .devbridge-meta-{}.original；如有并发修改，请在本机核对原件和目标后再处理，勿盲目重试。",pending.transfer_id);
+            eprintln!("覆盖成功后也保留同目录 .agentlink-meta-{}.original；如有并发修改，请在本机核对原件和目标后再处理，勿盲目重试。",pending.transfer_id);
         }
         eprint!("断网或主动暂停保留临时数据，原编号 24 小时内可申请续传；超时失效、下次启动尝试清理，撤销/取消活动传输将清理。输入 approve-resume 批准：");
         let _ = io::stderr().flush();
@@ -1315,7 +1306,7 @@ Git 变更逐次审批 | 原始项目变更仅限已审阅路径。独立工作�
             preview.target_exists, preview.existing_size, preview.existing_sha256
         );
         if preview.target_exists {
-            eprintln!("目标端将保留同目录 .devbridge-meta-<传输编号>.original；冲突时请本机核对两份文件，不自动覆盖或重试。");
+            eprintln!("目标端将保留同目录 .agentlink-meta-<传输编号>.original；冲突时请本机核对两份文件，不自动覆盖或重试。");
         }
         eprint!("批准本次确切写入请输入 'approve-file'，其他输入拒绝: ");
         let _ = io::stderr().flush();

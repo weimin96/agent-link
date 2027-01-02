@@ -319,7 +319,7 @@ impl ControllerSession {
                 claimed.controller_public_address,
             )?
         } else {
-            b"devbridge-v1-init".to_vec()
+            b"agentlink-v1-init".to_vec()
         };
         let (m3, noise) = initiator.write_msg3_and_finish(&payload3)?;
         transport.send(wrap_envelope(claimed.route_id, &m3)).await?;

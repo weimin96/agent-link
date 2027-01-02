@@ -24,7 +24,6 @@ with tempfile.TemporaryDirectory(prefix="db-mcp-") as tmp:
     # default profile even if argument parsing changes in a later release.
     env = dict(os.environ, HOME=tmp, CFFIXED_USER_HOME=tmp)
     env.pop("AGENTLINK_TEST_IDENTITY", None)
-    env.pop("DEVBRIDGE_TEST_IDENTITY", None)  # legacy debug environment
     if os.name == "nt":
         for key in ("APPDATA", "LOCALAPPDATA"):
             path = pathlib.Path(tmp) / key

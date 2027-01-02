@@ -47,7 +47,7 @@ python3 scripts/perf/compare/compare.py target/perf-results/run-a/results.json
 python3 scripts/perf/compare/compare.py baseline-results.json candidate-results.json --fail-on-regression
 
 # Windows（在 Windows 主机 PowerShell 中运行；本机无 Windows 实测时不得宣称 Windows 指标已验证）
-powershell -ExecutionPolicy Bypass -File scripts/perf/windows/run.ps1 -AppExe 'C:\path\to\devbridge-desktop.exe' -Scenario P01,P02,P03 -OutDir .\target\perf-results\win
+powershell -ExecutionPolicy Bypass -File scripts/perf/windows/run.ps1 -AppExe 'C:\path\to\agentlink-desktop.exe' -Scenario P01,P02,P03 -OutDir .\target\perf-results\win
 # 可选：-ReadyTimeoutSeconds 300（等待原生 webview_ready 与窗口的最长秒数）
 ```
 
@@ -62,7 +62,7 @@ powershell -ExecutionPolicy Bypass -File scripts/perf/windows/run.ps1 -AppExe 'C
 
 ## 制品身份与严格验收
 
-macOS 构建脚本在签名后的 App 旁生成 `AgentLink.app.perf-build.json`，记录构建前后 Git HEAD/tree、工作区状态与变更摘要、锁文件 SHA-256、Release profile、三个实际可执行文件 SHA-256 和已打包的前端入口。测量前后验证同一制品；无凭据、dirty 构建或字节变化一律是诊断数据，不能作严格验收。Windows 在隔离 Release 目录生成 `build-receipt.json`（`schema_version: 2`，`candidate_kind: raw-release-unsigned`，明确未签名、非官方发布），同样绑定构建前后源码状态、锁文件、Rust/Node/pnpm/MSVC/SDK/Release profile、前端 dist 入口、实际执行目录及 `devbridge-desktop.exe`/`agentlink.exe`/`agentlink-mcp.exe` 三件 SHA-256；`run.ps1` 运行前后调用 `verify-receipt.py` 核验并把摘要写入 `build_identity`，严格门禁要求两次核验均通过、三件哈希匹配且 receipt 哈希有效，否则为 `unverified`/`INCONCLUSIVE`。
+macOS 构建脚本在签名后的 App 旁生成 `AgentLink.app.perf-build.json`，记录构建前后 Git HEAD/tree、工作区状态与变更摘要、锁文件 SHA-256、Release profile、三个实际可执行文件 SHA-256 和已打包的前端入口。测量前后验证同一制品；无凭据、dirty 构建或字节变化一律是诊断数据，不能作严格验收。Windows 在隔离 Release 目录生成 `build-receipt.json`（`schema_version: 2`，`candidate_kind: raw-release-unsigned`，明确未签名、非官方发布），同样绑定构建前后源码状态、锁文件、Rust/Node/pnpm/MSVC/SDK/Release profile、前端 dist 入口、实际执行目录及 `agentlink-desktop.exe`/`agentlink.exe`/`agentlink-mcp.exe` 三件 SHA-256；`run.ps1` 运行前后调用 `verify-receipt.py` 核验并把摘要写入 `build_identity`，严格门禁要求两次核验均通过、三件哈希匹配且 receipt 哈希有效，否则为 `unverified`/`INCONCLUSIVE`。
 
 `--fail-on-target-miss` 会检查完整证据而不仅是数值超标；可用 `--require-scenarios P01,P02,P03,P05,P06` 指定必须执行的场景。缺失、部分执行以及无法确认隐藏状态的结果分别显示 NOT_EXECUTED / INCONCLUSIVE，不能算 PASS。首个状态 IPC 仍与完整可操作时间区分。
 

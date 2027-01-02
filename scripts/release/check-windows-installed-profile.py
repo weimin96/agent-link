@@ -30,17 +30,13 @@ with tempfile.TemporaryDirectory(prefix="agentlink-profile-", dir=os.environ["RU
     env = dict(os.environ, HOME=str(home), USERPROFILE=str(home),
                LOCALAPPDATA=str(local), APPDATA=str(roaming))
     env.pop("AGENTLINK_TEST_IDENTITY", None)
-    env.pop("DEVBRIDGE_TEST_IDENTITY", None)
     default = local / "AgentLink"
-    legacy_install = local / "DevBridge"
     # Copy every installed file, rather than selectively copying executables;
     # a real added installer resource must stay compatible with discovery.
     shutil.copytree(installed, default, symlinks=True)
-    shutil.copytree(installed, legacy_install, symlinks=True)
     cli = default / "agentlink.exe"
-    core = next((default / name for name in ("agentlink-desktop.exe", "devbridge-desktop.exe")
-                 if (default / name).is_file()), None)
-    assert core is not None, "missing actual desktop executable"
+    core = default / "agentlink-desktop.exe"
+    assert core.is_file(), "missing actual desktop executable"
 
     def query(*arguments, timeout=180):
         run = subprocess.run([str(cli), "--json", *arguments], env=env,
@@ -55,10 +51,10 @@ with tempfile.TemporaryDirectory(prefix="agentlink-profile-", dir=os.environ["RU
     assert query("identity", "show", "--profile", "installed-profile-check") == original
     runtime = local / "AgentLink-data"
     vault = local / "AgentLink-credentials-v2"
-    assert (runtime / ".devbridge-profile-v1").is_file()
+    assert (runtime / ".agentlink-profile-v1").is_file()
     assert (vault / "credentials.sqlite3").is_file()
-    for directory in (default, legacy_install):
-        assert not (directory / ".devbridge-profile-v1").exists()
+    for directory in (default,):
+        assert not (directory / ".agentlink-profile-v1").exists()
         assert not (directory / "ipc").exists()
 
     # The installed desktop binary is the normal local shared-core entry

@@ -10,7 +10,7 @@ pub fn reader_code(device: DeviceId, publisher: &str) -> Result<Redacted<String>
         .map_err(|_| DomainError::invalid_argument("invalid rendezvous publisher"))?;
     let mut hash = Sha256::new();
     // Stable v1 rendezvous derivation shared with published peers.
-    hash.update(b"devbridge/remembered-reader/v1\0");
+    hash.update(b"agentlink/remembered-reader/v1\0");
     hash.update(device.to_string().as_bytes());
     hash.update(bytes);
     let text = hex::encode_upper(&hash.finalize()[..16]);

@@ -48,7 +48,7 @@ function checkedObservation(result:SharedCliObservation,taskId:string){
 
 type LocalActionDraft={id:string;action:string};
 // Retain the old key for removing pre-upgrade action drafts, including sensitive values.
-const draftKey=(session:SharedCliSession)=>'devbridge.pending-action.v1.'+session.target_device_id+'.'+session.session_id;
+const draftKey=(session:SharedCliSession)=>'agentlink.pending-action.v1.'+session.target_device_id+'.'+session.session_id;
 function loadActionDraft(session:SharedCliSession):LocalActionDraft|null{
   const raw=localStorage.getItem(draftKey(session));if(raw===null)return null;
   let draft:unknown;
@@ -347,7 +347,7 @@ function SessionDetail({api,session,available:transportAvailable,pickLocalPath,a
   </div>
 }
 // Stable stop fence: moving this key would lose the pending-stop safety state.
-const STOP_FENCE_KEY='devbridge.shared-stop-pending.v1';
+const STOP_FENCE_KEY='agentlink.shared-stop-pending.v1';
 function readStopFences():string[]{
   try {const value:unknown=JSON.parse(localStorage.getItem(STOP_FENCE_KEY)??'[]');return Array.isArray(value)?value.filter((id):id is string=>typeof id==='string'):[];}
   catch{return [];}

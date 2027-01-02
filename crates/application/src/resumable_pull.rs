@@ -826,9 +826,9 @@ pub fn discard_local_pull(journal: &Path, id: RequestId) -> Result<(), DomainErr
     if manager.abort_bound(&proposal(record, &name), None).is_err() {
         for artifact in [
             // Stable on-disk recovery names shared with earlier clients.
-            format!(".devbridge-part-{id}"),
-            format!(".devbridge-meta-{id}.json"),
-            format!(".devbridge-meta-{id}.progress"),
+            format!(".agentlink-part-{id}"),
+            format!(".agentlink-meta-{id}.json"),
+            format!(".agentlink-meta-{id}.progress"),
         ] {
             match std::fs::symlink_metadata(parent.join(artifact)) {
                 Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}

@@ -37,7 +37,7 @@ import common  # noqa: E402
 import compare  # noqa: E402
 import sampler  # noqa: E402
 
-DEFAULT_EXECUTABLE = "devbridge-desktop" if platform.system() != "Windows" else "devbridge-desktop.exe"
+DEFAULT_EXECUTABLE = "agentlink-desktop" if platform.system() != "Windows" else "agentlink-desktop.exe"
 
 
 def default_app_path() -> Path:
@@ -51,7 +51,7 @@ def default_app_path() -> Path:
 def isolated_env(home: Path, metrics_file: Optional[Path]) -> dict[str, str]:
     env = dict(os.environ)
     for key in list(env):
-        if key.startswith("AGENTLINK_") or key in ("RUST_LOG", "DEVBRIDGE_DATA_DIR"):
+        if key.startswith("AGENTLINK_") or key == "RUST_LOG":
             env.pop(key, None)
     env["HOME"] = str(home)
     env["RUST_LOG"] = "warn"
@@ -603,15 +603,15 @@ def main() -> int:
             continue
         try:
             if sid == "P01":
-                result = run_p01(exe, "dev.devbridge.desktop", work_dir, args.repetitions)
+                result = run_p01(exe, "dev.agentlink.desktop", work_dir, args.repetitions)
             elif sid == "P02":
-                result = run_idle_pair(exe, "dev.devbridge.desktop", work_dir, sid, duration_for(sid), background=False)
+                result = run_idle_pair(exe, "dev.agentlink.desktop", work_dir, sid, duration_for(sid), background=False)
             elif sid == "P03":
-                result = run_idle_pair(exe, "dev.devbridge.desktop", work_dir, sid, duration_for(sid), background=True)
+                result = run_idle_pair(exe, "dev.agentlink.desktop", work_dir, sid, duration_for(sid), background=True)
             elif sid == "P05":
-                result = run_daemon_absent(exe, "dev.devbridge.desktop", work_dir, duration_for(sid))
+                result = run_daemon_absent(exe, "dev.agentlink.desktop", work_dir, duration_for(sid))
             elif sid == "P06":
-                result = run_daemon_running(exe, "dev.devbridge.desktop", work_dir, duration_for(sid))
+                result = run_daemon_running(exe, "dev.agentlink.desktop", work_dir, duration_for(sid))
             else:
                 result = common.base_result(sid, "not_executed", "not implemented by this runner")
         except Exception as exc:

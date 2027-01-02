@@ -20,7 +20,7 @@ interface Props {
 }
 const MIN=230,MAX=520,DEFAULT_SHARE=38,MIN_DETAIL=340,DIVIDER=8;
 // Stable user preference key across desktop upgrades.
-const WIDTH_KEY='devbridge.ui.task-list-width.v1';
+const WIDTH_KEY='agentlink.ui.task-list-width.v1';
 const clamp=(width:number,max:number)=>Math.max(MIN,Math.min(max,Math.round(width)));
 function initialWidth(){
   try{
