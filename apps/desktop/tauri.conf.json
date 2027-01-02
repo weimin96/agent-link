@@ -13,6 +13,7 @@
     "windows": [
       {
         "title": "AgentLink",
+        "hiddenTitle": true,
         "width": 960,
         "height": 680,
         "minWidth": 760,
