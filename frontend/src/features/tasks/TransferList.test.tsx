@@ -284,3 +284,13 @@ it('keeps only the visible queue remainder when filtering inside a scrolled work
    expect(disconnected).toHaveBeenCalled();view.unmount();
  }finally{vi.unstubAllGlobals();}
 });
+
+it('does not dispatch a stale confirmation if the selected receipt is removed or no longer eligible',async()=>{
+ const row:TransferItem={id:'x',sessionId:'s',direction:'pull',targetPath:'out',status:'streaming',ownerControlled:true,transferredBytes:1,totalBytes:3,error:null};
+ const control=vi.fn(),view=render(<TransferList transfers={[row]} control={control}/>);
+ fireEvent.click(screen.getByRole('button',{name:'取消传输 out'}));
+ view.rerender(<TransferList transfers={[{...row,status:'completed'}]} control={control}/>);
+ expect(screen.getByText('任务状态已变化，请返回查看最新记录。')).toBeVisible();
+ expect(screen.getByRole('button',{name:'确认取消'})).toBeDisabled();
+ fireEvent.click(screen.getByRole('button',{name:'确认取消'}));expect(control).not.toHaveBeenCalled();
+});

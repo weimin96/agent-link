@@ -77,6 +77,7 @@ const extraReasons=[
   ['resumable write denied by target owner',deniedWrite,'WRITE_DENIED','PERMISSION_DENIED'],
   ['file changed after owner approval',changedFile,'DESTINATION_CHANGED','REQUEST_CONFLICT'],
   ['destination changed after resumable write approval',changedFile,'DESTINATION_CHANGED','REQUEST_CONFLICT'],
+  ['directory cursor expired or belongs to a different listing; refresh the directory',notice('目录列表已过期','请刷新目录以查看最新文件。'),'DIRECTORY_CURSOR_EXPIRED','REQUEST_CONFLICT'],
   ['staging or destination changed after resume approval',changedFile,'DESTINATION_CHANGED','REQUEST_CONFLICT'],
   ['network policy forbids independent update requests',notice('当前网络策略不允许在线更新','请联系管理员，或使用获准的离线安装包。'),'UPDATE_POLICY','PERMISSION_DENIED'],
   ['target has not enabled a verified local terminal',notice('对方未启用终端','请让对方检查本机终端设置和当前协助的终端权限。'),'TERMINAL_DISABLED','CAPABILITY_UNAVAILABLE'],

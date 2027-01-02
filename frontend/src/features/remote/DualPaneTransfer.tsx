@@ -20,6 +20,9 @@ type Pane={dir:string;entries:LocalEntry[];hasPage:boolean;partial:boolean;next:
 type SelectedEntry=Pick<LocalEntry,'name'|'is_dir'>;
 const blank:Pane={dir:'',entries:[],hasPage:false,partial:false,next:null,page:1};
 const LIMIT=32;
+// One manual refresh starts a new directory snapshot. Seek only within the
+// previously visited pages, bounded even on a very large remote directory.
+const MAX_REFRESH_PAGES=8;
 const join=(p:string,n:string)=>p?p+'/'+n:n;
 const up=(p:string)=>p.split('/').slice(0,-1).join('/');
 function validName(n:string){return n.length>0&&n.length<=255&&!n.startsWith('.')&&!/[. ]$/.test(n)&&!/[<>:"/\\|?*\u202a-\u202e\u2066-\u2069]/u.test(n)&&![...n].some(c=>c.charCodeAt(0)<32||c.charCodeAt(0)===127)&&!/^(CON|PRN|NUL|AUX|CONIN\$|CONOUT\$|CLOCK\$|(?:COM|LPT)[0-9¹²³])(?:\.|$)/i.test(n);}
@@ -88,7 +91,36 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
         const data=await local.list(g.id,dir);
         page={dir,entries:data.entries.filter(e=>validName(e.name)),next:null,partial:data.partial,hasPage:true,page:1};
       }else{
-        const data=await list(dir||'.',next);
+        let pageNumber=next?previous.page+1:1;
+        let restarted=false;
+        const readPage=async(cursor?:string)=>{
+          try{return await list(dir||'.',cursor);}
+          catch(error){
+            // Restart only for the target's specific stale snapshot receipt.
+            // Never retry permission denials, disconnects, or arbitrary errors.
+            if(!cursor||restarted||!current()||!auth.current.read||describeDesktopError(error,'file').reason!=='DIRECTORY_CURSOR_EXPIRED')throw error;
+            restarted=true;pageNumber=1;
+            return list(dir||'.');
+          }
+        };
+        let data=await readPage(next);
+        if(preserveSelection&&previous.dir===dir&&previous.page>1){
+          // Cursors are opaque and refer to immutable snapshots: only use the
+          // continuation returned by this refresh, never yesterday's cursor.
+          const seen=new Set<string>();
+          const target=Math.min(previous.page,MAX_REFRESH_PAGES);
+          while(!restarted&&current()&&auth.current.read&&pageNumber<target&&data.next_cursor){
+            const cursor=data.next_cursor;
+            if(seen.has(cursor))throw Error('目录分页未确认，请重新刷新');
+            seen.add(cursor);
+            pageNumber++;
+            data=await readPage(cursor);
+          }
+          if(!current()||!auth.current.read)return;
+          if(!restarted&&pageNumber!==previous.page)setNotice({summary:`目录已刷新，当前显示第 ${pageNumber} 页`});
+        }
+        if(!current()||!auth.current.read)return;
+        if(restarted)setNotice({summary:'目录列表已过期，已返回最新首页'});
         // Validate that each untrusted returned name is an immediate child of the requested directory.
         const entries:LocalEntry[]=data.entries.flatMap(e=>{
           if(typeof e.relative_path!=='string'||typeof e.is_dir!=='boolean')return [];
@@ -99,14 +131,25 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
         // Ambiguous names are not eligible for either file or directory dispatch.
         const names=new Map<string,number>();for(const entry of entries)names.set(entry.name,(names.get(entry.name)??0)+1);
         const unique=entries.filter(entry=>names.get(entry.name)===1);
-        page={dir,entries:unique,next:data.next_cursor,partial:data.partial||unique.length!==entries.length,hasPage:true,page:next?previous.page+1:1};
+        page={dir,entries:unique,next:data.next_cursor,partial:data.partial||unique.length!==entries.length,hasPage:true,page:pageNumber};
       }
       if(current()){
-        if(preserveSelection)setSelected(v=>({...v,[side]:v[side].filter(entry=>page.entries.some(row=>sameEntry(row,entry)))}));
+        if(preserveSelection&&!changingRoot&&previous.dir===dir&&previous.page===page.page){
+          // Preserve only still-selectable entries of the same visible identity.
+          // A newly replaced, resized, renamed or removed entry is not selected.
+          const before=new Map(previous.entries.map(entry=>[entryKey(entry),entry]));
+          const after=new Map(page.entries.map(entry=>[entryKey(entry),entry]));
+          setSelected(v=>({...v,[side]:v[side].filter(entry=>{
+            const old=before.get(entryKey(entry)),now=after.get(entryKey(entry));
+            const permits=auth.current;
+            const selectable=(side==='local'?permits.pushable:permits.pullable)&&(!entry.is_dir||!!(side==='local'?permits.pushDirectory:permits.pullDirectory));
+            return !!old&&!!now&&old.size_bytes===now.size_bytes&&old.modified_ms===now.modified_ms&&selectable;
+          })}));
+        }
         else reset(side);
         setPanes(v=>({...v,[side]:page}));
       }
-    }catch(e){if(current()){if(changingRoot){setPanes(v=>({...v,local:blank}));if(choose==='default'){const failed=grantRef.current;grantRef.current=null;setGrant(null);if(failed)void local.close(failed.id).catch(()=>{});}}setErrors(v=>({...v,[side]:choose==='default'?desktopUnavailable:{summary:'目录读取未确认',reason:desktopMessage(describeDesktopError(e,'file'))}}));}}
+    }catch(e){if(current()){if(changingRoot){setPanes(v=>({...v,local:blank}));if(choose==='default'){const failed=grantRef.current;grantRef.current=null;setGrant(null);if(failed)void local.close(failed.id).catch(()=>{});}}setErrors(v=>({...v,[side]:choose==='default'?desktopUnavailable:{summary:previous.hasPage?'目录刷新失败，请刷新后再传输':'目录读取未确认',reason:desktopMessage(describeDesktopError(e,'file'))}}));}}
     finally{if(current()){loadingRef.current[side]=false;setLoading(v=>({...v,[side]:false}));}}
   }
   const latestBrowse=useRef(browse);latestBrowse.current=browse;
@@ -126,7 +169,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
   },[active,blocked,read]);
   async function transfer(side:Side){
     const g=grantRef.current;const items=selected[side].slice();const upload=side==='local';
-    if(blocked||pending.current||!g||!items.length||items.length>LIMIT||!items.every(entry=>canSelect(side,entry)))return;
+    if(blocked||errors[side]||pending.current||!g||!items.length||items.length>LIMIT||!items.every(entry=>canSelect(side,entry)))return;
     const release=acquire();if(!release)return;
     pending.current=true;setSendingSide(side);setNotice(null);
     let confirmed=0,paused=0,cancelled=0;
@@ -200,7 +243,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
     const label=isLocal?(grant?displayPath(grant.path).replace(/[\\/]$/,'')+(p.dir?'/'+p.dir:''):'未选择目录'):join('授权工作目录',p.dir).replace(/\/$/,'');
     const enabled=!busy&&!sending&&!loading[side]&&(isLocal||read);
     const directoryUnavailable=(isLocal?pushable:pullable)&&!directoryOperation(side)&&p.entries.some(e=>e.is_dir);
-    const canTransfer=!!grant&&rows.length>0&&rows.every(entry=>canSelect(side,entry));
+    const canTransfer=!!grant&&!failure&&rows.length>0&&rows.every(entry=>canSelect(side,entry));
     return <Card.Root variant="outline" role="region" className="db-file-pane" padding="none" gap="none" aria-label={caption+'目录'}>
       <Card.Header appearance="subtle" density="compact" divider className="db-pane-heading">
         <Card.Heading leading={isLocal?<Monitor size={20}/>:<HardDriveDownload size={20}/>}><Card.Title as="h2">{isLocal?'本地':'远程'}</Card.Title><AppTooltip content={label}><Card.Description truncate className="db-pane-path" dir="auto">{label}</Card.Description></AppTooltip></Card.Heading>
@@ -208,12 +251,12 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
           <Toolbar.Root variant="plain" size="sm" aria-label={caption+'目录操作'} className="db-file-nav">
             {isLocal&&<IconButton size="sm" type="button" disabled={!enabled} aria-label="选择本机目录" tooltip="选择本机目录" onClick={()=>void browse(side,'',undefined,'picker')}><FolderOpen size={16}/></IconButton>}
             <IconButton size="sm" type="button" disabled={!enabled||!p.dir} aria-label={'返回'+caption+'上一级'} tooltip="上一级" onClick={()=>void browse(side,up(p.dir))}><ArrowUp size={16}/></IconButton>
-            <IconButton size="sm" type="button" disabled={!enabled||(isLocal&&!grant)} loading={loading[side]} feedback="rotate" aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>
+            <IconButton size="sm" type="button" disabled={!enabled||(isLocal&&!grant)} loading={loading[side]} feedback="rotate" aria-label={p.hasPage?'刷新'+caption+'目录':isLocal?'读取本机目录':'浏览远端目录'} tooltip="读取目录" onClick={()=>void browse(side,p.dir,undefined,false,true)}><RefreshCw size={15} aria-hidden="true" data-wii-feedback-icon=""/></IconButton>
           </Toolbar.Root>
           {isLocal?<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='local'} aria-label="发送到远端" disabled={blocked||!canTransfer} onClick={()=>void transfer('local')}><ArrowRight size={15}/>推送到远程{rows.length>0?` · ${rows.length}`:''}</Button>:<Button size="sm" variant="primary" className="db-pane-transfer" loading={sendingSide==='remote'} aria-label="下载到本机" disabled={blocked||!canTransfer} onClick={()=>void transfer('remote')}><ArrowLeft size={15}/>拉取到本机{rows.length>0?` · ${rows.length}`:''}</Button>}
         </Card.Actions>
       </Card.Header>
-      <div className="db-file-scroll">{p.entries.length>0&&<FileList density="compact" aria-label={caption+' 文件列表'}
+      <div className="db-file-scroll" aria-busy={loading[side]}>{p.entries.length>0&&<FileList density="compact" aria-label={caption+' 文件列表'}
         rows={p.entries.map(e=>({key:entryKey(e),name:e.name,kind:e.is_dir?'folder' as const:'file' as const,entry:e,
           icon:<TransferFileIcon name={e.name} isDirectory={e.is_dir}/>,size:e.is_dir?'文件夹':size(e.size_bytes),
           modified:e.modified_ms==null?'—':new Date(e.modified_ms).toLocaleDateString(),
@@ -224,7 +267,7 @@ export function DualPaneTransfer({local,list,push,pull,pushDirectory,pullDirecto
         columns={[{key:'size',label:'大小',width:'22%',align:'end',render:row=>row.size},{key:'modified',label:'修改时间',width:'25%',align:'end',render:row=>row.modified}]}/>}</div>
       {directoryUnavailable&&<p role="status">当前连接暂不支持文件夹传输</p>}
       {failure&&<TransferFeedback {...failure}/>}
-      {loading[side]?<p>正在读取…</p>:!p.hasPage?<p>{isLocal?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'',undefined,'picker')} disabled={!enabled}>选择文件夹</Button>:read?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'')} disabled={!enabled}>读取已授权目录</Button>:'本次会话未授权浏览'}</p>:!p.entries.length&&<p>没有可显示的文件</p>}
+      {loading[side]?(!p.hasPage&&<p role="status">正在读取…</p>):!p.hasPage?<p>{isLocal?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'',undefined,'picker')} disabled={!enabled}>选择文件夹</Button>:read?<Button variant="ghost" size="sm" onClick={()=>void browse(side,'')} disabled={!enabled}>读取已授权目录</Button>:'本次会话未授权浏览'}</p>:!p.entries.length&&<p>没有可显示的文件</p>}
       {(p.partial||p.next||p.page>1)&&<Card.Footer divider padding="sm" className="db-pane-footer">{p.partial&&<span>仅显示部分目录项</span>}{p.page>1&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir)}>首页</Button>}{p.next&&<Button variant="ghost" size="sm" disabled={!enabled} onClick={()=>void browse(side,p.dir,p.next!)}>下一页</Button>}</Card.Footer>}
     </Card.Root>;
   }

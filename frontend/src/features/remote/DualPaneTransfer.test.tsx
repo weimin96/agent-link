@@ -317,3 +317,65 @@ describe('mixed file and directory transfer selection',()=>{
   });
 
 });
+
+it('revalidates selected entries on manual refresh and never selects a replacement by name alone',async()=>{
+  const p=fixture();render(<DualPaneTransfer {...p}/>);await openLocal();
+  for(const name of ['send.txt','second.txt','third.txt'])fireEvent.click(screen.getByLabelText('选择 '+name));
+  vi.mocked(p.local.list).mockResolvedValueOnce({entries:[
+    {name:'send.txt',is_dir:false,size_bytes:4,modified_ms:null},
+    {name:'second.txt',is_dir:false,size_bytes:40,modified_ms:null},
+    {name:'third.txt',is_dir:true,size_bytes:0,modified_ms:null},
+  ],partial:false});
+  fireEvent.click(screen.getByRole('button',{name:'刷新本机目录'}));
+  await waitFor(()=>expect(screen.getByLabelText('选择 second.txt')).not.toBeChecked());
+  expect(screen.getByLabelText('选择 send.txt')).toBeChecked();
+  expect(screen.getByLabelText('选择 third.txt')).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button',{name:'发送到远端'}));
+  await waitFor(()=>expect(p.push).toHaveBeenCalledExactlyOnceWith('/fixture/send.txt','send.txt'));
+});
+
+it('seeks only within a fresh bounded remote snapshot and clamps a shortened directory without reusing old rows',async()=>{
+  const p=fixture();let generation=0,limit=20;
+  const list=vi.fn(async(_dir:string,cursor?:string)=>{
+    const page=cursor?Number(cursor.split(':')[1]):1;
+    if(!cursor)generation++;
+    else expect(cursor.split(':')[0]).toBe(String(generation));
+    return {entries:[{relative_path:'item-'+page,is_dir:false,size_bytes:page}],has_more:page<limit,next_cursor:page<limit?generation+':'+(page+1):null,partial:false};
+  });
+  render(<DualPaneTransfer {...p} list={list} active/>);const pane=within(screen.getByRole('region',{name:'远端目录'}));
+  for(let page=2;page<=10;page++){fireEvent.click(await pane.findByRole('button',{name:'下一页'}));await pane.findByLabelText('选择 item-'+page);}
+  fireEvent.click(pane.getByLabelText('选择 item-10'));const count=list.mock.calls.length;
+  fireEvent.click(pane.getByRole('button',{name:'刷新远端目录'}));await pane.findByLabelText('选择 item-8');
+  expect(list.mock.calls.length-count).toBe(8);expect(screen.getByText('目录已刷新，当前显示第 8 页')).toBeVisible();
+  expect(pane.getByLabelText('选择 item-8')).not.toBeChecked();
+  limit=2;fireEvent.click(pane.getByRole('button',{name:'刷新远端目录'}));await pane.findByLabelText('选择 item-2');
+  expect(screen.getByText('目录已刷新，当前显示第 2 页')).toBeVisible();expect(pane.queryByLabelText('选择 item-8')).toBeNull();
+});
+
+it('stops refresh page seeking at revocation and never commits stale results',async()=>{
+  const p=fixture();let waiting=false;let receipt!:()=>void;
+  const list=vi.fn(async(_dir:string,cursor?:string)=>{
+    if(waiting&&!cursor)await new Promise<void>(resolve=>{receipt=resolve;});
+    return {entries:[{relative_path:cursor?'b':'a',is_dir:false,size_bytes:1}],has_more:!cursor,next_cursor:cursor?null:'page2',partial:false};
+  });
+  const view=render(<DualPaneTransfer {...p} list={list} active/>);const pane=within(screen.getByRole('region',{name:'远端目录'}));
+  fireEvent.click(await pane.findByRole('button',{name:'下一页'}));await pane.findByLabelText('选择 b');
+  waiting=true;fireEvent.click(pane.getByRole('button',{name:'刷新远端目录'}));await waitFor(()=>expect(list).toHaveBeenCalledTimes(3));
+  view.rerender(<DualPaneTransfer {...p} list={list} active read={false}/>);receipt();await Promise.resolve();
+  expect(await pane.findByText('本次会话未授权浏览')).toBeVisible();expect(list).toHaveBeenCalledTimes(3);
+  expect(pane.queryByLabelText('选择 b')).toBeNull();
+});
+
+it('restarts an explicitly expired snapshot only once; a permission failure is not retried',async()=>{
+  const p=fixture();let requests=0,expired=false;
+  const list=vi.fn(async(_dir:string,cursor?:string)=>{
+    requests++;if(cursor&&!expired){expired=true;throw Error('RequestConflict: directory cursor expired or belongs to a different listing; refresh the directory');}
+    if(cursor)throw Error('PermissionDenied');
+    return {entries:[{relative_path:'row',is_dir:false,size_bytes:1}],has_more:true,next_cursor:'next',partial:false};
+  });
+  render(<DualPaneTransfer {...p} list={list} active/>);const pane=within(screen.getByRole('region',{name:'远端目录'}));
+  fireEvent.click(await pane.findByRole('button',{name:'下一页'}));
+  await screen.findByText('目录列表已过期，已返回最新首页');expect(requests).toBe(3);
+  fireEvent.click(pane.getByRole('button',{name:'下一页'}));
+  await pane.findByRole('alert');expect(requests).toBe(4);expect(pane.getByLabelText('选择 row')).toBeVisible();
+});
