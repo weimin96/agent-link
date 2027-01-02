@@ -996,28 +996,12 @@ fn local_session_choice(
 }
 #[async_trait]
 impl ApprovalPrompt for InteractiveApprovalConsole {
-    fn pairing_started(
-        &self,
-        pending: &agentlink_application::PendingPairing,
-    ) -> Result<(), DomainError> {
-        if io::stderr().is_terminal() {
-            eprintln!(
-                "本次身份核验码：{}（尚未授权；通过可信渠道与对端比较）",
-                pending.verification_code.expose()
-            );
-        }
-        Ok(())
-    }
     async fn prompt_owner(&self, pending: &PendingApproval) -> OwnerDecision {
         eprintln!("\n========== AgentLink 目标端授权确认 ==========");
         eprintln!("会话 ID      : {}", pending.session_id);
         eprintln!("对端别名     : {}", pending.peer_alias);
         eprintln!("对端设备 ID  : {}", pending.peer_device_id);
-        eprintln!("对端指纹     : {}", pending.peer_fingerprint);
-        eprintln!("本机指纹     : {}", pending.local_fingerprint);
-        if io::stderr().is_terminal() {
-            eprintln!("本次身份核验码：{}", pending.verification_code.expose());
-        }
+        eprintln!("设备身份     : 已通过端到端协助码认证，仍需确认本次权限");
         eprintln!("请求能力     : {:?}", pending.requested_capabilities);
         if pending.supports_connected_lifetime {
             eprintln!("会话时长     : 直到断开（不设总时限，失联后重新授权）。输入 approve-live 同意；原有 approve 仍仅授权 {} 秒。", pending.requested_ttl_seconds);
