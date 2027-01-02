@@ -1,0 +1,9 @@
+.host-dashboard{container-type:inline-size;flex:0 0 auto;min-width:0}
+.host-boundaries dd{white-space:normal;overflow-wrap:anywhere}
+.host-capabilities{list-style:none;display:flex;flex-wrap:wrap;align-content:flex-start;gap:7px;margin:0;padding:12px 16px}
+.host-capabilities li{display:inline-flex;align-items:baseline;gap:5px;max-width:100%;padding:3px 8px;border-radius:var(--wii-radius-sm,6px);background:var(--surface-well);font-size:var(--wii-type-label);overflow-wrap:anywhere}
+.host-capabilities svg{align-self:center;flex:none;color:var(--text-secondary)}
+.host-event-list li{grid-template-columns:minmax(0,1fr) minmax(6em,auto) max-content}
+.host-event-list time{font-variant-numeric:tabular-nums}
+.host-receipt-warning{padding:8px 16px;color:var(--text-secondary);font-size:var(--wii-type-label)}
+@container(max-width:560px){.host-dashboard-columns{grid-template-columns:1fr;gap:14px}.host-dashboard-columns>.workspace-dashboard-panel+.workspace-dashboard-panel{border-inline-start-color:transparent}}
