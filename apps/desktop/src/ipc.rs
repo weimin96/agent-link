@@ -45,7 +45,7 @@ use agentlink_transport::{run_doctor, NetworkPolicy, TransportPreference};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs::OpenOptions;
 use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
@@ -198,6 +198,9 @@ pub struct PendingApprovalDto {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub verification_code: Option<String>,
     pub requested_capabilities: BTreeSet<Capability>,
+    /// Target-local plugin readiness, never supplied by the connecting peer.
+    #[serde(default)]
+    pub plugin_blocks: BTreeMap<Capability, String>,
     pub requested_ttl_seconds: u64,
     pub supports_connected_lifetime: bool,
     pub data_destination: String,
@@ -303,6 +306,7 @@ struct OperationSlot {
 }
 
 struct DesktopApprovalPrompt {
+    plugins: crate::plugins::PluginManager,
     config: Arc<StateCell<DesktopConfig>>,
     incoming_peers: Arc<agentlink_session_core::IncomingPeerBook>,
     connection_error: Arc<StateCell<Option<String>>>,
@@ -432,6 +436,23 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
                 };
             }
         };
+        // Plugin inventory reads local files; keep them off the asynchronous
+        // transport executor. Failed observation is not proof of availability.
+        let plugin_blocks = {
+            let plugins = self.plugins.clone();
+            let requested = pending.requested_capabilities.clone();
+            tokio::task::spawn_blocking(move || plugins.approval_blocks(&requested))
+                .await
+                .unwrap_or_else(|_| {
+                    pending
+                        .requested_capabilities
+                        .iter()
+                        .copied()
+                        .filter(|cap| matches!(cap, Capability::Browser | Capability::Computer))
+                        .map(|cap| (cap, "unavailable".to_owned()))
+                        .collect()
+                })
+        };
         let dto = PendingApprovalDto {
             known_peer,
             session_id: pending.session_id,
@@ -442,6 +463,7 @@ impl ApprovalPrompt for DesktopApprovalPrompt {
             local_fingerprint: pending.local_fingerprint.clone(),
             verification_code: Some(pending.verification_code.expose().clone()),
             requested_capabilities: pending.requested_capabilities.clone(),
+            plugin_blocks,
             requested_ttl_seconds: pending.requested_ttl_seconds,
             supports_connected_lifetime: pending.supports_connected_lifetime,
             data_destination: pending.data_destination.clone(),
@@ -1554,6 +1576,78 @@ impl DesktopAppCore {
 #[cfg(test)]
 mod online_update_gate_tests {
     use super::*;
+
+    #[tokio::test]
+    async fn unavailable_plugins_cannot_be_granted_even_by_forged_approval(
+    ) -> Result<(), Box<dyn std::error::Error>> {
+        let dir = tempfile::TempDir::new()?;
+        let core = DesktopAppCore::with_store_and_dir(
+            SameUserIpcGuard::with_owner("fixture"),
+            dir.path().join("desktop"),
+            &agentlink_identity::MemoryCredentialStore::new(),
+        )?;
+        let session_id = SessionId::new();
+        let requested = BTreeSet::from([
+            Capability::FileRead,
+            Capability::Browser,
+            Capability::Computer,
+        ]);
+        let (tx, rx) = oneshot::channel();
+        *core.pending_approval.lock().map_err(|_| "fixture lock")? = Some(PendingApprovalSlot {
+            authenticated_peer_key: [7; 32],
+            dto: PendingApprovalDto {
+                known_peer: false,
+                session_id,
+                peer_device_id: DeviceId::new(),
+                peer_alias: "fixture".into(),
+                peer_public_address: None,
+                peer_fingerprint: "fixture".into(),
+                local_fingerprint: "fixture".into(),
+                verification_code: None,
+                requested_capabilities: requested.clone(),
+                plugin_blocks: BTreeMap::new(),
+                requested_ttl_seconds: 600,
+                supports_connected_lifetime: false,
+                data_destination: "fixture".into(),
+                directory: None,
+            },
+            tx,
+        });
+        // Even a fabricated stale snapshot showing both ready must fail.
+        for cap in [Capability::Browser, Capability::Computer] {
+            let error = core
+                .approve_incoming_session(
+                    "fixture",
+                    session_id,
+                    true,
+                    BTreeSet::from([Capability::FileRead, cap]),
+                )
+                .err()
+                .ok_or("plugin grant unexpectedly succeeded")?;
+            assert_eq!(error.code(), ErrorCode::CapabilityUnavailable);
+        }
+        let pending = core
+            .get_app_state("fixture")?
+            .pending_approval
+            .ok_or("lost approval")?;
+        assert_eq!(pending.plugin_blocks.len(), 2);
+        assert!(pending.plugin_blocks.contains_key(&Capability::Browser));
+        assert!(pending.plugin_blocks.contains_key(&Capability::Computer));
+        core.approve_incoming_session(
+            "fixture",
+            session_id,
+            true,
+            BTreeSet::from([Capability::FileRead]),
+        )?;
+        match rx.await? {
+            OwnerDecision::ApproveWithOptions {
+                granted_capabilities,
+                ..
+            } => assert_eq!(granted_capabilities, BTreeSet::from([Capability::FileRead])),
+            _ => return Err("unexpected approval decision".into()),
+        }
+        Ok(())
+    }
 
     #[tokio::test]
     async fn expired_pairing_confirmation_cannot_approve_or_remember(

@@ -185,6 +185,7 @@ impl DesktopAppCore {
         let error = self.connection_error.clone();
         let relay_status = self.relay_status.clone();
         let prompt = Arc::new(DesktopApprovalPrompt {
+            plugins: self.plugins.clone(),
             config: self.config.clone(),
             incoming_peers: self.incoming_peers.clone(),
             connection_error: self.connection_error.clone(),
@@ -508,6 +509,22 @@ impl DesktopAppCore {
                 ErrorCode::PermissionDenied,
                 "no matching pending approval or capability not available",
             ));
+        }
+        // Re-read current plugin availability before consuming the pending
+        // approval. A stale/fabricated checkbox cannot grant an unavailable tool.
+        if let Some(slot) = pending.as_mut() {
+            slot.dto.plugin_blocks = self
+                .plugins
+                .approval_blocks(&slot.dto.requested_capabilities);
+            if capabilities
+                .iter()
+                .any(|cap| slot.dto.plugin_blocks.contains_key(cap))
+            {
+                return Err(DomainError::new(
+                    ErrorCode::CapabilityUnavailable,
+                    "assistance_plugin_unavailable",
+                ));
+            }
         }
         if let Some(slot) = pending.as_ref() {
             let still_pinned = self

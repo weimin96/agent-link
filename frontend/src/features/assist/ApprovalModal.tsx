@@ -1,5 +1,5 @@
 import {Checkbox} from '@weimin96/wiui';
-import { useId, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 import {displayPath} from '../../lib/displayPath';
 import { ShieldCheck } from 'lucide-react';
 import { Button,Select,IconButton} from '../../components/ui';
@@ -38,6 +38,18 @@ const riskNotes:Partial<Record<Capability,string>>={
   computer:'仅本机选定且驱动核验的窗口与控件；更换窗口须本机选择。',
 };
 
+function pluginBlock(request:PendingApprovalRequest,cap:Capability){
+  if(cap!=='browser'&&cap!=='computer')return undefined;
+  const plugin=cap==='browser'?'Agent Browser':'Cua Driver';
+  if(!request.pluginBlocks)return '插件状态未确认';
+  switch(request.pluginBlocks[cap]){
+    case 'not_installed':return plugin+' 未安装';
+    case 'not_enabled':return plugin+' 未启用';
+    case 'window_not_selected':return plugin+' 未启用（未选择窗口）';
+    case undefined:return undefined;
+    default:return plugin+' 暂不可用';
+  }
+}
 function capabilityLabel(cap:Capability){return cap==='file_write'?'文件写入':CAPABILITY_LABELS[cap];}
 function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, stopping, stopUnconfirmed }: ApprovalModalProps) {
   const riskId = useId();
@@ -50,9 +62,17 @@ function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, 
   const [untilDisconnect,setUntilDisconnect]=useState(!!request.supportsConnectedLifetime);
   const [selection, setSelection] = useState<Capability[]>(() => visibleCapabilities.filter(cap => cap === 'diagnostics' || cap === 'file_read'));
   const disabled = !!submitting || !!stopping || !!stopUnconfirmed;
-  const ordinarySelected=selection.some(cap=>['file_read','file_write','full_terminal','predefined_action'].includes(cap));
+  const availableSelection=selection.filter(cap=>!pluginBlock(request,cap));
+  useEffect(()=>{
+    setSelection(previous=>{
+      const next=previous.filter(cap=>!pluginBlock(request,cap));
+      return next.length===previous.length?previous:next;
+    });
+  },[request]);
+  const ordinarySelected=availableSelection.some(cap=>['file_read','file_write','full_terminal','predefined_action'].includes(cap));
   const minutes=Math.round(request.ttlSeconds/60);
   const toggle = (cap: Capability) => {
+    if(disabled||pluginBlock(request,cap))return;
     const next = selection.includes(cap) ? selection.filter(c => c !== cap) : [...selection, cap];
     setSelection(next);
   };
@@ -62,11 +82,11 @@ function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, 
     onStop={stopping||stopUnconfirmed?onStop:undefined} submitting={submitting || stopUnconfirmed} stopping={stopping} stopUnconfirmed={stopUnconfirmed}
     footer={<>
       <Button data-default-deny variant="secondary" disabled={disabled} onClick={onDeny}>拒绝</Button>
-      <Button variant="primary" aria-label="批准本次协助" loading={submitting} aria-describedby={summaryId+' '+identityId} tooltip='批准所选权限' disabled={disabled || selection.length === 0}
-        onClick={() => onApprove({capabilities:selection,...(ordinarySelected?{sessionOperationsPreauthorized:true as const}:{}),commandPreauthorized:false,untilDisconnect:!!request.supportsConnectedLifetime&&untilDisconnect})}>批准本次协助</Button>
+      <Button variant="primary" aria-label="批准本次协助" loading={submitting} aria-describedby={summaryId+' '+identityId} tooltip='批准所选权限' disabled={disabled || availableSelection.length === 0}
+        onClick={() => onApprove({capabilities:availableSelection,...(ordinarySelected?{sessionOperationsPreauthorized:true as const}:{}),commandPreauthorized:false,untilDisconnect:!!request.supportsConnectedLifetime&&untilDisconnect})}>批准本次协助</Button>
     </>}>
     <div className="approval-session-review">
-      <p className="sr-only" id={summaryId} aria-live="polite">{selection.length?'本次允许：'+selection.map(cap=>capabilityLabel(cap)+(cap==='file_write'?'（含覆盖）':'')).join('、'):'未选择权限'}{ordinarySelected?'。所选文件及命令权限，本次连接无需重复批准。':''}</p>
+      <p className="sr-only" id={summaryId} aria-live="polite">{availableSelection.length?'本次允许：'+availableSelection.map(cap=>capabilityLabel(cap)+(cap==='file_write'?'（含覆盖）':'')).join('、'):'未选择权限'}{ordinarySelected?'。所选文件及命令权限，本次连接无需重复批准。':''}</p>
       <span className="sr-only" id={identityId}>设备身份已通过协助码认证，仍须确认本次权限。</span>
       <header className="approval-peer approval-peer-card">
         <h3>{request.peerAlias}</h3><p>设备 ID <bdi>{pairingDeviceId(request.peerDeviceId,request.peerPublicAddress)}</bdi></p>
@@ -92,9 +112,10 @@ function ApprovalModalContent({ request, onApprove, onDeny, onStop, submitting, 
       <fieldset className="approval-grants">
         <legend>本次权限</legend>
         {visibleCapabilities.map(cap=>{
-          const risk=riskNotes[cap];
-          return <Checkbox key={cap} className="approval-grant" data-risk={!!risk} aria-label={capabilityLabel(cap)}
-            aria-describedby={risk?riskId+cap:undefined} disabled={disabled} checked={selection.includes(cap)} onChange={()=>toggle(cap)}
+          const block=pluginBlock(request,cap);
+          const risk=block||riskNotes[cap];
+          return <Checkbox key={cap} className="approval-grant" data-risk={!!risk} data-plugin-blocked={!!block} aria-label={capabilityLabel(cap)}
+            aria-describedby={risk?riskId+cap:undefined} disabled={disabled||!!block} checked={availableSelection.includes(cap)} onChange={()=>toggle(cap)}
             label={<span className="approval-grant-content"><span className="approval-grant-title">{capabilityLabel(cap)}</span>
               {risk&&<span id={riskId+cap} className="approval-grant-note">{risk}</span>}</span>}/>;
         })}

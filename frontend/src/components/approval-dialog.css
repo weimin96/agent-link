@@ -113,3 +113,5 @@
 [data-wii] .agentlink-approval-backdrop{--wii-backdrop:rgb(238 241 247 / .94)}
 :root[data-theme=dark] [data-wii] .agentlink-approval-backdrop{--wii-backdrop:rgb(16 21 31 / .84)}
 :root [data-wii] .agentlink-approval-backdrop{backdrop-filter:none;-webkit-backdrop-filter:none}
+
+.approval-session-review .approval-grant[data-plugin-blocked=true]{cursor:not-allowed}

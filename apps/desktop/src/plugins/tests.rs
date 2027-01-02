@@ -413,3 +413,126 @@ async fn native_private_install_both_sources_and_cua() -> Result<()> {
         .is_none());
     Ok(())
 }
+
+#[test]
+fn approval_plugins_fail_closed_for_missing_installation() -> Result<()> {
+    use agentlink_domain::Capability;
+    use std::collections::BTreeSet;
+    let temp = tempfile::tempdir().map_err(error)?;
+    let manager = PluginManager::new(Some(temp.path().join("plugins")));
+    let requested = BTreeSet::from([
+        Capability::Browser,
+        Capability::Computer,
+        Capability::FileRead,
+    ]);
+    let blocks = manager.approval_blocks(&requested);
+    assert_eq!(blocks.len(), 2);
+    assert_eq!(
+        blocks.get(&Capability::Browser).map(String::as_str),
+        Some("not_installed")
+    );
+    assert_eq!(
+        blocks.get(&Capability::Computer).map(String::as_str),
+        Some("not_installed")
+    );
+    assert!(!blocks.contains_key(&Capability::FileRead));
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn approval_browser_requires_enabled_and_healthy_installation() -> Result<()> {
+    use agentlink_domain::Capability;
+    use std::collections::BTreeSet;
+    let temp = tempfile::tempdir().map_err(error)?;
+    let manager = PluginManager::new(Some(temp.path().join("plugins")));
+    let id = PluginId::AgentBrowser;
+    let dir = manager.root()?.join(id.key());
+    ensure_layout(&dir)?;
+    let request = BTreeSet::from([Capability::Browser]);
+    let release = id.latest();
+    let state = Installed {
+        current_version: Some(release.version.into()),
+        enabled: false,
+        ..Installed::default()
+    };
+    save_state(&dir, &state)?;
+    assert_eq!(
+        manager
+            .approval_blocks(&request)
+            .get(&Capability::Browser)
+            .map(String::as_str),
+        Some("unavailable")
+    );
+    // A synthetic private entry verifies the installed-but-disabled inventory
+    // state only. It is never executed, nor used as a verified runtime driver.
+    let versions = dir.join("versions");
+    private_dir(&versions, true)?;
+    private_dir(&versions.join(release.version), true)?;
+    let entry_dir = super::state::version_path(&dir, release);
+    private_dir(&entry_dir, true)?;
+    let entry = entry_dir.join(release.entry);
+    fs::write(&entry, b"test inventory only").map_err(error)?;
+    assert_eq!(
+        manager
+            .approval_blocks(&request)
+            .get(&Capability::Browser)
+            .map(String::as_str),
+        Some("not_enabled")
+    );
+    fs::remove_file(&entry).map_err(error)?;
+    assert_eq!(
+        manager
+            .approval_blocks(&request)
+            .get(&Capability::Browser)
+            .map(String::as_str),
+        Some("unavailable")
+    );
+    Ok(())
+}
+
+#[cfg(all(target_os = "macos", target_arch = "aarch64"))]
+#[test]
+fn approval_cua_requires_the_existing_scoped_enable_switch() -> Result<()> {
+    use agentlink_domain::Capability;
+    use std::collections::BTreeSet;
+    let temp = tempfile::tempdir().map_err(error)?;
+    let manager = PluginManager::new(Some(temp.path().join("plugins")));
+    let id = PluginId::CuaDriver;
+    let dir = manager.root()?.join(id.key());
+    ensure_layout(&dir)?;
+    let release = id.latest();
+    save_state(
+        &dir,
+        &Installed {
+            current_version: Some(release.version.into()),
+            ..Installed::default()
+        },
+    )?;
+    let versions = dir.join("versions");
+    private_dir(&versions, true)?;
+    private_dir(&versions.join(release.version), true)?;
+    let entry_dir = super::state::version_path(&dir, release);
+    private_dir(&entry_dir, true)?;
+    let entry = entry_dir.join(release.entry);
+    let mut parent = entry_dir;
+    for component in Path::new(release.entry)
+        .parent()
+        .ok_or("missing entry parent")?
+        .components()
+    {
+        parent.push(component);
+        private_dir(&parent, true)?;
+    }
+    // Inventory metadata only. Never start this synthetic file.
+    fs::write(entry, b"inventory fixture").map_err(error)?;
+    let requested = BTreeSet::from([Capability::Computer]);
+    assert_eq!(
+        manager
+            .approval_blocks(&requested)
+            .get(&Capability::Computer)
+            .map(String::as_str),
+        Some("window_not_selected")
+    );
+    Ok(())
+}

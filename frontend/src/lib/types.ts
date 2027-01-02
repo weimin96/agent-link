@@ -51,6 +51,7 @@ export interface PendingApprovalRequest {
   verificationCode?: string;
   directory: string;
   requestedCapabilities: Capability[];
+  pluginBlocks?: Partial<Record<Capability, string>>;
   ttlSeconds: number;
   knownPeer?: boolean;
   supportsConnectedLifetime?: boolean;

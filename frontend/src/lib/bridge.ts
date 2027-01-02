@@ -159,6 +159,7 @@ interface RawAppStateDto {
     local_fingerprint: string;
     verification_code?:string;
     requested_capabilities: Capability[];
+    plugin_blocks?: Partial<Record<Capability,string>>;
     requested_ttl_seconds: number;
     supports_connected_lifetime?: boolean;
     data_destination: string;
@@ -374,6 +375,7 @@ export function createTauriBridge(): DesktopBridge {
             verificationCode: raw.pending_approval.verification_code,
             directory: raw.pending_approval.directory ?? '未共享项目目录',
             requestedCapabilities: raw.pending_approval.requested_capabilities,
+            pluginBlocks:raw.pending_approval.plugin_blocks,
             ttlSeconds: raw.pending_approval.requested_ttl_seconds,
             supportsConnectedLifetime:raw.pending_approval.supports_connected_lifetime??false,
             dataDestination: raw.pending_approval.data_destination,

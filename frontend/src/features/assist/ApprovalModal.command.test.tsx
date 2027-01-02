@@ -29,7 +29,7 @@ describe('target-local session operation policy',()=>{
 });
 
 it('leaves execution, navigation and write grants off until explicitly selected', () => {
-  render(<ApprovalModal request={{...request,requestedCapabilities:['diagnostics','file_read','predefined_action','file_write','full_terminal','browser','computer','network_forward']}} onApprove={vi.fn()} onDeny={vi.fn()}/>);
+  render(<ApprovalModal request={{...request,pluginBlocks:{},requestedCapabilities:['diagnostics','file_read','predefined_action','file_write','full_terminal','browser','computer','network_forward']}} onApprove={vi.fn()} onDeny={vi.fn()}/>);
   expect(screen.queryByLabelText('只读诊断')).toBeNull();
   expect(screen.getByLabelText('文件只读')).toBeChecked();
   for (const label of [/预定义运维构建/, /文件写入/, /完整用户终端/, /浏览器协助/, /电脑操作/, /网络转发/]) {
@@ -111,4 +111,47 @@ it('requires fresh permission but no fingerprint confirmation for a natively pin
   expect(screen.queryByText(request.peerFingerprint)).toBeNull();
   expect(approve).not.toHaveBeenCalled();
   await userEvent.setup().click(screen.getByRole('button',{name:'批准本次协助'}));expect(approve).toHaveBeenCalledTimes(1);
+});
+
+
+it('disables unavailable local plugins without preventing normal file approval',async()=>{
+  const user=userEvent.setup(),approve=vi.fn();
+  const incoming:PendingApprovalRequest={...request,requestedCapabilities:['file_read','browser','computer'],pluginBlocks:{browser:'not_enabled',computer:'not_installed'}};
+  render(<ApprovalModal request={incoming} onApprove={approve} onDeny={vi.fn()}/>);
+  const browser=screen.getByRole('checkbox',{name:'浏览器协助'});
+  const computer=screen.getByRole('checkbox',{name:/电脑操作/});
+  expect(browser).toBeDisabled();expect(computer).toBeDisabled();
+  expect(browser).toHaveAccessibleDescription('Agent Browser 未启用');
+  expect(computer).toHaveAccessibleDescription('Cua Driver 未安装');
+  await user.click(browser);await user.click(computer);
+  expect(browser).not.toBeChecked();expect(computer).not.toBeChecked();
+  await user.click(screen.getByRole('button',{name:'批准本次协助'}));
+  expect(approve).toHaveBeenCalledWith({capabilities:['file_read'],commandPreauthorized:false,untilDisconnect:false,sessionOperationsPreauthorized:true});
+});
+
+it('allows ready plugins to be selected and removes a revoked selection without resetting ordinary controls',async()=>{
+  const user=userEvent.setup(),approve=vi.fn(),deny=vi.fn();
+  const incoming:PendingApprovalRequest={...request,requestedCapabilities:['file_read','browser','computer'],pluginBlocks:{}};
+  const {rerender}=render(<ApprovalModal request={incoming} onApprove={approve} onDeny={deny}/>);
+  const browser=screen.getByRole('checkbox',{name:'浏览器协助'}), computer=screen.getByRole('checkbox',{name:/电脑操作/});
+  expect(browser).toBeEnabled();expect(computer).toBeEnabled();
+  await user.click(browser);await user.click(computer);
+  rerender(<ApprovalModal request={{...incoming,pluginBlocks:{browser:'not_enabled'}}} onApprove={approve} onDeny={deny}/>);
+  expect(browser).toBeDisabled();expect(browser).not.toBeChecked();expect(computer).toBeChecked();
+  await user.click(screen.getByRole('button',{name:'批准本次协助'}));
+  expect(approve).toHaveBeenCalledWith({capabilities:['file_read','computer'],commandPreauthorized:false,untilDisconnect:false,sessionOperationsPreauthorized:true});
+});
+
+it('does not permit plugin-only approval when local plugin readiness is unknown',()=>{
+  render(<ApprovalModal request={{...request,requestedCapabilities:['browser','computer']}} onApprove={vi.fn()} onDeny={vi.fn()}/>);
+  expect(screen.getByRole('checkbox',{name:'浏览器协助'})).toBeDisabled();
+  expect(screen.getByRole('button',{name:'批准本次协助'})).toBeDisabled();
+});
+
+
+it('treats an installed CUA driver without a selected scope as not enabled',()=>{
+  render(<ApprovalModal request={{...request,requestedCapabilities:['file_read','computer'],pluginBlocks:{computer:'window_not_selected'}}} onApprove={vi.fn()} onDeny={vi.fn()}/>);
+  const computer=screen.getByRole('checkbox',{name:/电脑操作/});
+  expect(computer).toBeDisabled();
+  expect(computer).toHaveAccessibleDescription('Cua Driver 未启用（未选择窗口）');
 });

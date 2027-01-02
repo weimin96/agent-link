@@ -71,6 +71,7 @@ const extraReasons=[
   ['review the current diagnostic preview first',notice('需要先预览诊断内容','请重新生成预览，核对后再导出。','status'),'PREVIEW_REQUIRED','REQUEST_CONFLICT'],
   ['中继配置已改变，请重试',notice('中继地址已更改','请核对新的中继地址，再重新连接。'),'RELAY_CHANGED','REQUEST_CONFLICT'],
   ['session revoked',codes.SESSION_REVOKED,'REVOKED','SESSION_REVOKED'],
+  ['assistance_plugin_unavailable',notice('插件暂不可用','请核对本机插件状态，并重新选择可用权限。'),'ASSISTANCE_PLUGIN_UNAVAILABLE','CAPABILITY_UNAVAILABLE'],
   ['assistance_receive_unavailable',notice('对方暂未开放协助','请让对方开启对应的临时或长期协助码后重试。','status'),'ASSISTANCE_NOT_OPEN','CAPABILITY_UNAVAILABLE'],
   ['owner_rejected',notice('对方已拒绝连接','如仍需协助，请与对方确认后重新发起。','ended'),'CONNECTION_REJECTED','PERMISSION_DENIED'],
   ['target owner denied session request',notice('对方已拒绝连接','如仍需协助，请与对方确认后重新发起。','ended'),'CONNECTION_REJECTED','PERMISSION_DENIED'],

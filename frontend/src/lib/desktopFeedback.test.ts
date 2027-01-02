@@ -84,6 +84,7 @@ it('distinguishes unconfirmed first pairing from genuine permission errors and e
 });
 
 it.each([
+  ['CapabilityUnavailable: assistance_plugin_unavailable','插件暂不可用','error'],
   ['CapabilityUnavailable: assistance_receive_unavailable','对方暂未开放协助','status'],
   ['PermissionDenied: owner_rejected','对方已拒绝连接','ended'],
   ['PermissionDenied: target owner denied session request','对方已拒绝连接','ended'],

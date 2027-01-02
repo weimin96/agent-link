@@ -394,6 +394,56 @@ impl PluginManager {
             progress,
         })
     }
+    /// Installation and enablement are local facts, not permission grants.
+    /// CUA has no global enable switch: its enable state is the existing
+    /// target-local selected-window scope. No scope is created by this check.
+    pub(crate) fn approval_blocks(
+        &self,
+        requested: &std::collections::BTreeSet<agentlink_domain::Capability>,
+    ) -> std::collections::BTreeMap<agentlink_domain::Capability, String> {
+        use agentlink_domain::Capability;
+        [
+            (Capability::Browser, PluginId::AgentBrowser),
+            (Capability::Computer, PluginId::CuaDriver),
+        ]
+        .into_iter()
+        .filter(|(cap, _)| requested.contains(cap))
+        .filter_map(|(cap, id)| {
+            let reason = match self.row(id) {
+                Err(_) => Some("unavailable"),
+                Ok(row) if row.current_version.is_none() => Some("not_installed"),
+                Ok(row)
+                    if row.unavailable_reason.is_some()
+                        || row.health_error.is_some()
+                        || row.cleanup_pending
+                        || row.management_blocked
+                        || row.progress.is_some() =>
+                {
+                    Some("unavailable")
+                }
+                Ok(row) if id == PluginId::AgentBrowser && !row.enabled => Some("not_enabled"),
+                Ok(_) if id == PluginId::AgentBrowser && !managed_browser_available() => {
+                    Some("unavailable")
+                }
+                Ok(_) if id == PluginId::CuaDriver && !self.computer_scope_supported() => {
+                    Some("unavailable")
+                }
+                Ok(row)
+                    if id == PluginId::CuaDriver
+                        && row
+                            .computer_scope
+                            .as_ref()
+                            .and_then(|scope| scope.scope_label.as_ref())
+                            .is_none() =>
+                {
+                    Some("window_not_selected")
+                }
+                Ok(_) => None,
+            };
+            reason.map(|reason| (cap, reason.to_owned()))
+        })
+        .collect()
+    }
     pub(crate) fn busy(&self) -> bool {
         self.active.lock().map(|a| a.is_some()).unwrap_or(true)
     }
